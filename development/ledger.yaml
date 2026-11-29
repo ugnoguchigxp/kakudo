@@ -1,0 +1,39 @@
+entries:
+  - id: O-001
+    kind: objective
+    author: Kakudo 開発
+    recorded_on: 2026-11-29
+    statement: 段階 1 で、業務課題の根拠と判断を台帳に残し、実測で前提が変わったときに見直す判断を追えるようにする。
+
+  - id: C-001
+    kind: constraint
+    author: Kakudo 開発
+    recorded_on: 2026-11-29
+    statement: 段階 1 の合格条件。受注・出荷の通し例に事実、推定、仮説、判断を記録する。転記時間の推定を覆す実測を追加したとき、元の推定を残し、直接・間接に依存する判断を CLI に表示できること。接続設計の候補と制約を台帳項目として書けること。
+    depends_on: [O-001]
+
+  - id: C-002
+    kind: constraint
+    author: Kakudo 開発
+    recorded_on: 2026-11-29
+    statement: 段階 1 の見直し条件。依存先が追えない場合、または候補や制約を書くための種別が足りない場合は、スキーマを見直す。
+    depends_on: [O-001]
+
+  - id: F-001
+    kind: fact
+    author: Kakudo 開発
+    recorded_on: 2026-11-29
+    statement: 受注・出荷の合成例で、実測による置換前は再評価が 0 件、置換後は直接・間接の 2 件となる。候補と制約はそれぞれの ID で参照でき、再評価は判断ごとに新しい判断で置き換えると解消する。
+    evidence:
+      - document: examples/order-shipping/ledger.yaml
+        location: E-001、F-005、M-001〜M-003、C-001〜C-005
+      - document: tests/test_order_shipping.py
+        location: 置換前後、判断の再評価、候補と制約の参照、CLI 出力の検証
+    supports: [C-001]
+
+  - id: D-001
+    kind: decision
+    author: Kakudo 開発
+    recorded_on: 2026-11-29
+    statement: 段階 1 の台帳にマッピング候補の種別を設け、容量・候補間の依存と排他・仮定の扱いを制約の項目に記録する。
+    depends_on: [C-001, C-002, F-001]

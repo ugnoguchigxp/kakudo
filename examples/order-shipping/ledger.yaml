@@ -1,0 +1,234 @@
+# 受注・出荷を題材にした合成データ。
+entries:
+  - id: O-001
+    kind: objective
+    author: 設計担当
+    recorded_on: 2026-11-20
+    statement: 配送先を注文どおりに保ちながら、受注処理の滞留を減らす。
+
+  - id: F-001
+    kind: fact
+    author: 設計担当
+    recorded_on: 2026-11-20
+    statement: 受注担当が「受注処理が遅い」と報告した。
+    evidence:
+      - document: 合成ヒアリングメモ
+        location: 受注担当への聞き取り
+
+  - id: F-002
+    kind: fact
+    author: 設計担当
+    recorded_on: 2026-11-20
+    statement: 受注仕様では注文別配送先と取引先 ID を送れる。注文別配送先は空の場合がある。
+    evidence:
+      - document: 合成受注仕様
+        location: Order.shipping_address と Order.customer_id
+        version: '1'
+
+  - id: F-003
+    kind: fact
+    author: 設計担当
+    recorded_on: 2026-11-20
+    statement: 出荷には配送先が必須で、マスタを参照した場合は照合用の取引先 ID も送る。
+    evidence:
+      - document: 合成出荷仕様
+        location: Shipment.destination と Shipment.customer_id
+        version: '1'
+
+  - id: F-004
+    kind: fact
+    author: 設計担当
+    recorded_on: 2026-11-20
+    statement: ギフト注文の配送先と取引先マスタの住所は、合成注文 SAMPLE-01 で食い違う。
+    evidence:
+      - document: 合成受注・取引先データ
+        location: SAMPLE-01 の配送先と取引先の登録住所
+        version: '1'
+
+  - id: H-001
+    kind: hypothesis
+    author: 設計担当
+    recorded_on: 2026-11-20
+    statement: 配送先を受注システムから出荷システムへ手で転記することが、滞留の主因になっている。
+    depends_on: [F-001]
+
+  - id: H-002
+    kind: hypothesis
+    author: 設計担当
+    recorded_on: 2026-11-20
+    statement: 在庫確認の回答待ちが長い。
+    depends_on: [F-001]
+
+  - id: H-003
+    kind: hypothesis
+    author: 設計担当
+    recorded_on: 2026-11-20
+    statement: 未知・その他。作業の観察中に見つかった別の要因を追記する。
+    unknown_other: true
+
+  - id: E-001
+    kind: estimate
+    author: 受注担当
+    recorded_on: 2026-11-20
+    statement: 配送先の手転記にかかる一件あたりの時間。
+    status: replaced
+    basis: 受注担当が記憶を頼りに見積もった。入力画面の操作時間を含む。
+    low: 2
+    typical: 3
+    high: 4
+    unit: 分/件
+
+  - id: E-002
+    kind: estimate
+    author: 受注担当
+    recorded_on: 2026-11-20
+    statement: 手転記する注文の一日あたりの件数。
+    basis: 受注担当が閑散日、通常日、繁忙日を思い出して見積もった。
+    low: 40
+    typical: 60
+    high: 90
+    unit: 件/日
+
+  - id: E-003
+    kind: estimate
+    author: 設計担当
+    recorded_on: 2026-11-20
+    statement: 配送先の手転記にかかる一日あたりの時間。
+    basis: 一件あたりの所要時間と一日あたりの件数を、少なめ・標準・多めの組ごとに掛けた。
+    depends_on: [E-001, E-002]
+    low: 80
+    typical: 180
+    high: 360
+    unit: 分/日
+
+  - id: Q-001
+    kind: question
+    author: 設計担当
+    recorded_on: 2026-11-20
+    statement: 注文別配送先の未指定時にマスタ住所を使える条件が分かっていない。
+    contact: 出荷業務責任者
+    question: 注文別配送先が空の場合、どの注文で取引先マスタの住所を配送先にしてよいか。
+    fallback: マスタ住所を使う案は試作でのみ扱い、本番の採用候補に入れない。
+    depends_on: [F-002, F-004]
+
+  - id: M-001
+    kind: candidate
+    author: 設計担当
+    recorded_on: 2026-11-20
+    statement: 注文別配送先が指定されていれば、そのまま出荷の配送先に渡す。
+    input_fields: [order.shipping_address]
+    output_fields: [shipment.destination]
+    depends_on: [F-002, F-003, F-004]
+
+  - id: M-002
+    kind: candidate
+    author: 設計担当
+    recorded_on: 2026-11-20
+    statement: 注文別配送先が空の場合の案として、取引先マスタの住所を配送先に使う。
+    input_fields: [order.customer_id, customer.address]
+    output_fields: [shipment.destination]
+    depends_on: [F-002, F-003, Q-001]
+
+  - id: M-003
+    kind: candidate
+    author: 設計担当
+    recorded_on: 2026-11-20
+    statement: 取引先 ID を照合用に出荷システムへ渡す。
+    input_fields: [order.customer_id]
+    output_fields: [shipment.customer_id]
+    depends_on: [F-002, F-003]
+
+  - id: C-001
+    kind: constraint
+    author: 設計担当
+    recorded_on: 2026-11-20
+    statement: 採用案には出荷の配送先を埋める候補が必要。
+    depends_on: [F-003]
+    rule:
+      type: required_output
+      output_field: shipment.destination
+
+  - id: C-002
+    kind: constraint
+    author: 設計担当
+    recorded_on: 2026-11-20
+    statement: 注文別配送先を使う出力先は試作では一つに限る。
+    depends_on: [O-001]
+    rule:
+      type: input_capacity
+      input_field: order.shipping_address
+      capacity: 1
+
+  - id: C-003
+    kind: constraint
+    author: 設計担当
+    recorded_on: 2026-11-20
+    statement: マスタの住所を出荷に渡す場合は、照合用の取引先 ID も一緒に渡す。
+    depends_on: [F-003]
+    rule:
+      type: dependency
+      candidate_id: M-002
+      required_candidate_id: M-003
+
+  - id: C-004
+    kind: constraint
+    author: 設計担当
+    recorded_on: 2026-11-20
+    statement: 同じ配送先を埋める案の中で、注文別配送先とマスタ住所を同時に選ばない。
+    depends_on: [F-003, F-004]
+    rule:
+      type: exclusion
+      candidate_ids: [M-001, M-002]
+
+  - id: C-005
+    kind: constraint
+    author: 設計担当
+    recorded_on: 2026-11-20
+    statement: 比較用の試作に限り、注文別配送先が空ならマスタ住所を使えると仮定する。
+    depends_on: [Q-001]
+    rule:
+      type: accepted_assumption
+      question_id: Q-001
+
+  - id: D-001
+    kind: decision
+    author: 設計担当
+    recorded_on: 2026-11-21
+    statement: 配送先の転記を自動化する試作を先に進める。
+    depends_on: [H-001, E-001, M-001, C-001]
+
+  - id: D-002
+    kind: decision
+    author: 設計担当
+    recorded_on: 2026-11-21
+    statement: 日次の削減見込みをもとに、次の開発期間で配送先連携の実装枠を確保する。
+    depends_on: [E-003]
+
+  - id: D-003
+    kind: decision
+    author: 設計担当
+    recorded_on: 2026-11-21
+    statement: 在庫確認については、問い合わせから返答までの時間を別に計測する。
+    depends_on: [H-002]
+
+  - id: T-001
+    kind: trial
+    author: 受注担当
+    recorded_on: 2026-11-26
+    statement: 受注担当が合成注文を使い、手転記にかかる時間を計測した。
+    method: テスト画面で合成注文 12 件の配送先を転記し、注文ごとに入力開始から保存までを計測した。
+    result: 一件あたりの中央値は 30 秒だった。
+    supports: [F-005]
+
+  - id: F-005
+    kind: fact
+    author: 設計担当
+    recorded_on: 2026-11-26
+    statement: 合成注文 12 件で計測した手転記時間の中央値は一件あたり 0.5 分だった。
+    evidence:
+      - document: 合成注文の計時記録
+        location: T-001 の 12 件と中央値
+    measurement:
+      value: 0.5
+      unit: 分/件
+    replaces: [E-001]
