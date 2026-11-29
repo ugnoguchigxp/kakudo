@@ -41,6 +41,7 @@ def main() -> int:
     design.add_argument("--case", help="Case to run instead of the default")
     design.add_argument("--format", choices=("markdown", "json"), default="markdown", help="Output format")
     design.add_argument("--compare", action="store_true", help="Compare disputed mappings and estimate ranges")
+    design.add_argument("--suggest", action="store_true", help="Suggest reference mappings using locally cached ruri models")
     args = parser.parse_args()
 
     if args.command is None:
@@ -60,6 +61,10 @@ def main() -> int:
 
                 report["comparison"] = compare(run, report)
                 report.pop("cost")
+            if args.suggest:
+                from kakudo.mapping.ranking import suggest_references
+
+                report["ranking"] = suggest_references(run.problem.spec)
             if args.format == "json":
                 print(json.dumps(report, ensure_ascii=False, indent=2, sort_keys=True, allow_nan=False))
             else:

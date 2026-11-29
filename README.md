@@ -90,3 +90,25 @@ uv run --locked kakudo design examples/order-shipping/comparison.json --compare
 ほかの見積もりを標準値に固定すると、注文担当側の変換工数 `E-007` が **7 時間**で両案の合計が 8 時間になります。7 時間未満では注文担当側 `M-004`、7 時間超では出荷窓口側 `M-005` が採用順位 1 位です。マスタ住所を使う `M-006` は部分案で、費用順だけを表示します。
 
 レポートには、すべての見積もりを一斉に少なめ・標準・多めにした場合の順位と、一項目ずつ動かしたときの境目が出ます。`--format json` で内訳、根拠 ID、固定した候補の検証結果も確認できます。`E-007` を実測 8 時間の事実で置き換えた合成検証では、出荷窓口側が 8 時間、注文担当側が 9 時間になり、`kakudo ledger reassess` に判断 `D-004` が出ます。
+
+## 段階 5 の候補検索と意味照合
+
+[手書きの合成評価セット](benchmarks/ranking/suite.json)は、入力先や発生時点が似ていても意味が異なるもの、説明だけでは判定できないものを含む 60 対です。上位 2 件に残った正解候補は、語彙一致が 10 件中 2 件、ruri 埋め込みが 8 件、リランカー併用が 9 件でした。ruri は、埋め込みで上位 4 件に絞ってからリランカーで並べ替えます。
+
+`--suggest` で型や単位の検査に通った参照の候補を各項目につき最大 2 件表示します。スコアとモデルの固定版は JSON で確認できます。候補は要確認として出力し、採用する場合は根拠を確認して設計ファイルへ記録します。実行には、指定版のモデルのローカルキャッシュと `ranking-eval` が必要です。[埋め込みモデル](https://huggingface.co/cl-nagoya/ruri-v3-30m/tree/24899e5de370b56d179604a007c0d727bf144504) · [リランカー](https://huggingface.co/cl-nagoya/ruri-v3-reranker-310m/tree/bb46934ee9ed09f850b9fcff17501b3ef7ddb2b3)
+
+```sh
+uv run --locked --extra ranking-eval --python 3.12 kakudo design examples/order-shipping/design.json --suggest --format json
+uv run --locked python benchmarks/ranking/run.py local
+uv run --locked python benchmarks/ranking/run.py decisions --snapshot benchmarks/ranking/luna-snapshot.json
+```
+
+Luna Decisions の実測を追加するには、キーを環境変数 `OPEN_AI_API_KEY` に設定するか、リポジトリの `.env` に同じ名前の項目を置きます。`OPENAI_API_KEY` にも対応し、環境変数を優先します。`.env` のパスは `--env-file` で指定できます。実測で送るデータはこの評価セットにある合成項目の名前、説明、型、単位です。2026 年 11 月 29 日に確認した通常の入力単価は、非キャッシュ入力 100 万トークンあたり 0.10 米ドルです。既定では不正利用監視ログが最大 30 日間保存される場合があります。[Decisions の料金](https://developers.openai.com/api/docs/guides/decisions#pricing-and-availability) · [データ保持](https://developers.openai.com/api/docs/guides/your-data)
+
+```sh
+mkdir -p local
+uv run --locked --extra decisions-eval python benchmarks/ranking/run.py capture-decisions \
+  --send-synthetic-metadata --output local/luna-new.json
+```
+
+保存したスコアと応答の再生には API キーもモデルのロードも不要です。今回の Luna の実測では、誤った確定候補と正解候補の誤除外はともに 0 件でした。モデルの振り分けで確認対象を絞った場合は 60 対中 9 対が残ります。実際の提案は全件を未確認の台帳項目として出力します。人による照合時間を計測したら、`decisions_digest`、`without_seconds`、`with_seconds` を記録した JSON を `decisions --review-times` に渡せます。

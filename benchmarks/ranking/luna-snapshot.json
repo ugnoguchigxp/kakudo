@@ -1,0 +1,1212 @@
+{
+  "schema_version": 1,
+  "suite_digest": "8174750ebe8a5895c83810afbe22f2b3d3b800470d7bc25e5d4cd45447ede82e",
+  "fixed_pool_digest": "f22f3d0e68a9f1ca88f195ae1dfa6aaaffdfc620271bddaa4e455ff08a48e5ca",
+  "recorded_on": "2026-11-29",
+  "model": "gpt-6-luna",
+  "revision": "gpt-6-luna",
+  "api_seconds": 3.8830606659757905,
+  "input_tokens": 18661,
+  "answers": [
+    {
+      "name": "pair-001",
+      "type": "choice",
+      "choice": "different",
+      "confidence": 0.94,
+      "probabilities": [
+        {
+          "value": "equivalent",
+          "probability": 0.02
+        },
+        {
+          "value": "different",
+          "probability": 0.96
+        },
+        {
+          "value": "insufficient",
+          "probability": 0.02
+        }
+      ]
+    },
+    {
+      "name": "pair-002",
+      "type": "choice",
+      "choice": "different",
+      "confidence": 0.99,
+      "probabilities": [
+        {
+          "value": "equivalent",
+          "probability": 0.01
+        },
+        {
+          "value": "different",
+          "probability": 0.99
+        },
+        {
+          "value": "insufficient",
+          "probability": 0.0
+        }
+      ]
+    },
+    {
+      "name": "pair-003",
+      "type": "choice",
+      "choice": "different",
+      "confidence": 0.94,
+      "probabilities": [
+        {
+          "value": "equivalent",
+          "probability": 0.03
+        },
+        {
+          "value": "different",
+          "probability": 0.96
+        },
+        {
+          "value": "insufficient",
+          "probability": 0.01
+        }
+      ]
+    },
+    {
+      "name": "pair-004",
+      "type": "choice",
+      "choice": "equivalent",
+      "confidence": 0.93,
+      "probabilities": [
+        {
+          "value": "equivalent",
+          "probability": 0.95
+        },
+        {
+          "value": "different",
+          "probability": 0.03
+        },
+        {
+          "value": "insufficient",
+          "probability": 0.02
+        }
+      ]
+    },
+    {
+      "name": "pair-005",
+      "type": "choice",
+      "choice": "different",
+      "confidence": 0.25,
+      "probabilities": [
+        {
+          "value": "equivalent",
+          "probability": 0.02
+        },
+        {
+          "value": "different",
+          "probability": 0.5
+        },
+        {
+          "value": "insufficient",
+          "probability": 0.48
+        }
+      ]
+    },
+    {
+      "name": "pair-006",
+      "type": "choice",
+      "choice": "insufficient",
+      "confidence": 0.61,
+      "probabilities": [
+        {
+          "value": "equivalent",
+          "probability": 0.02
+        },
+        {
+          "value": "different",
+          "probability": 0.24
+        },
+        {
+          "value": "insufficient",
+          "probability": 0.74
+        }
+      ]
+    },
+    {
+      "name": "pair-007",
+      "type": "choice",
+      "choice": "different",
+      "confidence": 0.97,
+      "probabilities": [
+        {
+          "value": "equivalent",
+          "probability": 0.01
+        },
+        {
+          "value": "different",
+          "probability": 0.98
+        },
+        {
+          "value": "insufficient",
+          "probability": 0.01
+        }
+      ]
+    },
+    {
+      "name": "pair-008",
+      "type": "choice",
+      "choice": "different",
+      "confidence": 0.97,
+      "probabilities": [
+        {
+          "value": "equivalent",
+          "probability": 0.02
+        },
+        {
+          "value": "different",
+          "probability": 0.98
+        },
+        {
+          "value": "insufficient",
+          "probability": 0.0
+        }
+      ]
+    },
+    {
+      "name": "pair-009",
+      "type": "choice",
+      "choice": "different",
+      "confidence": 0.96,
+      "probabilities": [
+        {
+          "value": "equivalent",
+          "probability": 0.02
+        },
+        {
+          "value": "different",
+          "probability": 0.97
+        },
+        {
+          "value": "insufficient",
+          "probability": 0.01
+        }
+      ]
+    },
+    {
+      "name": "pair-010",
+      "type": "choice",
+      "choice": "insufficient",
+      "confidence": 0.14,
+      "probabilities": [
+        {
+          "value": "equivalent",
+          "probability": 0.43
+        },
+        {
+          "value": "different",
+          "probability": 0.14
+        },
+        {
+          "value": "insufficient",
+          "probability": 0.43
+        }
+      ]
+    },
+    {
+      "name": "pair-011",
+      "type": "choice",
+      "choice": "insufficient",
+      "confidence": 0.34,
+      "probabilities": [
+        {
+          "value": "equivalent",
+          "probability": 0.01
+        },
+        {
+          "value": "different",
+          "probability": 0.43
+        },
+        {
+          "value": "insufficient",
+          "probability": 0.56
+        }
+      ]
+    },
+    {
+      "name": "pair-012",
+      "type": "choice",
+      "choice": "different",
+      "confidence": 0.97,
+      "probabilities": [
+        {
+          "value": "equivalent",
+          "probability": 0.01
+        },
+        {
+          "value": "different",
+          "probability": 0.98
+        },
+        {
+          "value": "insufficient",
+          "probability": 0.01
+        }
+      ]
+    },
+    {
+      "name": "pair-013",
+      "type": "choice",
+      "choice": "different",
+      "confidence": 0.99,
+      "probabilities": [
+        {
+          "value": "equivalent",
+          "probability": 0.01
+        },
+        {
+          "value": "different",
+          "probability": 0.99
+        },
+        {
+          "value": "insufficient",
+          "probability": 0.0
+        }
+      ]
+    },
+    {
+      "name": "pair-014",
+      "type": "choice",
+      "choice": "different",
+      "confidence": 0.96,
+      "probabilities": [
+        {
+          "value": "equivalent",
+          "probability": 0.02
+        },
+        {
+          "value": "different",
+          "probability": 0.97
+        },
+        {
+          "value": "insufficient",
+          "probability": 0.01
+        }
+      ]
+    },
+    {
+      "name": "pair-015",
+      "type": "choice",
+      "choice": "equivalent",
+      "confidence": 0.72,
+      "probabilities": [
+        {
+          "value": "equivalent",
+          "probability": 0.81
+        },
+        {
+          "value": "different",
+          "probability": 0.1
+        },
+        {
+          "value": "insufficient",
+          "probability": 0.09
+        }
+      ]
+    },
+    {
+      "name": "pair-016",
+      "type": "choice",
+      "choice": "equivalent",
+      "confidence": 1.0,
+      "probabilities": [
+        {
+          "value": "equivalent",
+          "probability": 1.0
+        },
+        {
+          "value": "different",
+          "probability": 0.0
+        },
+        {
+          "value": "insufficient",
+          "probability": 0.0
+        }
+      ]
+    },
+    {
+      "name": "pair-017",
+      "type": "choice",
+      "choice": "different",
+      "confidence": 0.99,
+      "probabilities": [
+        {
+          "value": "equivalent",
+          "probability": 0.01
+        },
+        {
+          "value": "different",
+          "probability": 0.99
+        },
+        {
+          "value": "insufficient",
+          "probability": 0.0
+        }
+      ]
+    },
+    {
+      "name": "pair-018",
+      "type": "choice",
+      "choice": "different",
+      "confidence": 1.0,
+      "probabilities": [
+        {
+          "value": "equivalent",
+          "probability": 0.0
+        },
+        {
+          "value": "different",
+          "probability": 1.0
+        },
+        {
+          "value": "insufficient",
+          "probability": 0.0
+        }
+      ]
+    },
+    {
+      "name": "pair-019",
+      "type": "choice",
+      "choice": "different",
+      "confidence": 0.97,
+      "probabilities": [
+        {
+          "value": "equivalent",
+          "probability": 0.01
+        },
+        {
+          "value": "different",
+          "probability": 0.98
+        },
+        {
+          "value": "insufficient",
+          "probability": 0.01
+        }
+      ]
+    },
+    {
+      "name": "pair-020",
+      "type": "choice",
+      "choice": "different",
+      "confidence": 0.79,
+      "probabilities": [
+        {
+          "value": "equivalent",
+          "probability": 0.0
+        },
+        {
+          "value": "different",
+          "probability": 0.86
+        },
+        {
+          "value": "insufficient",
+          "probability": 0.14
+        }
+      ]
+    },
+    {
+      "name": "pair-021",
+      "type": "choice",
+      "choice": "different",
+      "confidence": 0.38,
+      "probabilities": [
+        {
+          "value": "equivalent",
+          "probability": 0.0
+        },
+        {
+          "value": "different",
+          "probability": 0.59
+        },
+        {
+          "value": "insufficient",
+          "probability": 0.41
+        }
+      ]
+    },
+    {
+      "name": "pair-022",
+      "type": "choice",
+      "choice": "insufficient",
+      "confidence": 0.56,
+      "probabilities": [
+        {
+          "value": "equivalent",
+          "probability": 0.0
+        },
+        {
+          "value": "different",
+          "probability": 0.29
+        },
+        {
+          "value": "insufficient",
+          "probability": 0.71
+        }
+      ]
+    },
+    {
+      "name": "pair-023",
+      "type": "choice",
+      "choice": "different",
+      "confidence": 1.0,
+      "probabilities": [
+        {
+          "value": "equivalent",
+          "probability": 0.0
+        },
+        {
+          "value": "different",
+          "probability": 1.0
+        },
+        {
+          "value": "insufficient",
+          "probability": 0.0
+        }
+      ]
+    },
+    {
+      "name": "pair-024",
+      "type": "choice",
+      "choice": "different",
+      "confidence": 0.76,
+      "probabilities": [
+        {
+          "value": "equivalent",
+          "probability": 0.0
+        },
+        {
+          "value": "different",
+          "probability": 0.84
+        },
+        {
+          "value": "insufficient",
+          "probability": 0.16
+        }
+      ]
+    },
+    {
+      "name": "pair-025",
+      "type": "choice",
+      "choice": "equivalent",
+      "confidence": 0.99,
+      "probabilities": [
+        {
+          "value": "equivalent",
+          "probability": 0.99
+        },
+        {
+          "value": "different",
+          "probability": 0.0
+        },
+        {
+          "value": "insufficient",
+          "probability": 0.01
+        }
+      ]
+    },
+    {
+      "name": "pair-026",
+      "type": "choice",
+      "choice": "equivalent",
+      "confidence": 0.43,
+      "probabilities": [
+        {
+          "value": "equivalent",
+          "probability": 0.62
+        },
+        {
+          "value": "different",
+          "probability": 0.18
+        },
+        {
+          "value": "insufficient",
+          "probability": 0.2
+        }
+      ]
+    },
+    {
+      "name": "pair-027",
+      "type": "choice",
+      "choice": "different",
+      "confidence": 0.97,
+      "probabilities": [
+        {
+          "value": "equivalent",
+          "probability": 0.01
+        },
+        {
+          "value": "different",
+          "probability": 0.98
+        },
+        {
+          "value": "insufficient",
+          "probability": 0.01
+        }
+      ]
+    },
+    {
+      "name": "pair-028",
+      "type": "choice",
+      "choice": "different",
+      "confidence": 0.97,
+      "probabilities": [
+        {
+          "value": "equivalent",
+          "probability": 0.01
+        },
+        {
+          "value": "different",
+          "probability": 0.98
+        },
+        {
+          "value": "insufficient",
+          "probability": 0.01
+        }
+      ]
+    },
+    {
+      "name": "pair-029",
+      "type": "choice",
+      "choice": "different",
+      "confidence": 0.96,
+      "probabilities": [
+        {
+          "value": "equivalent",
+          "probability": 0.02
+        },
+        {
+          "value": "different",
+          "probability": 0.97
+        },
+        {
+          "value": "insufficient",
+          "probability": 0.01
+        }
+      ]
+    },
+    {
+      "name": "pair-030",
+      "type": "choice",
+      "choice": "insufficient",
+      "confidence": 0.45,
+      "probabilities": [
+        {
+          "value": "equivalent",
+          "probability": 0.01
+        },
+        {
+          "value": "different",
+          "probability": 0.36
+        },
+        {
+          "value": "insufficient",
+          "probability": 0.63
+        }
+      ]
+    },
+    {
+      "name": "pair-031",
+      "type": "choice",
+      "choice": "equivalent",
+      "confidence": 0.94,
+      "probabilities": [
+        {
+          "value": "equivalent",
+          "probability": 0.96
+        },
+        {
+          "value": "different",
+          "probability": 0.02
+        },
+        {
+          "value": "insufficient",
+          "probability": 0.02
+        }
+      ]
+    },
+    {
+      "name": "pair-032",
+      "type": "choice",
+      "choice": "different",
+      "confidence": 0.99,
+      "probabilities": [
+        {
+          "value": "equivalent",
+          "probability": 0.01
+        },
+        {
+          "value": "different",
+          "probability": 0.99
+        },
+        {
+          "value": "insufficient",
+          "probability": 0.0
+        }
+      ]
+    },
+    {
+      "name": "pair-033",
+      "type": "choice",
+      "choice": "different",
+      "confidence": 0.37,
+      "probabilities": [
+        {
+          "value": "equivalent",
+          "probability": 0.06
+        },
+        {
+          "value": "different",
+          "probability": 0.58
+        },
+        {
+          "value": "insufficient",
+          "probability": 0.36
+        }
+      ]
+    },
+    {
+      "name": "pair-034",
+      "type": "choice",
+      "choice": "different",
+      "confidence": 0.97,
+      "probabilities": [
+        {
+          "value": "equivalent",
+          "probability": 0.01
+        },
+        {
+          "value": "different",
+          "probability": 0.98
+        },
+        {
+          "value": "insufficient",
+          "probability": 0.01
+        }
+      ]
+    },
+    {
+      "name": "pair-035",
+      "type": "choice",
+      "choice": "different",
+      "confidence": 0.93,
+      "probabilities": [
+        {
+          "value": "equivalent",
+          "probability": 0.03
+        },
+        {
+          "value": "different",
+          "probability": 0.95
+        },
+        {
+          "value": "insufficient",
+          "probability": 0.02
+        }
+      ]
+    },
+    {
+      "name": "pair-036",
+      "type": "choice",
+      "choice": "different",
+      "confidence": 0.99,
+      "probabilities": [
+        {
+          "value": "equivalent",
+          "probability": 0.01
+        },
+        {
+          "value": "different",
+          "probability": 0.99
+        },
+        {
+          "value": "insufficient",
+          "probability": 0.0
+        }
+      ]
+    },
+    {
+      "name": "pair-037",
+      "type": "choice",
+      "choice": "insufficient",
+      "confidence": 0.4,
+      "probabilities": [
+        {
+          "value": "equivalent",
+          "probability": 0.0
+        },
+        {
+          "value": "different",
+          "probability": 0.4
+        },
+        {
+          "value": "insufficient",
+          "probability": 0.6
+        }
+      ]
+    },
+    {
+      "name": "pair-038",
+      "type": "choice",
+      "choice": "different",
+      "confidence": 0.97,
+      "probabilities": [
+        {
+          "value": "equivalent",
+          "probability": 0.01
+        },
+        {
+          "value": "different",
+          "probability": 0.98
+        },
+        {
+          "value": "insufficient",
+          "probability": 0.01
+        }
+      ]
+    },
+    {
+      "name": "pair-039",
+      "type": "choice",
+      "choice": "equivalent",
+      "confidence": 0.6,
+      "probabilities": [
+        {
+          "value": "equivalent",
+          "probability": 0.73
+        },
+        {
+          "value": "different",
+          "probability": 0.12
+        },
+        {
+          "value": "insufficient",
+          "probability": 0.15
+        }
+      ]
+    },
+    {
+      "name": "pair-040",
+      "type": "choice",
+      "choice": "different",
+      "confidence": 0.86,
+      "probabilities": [
+        {
+          "value": "equivalent",
+          "probability": 0.03
+        },
+        {
+          "value": "different",
+          "probability": 0.91
+        },
+        {
+          "value": "insufficient",
+          "probability": 0.06
+        }
+      ]
+    },
+    {
+      "name": "pair-041",
+      "type": "choice",
+      "choice": "different",
+      "confidence": 0.79,
+      "probabilities": [
+        {
+          "value": "equivalent",
+          "probability": 0.02
+        },
+        {
+          "value": "different",
+          "probability": 0.86
+        },
+        {
+          "value": "insufficient",
+          "probability": 0.12
+        }
+      ]
+    },
+    {
+      "name": "pair-042",
+      "type": "choice",
+      "choice": "different",
+      "confidence": 0.97,
+      "probabilities": [
+        {
+          "value": "equivalent",
+          "probability": 0.01
+        },
+        {
+          "value": "different",
+          "probability": 0.98
+        },
+        {
+          "value": "insufficient",
+          "probability": 0.01
+        }
+      ]
+    },
+    {
+      "name": "pair-043",
+      "type": "choice",
+      "choice": "different",
+      "confidence": 0.88,
+      "probabilities": [
+        {
+          "value": "equivalent",
+          "probability": 0.02
+        },
+        {
+          "value": "different",
+          "probability": 0.92
+        },
+        {
+          "value": "insufficient",
+          "probability": 0.06
+        }
+      ]
+    },
+    {
+      "name": "pair-044",
+      "type": "choice",
+      "choice": "equivalent",
+      "confidence": 0.99,
+      "probabilities": [
+        {
+          "value": "equivalent",
+          "probability": 0.99
+        },
+        {
+          "value": "different",
+          "probability": 0.01
+        },
+        {
+          "value": "insufficient",
+          "probability": 0.0
+        }
+      ]
+    },
+    {
+      "name": "pair-045",
+      "type": "choice",
+      "choice": "insufficient",
+      "confidence": 0.35,
+      "probabilities": [
+        {
+          "value": "equivalent",
+          "probability": 0.02
+        },
+        {
+          "value": "different",
+          "probability": 0.41
+        },
+        {
+          "value": "insufficient",
+          "probability": 0.57
+        }
+      ]
+    },
+    {
+      "name": "pair-046",
+      "type": "choice",
+      "choice": "different",
+      "confidence": 0.34,
+      "probabilities": [
+        {
+          "value": "equivalent",
+          "probability": 0.03
+        },
+        {
+          "value": "different",
+          "probability": 0.56
+        },
+        {
+          "value": "insufficient",
+          "probability": 0.41
+        }
+      ]
+    },
+    {
+      "name": "pair-047",
+      "type": "choice",
+      "choice": "equivalent",
+      "confidence": 0.27,
+      "probabilities": [
+        {
+          "value": "equivalent",
+          "probability": 0.51
+        },
+        {
+          "value": "different",
+          "probability": 0.15
+        },
+        {
+          "value": "insufficient",
+          "probability": 0.34
+        }
+      ]
+    },
+    {
+      "name": "pair-048",
+      "type": "choice",
+      "choice": "different",
+      "confidence": 0.91,
+      "probabilities": [
+        {
+          "value": "equivalent",
+          "probability": 0.02
+        },
+        {
+          "value": "different",
+          "probability": 0.94
+        },
+        {
+          "value": "insufficient",
+          "probability": 0.04
+        }
+      ]
+    },
+    {
+      "name": "pair-049",
+      "type": "choice",
+      "choice": "different",
+      "confidence": 0.94,
+      "probabilities": [
+        {
+          "value": "equivalent",
+          "probability": 0.02
+        },
+        {
+          "value": "different",
+          "probability": 0.96
+        },
+        {
+          "value": "insufficient",
+          "probability": 0.02
+        }
+      ]
+    },
+    {
+      "name": "pair-050",
+      "type": "choice",
+      "choice": "different",
+      "confidence": 0.96,
+      "probabilities": [
+        {
+          "value": "equivalent",
+          "probability": 0.02
+        },
+        {
+          "value": "different",
+          "probability": 0.97
+        },
+        {
+          "value": "insufficient",
+          "probability": 0.01
+        }
+      ]
+    },
+    {
+      "name": "pair-051",
+      "type": "choice",
+      "choice": "different",
+      "confidence": 0.97,
+      "probabilities": [
+        {
+          "value": "equivalent",
+          "probability": 0.01
+        },
+        {
+          "value": "different",
+          "probability": 0.98
+        },
+        {
+          "value": "insufficient",
+          "probability": 0.01
+        }
+      ]
+    },
+    {
+      "name": "pair-052",
+      "type": "choice",
+      "choice": "different",
+      "confidence": 0.35,
+      "probabilities": [
+        {
+          "value": "equivalent",
+          "probability": 0.03
+        },
+        {
+          "value": "different",
+          "probability": 0.57
+        },
+        {
+          "value": "insufficient",
+          "probability": 0.4
+        }
+      ]
+    },
+    {
+      "name": "pair-053",
+      "type": "choice",
+      "choice": "different",
+      "confidence": 0.97,
+      "probabilities": [
+        {
+          "value": "equivalent",
+          "probability": 0.01
+        },
+        {
+          "value": "different",
+          "probability": 0.98
+        },
+        {
+          "value": "insufficient",
+          "probability": 0.01
+        }
+      ]
+    },
+    {
+      "name": "pair-054",
+      "type": "choice",
+      "choice": "different",
+      "confidence": 0.97,
+      "probabilities": [
+        {
+          "value": "equivalent",
+          "probability": 0.01
+        },
+        {
+          "value": "different",
+          "probability": 0.98
+        },
+        {
+          "value": "insufficient",
+          "probability": 0.01
+        }
+      ]
+    },
+    {
+      "name": "pair-055",
+      "type": "choice",
+      "choice": "different",
+      "confidence": 0.28,
+      "probabilities": [
+        {
+          "value": "equivalent",
+          "probability": 0.02
+        },
+        {
+          "value": "different",
+          "probability": 0.52
+        },
+        {
+          "value": "insufficient",
+          "probability": 0.46
+        }
+      ]
+    },
+    {
+      "name": "pair-056",
+      "type": "choice",
+      "choice": "different",
+      "confidence": 0.93,
+      "probabilities": [
+        {
+          "value": "equivalent",
+          "probability": 0.02
+        },
+        {
+          "value": "different",
+          "probability": 0.95
+        },
+        {
+          "value": "insufficient",
+          "probability": 0.03
+        }
+      ]
+    },
+    {
+      "name": "pair-057",
+      "type": "choice",
+      "choice": "insufficient",
+      "confidence": 0.77,
+      "probabilities": [
+        {
+          "value": "equivalent",
+          "probability": 0.01
+        },
+        {
+          "value": "different",
+          "probability": 0.14
+        },
+        {
+          "value": "insufficient",
+          "probability": 0.85
+        }
+      ]
+    },
+    {
+      "name": "pair-058",
+      "type": "choice",
+      "choice": "different",
+      "confidence": 0.94,
+      "probabilities": [
+        {
+          "value": "equivalent",
+          "probability": 0.02
+        },
+        {
+          "value": "different",
+          "probability": 0.96
+        },
+        {
+          "value": "insufficient",
+          "probability": 0.02
+        }
+      ]
+    },
+    {
+      "name": "pair-059",
+      "type": "choice",
+      "choice": "different",
+      "confidence": 0.85,
+      "probabilities": [
+        {
+          "value": "equivalent",
+          "probability": 0.01
+        },
+        {
+          "value": "different",
+          "probability": 0.9
+        },
+        {
+          "value": "insufficient",
+          "probability": 0.09
+        }
+      ]
+    },
+    {
+      "name": "pair-060",
+      "type": "choice",
+      "choice": "insufficient",
+      "confidence": 0.55,
+      "probabilities": [
+        {
+          "value": "equivalent",
+          "probability": 0.01
+        },
+        {
+          "value": "different",
+          "probability": 0.29
+        },
+        {
+          "value": "insufficient",
+          "probability": 0.7
+        }
+      ]
+    }
+  ]
+}

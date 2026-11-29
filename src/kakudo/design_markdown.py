@@ -125,6 +125,10 @@ def render_markdown(report: dict) -> str:
         section("確認してほしいこと", questions)
     if "comparison" in report:
         section("推定の幅で比べる", _comparison(report["comparison"], report["candidates"]))
+    if "ranking" in report:
+        section("自動検索で見つかった候補", [
+            f"- `{row['source']}` → `{row['target']}`（要確認）" for row in report["ranking"]["suggestions"]
+        ] or ["項目の検査に通る候補がありませんでした。"])
 
     if report["mapping"]:
         section("出荷に渡す項目", _table(["出荷項目", "元の項目", "候補と根拠"], [

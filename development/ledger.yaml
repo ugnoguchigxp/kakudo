@@ -157,3 +157,99 @@ entries:
     recorded_on: 2026-11-29
     statement: 候補を選ぶ得点は維持する。解が出た後で台帳の実装工数、確認工数、手戻り見込みを合計し、採用可能な案の順位と部分案を含む費用順位を表示する。
     depends_on: [C-007, C-008, F-004]
+
+  - id: O-005
+    kind: objective
+    author: Kakudo 開発
+    recorded_on: 2026-11-29
+    statement: 段階 5 で、候補検索が人の確認に必要な候補を残せるか、意味照合が確認作業を減らせるかを合成データで評価する。
+    depends_on: [D-004]
+
+  - id: C-009
+    kind: constraint
+    author: Kakudo 開発
+    recorded_on: 2026-11-29
+    statement: 候補検索は、同じ候補数で語彙一致より正解候補の残存率が下がらなければ取り込み候補とする。モデル名、固定版、評価日、スコアを保存する。
+    depends_on: [O-005]
+
+  - id: C-010
+    kind: constraint
+    author: Kakudo 開発
+    recorded_on: 2026-11-29
+    statement: 意味照合では候補と制約を固定する。意味が異なる対応や根拠不足の対応を確定候補として一件でも提示した方式は採用しない。要確認率と人による確認時間を記録し、モデルの提案は人が確認するまで未確認として扱う。
+    depends_on: [O-005]
+
+  - id: Q-001
+    kind: question
+    author: Kakudo 開発
+    recorded_on: 2026-11-29
+    status: replaced
+    statement: Decisions API に送ってよい合成の項目メタデータの範囲と承認者を確認する。
+    contact: Kakudo リポジトリ所有者
+    question: 手書きの合成項目の名前、説明、型、単位だけを、試行料金の上限を 1 米ドルとして Decisions API に送信してよいか。
+    fallback: ローカルの合成データ評価と保存済み応答を使うテストを進める。
+    depends_on: [O-005]
+
+  - id: F-005
+    kind: fact
+    author: Kakudo 開発
+    recorded_on: 2026-11-29
+    statement: リポジトリ所有者が、この評価用に手書きした合成項目の名前・説明・型・単位のみを OpenAI Decisions API に送ることを、試行料金上限 1 米ドルで承認した。
+    evidence:
+      - document: 段階 5 の着手時の承認
+        location: Decisions API の送信範囲への回答
+    replaces: [Q-001]
+
+  - id: D-005
+    kind: decision
+    author: Kakudo 開発
+    recorded_on: 2026-11-29
+    statement: API の実測は承認された合成項目メタデータだけを明示的な操作で送信する。本番データ、サンプル値、正解ラベルは送信対象に含めない。
+    depends_on: [F-005, C-010]
+
+  - id: F-006
+    kind: fact
+    author: Kakudo 開発
+    recorded_on: 2026-11-29
+    statement: 所有者の承認を受け、段階 1〜4 を含むKakudo の初版を公開した。
+    evidence:
+      - document: https://github.com/ugnoguchigxp/kakudo
+        location: GitHub リポジトリの公開設定と main
+    supports: [O-005]
+
+  - id: F-007
+    kind: fact
+    author: Kakudo 開発
+    recorded_on: 2026-11-29
+    statement: 合成 60 対の上位 2 件で残った正解候補は、語彙一致が 10 件中 2 件、ruri 埋め込みが 8 件、リランカー併用が 9 件だった。
+    evidence:
+      - document: benchmarks/ranking/ruri-snapshot.json
+        location: ruri の固定版、取得日、埋め込みとリランカーのスコア
+    supports: [C-009]
+
+  - id: F-008
+    kind: fact
+    author: Kakudo 開発
+    recorded_on: 2026-11-29
+    statement: Luna Decisions の固定 60 対で誤った確定候補と正解候補の誤除外は 0 件だった。振り分けを使った場合に人へ回す候補は 9 対だった。
+    evidence:
+      - document: benchmarks/ranking/luna-snapshot.json
+        location: GPT-6 Luna の 60 対の応答と取得日
+    supports: [C-010]
+
+  - id: Q-002
+    kind: question
+    author: Kakudo 開発
+    recorded_on: 2026-11-29
+    statement: Luna の支援有無で、人が同じ項目対を確認するのにかかる時間は未計測。
+    contact: 意味照合を行う評価担当者
+    question: 固定した 60 対をモデルの提案を見ない場合と見る場合で、それぞれ何秒で確認できるか。
+    fallback: API の結果は評価に使い、提案は人が照合するまで未確認のまま扱う。
+    depends_on: [F-008]
+
+  - id: D-006
+    kind: decision
+    author: Kakudo 開発
+    recorded_on: 2026-11-29
+    statement: ruri の埋め込みとリランカーを明示的に指定した候補検索に取り込む。提案された候補は要確認として表示する。Luna の利用判断には人の確認時間を追加する。
+    depends_on: [F-007, F-008, Q-002]

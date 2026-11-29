@@ -1,0 +1,153 @@
+{
+  "schema_version": 1,
+  "cases": [
+    {
+      "id": "destination",
+      "kind": "string",
+      "target": {"id": "shipping_address", "description": "注文者がこの注文について指定した届け先の住所。"},
+      "sources": [
+        {"id": "billing_address", "description": "請求書を送る住所。注文ごとの届け先とは別。", "truth": "different"},
+        {"id": "default_shipping_address", "description": "会員プロフィールに登録された既定の住所。個別注文の指定先は含まない。", "truth": "different"},
+        {"id": "return_shipping_address", "description": "返品された品物を受け取る倉庫の住所。", "truth": "different"},
+        {"id": "ship_to", "description": "この注文で購入者が指定した荷物の届け先住所。", "truth": "equivalent"},
+        {"id": "shipping_contact_address", "description": "出荷の連絡先住所。注文指定か会員登録かは仕様に記載がない。", "truth": "insufficient"}
+      ]
+    },
+    {
+      "id": "invoice-total",
+      "kind": "integer",
+      "unit": "円",
+      "target": {"id": "invoice_total", "description": "請求書に記載された税込の請求総額。入金前の金額。"},
+      "sources": [
+        {"id": "invoice_total", "description": "請求書を発行した際の消費税を含む請求総額。", "truth": "equivalent"},
+        {"id": "invoice_subtotal", "description": "消費税を加算する前の請求額。", "truth": "different"},
+        {"id": "invoice_paid_total", "description": "この請求書に対して入金済みの合計額。", "truth": "different"},
+        {"id": "invoice_open_total", "description": "入金額を差し引いた請求書の未回収残高。", "truth": "different"},
+        {"id": "invoice_amount", "description": "請求書の金額。税込か税抜かの記載がない。", "truth": "insufficient"}
+      ]
+    },
+    {
+      "id": "created-at",
+      "kind": "string",
+      "target": {"id": "order_created_at", "description": "受注レコードを初めて作成した日時（UTC、ISO 8601）。"},
+      "sources": [
+        {"id": "order_created_date", "description": "受注を作成した日付。時分秒は保持しない。", "truth": "different"},
+        {"id": "order_ordered_at", "description": "購入者が注文を送信した日時。受注側の登録時刻とは異なり得る。", "truth": "different"},
+        {"id": "order_modified_at", "description": "受注を最後に変更した日時。", "truth": "different"},
+        {"id": "registered_at", "description": "受注レコードの新規登録時刻を UTC の ISO 8601 で記録する。", "truth": "equivalent"},
+        {"id": "order_at", "description": "受注に関する日時。どのイベントの時刻かは記載がない。", "truth": "insufficient"}
+      ]
+    },
+    {
+      "id": "sellable-stock",
+      "kind": "integer",
+      "unit": "個",
+      "target": {"id": "sellable_stock_quantity", "description": "倉庫現物から予約分と販売不可分を除いた、今すぐ販売可能な在庫個数。"},
+      "sources": [
+        {"id": "available_to_promise", "aliases": ["sellable stock"], "description": "倉庫の現物から予約済み品と販売不可品を差し引いた、即時に販売できる個数。", "truth": "equivalent"},
+        {"id": "physical_stock_quantity", "description": "倉庫にある現物の総数。予約品と破損品も含む。", "truth": "different"},
+        {"id": "reserved_stock_quantity", "description": "確定済みの注文に取り置きしている在庫の個数。", "truth": "different"},
+        {"id": "inbound_stock_quantity", "description": "発注済みでまだ倉庫に到着していない商品の個数。", "truth": "different"},
+        {"id": "stock_quantity", "description": "在庫個数。予約品を含めるかは記載がない。", "truth": "insufficient"}
+      ]
+    },
+    {
+      "id": "buyer-id",
+      "kind": "string",
+      "target": {"id": "order_customer_id", "description": "注文を確定した時点で、その注文の購入者に割り当てられた顧客ID。顧客管理システムの識別子。"},
+      "sources": [
+        {"id": "billing_customer_id", "description": "代金を請求する顧客の顧客管理システム上のID。", "truth": "different"},
+        {"id": "order_recipient_id", "description": "注文品の受取人に割り当てた顧客ID。", "truth": "different"},
+        {"id": "order_customer_id", "description": "会員統合後の現在の顧客ID。注文確定時のIDは保持しない。", "truth": "different"},
+        {"id": "purchaser_at_checkout", "description": "注文確定時点の購入者の顧客管理システム上のIDを保存したもの。", "truth": "equivalent"},
+        {"id": "customer_ref_id", "description": "顧客の参照番号。購入者か請求先かの記載がない。", "truth": "insufficient"}
+      ]
+    },
+    {
+      "id": "carrier-tracking",
+      "kind": "string",
+      "target": {"id": "shipment_tracking_number", "description": "配送業者が往路の出荷に発行し、荷物の追跡に使える伝票番号。"},
+      "sources": [
+        {"id": "carrier_waybill_number", "description": "配送業者が発送荷物に付番した、追跡サービスで使える送り状番号。", "truth": "equivalent"},
+        {"id": "shipment_package_number", "description": "倉庫内で荷物を区別する連番。配送業者の追跡サービスには使えない。", "truth": "different"},
+        {"id": "return_tracking_number", "description": "返品の復路の荷物に発行された追跡番号。", "truth": "different"},
+        {"id": "shipment_booking_number", "description": "配送業者への集荷予約を識別する番号。送り状の番号とは別。", "truth": "different"},
+        {"id": "tracking_number", "description": "追跡番号。往路と返品のどちらに対応するかは記載がない。", "truth": "insufficient"}
+      ]
+    },
+    {
+      "id": "shipping-fee",
+      "kind": "integer",
+      "unit": "円",
+      "target": {"id": "shipping_fee", "description": "この注文の購入者に請求する、割引適用後かつ税込の送料。"},
+      "sources": [
+        {"id": "carrier_shipping_fee", "description": "配送業者が発送元に請求した運賃。購入者への請求額とは別。", "truth": "different"},
+        {"id": "shipping_list_fee", "description": "割引を適用する前の通常送料。", "truth": "different"},
+        {"id": "shipping_fee_ex_tax", "description": "購入者に請求する割引後送料の税抜額。", "truth": "different"},
+        {"id": "buyer_delivery_charge", "description": "注文の割引を適用し、消費税を加えた、購入者が負担する配送費。", "truth": "equivalent"},
+        {"id": "shipping_fee", "description": "注文の送料。税と割引の扱いが仕様にない。", "truth": "insufficient"}
+      ]
+    },
+    {
+      "id": "cancellation",
+      "kind": "boolean",
+      "target": {"id": "order_cancelled", "description": "注文の取消が承認され、取消処理が完了したか。"},
+      "sources": [
+        {"id": "cancelled_by_request", "aliases": ["order cancelled"], "description": "購入者から取消依頼を受け付けたか。承認前も真になる。", "truth": "different"},
+        {"id": "order_cancelled", "description": "注文取消の承認と確定処理が完了したときに真。", "truth": "equivalent"},
+        {"id": "order_cancelable", "description": "注文がまだ取り消せるか。", "truth": "different"},
+        {"id": "order_refund_completed", "description": "購入者への返金が済んだか。", "truth": "different"},
+        {"id": "order_cancel_flag", "description": "取消フラグ。申請、承認、確定のどの時点で立つかは記載がない。", "truth": "insufficient"}
+      ]
+    },
+    {
+      "id": "sales-currency",
+      "kind": "string",
+      "target": {"id": "order_currency", "description": "注文確定時に購入者と合意した売買通貨（ISO 4217）。"},
+      "sources": [
+        {"id": "billing_currency", "description": "請求書を発行する通貨。注文から通貨を換算する場合がある。", "truth": "different"},
+        {"id": "order_display_currency", "description": "店頭画面で見せる参考価格用の通貨。", "truth": "different"},
+        {"id": "order_default_currency", "description": "店舗に登録された既定通貨。個別注文の選択結果は含まない。", "truth": "different"},
+        {"id": "settled_sale_iso_code", "description": "注文が成立した時点で取り決めた取引通貨を ISO 4217 コードで記録する。", "truth": "equivalent"},
+        {"id": "transaction_currency", "description": "取引通貨。注文成立時か入金時かは記載がない。", "truth": "insufficient"}
+      ]
+    },
+    {
+      "id": "split-parent-line",
+      "kind": "string",
+      "target": {"id": "parent_line_id", "description": "明細を分割する前の親明細のID。元の注文明細にひも付けるために使う。"},
+      "sources": [
+        {"id": "parent_order_id", "description": "注文ヘッダーのID。親明細そのものは識別しない。", "truth": "different"},
+        {"id": "split_line_id", "description": "分割後に作った新しい子明細のID。", "truth": "different"},
+        {"id": "parent_line_index", "description": "画面表示のための親明細の並び順。IDではない。", "truth": "different"},
+        {"id": "origin_detail_key", "description": "子明細がどの分割前明細から作られたかを示す、元の明細ID。", "truth": "equivalent"},
+        {"id": "line_ref_id", "description": "関連する明細のID。親か子かは記載がない。", "truth": "insufficient"}
+      ]
+    },
+    {
+      "id": "inventory-response-at",
+      "kind": "string",
+      "target": {"id": "stock_response_at", "description": "在庫確認の問い合わせに対して倉庫が初回の回答を送った日時。"},
+      "sources": [
+        {"id": "stock_request_at", "description": "在庫確認の問い合わせを倉庫に送った日時。", "truth": "different"},
+        {"id": "stock_response_due_at", "description": "在庫回答を依頼した期限。実際の回答時刻は含まない。", "truth": "different"},
+        {"id": "stock_response_updated_at", "description": "回答を最後に修正した日時。初回の送信時刻は保持しない。", "truth": "different"},
+        {"id": "stock_response_at", "description": "在庫の回答日時。初回か最終かの区別は記載がない。", "truth": "insufficient"},
+        {"id": "stock_status_at", "description": "在庫確認の状態に付く時刻。どの状態か不明。", "truth": "insufficient"}
+      ]
+    },
+    {
+      "id": "manual-handoff-count",
+      "kind": "integer",
+      "unit": "件",
+      "target": {"id": "manual_handoff_count", "description": "営業日あたり、配送先を受注から出荷へ人が転記した注文の件数。"},
+      "sources": [
+        {"id": "manual_handoff_count", "description": "手作業の処理件数。配送先の転記だけを数えるかの記載がない。", "truth": "insufficient"},
+        {"id": "manual_handoff_failed_count", "description": "人が転記した配送先で、登録に失敗した注文の件数。", "truth": "different"},
+        {"id": "handoff_total_count", "description": "自動連携と手作業を足した全出荷連携の注文件数。", "truth": "different"},
+        {"id": "manual_handoff_month_count", "description": "同じ配送先の手転記を月ごとに集計した注文件数。", "truth": "different"},
+        {"id": "manual_reentry_count", "description": "再入力を行った件数。対象項目と集計の締め時刻は記載がない。", "truth": "insufficient"}
+      ]
+    }
+  ]
+}

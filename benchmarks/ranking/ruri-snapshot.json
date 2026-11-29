@@ -1,0 +1,178 @@
+{
+  "schema_version": 1,
+  "suite_digest": "8174750ebe8a5895c83810afbe22f2b3d3b800470d7bc25e5d4cd45447ede82e",
+  "recorded_on": "2026-11-29",
+  "embedding_model": "cl-nagoya/ruri-v3-30m",
+  "embedding_revision": "24899e5de370b56d179604a007c0d727bf144504",
+  "reranker_model": "cl-nagoya/ruri-v3-reranker-310m",
+  "reranker_revision": "bb46934ee9ed09f850b9fcff17501b3ef7ddb2b3",
+  "top_k": 2,
+  "shortlist_k": 4,
+  "encoding": "field-text-v1",
+  "libraries": {
+    "sentence-transformers": "5.7.0",
+    "transformers": "5.24.1",
+    "torch": "2.15.0",
+    "numpy": "2.5.5"
+  },
+  "embedding": {
+    "destination": {
+      "billing_address": 9206,
+      "default_shipping_address": 9277,
+      "return_shipping_address": 9178,
+      "ship_to": 9669,
+      "shipping_contact_address": 9319
+    },
+    "invoice-total": {
+      "invoice_amount": 9341,
+      "invoice_open_total": 9437,
+      "invoice_paid_total": 9709,
+      "invoice_subtotal": 9571,
+      "invoice_total": 9709
+    },
+    "created-at": {
+      "order_at": 9007,
+      "order_created_date": 9185,
+      "order_modified_at": 9010,
+      "order_ordered_at": 9070,
+      "registered_at": 9472
+    },
+    "sellable-stock": {
+      "available_to_promise": 9727,
+      "inbound_stock_quantity": 9467,
+      "physical_stock_quantity": 9281,
+      "reserved_stock_quantity": 9357,
+      "stock_quantity": 9339
+    },
+    "buyer-id": {
+      "billing_customer_id": 9334,
+      "customer_ref_id": 8871,
+      "order_customer_id": 9418,
+      "order_recipient_id": 9570,
+      "purchaser_at_checkout": 9413
+    },
+    "carrier-tracking": {
+      "carrier_waybill_number": 9693,
+      "return_tracking_number": 9433,
+      "shipment_booking_number": 9364,
+      "shipment_package_number": 9329,
+      "tracking_number": 8966
+    },
+    "shipping-fee": {
+      "buyer_delivery_charge": 9458,
+      "carrier_shipping_fee": 9364,
+      "shipping_fee": 9285,
+      "shipping_fee_ex_tax": 9777,
+      "shipping_list_fee": 9461
+    },
+    "cancellation": {
+      "cancelled_by_request": 9622,
+      "order_cancel_flag": 8921,
+      "order_cancelable": 9528,
+      "order_cancelled": 9760,
+      "order_refund_completed": 9066
+    },
+    "sales-currency": {
+      "billing_currency": 9089,
+      "order_default_currency": 9119,
+      "order_display_currency": 9042,
+      "settled_sale_iso_code": 9528,
+      "transaction_currency": 9096
+    },
+    "split-parent-line": {
+      "line_ref_id": 9278,
+      "origin_detail_key": 9430,
+      "parent_line_index": 9327,
+      "parent_order_id": 9430,
+      "split_line_id": 9486
+    },
+    "inventory-response-at": {
+      "stock_request_at": 9593,
+      "stock_response_at": 9490,
+      "stock_response_due_at": 9326,
+      "stock_response_updated_at": 9044,
+      "stock_status_at": 9037
+    },
+    "manual-handoff-count": {
+      "handoff_total_count": 9231,
+      "manual_handoff_count": 9186,
+      "manual_handoff_failed_count": 9357,
+      "manual_handoff_month_count": 9528,
+      "manual_reentry_count": 8750
+    }
+  },
+  "reranker": {
+    "destination": {
+      "ship_to": 0.754125,
+      "shipping_contact_address": 0.504721,
+      "default_shipping_address": 0.372463,
+      "billing_address": 0.396134
+    },
+    "invoice-total": {
+      "invoice_paid_total": 0.129036,
+      "invoice_total": 0.480554,
+      "invoice_subtotal": 0.169525,
+      "invoice_open_total": 0.045067
+    },
+    "created-at": {
+      "registered_at": 0.79089,
+      "order_created_date": 0.285492,
+      "order_ordered_at": 0.090847,
+      "order_modified_at": 0.037643
+    },
+    "sellable-stock": {
+      "available_to_promise": 0.945893,
+      "inbound_stock_quantity": 0.016016,
+      "reserved_stock_quantity": 0.008053,
+      "stock_quantity": 0.101251
+    },
+    "buyer-id": {
+      "order_recipient_id": 0.531286,
+      "order_customer_id": 0.723099,
+      "purchaser_at_checkout": 0.901808,
+      "billing_customer_id": 0.321932
+    },
+    "carrier-tracking": {
+      "carrier_waybill_number": 0.579488,
+      "return_tracking_number": 0.185749,
+      "shipment_booking_number": 0.102813,
+      "shipment_package_number": 0.301579
+    },
+    "shipping-fee": {
+      "shipping_fee_ex_tax": 0.640602,
+      "shipping_list_fee": 0.067339,
+      "buyer_delivery_charge": 0.869344,
+      "carrier_shipping_fee": 0.049618
+    },
+    "cancellation": {
+      "order_cancelled": 0.979945,
+      "cancelled_by_request": 0.761315,
+      "order_cancelable": 0.084594,
+      "order_refund_completed": 0.026815
+    },
+    "sales-currency": {
+      "settled_sale_iso_code": 0.682069,
+      "order_default_currency": 0.036186,
+      "transaction_currency": 0.051904,
+      "billing_currency": 0.005942
+    },
+    "split-parent-line": {
+      "split_line_id": 0.031415,
+      "origin_detail_key": 0.020722,
+      "parent_order_id": 0.112056,
+      "parent_line_index": 0.048644
+    },
+    "inventory-response-at": {
+      "stock_request_at": 0.569674,
+      "stock_response_at": 0.757345,
+      "stock_response_due_at": 0.137564,
+      "stock_response_updated_at": 0.092674
+    },
+    "manual-handoff-count": {
+      "manual_handoff_month_count": 0.115853,
+      "manual_handoff_failed_count": 0.139711,
+      "handoff_total_count": 0.009974,
+      "manual_handoff_count": 0.287839
+    }
+  }
+}
