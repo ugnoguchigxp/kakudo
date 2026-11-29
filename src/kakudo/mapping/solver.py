@@ -16,9 +16,17 @@ SearchStatus = Literal["optimal", "feasible", "infeasible", "unknown"]
 
 
 @dataclass(frozen=True)
+class ModelConstraint:
+    kind: Literal["required_output", "output_limit", "input_capacity", "dependency", "exclusion"]
+    subjects: tuple[str, ...]
+    limit: int | None = None
+
+
+@dataclass(frozen=True)
 class SearchResult:
     status: SearchStatus
     selection: list[str] | None = None
+    model_constraints: tuple[ModelConstraint, ...] = ()
 
 
 class Solution(Contract):
@@ -30,6 +38,7 @@ class Solution(Contract):
     proof: Proof
     partial: bool
     unconfirmed_evidence: tuple[Evidence, ...]
+    model_constraints: tuple[ModelConstraint, ...] = ()
 
 
 class SolverInconsistency(ValueError):
@@ -41,17 +50,22 @@ class SolverInconsistency(ValueError):
 
 def search(problem: Problem) -> SearchResult:
     deadline = time.monotonic() + problem.experiment.search_ms / 1000
-    if problem.experiment.search_ms == 0:
-        return SearchResult("unknown")
-
     model = cp_model.CpModel()
     variables = {item.id: model.new_bool_var(item.id) for item in problem.candidates}
+    constraints: list[ModelConstraint] = []
     for field in problem.spec.target:
         count = sum(variables[item.id] for item in problem.candidates if field.id in item.outputs)
-        model.add(count == 1 if field.required else count <= (0 if field.excluded else 1))
+        if field.required:
+            model.add(count == 1)
+            constraints.append(ModelConstraint("required_output", (field.id,)))
+        else:
+            limit = 0 if field.excluded else 1
+            model.add(count <= limit)
+            constraints.append(ModelConstraint("output_limit", (field.id,), limit))
     for field, capacity in problem.experiment.capacities.items():
         usages = [variables[item.id] for item in problem.candidates if field in item.inputs]
         model.add(sum(usages) <= min(capacity, len(usages)))
+        constraints.append(ModelConstraint("input_capacity", (field,), capacity))
     for candidate, requirements in problem.experiment.requires.items():
         if candidate in variables:
             for required in requirements:
@@ -59,17 +73,20 @@ def search(problem: Problem) -> SearchResult:
                     model.add_implication(variables[candidate], variables[required])
                 else:
                     model.add(variables[candidate] == 0)
+                constraints.append(ModelConstraint("dependency", (candidate, required)))
     for left, right in problem.experiment.excludes:
         if left in variables and right in variables:
             model.add(variables[left] + variables[right] <= 1)
+            constraints.append(ModelConstraint("exclusion", tuple(sorted((left, right)))))
     model.maximize(sum(item.score * variables[item.id] for item in problem.candidates))
 
     invalid = model.validate()
     if invalid:
         raise ValueError(f"CP-SAT rejected the mapping model: {invalid}")
+    model_constraints = tuple(constraints)
     remaining = deadline - time.monotonic()
     if remaining <= 0:
-        return SearchResult("unknown")
+        return SearchResult("unknown", model_constraints=model_constraints)
     solver = cp_model.CpSolver()
     solver.parameters.num_search_workers = 1
     solver.parameters.random_seed = problem.experiment.seed
@@ -77,11 +94,11 @@ def search(problem: Problem) -> SearchResult:
     status = solver.solve(model)
     if status in (cp_model.OPTIMAL, cp_model.FEASIBLE):
         selection = sorted(key for key, variable in variables.items() if solver.value(variable))
-        return SearchResult("optimal" if status == cp_model.OPTIMAL else "feasible", selection)
+        return SearchResult("optimal" if status == cp_model.OPTIMAL else "feasible", selection, model_constraints)
     if status == cp_model.INFEASIBLE:
-        return SearchResult("infeasible")
+        return SearchResult("infeasible", model_constraints=model_constraints)
     if status == cp_model.UNKNOWN:
-        return SearchResult("unknown")
+        return SearchResult("unknown", model_constraints=model_constraints)
     raise ValueError(f"CP-SAT rejected the mapping model: {solver.status_name(status)}")
 
 
@@ -107,4 +124,5 @@ def solve(problem: Problem) -> Solution:
         status=status, search_status=searched.status, selection=searched.selection,
         score=proof.score, mapping=mapping, proof=proof, partial=bool(unconfirmed_evidence),
         unconfirmed_evidence=tuple(unconfirmed_evidence),
+        model_constraints=searched.model_constraints,
     )

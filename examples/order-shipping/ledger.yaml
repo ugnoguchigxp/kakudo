@@ -29,7 +29,7 @@ entries:
     kind: fact
     author: 設計担当
     recorded_on: 2026-11-20
-    statement: 出荷には配送先が必須で、マスタを参照した場合は照合用の取引先 ID も送る。
+    statement: 出荷には配送先が一つ必要で、照合用の取引先 ID を一つ送れる。マスタを参照した場合はその ID も送る。
     evidence:
       - document: 合成出荷仕様
         location: Shipment.destination と Shipment.customer_id
@@ -44,6 +44,24 @@ entries:
       - document: 合成受注・取引先データ
         location: SAMPLE-01 の配送先と取引先の登録住所
         version: '1'
+
+  - id: F-006
+    kind: fact
+    author: 設計担当
+    recorded_on: 2026-11-29
+    statement: 合成受注では、取引先 ID で参照したマスタ住所が、注文別配送先とは別の項目で渡される。
+    evidence:
+      - document: orders.openapi.yaml
+        location: components.schemas.CustomerAddress
+
+  - id: F-007
+    kind: fact
+    author: 設計担当
+    recorded_on: 2026-11-29
+    statement: 配送先ありの合成受注には空欄でない注文別配送先が必ず入る。空欄の受注はこの入力に含まれない。
+    evidence:
+      - document: orders.openapi.yaml
+        location: components.schemas.OrderWithAddress
 
   - id: H-001
     kind: hypothesis
@@ -108,7 +126,7 @@ entries:
     statement: 注文別配送先の未指定時にマスタ住所を使える条件が分かっていない。
     contact: 出荷業務責任者
     question: 注文別配送先が空の場合、どの注文で取引先マスタの住所を配送先にしてよいか。
-    fallback: マスタ住所を使う案は試作でのみ扱い、本番の採用候補に入れない。
+    fallback: マスタ住所を使う案は試作でのみ扱い、本番の採用候補に入れません。
     depends_on: [F-002, F-004]
 
   - id: M-001
@@ -125,9 +143,9 @@ entries:
     author: 設計担当
     recorded_on: 2026-11-20
     statement: 注文別配送先が空の場合の案として、取引先マスタの住所を配送先に使う。
-    input_fields: [order.customer_id, customer.address]
+    input_fields: [customer.address]
     output_fields: [shipment.destination]
-    depends_on: [F-002, F-003, Q-001]
+    depends_on: [F-002, F-003, F-006, Q-001]
 
   - id: M-003
     kind: candidate
@@ -232,3 +250,39 @@ entries:
       value: 0.5
       unit: 分/件
     replaces: [E-001]
+
+  - id: E-004
+    kind: estimate
+    author: 設計担当
+    recorded_on: 2026-11-29
+    statement: 注文別配送先を渡す変換の実装工数。
+    basis: 合成仕様をもとに、項目の対応と正常系・空欄のテストにかかる時間を見積もった。
+    depends_on: [M-001]
+    low: 1
+    typical: 2
+    high: 3
+    unit: 時間
+
+  - id: E-005
+    kind: estimate
+    author: 設計担当
+    recorded_on: 2026-11-29
+    statement: マスタ住所を使う場合の変換の実装工数。
+    basis: 合成仕様をもとに、マスタ住所を参照する変換と配送先が異なる例のテストを見積もった。
+    depends_on: [M-002]
+    low: 2
+    typical: 4
+    high: 7
+    unit: 時間
+
+  - id: E-006
+    kind: estimate
+    author: 設計担当
+    recorded_on: 2026-11-29
+    statement: 照合用の取引先 ID を渡す変換の実装工数。
+    basis: 合成仕様をもとに、項目の対応と ID のテストにかかる時間を見積もった。
+    depends_on: [M-003]
+    low: 0.5
+    typical: 1
+    high: 2
+    unit: 時間

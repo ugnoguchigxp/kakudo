@@ -36,6 +36,10 @@ def main() -> int:
     reassess = ledger_commands.add_parser("reassess", help="List decisions affected by replaced estimates")
     reassess.add_argument("path", type=Path, help="Assumption ledger YAML file")
     reassess.add_argument("--format", choices=("markdown", "json"), default="markdown", help="Output format")
+    design = commands.add_parser("design", help="Check and solve a connection design")
+    design.add_argument("path", type=Path, help="Connection design JSON file")
+    design.add_argument("--case", help="Case to run instead of the default")
+    design.add_argument("--format", choices=("markdown", "json"), default="markdown", help="Output format")
     args = parser.parse_args()
 
     if args.command is None:
@@ -43,6 +47,17 @@ def main() -> int:
         return 0
 
     try:
+        if args.command == "design":
+            from kakudo.design import run_design
+            from kakudo.design_markdown import render_markdown
+            from kakudo.design_report import build_report
+
+            report = build_report(run_design(args.path, args.case))
+            if args.format == "json":
+                print(json.dumps(report, ensure_ascii=False, indent=2, sort_keys=True, allow_nan=False))
+            else:
+                print(render_markdown(report), end="")
+            return 0
         ledger = load_ledger(args.path)
     except (OSError, ValueError, yaml.YAMLError) as error:
         print(f"{args.path}: {error}", file=sys.stderr)

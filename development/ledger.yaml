@@ -77,3 +77,43 @@ entries:
     recorded_on: 2026-11-29
     statement: CP-SAT が選択を探索し、Z3 は固定した選択の実行可能性と、より良い解の有無を独立に検証する。通し例の候補は手入力し、根拠が未確認なら選択結果を部分案とする。
     depends_on: [C-003, C-004, F-002]
+
+  - id: O-003
+    kind: objective
+    author: Kakudo 開発
+    recorded_on: 2026-11-29
+    statement: 段階 3 で、注文別配送先をどの受注から自動連携できるか、残る確認は何かを、受注・出荷の合成例のレポートから判断できるようにする。
+    depends_on: [D-002]
+
+  - id: C-005
+    kind: constraint
+    author: Kakudo 開発
+    recorded_on: 2026-11-29
+    statement: 段階 3 の合格条件。手入力した候補と台帳を照合し、根拠 ID 付きの JSON と Markdown を CLI から出す。候補不足、意味の未確認、求解状態を個別に示す。採用できる範囲、確認先と質問、判断が変わる条件が本文から分かること。根拠不足、実行不可能、未判定を正解表で検証する。
+    depends_on: [O-003]
+
+  - id: C-006
+    kind: constraint
+    author: Kakudo 開発
+    recorded_on: 2026-11-29
+    statement: 段階 3 の見直し条件。意味が異なる住所の対応が採用可能な案に入った場合は、候補の扱いと制約を修正する。求解に使った制約と台帳を照合し、根拠がない制約と反映できなかった台帳上の制約を示す。
+    depends_on: [O-003]
+
+  - id: F-003
+    kind: fact
+    author: Kakudo 開発
+    recorded_on: 2026-11-29
+    statement: 受注・出荷の CLI で、採用可能な案、未確認の根拠を含む部分案、候補不足、前提を満たせない実行不可能、時間上限による未判定を再現した。ギフト注文には注文別配送先が渡り、マスタ住所を選んだ試作案には確認先と質問が表示された。
+    evidence:
+      - document: examples/order-shipping/expected.json
+        location: 5 ケースの判定、候補、サンプルの配送先
+      - document: tests/test_design.py
+        location: 台帳と選択モデルの照合、CLI の JSON と Markdown の照合
+    supports: [C-005, C-006]
+
+  - id: D-003
+    kind: decision
+    author: Kakudo 開発
+    recorded_on: 2026-11-29
+    statement: 注文別配送先がある受注を先に自動連携する案と、配送先が空欄の受注でマスタ住所を検討する試作案を別の入力仕様で扱う。台帳の仮定は確認事項として表示し、選んだ候補に未確認の根拠があれば部分案とする。
+    depends_on: [C-005, C-006, F-003]

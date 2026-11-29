@@ -1,0 +1,52 @@
+{
+  "address-present": {
+    "adoption": "adoptable",
+    "status": "optimal",
+    "proof": "UNSAT",
+    "score": 200,
+    "selected_candidate_ids": ["M-001", "M-003"],
+    "candidate_shortages": [],
+    "meaning_unconfirmed": [],
+    "destination": "合成ギフト配送先"
+  },
+  "missing-evidence": {
+    "adoption": "partial",
+    "status": "optimal",
+    "proof": "UNSAT",
+    "score": 200,
+    "selected_candidate_ids": ["M-002", "M-003"],
+    "candidate_shortages": [],
+    "meaning_unconfirmed": ["M-002"],
+    "destination": "合成マスタ住所"
+  },
+  "insufficient-candidates": {
+    "adoption": "no_plan",
+    "status": "infeasible",
+    "proof": "UNSAT",
+    "score": null,
+    "selected_candidate_ids": [],
+    "candidate_shortages": ["shipment.destination"],
+    "meaning_unconfirmed": [],
+    "destination": null
+  },
+  "infeasible": {
+    "adoption": "no_plan",
+    "status": "infeasible",
+    "proof": "UNSAT",
+    "score": null,
+    "selected_candidate_ids": [],
+    "candidate_shortages": ["shipment.customer_id"],
+    "meaning_unconfirmed": ["M-002"],
+    "destination": null
+  },
+  "timeout": {
+    "adoption": "no_plan",
+    "status": "unknown",
+    "proof": "UNKNOWN",
+    "score": null,
+    "selected_candidate_ids": [],
+    "candidate_shortages": [],
+    "meaning_unconfirmed": [],
+    "destination": null
+  }
+}

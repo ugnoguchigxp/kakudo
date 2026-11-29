@@ -1,0 +1,22 @@
+{
+  "address-present": {
+    "json": "896a5aed051891c30785309d883aa6d576d4955e4845bd1bda9ee1550c96b6be",
+    "markdown": "5fcf861c1129c4f16c8fcd589761e0fee68ac4785597a2ac30cea2153b08bdcf"
+  },
+  "missing-evidence": {
+    "json": "c1774820c0a9a59b241d022eceba23e2cdb4af823d9d4e67fd9640664fcf7ab9",
+    "markdown": "4627873cd4d9dab4595d86d617a333ee73d280a0cd53181e7d28294e1dfc55cb"
+  },
+  "insufficient-candidates": {
+    "json": "26ed445e2245ca17c70cbede986db09f5cefb7e04560849b25b864db5ffba540",
+    "markdown": "d5f05f027e492c8fd860b6e931762e097d0d6a228374c83bbd79f19170003674"
+  },
+  "infeasible": {
+    "json": "47c3c252b7117d2a562b98ffe89a5300948c3945cda6dc5f17f0163af6bf3cd1",
+    "markdown": "c2d2db088c6f2c324d373325013d575c02c2b10077aecf3d351fd757c58f214c"
+  },
+  "timeout": {
+    "json": "af2aa7edf3cb128f454f45b8a8eda240f408d1c18d07660b82301245a25622f0",
+    "markdown": "8ce36a8e8cd744d63223250651dd2709ac4bfe39462c606a48cc5e951c9bbf94"
+  }
+}

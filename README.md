@@ -57,3 +57,24 @@ Python から `kakudo.mapping.intake.intake` と `normalized_pair` を使い、O
 求解結果には `status`、候補の `selection`、得点と検証結果の `proof` が含まれます。CP-SAT が選択し、Z3 が選択の実行可能性とより良い解の有無を検証します。CP-SAT の最適宣言に反する解、または CP-SAT が解を返さなかった場合の実行可能解を Z3 が見つけると、`SolverInconsistency` が発生します。
 
 Interface Foundry から複製した合成 8 件と正解は [benchmarks/synthetic](benchmarks/synthetic) にあります。コピー元のファイルごとの SHA-256 は `SHA256SUMS` に記録しました。`discovery-diagnostics.json` は移植元で候補を生成した際の診断です。照合では元の候補生成と根拠の扱いを指定し、元の求解状態 `feasible` と検証結果 `UNSAT` の組を Kakudo の `optimal` に対応させています。
+
+## 受注・出荷の通し例
+
+リポジトリのルートで実行します。既定のケースでは、注文別配送先がある受注だけを自動連携する案を出します。`address-present` のギフト注文サンプル（台帳 `F-004` の `SAMPLE-01`）では、注文別配送先とマスタ住所を別の値にしています。
+
+```sh
+uv run --locked kakudo design examples/order-shipping/design.json
+uv run --locked kakudo design examples/order-shipping/design.json --case missing-evidence --format json
+```
+
+| `--case` | 何を確かめるか | 結果 |
+| --- | --- | --- |
+| `address-present` | 注文別配送先がある受注 | その住所を渡す案が採用可能 |
+| `missing-evidence` | 配送先が空欄で、マスタ住所を使える条件が未確認 | 照合用 ID と一緒にマスタ住所を渡す部分案 |
+| `insufficient-candidates` | 配送先が欠けることがあり、代わりの候補がない | 出荷の配送先に候補不足。実行不可能 |
+| `infeasible` | 候補はあるが、旧形式の取引先 ID を出荷へ渡せない | マスタ住所を使うための前提を満たせず、実行不可能 |
+| `timeout` | 探索と検証の時間上限をどちらも 0 ミリ秒にした場合 | 未判定 |
+
+[設計ファイル](examples/order-shipping/design.json)で、入出力の仕様、台帳、手入力した変換式、各ケースに提出する候補を指定します。ファイルへの相対パスは設計ファイルの場所を基準にします。出力は標準出力に書き込みます。設計ファイルの誤りや探索器と検証結果の不整合は、エラーとして通知します。
+
+Markdown の冒頭には決めてほしいことと確認先を載せます。本文には出荷項目の対応、根拠 ID、見送り理由、変換の概算工数、判断を見直す条件が続きます。[正解表](examples/order-shipping/expected.json)は 5 ケースの判定を記録しており、テストでは JSON と Markdown の出力全体も照合します。

@@ -1,0 +1,10 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["shipment.destination"],
+  "properties": {
+    "shipment.destination": {"type": "string", "minLength": 1, "description": "出荷の配送先"},
+    "shipment.customer_id": {"type": "string", "minLength": 1, "description": "出荷の取引先 ID（照合用）"}
+  }
+}

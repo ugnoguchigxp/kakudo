@@ -1,0 +1,102 @@
+{
+  "id": "order-shipping",
+  "title": "受注から出荷への配送先連携",
+  "ledger": "ledger.yaml",
+  "basis": "F-001",
+  "default_case": "address-present",
+  "sources": {
+    "with-address": {
+      "file": "orders.openapi.yaml",
+      "format": "openapi",
+      "operation": {"method": "GET", "path": "/orders/with-address", "message": "response", "status": "200"},
+      "field_basis": {"order.shipping_address": "F-007", "order.customer_id": "F-002", "customer.address": "F-006"}
+    },
+    "optional-address": {
+      "file": "orders.openapi.yaml",
+      "format": "openapi",
+      "operation": {"method": "GET", "path": "/orders/address-optional", "message": "response", "status": "200"},
+      "field_basis": {"order.shipping_address": "F-002", "order.customer_id": "F-002", "customer.address": "F-006"}
+    },
+    "without-address": {
+      "file": "orders.openapi.yaml",
+      "format": "openapi",
+      "operation": {"method": "GET", "path": "/orders/without-address", "message": "response", "status": "200"},
+      "field_basis": {"order.shipping_address": "F-002", "order.customer_id": "F-002", "customer.address": "F-006"}
+    },
+    "numeric-id": {
+      "file": "orders.openapi.yaml",
+      "format": "openapi",
+      "operation": {"method": "GET", "path": "/orders/numeric-customer-id", "message": "response", "status": "200"},
+      "field_basis": {"order.shipping_address": "F-002", "order.customer_id": "F-002", "customer.address": "F-006"}
+    }
+  },
+  "target": {
+    "file": "shipment.schema.json",
+    "field_basis": {"shipment.destination": "F-003", "shipment.customer_id": "F-003"}
+  },
+  "candidates": {
+    "M-001": {
+      "basis": "F-004",
+      "outputs": {"shipment.destination": {"op": "ref", "field": "order.shipping_address"}},
+      "cost_estimate_ids": ["E-004"]
+    },
+    "M-002": {
+      "basis": "Q-001",
+      "outputs": {"shipment.destination": {"op": "ref", "field": "customer.address"}},
+      "cost_estimate_ids": ["E-005"]
+    },
+    "M-003": {
+      "basis": "F-003",
+      "outputs": {"shipment.customer_id": {"op": "ref", "field": "order.customer_id"}},
+      "cost_estimate_ids": ["E-006"]
+    }
+  },
+  "conditions": [
+    {
+      "statement": "注文別配送先が指定された受注では、その住所を使います。ギフト注文ではマスタ住所と配送先が異なるためです。",
+      "ledger_ids": ["F-004", "M-001"]
+    },
+    {
+      "statement": "出荷業務責任者がマスタ住所を使える注文の条件を示し、その注文で照合用の取引先 ID も送れると分かれば、自動連携の対象を見直せます。",
+      "ledger_ids": ["Q-001", "C-003"]
+    }
+  ],
+  "cases": {
+    "address-present": {
+      "source": "with-address",
+      "scope": "注文別配送先が入っている受注。配送先が空欄の受注は現行の手配に戻します。",
+      "decision": "注文別配送先が入っている受注を自動連携の対象にするか決めてください。",
+      "candidates": ["M-001", "M-003"],
+      "samples": [
+        {"order.shipping_address": "合成ギフト配送先", "order.customer_id": "C-TEST-01", "customer.address": "合成マスタ住所"}
+      ]
+    },
+    "missing-evidence": {
+      "source": "without-address",
+      "scope": "注文別配送先が空欄の受注。マスタ住所を使える注文の条件は未確認です。",
+      "decision": "マスタ住所を使う案を試作までとし、配送先が空欄の受注は今の手配のままにするか決めてください。",
+      "candidates": ["M-001", "M-002", "M-003"],
+      "samples": [{"order.customer_id": "C-TEST-01", "customer.address": "合成マスタ住所"}]
+    },
+    "insufficient-candidates": {
+      "source": "optional-address",
+      "scope": "注文別配送先が欠ける受注を含む入力。出荷の配送先として注文別配送先だけを検討します。",
+      "decision": "配送先が保証された受注に絞るか、空欄の受注を手配に回すか決めてください。",
+      "candidates": ["M-001", "M-003"]
+    },
+    "infeasible": {
+      "source": "numeric-id",
+      "scope": "注文別配送先が空欄で、取引先 ID が数値で届く旧形式の受注。出荷側は文字列の ID を受け取ります。",
+      "decision": "旧形式の受注は手配に戻し、取引先 ID の変換方法を確認するか決めてください。",
+      "candidates": ["M-001", "M-002", "M-003"]
+    },
+    "timeout": {
+      "source": "with-address",
+      "scope": "注文別配送先が入っている受注。探索と検証の時間上限を 0 ミリ秒にした確認用ケース。",
+      "decision": "探索と検証の時間を確保して再実行するか決めてください。",
+      "candidates": ["M-001", "M-003"],
+      "search_ms": 0,
+      "verify_ms": 0
+    }
+  }
+}

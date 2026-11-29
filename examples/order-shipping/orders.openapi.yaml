@@ -1,0 +1,109 @@
+openapi: 3.1.0
+info:
+  title: 合成受注の出荷向け入力
+  version: '1'
+paths:
+  /orders/with-address:
+    get:
+      operationId: orderWithAddress
+      responses:
+        '200':
+          description: 空欄でない注文別配送先がある受注
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderWithAddress'
+  /orders/address-optional:
+    get:
+      operationId: orderWithOptionalAddress
+      responses:
+        '200':
+          description: 注文別配送先が欠けている場合がある受注
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderWithOptionalAddress'
+  /orders/without-address:
+    get:
+      operationId: orderWithoutAddress
+      responses:
+        '200':
+          description: 注文別配送先が空欄の受注
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderWithoutAddress'
+  /orders/numeric-customer-id:
+    get:
+      operationId: orderWithNumericCustomerId
+      responses:
+        '200':
+          description: 取引先 ID が数値の旧形式の受注
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderWithNumericCustomerId'
+components:
+  schemas:
+    OrderAddress:
+      type: string
+      minLength: 1
+      description: 注文別配送先
+    CustomerAddress:
+      type: string
+      minLength: 1
+      description: 取引先マスタの登録住所
+    CustomerId:
+      type: string
+      minLength: 1
+      description: 受注の取引先 ID
+    OrderWithAddress:
+      type: object
+      additionalProperties: false
+      required: [order.shipping_address, order.customer_id, customer.address]
+      properties:
+        order.shipping_address:
+          $ref: '#/components/schemas/OrderAddress'
+        order.customer_id:
+          $ref: '#/components/schemas/CustomerId'
+        customer.address:
+          $ref: '#/components/schemas/CustomerAddress'
+    OrderWithOptionalAddress:
+      type: object
+      additionalProperties: false
+      required: [order.customer_id, customer.address]
+      properties:
+        order.shipping_address:
+          $ref: '#/components/schemas/OrderAddress'
+        order.customer_id:
+          $ref: '#/components/schemas/CustomerId'
+        customer.address:
+          $ref: '#/components/schemas/CustomerAddress'
+    OrderWithNumericCustomerId:
+      type: object
+      additionalProperties: false
+      required: [order.customer_id, customer.address]
+      properties:
+        order.shipping_address:
+          type: string
+          const: ''
+          description: 注文別配送先（空欄）
+        order.customer_id:
+          type: integer
+          minimum: 1
+          description: 受注の取引先 ID（旧形式）
+        customer.address:
+          $ref: '#/components/schemas/CustomerAddress'
+    OrderWithoutAddress:
+      type: object
+      additionalProperties: false
+      required: [order.customer_id, customer.address]
+      properties:
+        order.shipping_address:
+          type: string
+          const: ''
+          description: 注文別配送先（空欄）
+        order.customer_id:
+          $ref: '#/components/schemas/CustomerId'
+        customer.address:
+          $ref: '#/components/schemas/CustomerAddress'
