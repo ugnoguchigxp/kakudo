@@ -1,0 +1,84 @@
+{
+  "evidence": {
+    "certainty": "confirmed",
+    "document": "room_key",
+    "location": "/"
+  },
+  "id": "room_key",
+  "samples": [
+    {
+      "reservation_id": 17,
+      "room_no": "07",
+      "wing_code": "W"
+    },
+    {
+      "reservation_id": 17,
+      "room_no": "007",
+      "wing_code": "W"
+    }
+  ],
+  "schema_version": 1,
+  "source": [
+    {
+      "id": "reservation_id",
+      "kind": "integer"
+    },
+    {
+      "id": "wing_code",
+      "kind": "string",
+      "max_length": 1,
+      "min_length": 1
+    },
+    {
+      "id": "room_no",
+      "kind": "string",
+      "max_length": 2,
+      "min_length": 2
+    }
+  ],
+  "target": [
+    {
+      "id": "reservation_id",
+      "kind": "integer"
+    },
+    {
+      "id": "room_key",
+      "kind": "string",
+      "max_length": 4,
+      "min_length": 4
+    },
+    {
+      "excluded": true,
+      "id": "note",
+      "kind": "string",
+      "max_length": 20,
+      "required": false
+    }
+  ],
+  "templates": [
+    {
+      "evidence": {
+        "certainty": "confirmed",
+        "document": "room_key",
+        "location": "/conversion"
+      },
+      "id": "join_room_key",
+      "outputs": {
+        "room_key": {
+          "args": [
+            {
+              "field": "wing_code",
+              "op": "ref"
+            },
+            {
+              "field": "room_no",
+              "op": "ref"
+            }
+          ],
+          "op": "concat",
+          "separator": "-"
+        }
+      }
+    }
+  ]
+}

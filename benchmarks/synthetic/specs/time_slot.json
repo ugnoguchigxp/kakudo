@@ -1,0 +1,78 @@
+{
+  "evidence": {
+    "certainty": "confirmed",
+    "document": "time_slot",
+    "location": "/"
+  },
+  "id": "time_slot",
+  "samples": [
+    {
+      "slot": "09:15/10:45"
+    },
+    {
+      "slot": "09:15"
+    },
+    {
+      "slot": "10:45/09:15"
+    }
+  ],
+  "schema_version": 1,
+  "source": [
+    {
+      "enum": [
+        "09:15/10:45",
+        "12:00/13:30"
+      ],
+      "id": "slot",
+      "kind": "string"
+    }
+  ],
+  "target": [
+    {
+      "id": "start_time",
+      "kind": "string",
+      "max_length": 5,
+      "min_length": 5
+    },
+    {
+      "id": "end_time",
+      "kind": "string",
+      "max_length": 5,
+      "min_length": 5
+    }
+  ],
+  "templates": [
+    {
+      "evidence": {
+        "certainty": "confirmed",
+        "document": "time_slot",
+        "location": "/conversion"
+      },
+      "id": "split_slot",
+      "outputs": {
+        "end_time": {
+          "args": [
+            {
+              "field": "slot",
+              "op": "ref"
+            }
+          ],
+          "index": 1,
+          "op": "split",
+          "separator": "/"
+        },
+        "start_time": {
+          "args": [
+            {
+              "field": "slot",
+              "op": "ref"
+            }
+          ],
+          "index": 0,
+          "op": "split",
+          "separator": "/"
+        }
+      }
+    }
+  ]
+}

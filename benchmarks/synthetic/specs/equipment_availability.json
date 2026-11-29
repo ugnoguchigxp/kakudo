@@ -1,0 +1,99 @@
+{
+  "evidence": {
+    "certainty": "confirmed",
+    "document": "equipment_availability",
+    "location": "/"
+  },
+  "id": "equipment_availability",
+  "relations": [
+    {
+      "left": "allocated",
+      "operator": "le",
+      "right": "total"
+    }
+  ],
+  "samples": [
+    {
+      "allocated": 3,
+      "total": 7
+    },
+    {
+      "allocated": 7,
+      "total": 3
+    }
+  ],
+  "schema_version": 1,
+  "source": [
+    {
+      "id": "total",
+      "kind": "integer",
+      "maximum": 100,
+      "minimum": 0
+    },
+    {
+      "id": "allocated",
+      "kind": "integer",
+      "maximum": 100,
+      "minimum": 0
+    }
+  ],
+  "target": [
+    {
+      "id": "remaining",
+      "kind": "integer",
+      "maximum": 100,
+      "minimum": 0
+    },
+    {
+      "id": "available",
+      "kind": "boolean"
+    }
+  ],
+  "templates": [
+    {
+      "evidence": {
+        "certainty": "confirmed",
+        "document": "equipment_availability",
+        "location": "/conversion"
+      },
+      "id": "availability",
+      "outputs": {
+        "available": {
+          "args": [
+            {
+              "args": [
+                {
+                  "field": "total",
+                  "op": "ref"
+                },
+                {
+                  "field": "allocated",
+                  "op": "ref"
+                }
+              ],
+              "op": "sub"
+            },
+            {
+              "op": "literal",
+              "value": 0
+            }
+          ],
+          "op": "gt"
+        },
+        "remaining": {
+          "args": [
+            {
+              "field": "total",
+              "op": "ref"
+            },
+            {
+              "field": "allocated",
+              "op": "ref"
+            }
+          ],
+          "op": "sub"
+        }
+      }
+    }
+  ]
+}

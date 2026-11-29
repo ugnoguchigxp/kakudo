@@ -1,0 +1,38 @@
+{
+  "diagnostics": [],
+  "policies": {},
+  "proof": "UNSAT",
+  "samples": [
+    {
+      "expected": {
+        "operation": "room_key",
+        "output": {
+          "reservation_id": 17,
+          "room_key": "W-07"
+        }
+      },
+      "input": {
+        "reservation_id": 17,
+        "room_no": "07",
+        "wing_code": "W"
+      }
+    },
+    {
+      "expected": {
+        "error": "input_outside_domain",
+        "location": "/room_no"
+      },
+      "input": {
+        "reservation_id": 17,
+        "room_no": "007",
+        "wing_code": "W"
+      }
+    }
+  ],
+  "score": 199,
+  "selection": [
+    "ref:reservation_id:reservation_id",
+    "template:join_room_key"
+  ],
+  "status": "feasible"
+}

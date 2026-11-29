@@ -1,0 +1,43 @@
+{
+  "evidence": {
+    "certainty": "confirmed",
+    "document": "notification",
+    "location": "/"
+  },
+  "id": "notification",
+  "samples": [
+    {
+      "email": "sample@example.org",
+      "phone": "0000"
+    }
+  ],
+  "schema_version": 1,
+  "source": [
+    {
+      "aliases": [
+        "recipient"
+      ],
+      "id": "email",
+      "kind": "string"
+    },
+    {
+      "aliases": [
+        "recipient"
+      ],
+      "id": "phone",
+      "kind": "string"
+    }
+  ],
+  "target": [
+    {
+      "evidence": {
+        "certainty": "unknown",
+        "document": "notification",
+        "location": "/recipient"
+      },
+      "id": "recipient",
+      "kind": "string",
+      "required": false
+    }
+  ]
+}

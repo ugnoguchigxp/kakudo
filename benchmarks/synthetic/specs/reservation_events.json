@@ -1,0 +1,85 @@
+{
+  "branch_selector": "event",
+  "branches": {
+    "cancellation": "cancel",
+    "confirmation": "confirm"
+  },
+  "capabilities": {
+    "cancel": {
+      "evidence": {
+        "certainty": "unknown",
+        "document": "reservation_events",
+        "location": "/cancel"
+      },
+      "side_effects": true
+    },
+    "confirm": {
+      "deduplication_seconds": 120,
+      "evidence": {
+        "certainty": "confirmed",
+        "document": "reservation_events",
+        "location": "/confirm"
+      },
+      "idempotency_key": "request_key",
+      "result_lookup": true,
+      "side_effects": true
+    }
+  },
+  "evidence": {
+    "certainty": "confirmed",
+    "document": "reservation_events",
+    "location": "/"
+  },
+  "id": "reservation_events",
+  "samples": [
+    {
+      "event": "confirmation",
+      "request_key": "k1",
+      "reservation_id": 17
+    },
+    {
+      "event": "cancellation",
+      "request_key": "k2",
+      "reservation_id": 17
+    }
+  ],
+  "schema_version": 1,
+  "source": [
+    {
+      "enum": [
+        "confirmation",
+        "cancellation"
+      ],
+      "id": "event",
+      "kind": "string"
+    },
+    {
+      "id": "reservation_id",
+      "kind": "integer"
+    },
+    {
+      "id": "request_key",
+      "kind": "string",
+      "max_length": 20,
+      "min_length": 1
+    }
+  ],
+  "target": [
+    {
+      "id": "reservation_id",
+      "kind": "integer"
+    },
+    {
+      "branch": "confirm",
+      "default": true,
+      "id": "confirmed",
+      "kind": "boolean"
+    },
+    {
+      "branch": "cancel",
+      "default": true,
+      "id": "cancelled",
+      "kind": "boolean"
+    }
+  ]
+}

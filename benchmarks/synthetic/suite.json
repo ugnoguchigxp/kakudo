@@ -1,0 +1,46 @@
+{
+  "cases": [
+    {
+      "expected": "expected/facilities.json",
+      "id": "facilities",
+      "spec": "specs/facilities.json"
+    },
+    {
+      "expected": "expected/time_slot.json",
+      "id": "time_slot",
+      "spec": "specs/time_slot.json"
+    },
+    {
+      "expected": "expected/room_key.json",
+      "id": "room_key",
+      "spec": "specs/room_key.json"
+    },
+    {
+      "expected": "expected/equipment_availability.json",
+      "id": "equipment_availability",
+      "spec": "specs/equipment_availability.json"
+    },
+    {
+      "expected": "expected/loan_details.json",
+      "id": "loan_details",
+      "spec": "specs/loan_details.json"
+    },
+    {
+      "expected": "expected/usage_log.json",
+      "id": "usage_log",
+      "spec": "specs/usage_log.json"
+    },
+    {
+      "expected": "expected/reservation_events.json",
+      "id": "reservation_events",
+      "spec": "specs/reservation_events.json"
+    },
+    {
+      "expected": "expected/notification.json",
+      "id": "notification",
+      "spec": "specs/notification.json"
+    }
+  ],
+  "experiment": "experiment.json",
+  "schema_version": 1
+}

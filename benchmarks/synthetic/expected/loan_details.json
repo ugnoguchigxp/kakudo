@@ -1,0 +1,57 @@
+{
+  "diagnostics": [],
+  "policies": {},
+  "proof": "UNSAT",
+  "samples": [
+    {
+      "expected": {
+        "operation": "loan_details",
+        "output": {
+          "items": [
+            {
+              "equipment_code": "E17"
+            },
+            {
+              "equipment_code": "E28"
+            }
+          ],
+          "loan_id": 42
+        }
+      },
+      "input": {
+        "items": [
+          {
+            "equipment_code": "E17"
+          },
+          {
+            "equipment_code": "E28"
+          }
+        ],
+        "loan_id": 42
+      }
+    },
+    {
+      "expected": {
+        "error": "duplicate_record_key",
+        "location": "/items/1"
+      },
+      "input": {
+        "items": [
+          {
+            "equipment_code": "E17"
+          },
+          {
+            "equipment_code": "E17"
+          }
+        ],
+        "loan_id": 42
+      }
+    }
+  ],
+  "score": 200,
+  "selection": [
+    "ref:equipment_code:equipment_code",
+    "ref:loan_id:loan_id"
+  ],
+  "status": "feasible"
+}

@@ -1,0 +1,58 @@
+{
+  "evidence": {
+    "certainty": "confirmed",
+    "document": "facilities",
+    "location": "/"
+  },
+  "id": "facilities",
+  "samples": [
+    {
+      "capacity": 12,
+      "facility_code": "R07"
+    },
+    {
+      "capacity": 81,
+      "facility_code": "R07"
+    }
+  ],
+  "schema_version": 1,
+  "source": [
+    {
+      "aliases": [
+        "room_id"
+      ],
+      "id": "facility_code",
+      "kind": "string",
+      "max_length": 3,
+      "min_length": 3
+    },
+    {
+      "id": "capacity",
+      "kind": "integer",
+      "maximum": 80,
+      "minimum": 1
+    }
+  ],
+  "target": [
+    {
+      "id": "room_id",
+      "kind": "string",
+      "max_length": 3,
+      "min_length": 3
+    },
+    {
+      "id": "capacity",
+      "kind": "integer",
+      "maximum": 80,
+      "minimum": 1
+    },
+    {
+      "default": "open",
+      "enum": [
+        "open"
+      ],
+      "id": "status",
+      "kind": "string"
+    }
+  ]
+}

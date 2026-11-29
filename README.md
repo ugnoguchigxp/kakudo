@@ -47,3 +47,13 @@ uv run --locked kakudo ledger reassess examples/order-shipping/ledger.yaml --for
 - 推定を実測で置き換えるときは、元の推定を残して `status: replaced` にし、新しい事実の `replaces` に元の ID を記録します。再評価を終えるときも、元の判断を残し、新しい ID の判断から同じ方法で置き換えます。
 
 段階 1 の合格条件と見直し条件は、[Kakudo 自身の台帳](development/ledger.yaml)に記録しています。
+
+## インターフェースの取り込みと求解
+
+Python から `kakudo.mapping.intake.intake` と `normalized_pair` を使い、OpenAPI 3.1 の操作・入出力や JSON Schema 2020-12 の対応範囲を正規化できます。数値の単位はスキーマの `x-unit` で宣言し、変換式の `scale` に倍率と変換後の単位を指定します。
+
+`SpecPair.templates` に手入力したマッピング候補を `build_problem(spec, experiment)` で検査し、`solve(problem)` で選択します。候補の `ledger_id` に台帳の `M-` ID、根拠の `ledger_id` に台帳の根拠 ID を指定できます。型や単位などの検査に通った要確認候補を選ぶと、結果の `partial` が `true` になります。
+
+求解結果には `status`、候補の `selection`、得点と検証結果の `proof` が含まれます。CP-SAT が選択し、Z3 が選択の実行可能性とより良い解の有無を検証します。CP-SAT の最適宣言に反する解、または CP-SAT が解を返さなかった場合の実行可能解を Z3 が見つけると、`SolverInconsistency` が発生します。
+
+Interface Foundry から複製した合成 8 件と正解は [benchmarks/synthetic](benchmarks/synthetic) にあります。コピー元のファイルごとの SHA-256 は `SHA256SUMS` に記録しました。`discovery-diagnostics.json` は移植元で候補を生成した際の診断です。照合では元の候補生成と根拠の扱いを指定し、元の求解状態 `feasible` と検証結果 `UNSAT` の組を Kakudo の `optimal` に対応させています。

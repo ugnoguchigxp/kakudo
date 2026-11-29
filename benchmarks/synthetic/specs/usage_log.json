@@ -1,0 +1,102 @@
+{
+  "evidence": {
+    "certainty": "confirmed",
+    "document": "usage_log",
+    "location": "/"
+  },
+  "id": "usage_log",
+  "samples": [
+    {
+      "duration_seconds": 3660,
+      "kind": "G"
+    },
+    {
+      "duration_seconds": 3660,
+      "kind": "?"
+    },
+    {
+      "duration_seconds": 61,
+      "kind": "G"
+    }
+  ],
+  "schema_version": 1,
+  "source": [
+    {
+      "enum": [
+        "G",
+        "S"
+      ],
+      "id": "kind",
+      "kind": "string"
+    },
+    {
+      "id": "duration_seconds",
+      "kind": "integer",
+      "maximum": 36000,
+      "minimum": 0,
+      "multiple_of": 60
+    }
+  ],
+  "target": [
+    {
+      "enum": [
+        "group",
+        "single"
+      ],
+      "id": "usage_kind",
+      "kind": "string"
+    },
+    {
+      "id": "duration_minutes",
+      "kind": "integer",
+      "maximum": 600,
+      "minimum": 0
+    }
+  ],
+  "templates": [
+    {
+      "evidence": {
+        "certainty": "confirmed",
+        "document": "usage_log",
+        "location": "/conversion"
+      },
+      "id": "usage_code",
+      "outputs": {
+        "usage_kind": {
+          "args": [
+            {
+              "field": "kind",
+              "op": "ref"
+            }
+          ],
+          "op": "lookup",
+          "table": {
+            "G": "group",
+            "S": "single"
+          }
+        }
+      }
+    },
+    {
+      "evidence": {
+        "certainty": "confirmed",
+        "document": "usage_log",
+        "location": "/conversion"
+      },
+      "id": "seconds_to_minutes",
+      "outputs": {
+        "duration_minutes": {
+          "args": [
+            {
+              "field": "duration_seconds",
+              "op": "ref"
+            }
+          ],
+          "factor": "1/60",
+          "kind": "integer",
+          "op": "scale"
+        }
+      }
+    }
+  ]
+}

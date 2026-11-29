@@ -1,0 +1,43 @@
+{
+  "equipment_availability": [],
+  "facilities": [],
+  "loan_details": [],
+  "notification": [
+    {
+      "code": "candidate_rejected",
+      "detail": "recipient: target_meaning_unconfirmed",
+      "subject": "ref:recipient:email"
+    },
+    {
+      "code": "candidate_rejected",
+      "detail": "recipient: target_meaning_unconfirmed",
+      "subject": "ref:recipient:phone"
+    },
+    {
+      "code": "specification_gap",
+      "detail": "",
+      "subject": "recipient"
+    }
+  ],
+  "reservation_events": [],
+  "room_key": [
+    {
+      "code": "candidate_rejected",
+      "detail": "room_key: output_may_be_too_short",
+      "subject": "ref:room_key:room_no"
+    }
+  ],
+  "time_slot": [],
+  "usage_log": [
+    {
+      "code": "candidate_rejected",
+      "detail": "duration_minutes: output_above_maximum",
+      "subject": "ref:duration_minutes:duration_seconds"
+    },
+    {
+      "code": "candidate_rejected",
+      "detail": "usage_kind: output_value_outside_domain",
+      "subject": "ref:usage_kind:kind"
+    }
+  ]
+}

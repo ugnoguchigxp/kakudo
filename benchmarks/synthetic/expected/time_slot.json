@@ -1,0 +1,42 @@
+{
+  "diagnostics": [],
+  "policies": {},
+  "proof": "UNSAT",
+  "samples": [
+    {
+      "expected": {
+        "operation": "time_slot",
+        "output": {
+          "end_time": "10:45",
+          "start_time": "09:15"
+        }
+      },
+      "input": {
+        "slot": "09:15/10:45"
+      }
+    },
+    {
+      "expected": {
+        "error": "input_outside_domain",
+        "location": "/slot"
+      },
+      "input": {
+        "slot": "09:15"
+      }
+    },
+    {
+      "expected": {
+        "error": "input_outside_domain",
+        "location": "/slot"
+      },
+      "input": {
+        "slot": "10:45/09:15"
+      }
+    }
+  ],
+  "score": 198,
+  "selection": [
+    "template:split_slot"
+  ],
+  "status": "feasible"
+}

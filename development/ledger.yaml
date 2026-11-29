@@ -37,3 +37,43 @@ entries:
     recorded_on: 2026-11-29
     statement: 段階 1 の台帳にマッピング候補の種別を設け、容量・候補間の依存と排他・仮定の扱いを制約の項目に記録する。
     depends_on: [C-001, C-002, F-001]
+
+  - id: O-002
+    kind: objective
+    author: Kakudo 開発
+    recorded_on: 2026-11-29
+    statement: 段階 2 で OpenAPI と JSON Schema の取り込み、候補の検査、CP-SAT による選択、Z3 による独立検証を Kakudo 単体で実行できるようにする。
+    depends_on: [D-001]
+
+  - id: C-003
+    kind: constraint
+    author: Kakudo 開発
+    recorded_on: 2026-11-29
+    statement: 段階 2 の合格条件。複製元のハッシュを残し、合成 8 件の得点、求解状態、検証結果、サンプル変換、診断を元の正解に照合する。同点の選択は得点で比べる。低い得点の解と制約違反の解は独立検証で検出する。
+    depends_on: [O-002]
+
+  - id: C-004
+    kind: constraint
+    author: Kakudo 開発
+    recorded_on: 2026-11-29
+    statement: 段階 2 の見直し条件。移植元との不一致は探索器の違いと移植の誤りを切り分ける。根拠が未確認の候補を要確認として残す挙動は照合から除外し、新しい合成例で確認する。
+    depends_on: [O-002]
+
+  - id: F-002
+    kind: fact
+    author: Kakudo 開発
+    recorded_on: 2026-11-29
+    statement: Interface Foundry の合成 8 件で、得点、求解状態、Z3 の検証結果、サンプル変換、診断が一致した。独立検証は低得点の実行可能解と制約違反を見つけ、別の合成例では未確認候補を含む選択を部分案と判定した。
+    evidence:
+      - document: tests/test_mapping_benchmark.py
+        location: 複製ファイルの SHA-256 と合成 8 件の照合
+      - document: tests/test_mapping_solver.py
+        location: 低得点の解、制約違反、探索結果との不整合および未確認候補の検証
+    supports: [C-003, C-004]
+
+  - id: D-002
+    kind: decision
+    author: Kakudo 開発
+    recorded_on: 2026-11-29
+    statement: CP-SAT が選択を探索し、Z3 は固定した選択の実行可能性と、より良い解の有無を独立に検証する。通し例の候補は手入力し、根拠が未確認なら選択結果を部分案とする。
+    depends_on: [C-003, C-004, F-002]

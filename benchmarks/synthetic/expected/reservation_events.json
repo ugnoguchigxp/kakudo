@@ -1,0 +1,45 @@
+{
+  "diagnostics": [],
+  "policies": {
+    "cancel": "hold",
+    "confirm": "retry_with_same_key_and_payload"
+  },
+  "proof": "UNSAT",
+  "samples": [
+    {
+      "expected": {
+        "operation": "confirm",
+        "output": {
+          "confirmed": true,
+          "reservation_id": 17
+        }
+      },
+      "input": {
+        "event": "confirmation",
+        "request_key": "k1",
+        "reservation_id": 17
+      }
+    },
+    {
+      "expected": {
+        "operation": "cancel",
+        "output": {
+          "cancelled": true,
+          "reservation_id": 17
+        }
+      },
+      "input": {
+        "event": "cancellation",
+        "request_key": "k2",
+        "reservation_id": 17
+      }
+    }
+  ],
+  "score": 300,
+  "selection": [
+    "default:cancelled",
+    "default:confirmed",
+    "ref:reservation_id:reservation_id"
+  ],
+  "status": "feasible"
+}

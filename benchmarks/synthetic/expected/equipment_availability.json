@@ -1,0 +1,35 @@
+{
+  "diagnostics": [],
+  "policies": {},
+  "proof": "UNSAT",
+  "samples": [
+    {
+      "expected": {
+        "operation": "equipment_availability",
+        "output": {
+          "available": true,
+          "remaining": 4
+        }
+      },
+      "input": {
+        "allocated": 3,
+        "total": 7
+      }
+    },
+    {
+      "expected": {
+        "error": "input_relation_failed",
+        "location": "/allocated"
+      },
+      "input": {
+        "allocated": 7,
+        "total": 3
+      }
+    }
+  ],
+  "score": 197,
+  "selection": [
+    "template:availability"
+  ],
+  "status": "feasible"
+}

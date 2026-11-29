@@ -1,0 +1,38 @@
+{
+  "diagnostics": [],
+  "policies": {},
+  "proof": "UNSAT",
+  "samples": [
+    {
+      "expected": {
+        "operation": "facilities",
+        "output": {
+          "capacity": 12,
+          "room_id": "R07",
+          "status": "open"
+        }
+      },
+      "input": {
+        "capacity": 12,
+        "facility_code": "R07"
+      }
+    },
+    {
+      "expected": {
+        "error": "input_outside_domain",
+        "location": "/capacity"
+      },
+      "input": {
+        "capacity": 81,
+        "facility_code": "R07"
+      }
+    }
+  ],
+  "score": 300,
+  "selection": [
+    "default:status",
+    "ref:capacity:capacity",
+    "ref:room_id:facility_code"
+  ],
+  "status": "feasible"
+}

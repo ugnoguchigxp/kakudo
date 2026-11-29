@@ -1,0 +1,72 @@
+{
+  "evidence": {
+    "certainty": "confirmed",
+    "document": "loan_details",
+    "location": "/"
+  },
+  "groups": [
+    {
+      "id": "items",
+      "maximum": 20,
+      "minimum": 1,
+      "source_keys": [
+        "equipment_code"
+      ],
+      "target_keys": [
+        "equipment_code"
+      ]
+    }
+  ],
+  "id": "loan_details",
+  "samples": [
+    {
+      "items": [
+        {
+          "equipment_code": "E17"
+        },
+        {
+          "equipment_code": "E28"
+        }
+      ],
+      "loan_id": 42
+    },
+    {
+      "items": [
+        {
+          "equipment_code": "E17"
+        },
+        {
+          "equipment_code": "E17"
+        }
+      ],
+      "loan_id": 42
+    }
+  ],
+  "schema_version": 1,
+  "source": [
+    {
+      "id": "loan_id",
+      "kind": "integer"
+    },
+    {
+      "group": "items",
+      "id": "equipment_code",
+      "kind": "string",
+      "max_length": 10,
+      "min_length": 1
+    }
+  ],
+  "target": [
+    {
+      "id": "loan_id",
+      "kind": "integer"
+    },
+    {
+      "group": "items",
+      "id": "equipment_code",
+      "kind": "string",
+      "max_length": 10,
+      "min_length": 1
+    }
+  ]
+}

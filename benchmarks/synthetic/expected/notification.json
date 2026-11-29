@@ -1,0 +1,25 @@
+{
+  "diagnostics": [
+    [
+      "specification_gap",
+      "recipient"
+    ]
+  ],
+  "policies": {},
+  "proof": "UNSAT",
+  "samples": [
+    {
+      "expected": {
+        "operation": "notification",
+        "output": {}
+      },
+      "input": {
+        "email": "sample@example.org",
+        "phone": "0000"
+      }
+    }
+  ],
+  "score": 0,
+  "selection": [],
+  "status": "feasible"
+}

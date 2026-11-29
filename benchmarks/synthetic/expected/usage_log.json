@@ -1,0 +1,46 @@
+{
+  "diagnostics": [],
+  "policies": {},
+  "proof": "UNSAT",
+  "samples": [
+    {
+      "expected": {
+        "operation": "usage_log",
+        "output": {
+          "duration_minutes": 61,
+          "usage_kind": "group"
+        }
+      },
+      "input": {
+        "duration_seconds": 3660,
+        "kind": "G"
+      }
+    },
+    {
+      "expected": {
+        "error": "input_outside_domain",
+        "location": "/kind"
+      },
+      "input": {
+        "duration_seconds": 3660,
+        "kind": "?"
+      }
+    },
+    {
+      "expected": {
+        "error": "input_outside_domain",
+        "location": "/duration_seconds"
+      },
+      "input": {
+        "duration_seconds": 61,
+        "kind": "G"
+      }
+    }
+  ],
+  "score": 198,
+  "selection": [
+    "template:seconds_to_minutes",
+    "template:usage_code"
+  ],
+  "status": "feasible"
+}
