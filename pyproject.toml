@@ -1,0 +1,27 @@
+[build-system]
+requires = ["uv_build>=0.9.17,<0.10"]
+build-backend = "uv_build"
+
+[project]
+name = "kakudo"
+version = "0.1.0"
+description = "Design and compare interface mappings with traceable assumptions"
+readme = "README.md"
+requires-python = ">=3.11"
+license = "MIT"
+license-files = ["LICENSE"]
+dependencies = [
+    "ortools>=9.12,<10",
+    "pydantic>=2.10,<3",
+    "pyyaml>=6,<7",
+    "z3-solver>=4.13,<6",
+]
+
+[project.scripts]
+kakudo = "kakudo.__main__:main"
+
+[dependency-groups]
+dev = ["pytest>=8,<10"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
