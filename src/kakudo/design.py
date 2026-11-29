@@ -10,7 +10,7 @@ from typing import Annotated, TypeVar
 from pydantic import Field
 
 from .design_constraints import ConstraintPlan, prepare_constraints
-from .ledger import Candidate, CandidateId, Constraint, EntryId, Estimate, Fact, LedgerEntry, Question, Text, load_ledger
+from .ledger import Candidate, CandidateId, Constraint, EntryId, Estimate, Fact, LedgerEntry, Question, QuestionId, Text, load_ledger
 from .mapping.dsl import references
 from .mapping.intake import Intake, OperationSelector, SourceFormat, intake, normalized_pair
 from .mapping.jsonio import load_json
@@ -49,6 +49,11 @@ class DesignCase(Contract):
     verify_ms: Nonnegative = 1000
 
 
+class QuestionCosts(Contract):
+    confirmation_estimate_ids: Annotated[list[EntryId], Field(min_length=1)]
+    rework_estimate_ids: Annotated[list[EntryId], Field(min_length=1)]
+
+
 class DesignFile(Contract):
     id: Name
     title: Text
@@ -60,6 +65,7 @@ class DesignFile(Contract):
     conditions: list[ChangeCondition]
     default_case: Name
     cases: dict[Name, DesignCase]
+    question_costs: dict[QuestionId, QuestionCosts] = Field(default_factory=dict)
 
 
 @dataclass(frozen=True)

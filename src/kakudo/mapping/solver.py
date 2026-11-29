@@ -17,7 +17,7 @@ SearchStatus = Literal["optimal", "feasible", "infeasible", "unknown"]
 
 @dataclass(frozen=True)
 class ModelConstraint:
-    kind: Literal["required_output", "output_limit", "input_capacity", "dependency", "exclusion"]
+    kind: Literal["required_output", "output_limit", "input_capacity", "dependency", "exclusion", "fixed_candidate"]
     subjects: tuple[str, ...]
     limit: int | None = None
 
@@ -78,6 +78,11 @@ def search(problem: Problem) -> SearchResult:
         if left in variables and right in variables:
             model.add(variables[left] + variables[right] <= 1)
             constraints.append(ModelConstraint("exclusion", tuple(sorted((left, right)))))
+    for candidate in problem.fixed_candidates:
+        if candidate not in variables:
+            raise ValueError(f"cannot fix an unchecked candidate: {candidate}")
+        model.add(variables[candidate] == 1)
+        constraints.append(ModelConstraint("fixed_candidate", (candidate,)))
     model.maximize(sum(item.score * variables[item.id] for item in problem.candidates))
 
     invalid = model.validate()

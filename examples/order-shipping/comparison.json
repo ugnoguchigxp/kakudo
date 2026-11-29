@@ -1,0 +1,73 @@
+{
+  "id": "order-shipping-comparison",
+  "title": "配送先が空欄の受注で使う住所の比較",
+  "ledger": "ledger.yaml",
+  "basis": "F-001",
+  "default_case": "blank-address-options",
+  "sources": {
+    "confirmed-addresses": {
+      "file": "confirmed-addresses.schema.json",
+      "field_basis": {
+        "order.shipping_address": "F-002", "order.customer_id": "F-002", "order.confirmed_shipping_address": "F-008",
+        "dispatch.address_area": "F-009", "dispatch.address_line": "F-009",
+        "customer.address_area": "F-006", "customer.address_line": "F-006"
+      }
+    }
+  },
+  "target": {
+    "file": "shipment.schema.json",
+    "field_basis": {"shipment.destination": "F-003", "shipment.customer_id": "F-003"}
+  },
+  "candidates": {
+    "M-003": {
+      "basis": "F-003",
+      "outputs": {"shipment.customer_id": {"op": "ref", "field": "order.customer_id"}},
+      "cost_estimate_ids": ["E-006"]
+    },
+    "M-004": {
+      "basis": "F-008",
+      "outputs": {"shipment.destination": {"op": "ref", "field": "order.confirmed_shipping_address"}},
+      "cost_estimate_ids": ["E-007"]
+    },
+    "M-005": {
+      "basis": "F-009",
+      "outputs": {
+        "shipment.destination": {"op": "concat", "args": [
+          {"op": "ref", "field": "dispatch.address_area"}, {"op": "ref", "field": "dispatch.address_line"}
+        ]}
+      },
+      "cost_estimate_ids": ["E-008"]
+    },
+    "M-006": {
+      "basis": "Q-001",
+      "outputs": {
+        "shipment.destination": {"op": "concat", "args": [
+          {"op": "ref", "field": "customer.address_area"}, {"op": "ref", "field": "customer.address_line"}
+        ]},
+        "shipment.customer_id": {"op": "ref", "field": "order.customer_id"}
+      },
+      "cost_estimate_ids": ["E-009", "E-006"]
+    }
+  },
+  "question_costs": {
+    "Q-001": {"confirmation_estimate_ids": ["E-010"], "rework_estimate_ids": ["E-011"]}
+  },
+  "conditions": [
+    {"statement": "注文担当と出荷窓口が、それぞれ注文にひも付く配送先を確認できる受注を対象にします。", "ledger_ids": ["F-008", "F-009"]},
+    {"statement": "マスタ住所を使える条件を出荷業務責任者に確認するまでは、マスタ住所の案は試作に限ります。", "ledger_ids": ["Q-001"]}
+  ],
+  "cases": {
+    "blank-address-options": {
+      "source": "confirmed-addresses",
+      "scope": "注文別配送先が空欄で、注文担当と出荷窓口の両方が配送先を個別に確認できる合成受注。",
+      "decision": "確認済みの配送先をどちらから取り込むか決めてください。",
+      "candidates": ["M-003", "M-004", "M-005", "M-006"],
+      "samples": [{
+        "order.customer_id": "C-TEST-04",
+        "order.confirmed_shipping_address": "合成出荷配送先",
+        "dispatch.address_area": "合成出荷", "dispatch.address_line": "配送先",
+        "customer.address_area": "合成登録", "customer.address_line": "住所"
+      }]
+    }
+  }
+}

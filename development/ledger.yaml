@@ -117,3 +117,43 @@ entries:
     recorded_on: 2026-11-29
     statement: 注文別配送先がある受注を先に自動連携する案と、配送先が空欄の受注でマスタ住所を検討する試作案を別の入力仕様で扱う。台帳の仮定は確認事項として表示し、選んだ候補に未確認の根拠があれば部分案とする。
     depends_on: [C-005, C-006, F-003]
+
+  - id: O-004
+    kind: objective
+    author: Kakudo 開発
+    recorded_on: 2026-11-29
+    statement: 段階 4 で、同じ受注を扱う接続案を台帳の見積もりで比べ、採用順位が入れ替わる値と次に測る項目を示す。
+    depends_on: [D-003]
+
+  - id: C-007
+    kind: constraint
+    author: Kakudo 開発
+    recorded_on: 2026-11-29
+    statement: 段階 4 の合格条件。最適解と争点の候補を固定した解を、実装工数・確認工数・手戻り見込みの合計で比べる。全項目を一斉に動かす比較と一項目ずつ動かす比較を出す。少なくとも一つ順位が入れ替わり、その推定を実測で置き換えると判断が再評価に出ること。
+    depends_on: [O-004]
+
+  - id: C-008
+    kind: constraint
+    author: Kakudo 開発
+    recorded_on: 2026-11-29
+    statement: 段階 4 の見直し条件。順位の入れ替わりを台帳の項目で説明できなければ、費用の定義を見直す。求解の得点式を保ち、要確認の部分案は費用の順位が上がっても採用順位には入れない。
+    depends_on: [O-004]
+
+  - id: F-004
+    kind: fact
+    author: Kakudo 開発
+    recorded_on: 2026-11-29
+    statement: 受注・出荷の合成例では、ほかを標準値に固定すると E-007 が 7 時間で採用可能な 2 案が同額になる。合成の実測 8 時間で E-007 を置き換えると出荷窓口側の案が安くなり、判断 D-004 が再評価に出る。
+    evidence:
+      - document: examples/order-shipping/comparison.json
+        location: 配送先が空欄の受注を扱う 3 案と確認・手戻り費用の参照
+      - document: tests/test_comparison.py
+        location: 争点を固定した解の検証、順位の境目、実測による再評価
+    supports: [C-007, C-008]
+
+  - id: D-004
+    kind: decision
+    author: Kakudo 開発
+    recorded_on: 2026-11-29
+    statement: 候補を選ぶ得点は維持する。解が出た後で台帳の実装工数、確認工数、手戻り見込みを合計し、採用可能な案の順位と部分案を含む費用順位を表示する。
+    depends_on: [C-007, C-008, F-004]

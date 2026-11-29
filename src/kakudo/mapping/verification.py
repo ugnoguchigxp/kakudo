@@ -53,6 +53,10 @@ class Encoding:
         for left, right in problem.experiment.excludes:
             if left in self.variables and right in self.variables:
                 self.solver.add(z3.Not(z3.And(self.variables[left], self.variables[right])))
+        for candidate in problem.fixed_candidates:
+            if candidate not in self.variables:
+                raise ValueError(f"cannot fix an unchecked candidate: {candidate}")
+            self.solver.add(self.variables[candidate])
 
     def total(self, contributions):
         return z3.Sum([self.zero, *(z3.If(self.variables[key], weight, 0) for key, weight in contributions)])

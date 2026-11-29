@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "order.customer_id", "order.confirmed_shipping_address",
+    "dispatch.address_area", "dispatch.address_line", "customer.address_area", "customer.address_line"
+  ],
+  "properties": {
+    "order.shipping_address": {"type": "string", "const": "", "description": "注文別配送先（空欄）"},
+    "order.customer_id": {"type": "string", "minLength": 1, "description": "受注の取引先 ID"},
+    "order.confirmed_shipping_address": {"type": "string", "minLength": 1, "description": "注文担当が確認した配送先"},
+    "dispatch.address_area": {"type": "string", "minLength": 1, "description": "出荷窓口が確認した配送先の地域"},
+    "dispatch.address_line": {"type": "string", "minLength": 1, "description": "出荷窓口が確認した配送先の番地以降"},
+    "customer.address_area": {"type": "string", "minLength": 1, "description": "マスタ住所の地域"},
+    "customer.address_line": {"type": "string", "minLength": 1, "description": "マスタ住所の番地以降"}
+  }
+}

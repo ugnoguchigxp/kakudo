@@ -72,7 +72,7 @@ def test_closing_question_does_not_make_a_mapping_approved_without_updated_basis
     ledger_path = example_copy.with_name("ledger.yaml")
     ledger = ledger_path.read_text(encoding="utf-8").replace("    kind: question\n", "    kind: question\n    status: replaced\n")
     ledger_path.write_text(ledger + """
-  - id: F-008
+  - id: F-010
     kind: fact
     author: 出荷業務責任者
     recorded_on: 2026-11-29

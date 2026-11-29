@@ -60,12 +60,22 @@ class Problem(Contract):
     diagnostics: list[Diagnostic]
     pruned: list[str] = Constraint(default_factory=list)
     include_unconfirmed: bool
+    fixed_candidates: tuple[str, ...] = ()
 
 
 def problem_identity(problem: Problem) -> str:
     payload = document(problem)
     del payload["id"]
     return digest(payload)
+
+
+def require_candidate(problem: Problem, candidate_id: str) -> Problem:
+    """Compare an alternative while retaining the original score and constraints."""
+    if not any(candidate.id == candidate_id for candidate in problem.candidates):
+        raise ValueError(f"cannot fix an unchecked candidate: {candidate_id}")
+    fixed = tuple(sorted({*problem.fixed_candidates, candidate_id}))
+    constrained = problem.model_copy(update={"fixed_candidates": fixed})
+    return constrained.model_copy(update={"id": problem_identity(constrained)})
 
 
 def _terms(field: Field) -> set[str]:
@@ -336,6 +346,8 @@ def validate_selection(problem: Problem, selection: list[str]) -> tuple[int, dic
     chosen = set(selection)
     if len(chosen) != len(selection) or chosen - candidates.keys():
         raise ValueError("selection contains duplicated or unknown candidate IDs")
+    if not chosen.issuperset(problem.fixed_candidates):
+        raise ValueError("selection is missing a fixed candidate")
     outputs: dict[str, Expression] = {}
     usage: dict[str, int] = {}
     score = 0

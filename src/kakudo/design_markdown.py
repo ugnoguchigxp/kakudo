@@ -1,5 +1,7 @@
 """Render a connection design report for operations staff."""
 
+from .comparison_cost import SCENARIOS
+
 SOLVE_STATUS = {"optimal": "最適", "feasible": "実行可能", "infeasible": "実行不可能", "unknown": "未判定"}
 ADOPTION = {
     "adoptable": "この対象範囲で採用可能です。",
@@ -12,7 +14,10 @@ MODEL_RULE = {
     "input_capacity": "入力項目を使える回数",
     "dependency": "候補の前提",
     "exclusion": "同時に選べない候補",
+    "fixed_candidate": "比較のため固定した候補",
 }
+COMPARISON_ADOPTION = {"adoptable": "採用可能", "partial": "部分案", "review_required": "根拠の再確認が必要"}
+COST_LABELS = {"implementation": "実装", "confirmation": "確認", "rework": "手戻り見込み"}
 
 
 def _ids(ids: list[str]) -> str:
@@ -28,6 +33,71 @@ def _table(headers: list[str], rows: list[list[str]]) -> list[str]:
 
 def _range(row: dict) -> str:
     return f"標準 {row['typical']} {row['unit']}（{row['low']}〜{row['high']} {row['unit']}）"
+
+
+def _comparison(comparison: dict, candidates: list[dict]) -> list[str]:
+    if comparison["status"] == "base_not_optimal":
+        return ["元の案の最適性を確認できていないため、費用の比較は保留です。"]
+
+    names = {
+        plan["id"]: "と".join(f"`{id_}`" for id_ in plan["selected_candidate_ids"])
+        for plan in comparison["plans"]
+    }
+    statements = {row["id"]: row["statement"].removesuffix("。") for row in candidates}
+    ranks = {scenario: {entry["plan_id"]: entry for entry in comparison["rankings"][scenario]} for scenario in SCENARIOS}
+    rows, breakdown = [], []
+    for plan in comparison["plans"]:
+        id_ = plan["id"]
+        name = names[id_]
+        amounts = plan["cost"]["scenarios"]
+        totals = []
+        adoption_ranks = []
+        for scenario in SCENARIOS:
+            ranked = ranks[scenario].get(id_, {})
+            amount = amounts[scenario]
+            total = f"{amount['total']} {plan['cost']['unit']}" if amount is not None else "—"
+            if ranked:
+                total += f"（費用 {ranked['cost_rank']} 位）"
+            totals.append(total)
+            adoption_ranks.append(str(ranked.get("adoption_rank") or "—"))
+        required_ids = sorted({row["candidate_id"] for row in plan["mapping"] if row["required"]})
+        summary = "、".join(statements[candidate_id] for candidate_id in required_ids)
+        label = f"{summary}（{name}）" if summary else name
+        rows.append([label, COMPARISON_ADOPTION[plan["adoption"]], str(plan["solve"]["score"]),
+                     *totals, "／".join(adoption_ranks)])
+        typical = amounts["typical"]
+        if typical is not None:
+            parts = []
+            for category, label in COST_LABELS.items():
+                ids = [item["ledger_id"] for item in plan["cost"]["items"] if item["category"] == category]
+                if ids:
+                    parts.append(f"{label} {typical[category]} {plan['cost']['unit']}{_ids(ids)}")
+            breakdown.append(f"- {name} の標準値は{'、'.join(parts)}です。")
+        breakdown.extend(f"- {name} の費用は順位に含めていません。{issue}" for issue in plan["cost"]["issues"])
+
+    lines = ["得点で求めた案を、見積もりの工数で比べます。少なめ・標準・多めでは、すべての見積もりを一斉に動かします。"
+             "採用順位は採用可能な案の間で付けます。", ""]
+    lines.extend(_table(["候補", "採否", "得点", "少なめ", "標準", "多め", "採用順位（左と同じ順）"], rows))
+    if comparison["status"] == "insufficient_costs_or_plans":
+        lines.extend(["", "同じ単位で費用を比べられる案が 2 件以上そろっていません。"])
+    if breakdown:
+        lines.extend(["", *breakdown])
+    for trial in comparison["fixed_trials"]:
+        if trial["plan_id"] is None:
+            lines.append(f"- `{trial['fixed_candidate_id']}` を固定した結果は{SOLVE_STATUS[trial['status']]}です。")
+    if comparison["next_measurements"]:
+        lines.extend(["", "### 次に測る項目", "", "ほかの見積もりは標準のまま、一項目ずつ動かした結果です。", ""])
+    for item in comparison["next_measurements"]:
+        ids = _ids(item["review_decision_ids"])
+        lines.append(f"- `{item['estimate_id']}` {item['statement']}見積もり幅は {item['low']}〜{item['high']} {item['unit']}です。")
+        if ids:
+            lines.append(f"  実測で置き換えたら、対応する判断を見直します{ids}。")
+        for crossing in item["crossings"]:
+            group = "採用順位" if crossing["affects_adoption_rank"] else "費用順位"
+            below, above = names[crossing["below"]], names[crossing["above"]]
+            lines.append(f"  - {group}は **{crossing['value']} {item['unit']}** が境目です。"
+                         f"下回ると {below}、上回ると {above} の案が安く、境目では両案とも {crossing['equal_total']} {item['unit']}です。")
+    return lines
 
 
 def render_markdown(report: dict) -> str:
@@ -53,6 +123,8 @@ def render_markdown(report: dict) -> str:
             questions.append(f"- {question['contact']}と確認結果を照合し、候補の根拠を更新してください。{_ids([question['id']])}")
     if questions:
         section("確認してほしいこと", questions)
+    if "comparison" in report:
+        section("推定の幅で比べる", _comparison(report["comparison"], report["candidates"]))
 
     if report["mapping"]:
         section("出荷に渡す項目", _table(["出荷項目", "元の項目", "候補と根拠"], [
@@ -97,8 +169,8 @@ def render_markdown(report: dict) -> str:
             for row in report["basis"]
         ])
 
-    cost = report["cost"]
-    if report["selected_candidate_ids"]:
+    cost = report.get("cost")
+    if cost is not None and report["selected_candidate_ids"]:
         totals = [f"見積もった変換の実装工数は、{_range(total)}です。" for total in cost["totals"]]
         estimates = [f"- `{item['id']}` {item['statement']}{_range(item)}。" for item in cost["estimates"]]
         if cost["missing_candidate_ids"]:

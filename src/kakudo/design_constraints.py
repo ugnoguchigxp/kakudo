@@ -63,6 +63,10 @@ def audit_constraints(plan: ConstraintPlan, spec: SpecPair, encoded: tuple[Model
             evidence = target_evidence[model_rule.subjects[0]]
             if evidence.ledger_id in active_facts:
                 ids.append(evidence.ledger_id)
+        elif model_rule.kind == "fixed_candidate":
+            candidate_id = model_rule.subjects[0].removeprefix("template:")
+            if candidate_id in checked_ids:
+                ids.append(candidate_id)
         modeled.append({**asdict(model_rule), "ledger_ids": ids, "status": "applied" if ids else "missing_ledger_basis"})
 
     ledger = []

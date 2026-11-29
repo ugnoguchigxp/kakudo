@@ -77,7 +77,7 @@ def run_cli(*args: str | Path) -> subprocess.CompletedProcess[str]:
 def test_cli_validates_the_example_and_reports_the_expected_paths():
     validated = run_cli("ledger", "validate", EXAMPLE)
     assert (validated.returncode, validated.stderr) == (0, "")
-    assert validated.stdout == "台帳を検証しました（30 件）。\n"
+    assert validated.stdout == "台帳を検証しました（42 件）。\n"
 
     reported = run_cli("ledger", "reassess", EXAMPLE, "--format", "json")
     assert (reported.returncode, reported.stderr) == (0, "")

@@ -286,3 +286,122 @@ entries:
     typical: 1
     high: 2
     unit: 時間
+
+  - id: F-008
+    kind: fact
+    author: 設計担当
+    recorded_on: 2026-11-29
+    statement: 合成例では、注文担当が配送先を確認して注文にひも付けた住所を取り込める。
+    evidence:
+      - document: confirmed-addresses.schema.json
+        location: /properties/order.confirmed_shipping_address
+
+  - id: F-009
+    kind: fact
+    author: 設計担当
+    recorded_on: 2026-11-29
+    statement: 合成例では、出荷窓口が同じ注文について確認した配送先を、地域と番地以降の二項目で取り込める。
+    evidence:
+      - document: confirmed-addresses.schema.json
+        location: /properties/dispatch.address_area と /properties/dispatch.address_line
+
+  - id: M-004
+    kind: candidate
+    author: 設計担当
+    recorded_on: 2026-11-29
+    statement: 注文担当が確認した配送先を使う。
+    input_fields: [order.confirmed_shipping_address]
+    output_fields: [shipment.destination]
+    depends_on: [F-003, F-008]
+
+  - id: M-005
+    kind: candidate
+    author: 設計担当
+    recorded_on: 2026-11-29
+    statement: 出荷窓口が確認した配送先の二項目をつないで使う。
+    input_fields: [dispatch.address_area, dispatch.address_line]
+    output_fields: [shipment.destination]
+    depends_on: [F-003, F-009]
+
+  - id: M-006
+    kind: candidate
+    author: 設計担当
+    recorded_on: 2026-11-29
+    statement: マスタ住所の二項目をつないで、照合用の取引先 ID と一緒に渡す。
+    input_fields: [customer.address_area, customer.address_line, order.customer_id]
+    output_fields: [shipment.destination, shipment.customer_id]
+    depends_on: [F-003, F-006, Q-001, C-005]
+
+  - id: E-007
+    kind: estimate
+    author: 設計担当
+    recorded_on: 2026-11-29
+    statement: 注文担当が確認した配送先を取り込む変換の実装工数。
+    basis: 項目の追加と注文へのひも付けを試作規模で見積もった。受注側で既存の入力を再利用できるかで工数に幅がある。
+    depends_on: [M-004]
+    low: 2
+    typical: 5
+    high: 11
+    unit: 時間
+
+  - id: E-008
+    kind: estimate
+    author: 設計担当
+    recorded_on: 2026-11-29
+    statement: 出荷窓口が確認した配送先を取り込む変換の実装工数。
+    basis: 出荷窓口との項目合わせ、住所の連結、試験にかかる時間を見積もった。
+    depends_on: [M-005]
+    low: 5
+    typical: 7
+    high: 9
+    unit: 時間
+
+  - id: E-009
+    kind: estimate
+    author: 設計担当
+    recorded_on: 2026-11-29
+    statement: 分割されたマスタ住所を使う変換の実装工数。
+    basis: マスタの既存項目の連結と、住所を取り違えやすい試験ケースの確認を見積もった。
+    depends_on: [M-006]
+    low: 1
+    typical: 2
+    high: 4
+    unit: 時間
+
+  - id: E-010
+    kind: estimate
+    author: 設計担当
+    recorded_on: 2026-11-29
+    statement: マスタ住所を使える注文の条件を確認する工数。
+    basis: 出荷業務責任者への確認と、条件が異なる合成注文の確認にかかる時間を見積もった。
+    depends_on: [Q-001]
+    low: 1
+    typical: 2
+    high: 3
+    unit: 時間
+
+  - id: E-011
+    kind: estimate
+    author: 設計担当
+    recorded_on: 2026-11-29
+    statement: マスタ住所を確認前に使い始めた場合の手戻りの見込み。
+    basis: 住所の取り違えが起きる可能性と、注文照会・データ訂正・再試験にかかる時間を織り込んだ合成例の見積もり。
+    depends_on: [Q-001, F-004]
+    low: 2
+    typical: 5
+    high: 9
+    unit: 時間
+
+  - id: D-004
+    kind: decision
+    author: 設計担当
+    recorded_on: 2026-11-29
+    statement: 標準の実装工数を使い、注文担当が確認した配送先を取り込む案を先に検討する。
+    depends_on: [M-004, M-005, E-007, E-008]
+
+  - id: D-005
+    kind: decision
+    author: 設計担当
+    recorded_on: 2026-11-29
+    statement: マスタ住所は、出荷業務責任者への確認と手戻りの見込みを含めて試作の順位を比べる。
+    depends_on: [M-006, E-009, E-010, E-011]

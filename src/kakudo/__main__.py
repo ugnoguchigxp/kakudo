@@ -40,6 +40,7 @@ def main() -> int:
     design.add_argument("path", type=Path, help="Connection design JSON file")
     design.add_argument("--case", help="Case to run instead of the default")
     design.add_argument("--format", choices=("markdown", "json"), default="markdown", help="Output format")
+    design.add_argument("--compare", action="store_true", help="Compare disputed mappings and estimate ranges")
     args = parser.parse_args()
 
     if args.command is None:
@@ -52,7 +53,13 @@ def main() -> int:
             from kakudo.design_markdown import render_markdown
             from kakudo.design_report import build_report
 
-            report = build_report(run_design(args.path, args.case))
+            run = run_design(args.path, args.case)
+            report = build_report(run)
+            if args.compare:
+                from kakudo.comparison import compare
+
+                report["comparison"] = compare(run, report)
+                report.pop("cost")
             if args.format == "json":
                 print(json.dumps(report, ensure_ascii=False, indent=2, sort_keys=True, allow_nan=False))
             else:
