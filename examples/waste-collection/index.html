@@ -1,0 +1,232 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="地形と収集量から、ごみ収集車のルートと積載リスクを試算する Kakudo のデモ。">
+  <title>ごみ収集ルート | Kakudo</title>
+  <link rel="stylesheet" href="styles.css">
+  <script defer src="town.js"></script>
+  <script defer src="routing.js"></script>
+  <script defer src="terrain-map.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <header class="masthead">
+    <div class="page-width masthead-inner">
+      <div class="brand"><span class="brand-mark" aria-hidden="true"></span>Kakudo</div>
+      <div class="header-actions">
+        <span class="dataset-label">架空の町・合成データ</span>
+        <button class="reset-button" id="reset" type="button">初期条件に戻す</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="page-width">
+    <div class="page-intro">
+      <div>
+        <h1>ごみ収集ルートシミュレーター</h1>
+        <p>地域の集積スポットを回り、車両の積載上限に合わせてごみ集積場に戻ります。</p>
+      </div>
+      <div class="presets" role="group" aria-label="条件のプリセット">
+        <button type="button" data-preset="standard" aria-pressed="true">標準</button>
+        <button type="button" data-preset="hill" aria-pressed="false">高い丘</button>
+        <button type="button" data-preset="pond" aria-pressed="false">大きな池</button>
+        <button type="button" data-preset="demand" aria-pressed="false">ごみ量増加</button>
+      </div>
+    </div>
+
+    <noscript><p class="noscript">試算にはブラウザの JavaScript を有効にしてください。</p></noscript>
+
+    <div class="workspace">
+      <aside class="panel settings" aria-labelledby="settings-heading">
+        <div class="settings-title">
+          <h2 id="settings-heading">シミュレーション条件</h2>
+        </div>
+
+        <div class="tabs" role="tablist" aria-label="条件の種類">
+          <button type="button" role="tab" id="tab-terrain" aria-selected="true" aria-controls="terrain">地形</button>
+          <button type="button" role="tab" id="tab-demand" aria-selected="false" aria-controls="demand" tabindex="-1">収集量</button>
+          <button type="button" role="tab" id="tab-vehicle" aria-selected="false" aria-controls="vehicle" tabindex="-1">車両・運行</button>
+        </div>
+
+        <div class="fields" id="terrain" role="tabpanel" aria-labelledby="tab-terrain">
+          <div class="field">
+            <div class="field-label"><label for="hillHeight">丘の高さ</label><output for="hillHeight"></output></div>
+            <input type="range" id="hillHeight" data-unit="m">
+          </div>
+          <div class="field">
+            <div class="field-label"><label for="reserveRadius">保全区域の半径</label><output for="reserveRadius"></output></div>
+            <input type="range" id="reserveRadius" data-unit="m" aria-describedby="reserve-hint">
+            <p class="field-hint" id="reserve-hint">丘の中心に住宅や道路を置けない区域を設定します。</p>
+          </div>
+          <div class="field">
+            <div class="field-label"><label for="pondRadius">池の半径</label><output for="pondRadius"></output></div>
+            <input type="range" id="pondRadius" data-unit="m">
+          </div>
+          <div class="field">
+            <div class="field-label"><label for="maxGrade">車両が通れる最大勾配</label><output for="maxGrade"></output></div>
+            <input type="range" id="maxGrade" data-unit="%">
+          </div>
+
+          <div class="position-fields">
+            <h3>地形の位置</h3>
+            <div class="position-buttons" role="group" aria-label="地図で移動する地形">
+              <button type="button" data-place="hill" aria-pressed="false"><span class="swatch reserve" aria-hidden="true"></span>丘を移動</button>
+              <button type="button" data-place="pond" aria-pressed="false"><span class="swatch water" aria-hidden="true"></span>池を移動</button>
+            </div>
+            <details class="coordinates">
+              <summary>座標で指定</summary>
+              <p class="field-hint">地図の左上を原点とした位置（m）。</p>
+              <div class="coordinate-grid">
+                <label for="hillX">丘の X<input type="number" id="hillX"></label>
+                <label for="hillY">丘の Y<input type="number" id="hillY"></label>
+                <label for="pondX">池の X<input type="number" id="pondX"></label>
+                <label for="pondY">池の Y<input type="number" id="pondY"></label>
+              </div>
+            </details>
+          </div>
+        </div>
+
+        <div class="fields" id="demand" role="tabpanel" aria-labelledby="tab-demand" hidden>
+          <div class="field">
+            <div class="field-label"><label for="dailyKg">1世帯あたりの1日排出量</label><output for="dailyKg"></output></div>
+            <input type="range" id="dailyKg" data-unit="kg">
+          </div>
+          <div class="field">
+            <div class="field-label"><label for="householdPercent">町の世帯数の倍率</label><output for="householdPercent"></output></div>
+            <input type="range" id="householdPercent" data-unit="%">
+          </div>
+          <div class="field">
+            <div class="field-label"><label for="intervalDays">収集間隔</label><output for="intervalDays"></output></div>
+            <input type="range" id="intervalDays" data-unit="日">
+          </div>
+          <div class="field">
+            <div class="field-label"><label for="fluctuation">日ごとの増減幅</label><output for="fluctuation"></output></div>
+            <input type="range" id="fluctuation" data-unit="%" data-prefix="±">
+          </div>
+          <div class="estimate-note">
+            <p id="fermi"></p>
+            <p id="demand-range"></p>
+          </div>
+        </div>
+
+        <div class="fields" id="vehicle" role="tabpanel" aria-labelledby="tab-vehicle" hidden>
+          <div class="field">
+            <div class="field-label"><label for="capacityKg">車両の積載上限</label><output for="capacityKg"></output></div>
+            <input type="range" id="capacityKg" data-unit="kg">
+          </div>
+          <div class="field">
+            <div class="field-label"><label for="riskLimit">許容する追加往復リスク</label><output for="riskLimit"></output></div>
+            <input type="range" id="riskLimit" data-unit="%" aria-describedby="risk-hint">
+            <p class="field-hint" id="risk-hint">予定した便で運び切れず、追加の荷下ろしが必要になる確率です。</p>
+          </div>
+          <div class="field">
+            <div class="field-label"><label for="maxTrips">計画できる最大往復回数</label><output for="maxTrips"></output></div>
+            <input type="range" id="maxTrips" data-unit="回">
+          </div>
+          <fieldset class="priority">
+            <legend>優先する指標</legend>
+            <div class="priority-options">
+              <label><input type="radio" name="priority" value="time" checked><span>所要時間</span></label>
+              <label><input type="radio" name="priority" value="distance"><span>走行距離</span></label>
+            </div>
+          </fieldset>
+        </div>
+
+        <details class="method">
+          <summary>仮定と計算方法</summary>
+          <dl>
+            <dt>収集量のフェルミ推定 <span>E-001〜003</span></dt>
+            <dd>住宅を近くの集積スポットに割り当て、世帯数 × 1日の排出量 × 収集間隔で見積もります。池や保全区域に重なる住宅を除きます。</dd>
+            <dt>モンテカルロ試算 <span>E-004</span></dt>
+            <dd>町全体に共通する日変動と、地区ごとの変動を 3 対 1 で混ぜ、同じ乱数で 2,048 日分を試算します。</dd>
+            <dt>巡回と荷下ろし <span>C-001〜003・O-001</span></dt>
+            <dd>標準のごみ量が車両の積載上限に収まるように便を分けます。各便は集積場から空荷で出発し、戻って荷下ろしします。</dd>
+          </dl>
+          <a href="ledger.yaml">仮定台帳を開く（YAML）</a>
+        </details>
+      </aside>
+
+      <section class="metrics" aria-label="試算結果">
+        <div class="metric coverage-metric" id="coverage-metric">
+          <p class="metric-label">集積スポット</p>
+          <p class="metric-value"><span id="covered-spots">—</span><small id="target-spots"></small></p>
+          <p class="metric-note" id="household-coverage">対象の世帯数</p>
+        </div>
+        <div class="metric">
+          <p class="metric-label">収集便数</p>
+          <p class="metric-value"><span id="trip-count">—</span> <small>往復</small></p>
+          <p class="metric-note" id="capacity-note"></p>
+        </div>
+        <div class="metric">
+          <p class="metric-label">概算所要時間</p>
+          <p class="metric-value"><span id="duration">—</span> <small>分</small></p>
+          <p class="metric-note" id="travel-note"></p>
+        </div>
+        <div class="metric">
+          <p class="metric-label">推定収集量</p>
+          <p class="metric-value"><span id="demand-total">—</span> <small>t</small></p>
+          <p class="metric-note">対象世帯の中央値</p>
+        </div>
+        <div class="metric risk-metric" id="risk-metric">
+          <p class="metric-label">追加往復リスク</p>
+          <p class="metric-value"><span id="risk">—</span> <small>%</small></p>
+          <p class="metric-note" id="risk-limit">1日の許容値と比較</p>
+        </div>
+      </section>
+
+      <section class="panel map-panel" aria-labelledby="map-heading">
+        <div class="panel-heading map-heading">
+          <div>
+            <h2 id="map-heading">青葉町の収集マップ</h2>
+            <p id="map-meta"></p>
+          </div>
+          <span class="route-state" id="route-state" role="status">計算中</span>
+        </div>
+        <div class="map-trip-controls" id="map-trips" role="group" aria-label="地図で強調する収集便" hidden></div>
+        <div class="map-surface" id="map-surface">
+          <canvas id="map-canvas" aria-hidden="true"></canvas>
+          <div class="terrain-label hill-label" id="hill-label" aria-hidden="true"></div>
+          <div class="terrain-label pond-label" id="pond-label" aria-hidden="true">あおば池</div>
+          <div class="map-compass" aria-hidden="true">N<span></span></div>
+          <div class="map-scale" aria-hidden="true"><span>200 m</span></div>
+          <div id="map-markers"></div>
+          <p class="map-placement-tip" id="map-placement-tip" hidden></p>
+        </div>
+        <div class="map-footer">
+          <ul class="map-legend" aria-label="地図の凡例">
+            <li><span class="swatch route" aria-hidden="true"></span>走行ルート</li>
+            <li><span class="swatch spot" aria-hidden="true"></span>集積スポット</li>
+            <li><span class="swatch missed" aria-hidden="true"></span>収集に行けないスポット</li>
+            <li><span class="swatch depot" aria-hidden="true"></span>ごみ集積場</li>
+            <li><span class="swatch reserve" aria-hidden="true"></span>住宅・通行不可</li>
+            <li><span class="swatch water" aria-hidden="true"></span>池</li>
+            <li><span class="swatch grade" aria-hidden="true"></span>勾配で通行不可</li>
+          </ul>
+          <p class="map-note" id="map-note" role="status"></p>
+        </div>
+      </section>
+
+      <div class="results-details">
+        <section class="panel itinerary" aria-labelledby="itinerary-heading">
+          <div class="panel-heading">
+            <h2 id="itinerary-heading">便ごとの収集順と積載</h2>
+            <p id="plan-description"></p>
+          </div>
+          <div id="trip-list"></div>
+        </section>
+
+        <section class="panel risk-panel" aria-labelledby="risk-heading">
+          <div class="panel-heading">
+            <h2 id="risk-heading">1便に集まるごみの量</h2>
+            <p>各日で最もごみ量が多い便を集計。上限を超える日は追加の荷下ろしが必要です。</p>
+          </div>
+          <div id="risk-chart"></div>
+          <p class="risk-comparison" id="risk-comparison" hidden></p>
+        </section>
+      </div>
+    </div>
+  </main>
+</body>
+</html>

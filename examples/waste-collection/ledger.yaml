@@ -1,0 +1,89 @@
+# 青葉町の合成シナリオ。台帳の値はデモの初期条件を記録する。
+entries:
+  - id: F-001
+    kind: fact
+    author: デモ設計
+    recorded_on: 2026-12-03
+    statement: 青葉町の合成道路網には、ごみ集積場が左下に1か所、住宅地に集積スポットが35か所ある。各住宅を、面する道路から近い集積スポットに割り当てる。
+    evidence:
+      - document: town.js
+        location: GRID、DEPOT、SPOTS、layout
+
+  - id: E-001
+    kind: estimate
+    author: デモ設計
+    recorded_on: 2026-12-03
+    statement: 収集エリアに住む世帯数の倍率。
+    basis: 住宅1棟に1〜3世帯を割り当てる。地形と重なる住宅を除き、道路ごとに集計した世帯数に倍率を掛けて四捨五入し、担当の集積スポットに計上する。
+    low: 25
+    typical: 100
+    high: 180
+    unit: '%'
+
+  - id: E-002
+    kind: estimate
+    author: デモ設計
+    recorded_on: 2026-12-03
+    statement: 1世帯が1日に出すごみの重量。
+    basis: ごみ重量を世帯数から概算するために設定した合成値。各世帯に共通の値を使う。
+    low: 0.2
+    typical: 0.9
+    high: 2
+    unit: kg/世帯/日
+
+  - id: E-003
+    kind: estimate
+    author: デモ設計
+    recorded_on: 2026-12-03
+    statement: ごみを集める間隔。
+    basis: 収集する重量は、前回の収集からの日数に比例すると仮定する。
+    low: 1
+    typical: 3
+    high: 7
+    unit: 日
+
+  - id: E-004
+    kind: estimate
+    author: デモ設計
+    recorded_on: 2026-12-03
+    statement: 標準重量を中心とする日ごとの増減幅。
+    basis: 合成の三角分布で試算する。町全体で共有する変動に75%、地区に固有の変動に25%の重みを付け、入力の増減幅を掛ける。
+    low: 0
+    typical: 30
+    high: 80
+    unit: '%'
+
+  - id: C-001
+    kind: constraint
+    author: デモ設計
+    recorded_on: 2026-12-03
+    statement: 池か丘の保全区域に触れる道路と、最大勾配の設定を超える道路を閉じる。建物が池か保全区域と重なる世帯を対象から外す。集積場から担当の集積スポットへ行けない世帯は、収集計画の対象数に残す。
+    depends_on: [F-001]
+
+  - id: C-002
+    kind: constraint
+    author: デモ設計
+    recorded_on: 2026-12-03
+    statement: 車両1台で集積スポットを巡る。各便は左下のごみ集積場を空荷で出発し、同じ場所に戻って荷下ろしする。1回の荷下ろしは4分とし、既定では1日に4往復まで計画できる。
+    depends_on: [F-001, C-001]
+
+  - id: C-003
+    kind: constraint
+    author: デモ設計
+    recorded_on: 2026-12-03
+    statement: 各便の標準積載量を車両の積載上限以下にする。2,048日の試算で、予定の便だけでは運び切れず追加の荷下ろしが必要な日の割合を許容値以下にする。既定の積載上限は1,000 kg、許容値は15%。
+    depends_on: [E-001, E-002, E-003, E-004, C-002]
+
+  - id: O-001
+    kind: objective
+    author: デモ設計
+    recorded_on: 2026-12-03
+    statement: 集積スポットの巡回順と便の分け方を比較し、積載とリスクの制約を満たす案から所要時間または走行距離が最小のものを選ぶ。同値の場合はもう一方の指標で比べる。
+    depends_on: [C-001, C-002, C-003]
+
+  - id: D-001
+    kind: decision
+    author: デモ設計
+    recorded_on: 2026-12-03
+    statement: 標準条件では集積スポット35か所・821世帯分を、積載上限1,000 kgの車両で3往復して運ぶ。
+    depends_on: [O-001]
