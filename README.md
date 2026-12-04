@@ -1,6 +1,6 @@
 # Kakudo
 
-根拠をたどりながら、曖昧な業務課題を設計案にするプロジェクトです。システム間の項目マッピングを設計・比較する Python ライブラリと CLI、およびごみ収集ルートのブラウザデモを収録しています。
+根拠をたどりながら、曖昧な業務課題を設計案にするプロジェクトです。システム間の項目マッピングを設計・比較する Python ライブラリと CLI、およびブラウザで動くシミュレーションデモを収録しています。
 
 ## 開発環境
 
@@ -40,6 +40,10 @@ uv run --locked python examples/waste-collection/sync_ledger.py --check
 ## 輸出コンテナ積付けのデモ
 
 [デモの HTML](examples/container-shipping/index.html) をブラウザで開くと、10工場が生産する20品目をトラック・鉄道で名古屋港倉庫に集め、4仕向地へ輸出する計画を試算できます。国内便、入出庫、輸出コンテナへの積付けに加え、現地在庫・日次使用量と船便所要日数から不足日と補充の出港期限を求めます。[操作方法と試算の前提](examples/container-shipping/README.md)
+
+## 教室の冷房のデモ
+
+[デモの HTML](examples/classroom-cooling/index.html) では、通常運転と予冷を許可した最適化運転を、授業中の室温・最大電力・総消費電力量で比較できます。外気の最高気温、授業時間、午後の電力上限を切り替えられます。[PyTorchで任意条件を計算する方法](examples/classroom-cooling/README.md)
 
 ## 仮定台帳
 
