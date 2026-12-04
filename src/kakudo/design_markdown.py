@@ -35,6 +35,13 @@ def _range(row: dict) -> str:
     return f"標準 {row['typical']} {row['unit']}（{row['low']}〜{row['high']} {row['unit']}）"
 
 
+def _sample_errors(samples: list[dict]) -> list[str]:
+    return [
+        f"サンプル {index} の `{sample['result']['location']}` で変換に失敗しました（`{sample['result']['error']}`）。"
+        for index, sample in enumerate(samples, 1) if "error" in sample["result"]
+    ]
+
+
 def _comparison(comparison: dict, candidates: list[dict]) -> list[str]:
     if comparison["status"] == "base_not_optimal":
         return ["元の案の最適性を確認できていないため、費用の比較は保留です。"]
@@ -74,6 +81,7 @@ def _comparison(comparison: dict, candidates: list[dict]) -> list[str]:
                     parts.append(f"{label} {typical[category]} {plan['cost']['unit']}{_ids(ids)}")
             breakdown.append(f"- {name} の標準値は{'、'.join(parts)}です。")
         breakdown.extend(f"- {name} の費用は順位に含めていません。{issue}" for issue in plan["cost"]["issues"])
+        breakdown.extend(f"- {name} の{error}" for error in _sample_errors(plan["samples"]))
 
     lines = ["得点で求めた案を、見積もりの工数で比べます。少なめ・標準・多めでは、すべての見積もりを一斉に動かします。"
              "採用順位は採用可能な案の間で付けます。", ""]
@@ -103,8 +111,11 @@ def _comparison(comparison: dict, candidates: list[dict]) -> list[str]:
 def render_markdown(report: dict) -> str:
     solve = report["solve"]
     adoption = ADOPTION.get(report["adoption"])
+    sample_errors = _sample_errors(report["samples"])
     if adoption is None:
         adoption = "判定が出るまで採用を保留してください。" if solve["status"] == "unknown" else "この条件で採用できる案はありません。"
+    elif sample_errors:
+        adoption = "サンプルの変換失敗を確認するまで、採用を保留してください。"
     lines = [
         f"# {report['title']}", "", f"**決めてほしいこと** {report['decision']}", "",
         f"{adoption.removesuffix('。')}{_ids(report['selected_candidate_ids'])}。", "", f"**対象** {report['scope']}",
@@ -112,6 +123,9 @@ def render_markdown(report: dict) -> str:
 
     def section(title: str, items: list[str]) -> None:
         lines.extend(["", f"## {title}", "", *items])
+
+    if sample_errors:
+        section("サンプル変換のエラー", [f"- {error}" for error in sample_errors])
 
     questions = []
     for question in report["confirmations"]:
@@ -131,7 +145,7 @@ def render_markdown(report: dict) -> str:
         ] or ["項目の検査に通る候補がありませんでした。"])
 
     if report["mapping"]:
-        section("出荷に渡す項目", _table(["出荷項目", "元の項目", "候補と根拠"], [
+        section("出力する項目", _table(["出力項目", "元の項目", "候補と根拠"], [
             [row["label"], "、".join(item["label"] for item in row["inputs"]) or "固定値・計算値",
              f"`{row['candidate_id']}`{_ids(row['ledger_ids'])}"]
             for row in report["mapping"]

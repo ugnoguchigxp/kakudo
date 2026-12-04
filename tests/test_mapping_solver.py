@@ -88,6 +88,21 @@ def test_no_solution_and_timeout_have_distinct_statuses():
     assert unverified.proof.status == "UNKNOWN"
 
 
+def test_optimum_can_be_verified_with_many_tied_candidates():
+    target = [Field(id=f"output_{i}", kind="string") for i in range(25)]
+    source = [Field(id=f"input_{i}_{choice}", kind="string") for i in range(25) for choice in range(3)]
+    templates = [
+        Template(id=f"map_{i}_{choice}", evidence=BASIS,
+                 outputs={field.id: Expression(op="ref", field=source[i * 3 + choice].id)})
+        for i, field in enumerate(target) for choice in range(3)
+    ]
+    spec = SpecPair(id="tied_candidates", evidence=BASIS, source=source, target=target, templates=templates)
+
+    result = solver.solve(build_problem(spec, Experiment()))
+    assert result.status == "optimal" and result.proof.status == "UNSAT"
+    assert result.proof.lower_bound == result.proof.upper_bound == 2500
+
+
 def test_feasible_search_can_return_a_solution_with_an_improvement_witness(monkeypatch):
     monkeypatch.setattr(solver, "search", lambda _: solver.SearchResult("feasible", ["template:low"]))
     result = solver.solve(mapping_problem())

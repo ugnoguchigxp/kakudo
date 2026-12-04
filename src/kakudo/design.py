@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-import json
 from dataclasses import dataclass, replace
+from decimal import Decimal
 from pathlib import Path
 from typing import Annotated, TypeVar
 
@@ -13,7 +13,7 @@ from .design_constraints import ConstraintPlan, prepare_constraints
 from .ledger import Candidate, CandidateId, Constraint, EntryId, Estimate, Fact, LedgerEntry, Question, QuestionId, Text, load_ledger
 from .mapping.dsl import references
 from .mapping.intake import Intake, OperationSelector, SourceFormat, intake, normalized_pair
-from .mapping.jsonio import load_json
+from .mapping.jsonio import decode_json
 from .mapping.models import Contract, Evidence, Expression, Name, Nonnegative, SpecPair, Template
 from .mapping.problem import Problem, build_problem
 from .mapping.solver import Solution, solve
@@ -156,8 +156,18 @@ def _templates(design: DesignFile, case: DesignCase, entries: dict[str, LedgerEn
     return templates
 
 
+def load_design(path: Path) -> DesignFile:
+    raw = path.read_text(encoding="utf-8")
+    exact = decode_json(raw, path.name, parse_float=Decimal)
+    design = DesignFile.model_validate_json(raw)
+    # Keep the original decimal digits after validating the design's JSON structure.
+    for id_, case in design.cases.items():
+        case.samples = exact["cases"][id_].get("samples", [])
+    return design
+
+
 def run_design(path: Path, case_id: str | None = None) -> DesignRun:
-    design = DesignFile.model_validate_json(json.dumps(load_json(path)))
+    design = load_design(path)
     case_id = design.default_case if case_id is None else case_id
     case = design.cases.get(case_id)
     if case is None:
@@ -179,5 +189,6 @@ def run_design(path: Path, case_id: str | None = None) -> DesignRun:
     rules = tuple(entry for _, entry in sorted(entries.items())
                   if isinstance(entry, Constraint) and entry.status == "active" and entry.rule is not None)
     constraint_plan = prepare_constraints(spec, rules, case.search_ms, case.verify_ms)
-    problem = build_problem(spec, constraint_plan.experiment)
+    problem = build_problem(spec, constraint_plan.experiment,
+                            unavailable_prerequisites=constraint_plan.unavailable_prerequisites)
     return DesignRun(design, case_id, case, entries, problem, constraint_plan, solve(problem))

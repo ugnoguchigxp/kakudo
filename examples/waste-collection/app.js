@@ -7,7 +7,7 @@
     standard: {},
     hill: { hillHeight: 60 },
     pond: { pondRadius: 152 },
-    demand: { dailyKg: 1.2, fluctuation: 45 },
+    demand: { dailyKg: increased("dailyKg", 0.3), fluctuation: increased("fluctuation", 15) },
   };
   const STATUS = {
     ok: "全スポットを計画済み",
@@ -27,6 +27,7 @@
   const byId = (id) => document.getElementById(id);
   const canvas = byId("map-canvas");
   const surface = byId("map-surface");
+  const locationSelect = byId("map-location");
   const fields = Object.keys(LIMITS).map(byId);
   const tabs = [...document.querySelectorAll('[role="tab"]')];
   const presets = [...document.querySelectorAll("[data-preset]")];
@@ -34,6 +35,7 @@
   const priorities = [...document.querySelectorAll('input[name="priority"]')];
   const integer = new Intl.NumberFormat("ja-JP", { maximumFractionDigits: 0 });
   const decimal = new Intl.NumberFormat("ja-JP", { maximumFractionDigits: 2 });
+  const settingValue = new Intl.NumberFormat("ja-JP", { maximumFractionDigits: 5 });
   const tonnes = (kg) => (kg / 1000).toFixed(2);
   const kilograms = (kg) => `${decimal.format(kg)} kg`;
   const spotName = (spot) => `${DISTRICTS[spot.district].name} ${spot.code}`;
@@ -59,13 +61,19 @@
     return node;
   }
 
+  function increased(key, amount) {
+    const [min, max, step] = LIMITS[key];
+    const ticks = Math.round((Math.min(max, DEFAULTS[key] + amount) - min) / step);
+    return Number((min + ticks * step).toFixed(5));
+  }
+
   function syncField(field) {
     const value = settings[field.id];
     field.value = value;
     if (field.type !== "range") return;
     const unit = field.dataset.unit;
     const gap = unit === "%" || unit === "日" || unit === "回" ? "" : " ";
-    const summary = `${field.dataset.prefix ?? ""}${decimal.format(value)}${gap}${unit}`;
+    const summary = `${field.dataset.prefix ?? ""}${settingValue.format(value)}${gap}${unit}`;
     field.setAttribute("aria-valuetext", summary);
     field.parentElement.querySelector("output").value = summary;
     field.style.setProperty("--range-fill", `${100 * (value - Number(field.min)) / (Number(field.max) - Number(field.min))}%`);
@@ -74,7 +82,7 @@
   function syncPresets() {
     for (const button of presets) {
       const preset = { ...DEFAULTS, ...PRESETS[button.dataset.preset] };
-      const match = Object.keys(preset).every((key) => preset[key] === settings[key]);
+      const match = !button.disabled && Object.keys(preset).every((key) => preset[key] === settings[key]);
       button.setAttribute("aria-pressed", String(match));
     }
   }
@@ -125,6 +133,7 @@
     const depot = type === "depot";
     const button = element("button", `map-marker ${depot ? "depot-marker" : "spot-marker"}`);
     button.type = "button";
+    button.tabIndex = -1;
     button.append(element("span", "marker-symbol", depot ? "" : point.code));
     if (depot) {
       const label = element("span", "marker-label", DEPOT.name);
@@ -139,6 +148,11 @@
 
   const depotMarker = makeMarker(DEPOT, "depot");
   const spotMarkers = SPOTS.map((spot) => makeMarker(spot, "spot"));
+  const spotOptions = SPOTS.map((spot) => {
+    const option = new Option(spotName(spot), String(spot.index));
+    locationSelect.add(option);
+    return option;
+  });
 
   function drawMap() {
     draw(canvas, result, focusedTrip);
@@ -163,6 +177,8 @@
   }
 
   function updateMarkers() {
+    if (mapSelection?.type === "spot" && !result.spots[mapSelection.id].households) mapSelection = null;
+    locationSelect.value = mapSelection?.type === "depot" ? "depot" : String(mapSelection?.id ?? "");
     for (const spot of result.spots) {
       const marker = spotMarkers[spot.index];
       marker.hidden = spot.households === 0;
@@ -174,6 +190,9 @@
       marker.classList.toggle("faded", focusedTrip !== null && !highlighted && !spot.unavailable);
       const status = spot.unavailable ? "、収集に行けません" : "";
       const label = `集積スポット ${spotName(spot)}、${spot.households} 世帯${status}`;
+      const option = spotOptions[spot.index];
+      option.hidden = option.disabled = marker.hidden;
+      option.textContent = label;
       marker.setAttribute("aria-label", label);
       marker.title = label;
       marker.setAttribute("aria-pressed", String(mapSelection?.type === "spot" && mapSelection.id === spot.index));
@@ -206,7 +225,7 @@
   function showMapNote() {
     const { coverage } = result;
     const capacity = result.status === "capacity_unavailable" ? capacityMessage() : "";
-    let message = "集積スポットを選ぶと、世帯数と収集する便が分かります。";
+    let message = "地図か一覧で地点を選ぶと、世帯数と収集する便が分かります。";
     if (mapSelection?.type === "depot" || result.depotClosed && !mapSelection) {
       if (result.depotClosed) message = `${DEPOT.name}が${EXCLUSION[result.depotClosed]}に重なっているため出発できません。`;
       else {
@@ -258,7 +277,7 @@
     byId("risk-metric").dataset.state = routed && !result.riskSatisfied ? "risk_exceeded" : result.status;
     setText("trip-count", routed ? result.trips.length : "—");
     setText("capacity-note", `上限 ${kilograms(settings.capacityKg)} / 便`);
-    setText("fermi", `${integer.format(targetHouseholds)} 世帯 × ${decimal.format(settings.dailyKg)} kg × ${settings.intervalDays} 日 ＝ ${tonnes(result.nominalKg)} t（標準）`);
+    setText("fermi", `${integer.format(targetHouseholds)} 世帯 × ${settingValue.format(settings.dailyKg)} kg × ${settings.intervalDays} 日 ＝ ${tonnes(result.nominalKg)} t（標準）`);
     setText("demand-range", `試算の10〜90%点　${tonnes(result.totalLoad.p10Kg)}〜${tonnes(result.totalLoad.p90Kg)} t`);
   }
 
@@ -454,6 +473,14 @@
     });
   }
   for (const button of presets) button.addEventListener("click", () => applyPreset(button.dataset.preset));
+  const demandPreset = presets.find((button) => button.dataset.preset === "demand");
+  demandPreset.disabled = Object.entries(PRESETS.demand).every(([key, value]) => DEFAULTS[key] === value);
+  locationSelect.addEventListener("change", () => {
+    const value = locationSelect.value;
+    if (value === "depot") selectOnMap("depot", DEPOT.id);
+    else if (value === "") selectOnMap(null);
+    else selectOnMap("spot", Number(value));
+  });
   byId("reset").addEventListener("click", () => applyPreset("standard"));
   for (const button of placeButtons) {
     button.addEventListener("click", () => setPlaceMode(placeMode === button.dataset.place ? null : button.dataset.place));

@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from collections import defaultdict
 
+from pydantic import TypeAdapter
+
 from .design import DesignRun, dependencies, typed_entry
 from .design_constraints import audit_constraints
 from .ledger import Candidate, CandidateDependency, Estimate, Fact, Question
@@ -11,12 +13,13 @@ from .mapping.dsl import references
 from .mapping.records import sample_result
 
 REJECTION_REASONS = {
-    "required_output_may_be_missing": "元の項目が欠ける場合に、出荷の必須項目を埋められません。",
-    "incompatible_output_type": "受注と出荷で項目の型が異なり、この対応では値を渡せません。",
-    "incompatible_output_unit": "受注と出荷で単位が異なり、この対応では値を渡せません。",
-    "output_may_be_null": "空の値を受け付けない出荷項目に、空の値が渡る可能性があります。",
+    "required_output_may_be_missing": "元の項目が欠ける場合に、出力先の必須項目を埋められません。",
+    "incompatible_output_type": "入力元と出力先で項目の型が異なり、この対応では値を渡せません。",
+    "incompatible_output_unit": "入力元と出力先で単位が異なり、この対応では値を渡せません。",
+    "output_may_be_null": "空の値を受け付けない出力項目に、空の値が渡る可能性があります。",
     "record_key_preservation_not_guaranteed": "この対応では、同じレコードを特定するためのキーを引き継げません。",
 }
+SAMPLE_INPUT = TypeAdapter(dict)
 
 
 def _candidate_rows(run: DesignRun, audit: dict) -> list[dict]:
@@ -121,8 +124,15 @@ def build_report(run: DesignRun) -> dict:
     )
     stale_ids = sorted({entry.id for entry in rule_dependencies if entry.status != "active"}
                        | {id_ for row in selected for id_ in row["stale_basis_ids"]})
+    samples = [
+        {"input": SAMPLE_INPUT.dump_python(sample, mode="json"),
+         "result": sample_result(problem.spec, solution.mapping, sample)}
+        for sample in run.case.samples
+    ] if solution.selection is not None else []
     if solution.selection is None:
         adoption = "no_plan"
+    elif any("error" in sample["result"] for sample in samples):
+        adoption = "review_required"
     elif selected_question_ids or solution.partial:
         adoption = "partial"
     elif audit_incomplete or stale_ids:
@@ -181,6 +191,5 @@ def build_report(run: DesignRun) -> dict:
         "stale_basis_ids": stale_ids,
         "basis": [entry.model_dump(mode="json", include={"id", "statement", "evidence", "status"}) for entry in facts],
         "diagnostics": [item.model_dump(mode="json") for item in problem.diagnostics],
-        "samples": [{"input": sample, "result": sample_result(problem.spec, solution.mapping, sample)}
-                    for sample in run.case.samples] if solution.selection is not None else [],
+        "samples": samples,
     }

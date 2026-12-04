@@ -15,9 +15,11 @@ uv run --locked kakudo --help
 
 実案件の資料や対応表をローカル評価に使う場合は、利用許可を得て `local/` に置いてください。テストには合成データを使います。
 
+CI は Python 3.11〜3.14 で既定のテストを実行します。Python 3.11 のジョブでは、Node.js 24 でデモを検証し、保存済みの候補検索・意味照合の評価と Python パッケージのビルドも実行します。配布前は `uv build` で `dist/` にソース配布と wheel を作り、配布する版のタグと GitHub Release を対応づけます。
+
 ## ごみ収集ルートのデモ
 
-[デモの HTML](examples/waste-collection/index.html) をローカルのブラウザで開きます。インストールやサーバーの起動は不要です。架空の青葉町で、住宅地の集積スポットを回り、地図左下のごみ集積場に戻って荷下ろしします。地図で便を切り替えると、その便の走行経路と集積スポットを確認できます。
+[デモの HTML](examples/waste-collection/index.html) をローカルのブラウザで開きます。インストールやサーバーの起動は不要です。架空の青葉町で、住宅地の集積スポットを回り、地図左下のごみ集積場に戻って荷下ろしします。地図で便を切り替えると、その便の走行経路と集積スポットを確認できます。「地図の地点」の一覧でも、集積スポットや集積場を選べます。
 
 - **地形**では、丘の高さ、保全区域と池の半径、車両の最大勾配を変更できます。「丘を移動」「池を移動」を選んで地図上の新しい中心を指定できます。池や保全区域と建物が重なる世帯は対象外です。対象世帯の担当スポットに車両が行けない場合は、スポットにその理由を表示します。
 - **収集量**は、集積スポットの担当世帯数 × 世帯あたりの日量 × 収集間隔で推定します。日ごとの増減を固定シードで 2,048 回試算し、予定の便だけでは運び切れず追加の荷下ろしが必要な日の割合を表示します。
@@ -30,7 +32,10 @@ uv run --locked kakudo --help
 ```sh
 node --test examples/waste-collection/*.test.cjs
 uv run --locked kakudo ledger validate examples/waste-collection/ledger.yaml
+uv run --locked python examples/waste-collection/sync_ledger.py --check
 ```
+
+収集量と変動幅の初期値・範囲は、台帳の `E-001`〜`E-004` から生成します。推定の改訂や同じ単位の実測を台帳に記録したら、`sync_ledger.py` を `--check` なしで実行してからデモを開き直します。初回読み込み時と「標準」に戻したときに、生成後の値で試算します。
 
 ## 輸出コンテナ積付けのデモ
 
@@ -73,11 +78,26 @@ uv run --locked kakudo ledger reassess examples/order-shipping/ledger.yaml --for
 
 Python から `kakudo.mapping.intake.intake` と `normalized_pair` を使い、OpenAPI 3.1 の操作・入出力や JSON Schema 2020-12 の対応範囲を正規化できます。数値の単位はスキーマの `x-unit` で宣言し、変換式の `scale` に倍率と変換後の単位を指定します。
 
+対応範囲は、オブジェクトの直下のスカラー項目と、レコードを要素に持つ配列です。参照は同一文書内の JSON Pointer を扱います。外部 `$ref`、`oneOf` などの合成キーワードや、配列を介さない入れ子オブジェクトを使う仕様は、対象操作を絞って平坦化したスキーマを用意してください。`number` 型は固定小数点で扱える `multipleOf` が必要です。
+
 `SpecPair.templates` に手入力したマッピング候補を `build_problem(spec, experiment)` で検査し、`solve(problem)` で選択します。候補の `ledger_id` に台帳の `M-` ID、根拠の `ledger_id` に台帳の根拠 ID を指定できます。型や単位などの検査に通った要確認候補を選ぶと、結果の `partial` が `true` になります。
 
 求解結果には `status`、候補の `selection`、得点と検証結果の `proof` が含まれます。CP-SAT が選択し、Z3 が選択の実行可能性とより良い解の有無を検証します。CP-SAT の最適宣言に反する解、または CP-SAT が解を返さなかった場合の実行可能解を Z3 が見つけると、`SolverInconsistency` が発生します。
 
 Interface Foundry から複製した合成 8 件と正解は [benchmarks/synthetic](benchmarks/synthetic) にあります。コピー元のファイルごとの SHA-256 は `SHA256SUMS` に記録しました。`discovery-diagnostics.json` は移植元で候補を生成した際の診断です。照合では元の候補生成と根拠の扱いを指定し、元の求解状態 `feasible` と検証結果 `UNSAT` の組を Kakudo の `optimal` に対応させています。
+
+### 新しい接続設計を始める
+
+2つのローカル JSON Schema がある場合は、`init` で入力・出力の根拠と必須出力の制約を記入した台帳と設計 JSON を作れます。出力先には新規ディレクトリを指定します。
+
+```sh
+uv run --locked kakudo init local/sample-design \
+  --source examples/order-shipping/confirmed-addresses.schema.json \
+  --target examples/order-shipping/shipment.schema.json
+uv run --locked kakudo design local/sample-design/design.json
+```
+
+初回のレポートで必須項目と候補不足を確認できます。対応の意味を確認したら、台帳に根拠と `M-` の候補を記録し、設計 JSON の `candidates` と `cases.initial.candidates` に加えます。OpenAPI の操作を指定する場合は、下の受注・出荷例の `operation` を参照してください。
 
 ## 受注・出荷の通し例
 
@@ -100,6 +120,8 @@ uv run --locked kakudo design examples/order-shipping/design.json --case missing
 
 Markdown の冒頭には決めてほしいことと確認先を載せます。本文には出荷項目の対応、根拠 ID、見送り理由、変換の概算工数、判断を見直す条件が続きます。[正解表](examples/order-shipping/expected.json)は 5 ケースの判定を記録しており、テストでは JSON と Markdown の出力全体も照合します。
 
+`samples` には仕様に沿った JSON 値を指定できます。小数は元の桁を保った固定小数点に正規化し、JSON レポート上は文字列で表します。サンプルの変換に失敗した案は採用を保留し、レポートにサンプル番号、項目位置、エラーを表示します。ある候補が必要とする前提候補がケースに含まれない場合は、その候補を選択できなくなります。
+
 ### 推定の幅で案を比べる
 
 ```sh
@@ -111,6 +133,22 @@ uv run --locked kakudo design examples/order-shipping/comparison.json --compare
 ほかの見積もりを標準値に固定すると、注文担当側の変換工数 `E-007` が **7 時間**で両案の合計が 8 時間になります。7 時間未満では注文担当側 `M-004`、7 時間超では出荷窓口側 `M-005` が採用順位 1 位です。マスタ住所を使う `M-006` は部分案で、費用順だけを表示します。
 
 レポートには、すべての見積もりを一斉に少なめ・標準・多めにした場合の順位と、一項目ずつ動かしたときの境目が出ます。`--format json` で内訳、根拠 ID、固定した候補の検証結果も確認できます。`E-007` を実測 8 時間の事実で置き換えた合成検証では、出荷窓口側が 8 時間、注文担当側が 9 時間になり、`kakudo ledger reassess` に判断 `D-004` が出ます。
+
+### 合成例で設計とレビューの時間を測る
+
+注文別配送先が空欄のケースを使います。通常手順では[入力仕様](examples/order-shipping/confirmed-addresses.schema.json)、[出力仕様](examples/order-shipping/shipment.schema.json)、[台帳](examples/order-shipping/ledger.yaml)から人が比較材料を作ります。Kakudo を使う手順では、同じ資料から設計 JSON を用意して比較レポートを作ります。準備時間は資料を受け取ってから比較材料を渡せるまでです。レビュー時間はその材料を受け取ってから、標準の採用案、確認先と確認内容、採用順位が変わる工数を回答するまでです。確認した順番と、既存の設計 JSON を再利用したかを記録します。
+
+```sh
+uv run --locked kakudo design examples/order-shipping/comparison.json --compare
+uv run --locked pytest tests/test_comparison.py::test_recorded_measurement_changes_the_leading_plan_and_queues_the_decision
+```
+
+| 手順 | 設計準備（秒） | レビュー（秒） | 採用判断の誤り | 確認事項の漏れ |
+| --- | ---: | ---: | ---: | ---: |
+| 通常手順 |  |  |  |  |
+| Kakudo |  |  |  |  |
+
+計測後の照合では、標準では注文担当側を採用候補とし、マスタ住所を使える条件は出荷業務責任者に確認します。`E-007` の境目は 7 時間です。実測 8 時間に置き換えた場合は出荷窓口側が先になり、`D-004` が再評価に出ます。コマンドの実行時間と人のレビュー時間は別々に記録します。
 
 ## 段階 5 の候補検索と意味照合
 

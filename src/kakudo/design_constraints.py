@@ -14,6 +14,7 @@ class ConstraintPlan:
     experiment: Experiment
     rules: tuple[Constraint, ...]
     intended: dict[str, ModelConstraint]
+    unavailable_prerequisites: frozenset[str]
 
 
 def prepare_constraints(spec: SpecPair, rules: tuple[Constraint, ...], search_ms: int, verify_ms: int) -> ConstraintPlan:
@@ -22,6 +23,7 @@ def prepare_constraints(spec: SpecPair, rules: tuple[Constraint, ...], search_ms
     requires: dict[str, list[str]] = {}
     excludes: list[tuple[str, str]] = []
     intended = {}
+    unavailable_prerequisites = set()
     templates = {template.ledger_id: f"template:{template.id}" for template in spec.templates}
 
     for entry in rules:
@@ -33,8 +35,11 @@ def prepare_constraints(spec: SpecPair, rules: tuple[Constraint, ...], search_ms
                     raise ValueError(f"{entry.id}: conflicting capacities for {field}")
                 capacities[field] = capacity
                 intended[entry.id] = ModelConstraint("input_capacity", (field,), capacity)
-            case CandidateDependency(candidate_id=left, required_candidate_id=right) if {left, right} <= templates.keys():
-                candidate, required = templates[left], templates[right]
+            case CandidateDependency(candidate_id=left, required_candidate_id=right) if left in templates:
+                candidate = templates[left]
+                required = templates.get(right, f"template:{right}")
+                if right not in templates:
+                    unavailable_prerequisites.add(required)
                 requirements = requires.setdefault(candidate, [])
                 if required not in requirements:
                     requirements.append(required)
@@ -49,6 +54,7 @@ def prepare_constraints(spec: SpecPair, rules: tuple[Constraint, ...], search_ms
         experiment=Experiment(search_ms=search_ms, verify_ms=verify_ms, capacities=capacities, requires=requires, excludes=excludes),
         rules=rules,
         intended=intended,
+        unavailable_prerequisites=frozenset(unavailable_prerequisites),
     )
 
 

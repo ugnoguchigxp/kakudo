@@ -233,8 +233,8 @@ def check_frozen_candidates(problem: Problem) -> None:
 
 
 def build_problem(spec: SpecPair, experiment: Experiment, *, generate_references: bool = False,
-                  include_unconfirmed: bool = True) -> Problem:
-    """Check hand-authored templates. The optional reference generator supports benchmark comparison."""
+                  include_unconfirmed: bool = True, unavailable_prerequisites: frozenset[str] = frozenset()) -> Problem:
+    """Check templates, including dependencies on known prerequisites outside the case."""
     if not include_unconfirmed:
         _check_repeat_evidence(spec, experiment)
     candidates: list[Candidate] = []
@@ -288,11 +288,11 @@ def build_problem(spec: SpecPair, experiment: Experiment, *, generate_references
         offer(f"template:{template.id}", template.outputs, template.evidence,
               loss=template.loss, ledger_id=template.ledger_id)
 
-    constraint_ids = set(experiment.requires)
-    constraint_ids.update(dependency for values in experiment.requires.values() for dependency in values)
-    constraint_ids.update(candidate for pair in experiment.excludes for candidate in pair)
-    if constraint_ids - known_ids:
-        raise ValueError(f"selection constraint references unknown candidates: {sorted(constraint_ids - known_ids)}")
+    constraint_ids = set(experiment.requires) | {candidate for pair in experiment.excludes for candidate in pair}
+    prerequisite_ids = {dependency for values in experiment.requires.values() for dependency in values}
+    unknown = (constraint_ids | (prerequisite_ids - unavailable_prerequisites)) - known_ids
+    if unknown:
+        raise ValueError(f"selection constraint references unknown candidates: {sorted(unknown)}")
 
     pruned: list[str] = []
     limit = experiment.candidate_limit_per_output

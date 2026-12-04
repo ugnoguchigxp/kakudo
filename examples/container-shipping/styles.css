@@ -27,14 +27,15 @@ h2 { font-size: 1.17rem; line-height: 1.4; }
 h3 { font-size: 1rem; }
 
 .shell { width: min(1320px, calc(100% - 72px)); margin-inline: auto; }
-.masthead { background: #153d43; color: #fff; }
+.masthead { background: #153d43; color: #fff; --demo-nav-border: #739e99; --demo-nav-focus: #a3dbca; }
 .masthead-inner { min-height: 62px; display: flex; align-items: center; gap: 12px; }
-.wordmark { font-size: 1.14rem; font-weight: 750; display: flex; align-items: center; gap: 9px; margin-right: auto; letter-spacing: .035em; }
+.wordmark { font-size: 1.14rem; font-weight: 750; display: flex; align-items: center; gap: 9px; letter-spacing: .035em; }
 .mark { width: 24px; height: 19px; border: 1px solid #a3dbca; border-radius: 3px; background: repeating-linear-gradient(90deg, transparent 0 4px, #a3dbca 4px 5px); }
 .preset-label { font-size: .84rem; color: #d9ece9; }
 .masthead select { background: #244d51; border-color: #739e99; color: #fff; min-width: 122px; }
 
 .headline { display: flex; align-items: end; justify-content: space-between; gap: 20px; padding-block: 27px 22px; }
+.headline-title { display: flex; align-items: center; gap: 8px; }
 h1 { font-size: clamp(1.75rem, 4vw, 2.25rem); letter-spacing: -.04em; line-height: 1.25; }
 .flow { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin-top: 10px; color: var(--muted); font-size: .92rem; }
 .flow strong { color: var(--accent-dark); font-weight: 700; }

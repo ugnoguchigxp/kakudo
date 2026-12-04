@@ -68,6 +68,64 @@ def test_exclusion_is_traced_when_both_candidates_are_available(example_copy):
         assert "M-002" in report["selected_candidate_ids"]
 
 
+def test_dependency_blocks_candidate_when_prerequisite_is_omitted(example_copy):
+    design = load_json(example_copy)
+    design["cases"]["missing-evidence"]["candidates"].remove("M-003")
+    save_json(example_copy, design)
+
+    report = build_report(run_design(example_copy, "missing-evidence"))
+    assert report["solve"]["status"] == "infeasible"
+    assert report["solve"]["proof"]["status"] == "UNSAT"
+    assert report["adoption"] == "no_plan" and report["selected_candidate_ids"] == []
+    blocked = next(row for row in report["candidates"] if row["id"] == "M-002")
+    assert blocked["state"] == "blocked" and blocked["reason_ids"] == ["C-003", "M-003"]
+    assert any(row["id"] == "C-003" and row["status"] == "applied" for row in report["constraint_audit"]["ledger"])
+
+
+def test_json_numeric_samples_retain_fixed_point_precision(example_copy):
+    design = load_json(example_copy)
+    source = design["sources"]["with-address"]
+    source.update(file="numeric.schema.json", format="json-schema")
+    source.pop("operation")
+    amount = {"type": "number", "multipleOf": 1e-18}
+    save_json(example_copy.with_name(source["file"]), {
+        "type": "object", "required": ["order.shipping_address", "order.customer_id"],
+        "properties": {"order.shipping_address": amount, "order.customer_id": {"type": "string"},
+                       "customer.address": {"type": "string"}},
+    })
+    target_path = example_copy.with_name("shipment.schema.json")
+    target = load_json(target_path)
+    target["properties"]["shipment.destination"] = amount
+    save_json(target_path, target)
+    regular = {"order.customer_id": "C-TEST-01", "customer.address": "合成マスタ住所"}
+    design["cases"]["address-present"]["samples"] = [
+        {**regular, "order.shipping_address": "EXACT_NUMBER"},
+        {**regular, "order.shipping_address": "12.34"},
+    ]
+    exact = "1.234567891234567891"
+    example_copy.write_text(json.dumps(design, ensure_ascii=False).replace('"EXACT_NUMBER"', exact), encoding="utf-8")
+
+    report = build_report(run_design(example_copy))
+    assert report["adoption"] == "adoptable"
+    assert [sample["result"]["output"]["shipment.destination"] for sample in report["samples"]] == [exact, "12.34"]
+    assert report["samples"][0]["input"]["order.shipping_address"] == exact
+    assert "## 出力する項目" in render_markdown(report)
+
+
+def test_failed_sample_holds_adoption_and_explains_the_location(example_copy):
+    design = load_json(example_copy)
+    design["cases"]["address-present"]["samples"][0]["order.shipping_address"] = 42
+    save_json(example_copy, design)
+
+    report = build_report(run_design(example_copy))
+    assert report["solve"]["status"] == "optimal"
+    assert report["adoption"] == "review_required"
+    assert report["samples"][0]["result"] == {"error": "input_outside_domain", "location": "/order.shipping_address"}
+    text = render_markdown(report)
+    assert "サンプルの変換失敗を確認するまで、採用を保留してください" in text
+    assert "サンプル 1 の `/order.shipping_address`" in text
+
+
 def test_closing_question_does_not_make_a_mapping_approved_without_updated_basis(example_copy):
     ledger_path = example_copy.with_name("ledger.yaml")
     ledger = ledger_path.read_text(encoding="utf-8").replace("    kind: question\n", "    kind: question\n    status: replaced\n")
@@ -142,3 +200,22 @@ def test_cli_reports_unknown_case_with_available_choices():
     assert result.returncode == 1 and result.stdout == b""
     assert b"unknown case 'typo'" in result.stderr
     assert all(case_id.encode() in result.stderr for case_id in EXPECTED)
+
+
+def test_cli_prepares_a_new_draft_without_guessing_mappings_or_overwriting(tmp_path):
+    directory = tmp_path / "new-design"
+    command = [sys.executable, "-m", "kakudo", "init", str(directory),
+               "--source", str(EXAMPLE / "confirmed-addresses.schema.json"),
+               "--target", str(EXAMPLE / "shipment.schema.json")]
+    created = subprocess.run(command, capture_output=True)
+    assert (created.returncode, created.stderr) == (0, b"")
+
+    path = directory / "design.json"
+    original = path.read_bytes()
+    report = build_report(run_design(path))
+    assert report["adoption"] == "no_plan" and report["candidates"] == []
+    assert any(item["field"] == "shipment.destination" for item in report["candidate_shortages"])
+    assert any(item["id"] == "C-001" and item["status"] == "applied" for item in report["constraint_audit"]["ledger"])
+
+    repeated = subprocess.run(command, capture_output=True)
+    assert repeated.returncode == 1 and path.read_bytes() == original

@@ -13,14 +13,13 @@ import yaml
 from pydantic import ValidationError
 
 from .models import Evidence, Field, Operation, RecordGroup, SpecPair, number
-from .jsonio import load_json
+from .jsonio import fixed_point, load_json
 
 SourceFormat = Literal["json-schema", "openapi"]
 DIALECT = "https://json-schema.org/draft/2020-12/schema"
 OAS_DIALECT = "https://spec.openapis.org/oas/3.1/dialect/base"
 ANNOTATIONS = {"title", "description", "$comment", "examples", "deprecated"}
 NUMBER_KEYS = {"minimum", "maximum", "multipleOf"}
-MAX_FIXED_POINT_DIGITS = 4300
 
 
 def _same_atom(left, right, kind: str) -> bool:
@@ -289,12 +288,11 @@ class SchemaDocument:
     def numeric(self, value: object, pointer: str) -> str | int:
         if type(value) is int:
             return value
-        if isinstance(value, Decimal) and value.is_finite():
-            # Formatting an arbitrary scientific exponent can allocate far more than the input size.
-            digits = value.as_tuple()
-            if max(len(digits.digits), value.adjusted() + 1, -digits.exponent + 1) > MAX_FIXED_POINT_DIGITS:
-                raise self.error(pointer, "number exceeds the supported fixed-point size")
-            return format(value, "f")
+        if isinstance(value, Decimal):
+            try:
+                return fixed_point(value)
+            except ValueError as error:
+                raise self.error(pointer, str(error)) from error
         raise self.error(pointer, "expected a finite JSON number")
 
     def atom(self, value: object, kind: str, pointer: str):

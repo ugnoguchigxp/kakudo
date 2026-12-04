@@ -79,6 +79,15 @@ class Encoding:
         model = self.solver.model()
         return [key for key, var in self.variables.items() if z3.is_true(model.eval(var, model_completion=True))]
 
+    def require_improvement(self, score: int) -> None:
+        maximum_by_output: dict[str, int] = {}
+        for candidate in self.problem.candidates:
+            # Charge the entire score of each candidate to one of its outputs.
+            # Each output can have at most one producer, including bundled candidates.
+            output = min(candidate.outputs)
+            maximum_by_output[output] = max(maximum_by_output.get(output, 0), candidate.score)
+        self.solver.add(self.score <= sum(maximum_by_output.values()), self.score > score)
+
 
 def _unproven(problem: Problem, selection: list[str] | None, score: int | None, reason: str | None) -> Proof:
     upper = sum(max(0, item.score) for item in problem.candidates)
@@ -112,7 +121,7 @@ def verify(problem: Problem, selection: list[str] | None) -> Proof:
             raise ValueError("Z3 rejected a selection accepted by the mapping validator")
         if fixed == z3.unknown:
             return _unproven(problem, selection, score, reason)
-        encoding.solver.add(encoding.score > score)
+        encoding.require_improvement(score)
     answer, reason = encoding.check(deadline)
     witness = encoding.selection() if answer == z3.sat else None
     witness_score = validate_selection(problem, witness)[0] if witness is not None else None

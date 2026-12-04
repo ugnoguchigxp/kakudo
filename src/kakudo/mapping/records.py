@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from decimal import Decimal
 from fractions import Fraction
 
 from .dsl import MISSING, ExpressionError, evaluate, render_number
+from .jsonio import fixed_point
 from .models import Atom, Expression, Field, SpecPair, number
 
 
@@ -23,13 +25,29 @@ class InputRow:
     position: int | None = None
 
 
+def _input_value(field: Field, value: object) -> object:
+    if field.kind == "decimal" and type(value) is int:
+        return str(value)
+    if field.kind in {"integer", "decimal"} and isinstance(value, (Decimal, float)):
+        try:
+            text = fixed_point(value if isinstance(value, Decimal) else Decimal(str(value)))
+        except ValueError:
+            return value
+        if field.kind == "decimal":
+            return text
+        parsed = number(text)
+        if parsed.denominator == 1:
+            return int(parsed)
+    return value
+
+
 def _record_key(record: dict, keys: list[str], fields: dict[str, Field], location: str) -> tuple:
     result = []
     for identifier in keys:
         field = fields[identifier]
         if field.key not in record:
             raise RecordError("record_key_missing", f"{location}/{field.key}")
-        value = record[field.key]
+        value = _input_value(field, record[field.key])
         result.append(number(value) if field.kind == "decimal" else value)
     return tuple(result)
 
@@ -63,10 +81,11 @@ def transform(spec: SpecPair, mapping: dict[str, Expression], payload: object) -
             if field.key not in raw:
                 if field.required:
                     raise RecordError("required_input_missing", f"{location}/{field.key}")
-            elif not field.accepts(raw[field.key]):
+                continue
+            value = _input_value(field, raw[field.key])
+            if not field.accepts(value):
                 raise RecordError("input_outside_domain", f"{location}/{field.key}")
-            else:
-                values[field.id] = raw[field.key]
+            values[field.id] = value
         for relation in spec.relations:
             if source_fields[relation.left].group != group_id:
                 continue

@@ -1,6 +1,7 @@
 const wasteTown = (() => {
   "use strict";
 
+  const ledger = typeof module === "object" && module.exports ? require("./ledger-settings.js") : wasteLedgerSettings;
   const AREA = Object.freeze({ width: 1080, height: 560 });
   const HILL_RADIUS = 262;
   const GRID = { columns: 17, rows: 10, left: 60, top: 46, dx: 60, dy: 52 };
@@ -30,10 +31,7 @@ const wasteTown = (() => {
     hillY: [0, AREA.height, 1],
     pondX: [0, AREA.width, 1],
     pondY: [0, AREA.height, 1],
-    householdPercent: [25, 180, 5],
-    dailyKg: [0.2, 2, 0.05],
-    intervalDays: [1, 7, 1],
-    fluctuation: [0, 80, 1],
+    ...ledger.limits,
     capacityKg: [500, 6000, 50],
     riskLimit: [0, 50, 1],
     maxTrips: [1, 8, 1],
@@ -47,10 +45,7 @@ const wasteTown = (() => {
     hillY: 251,
     pondX: 790,
     pondY: 318,
-    householdPercent: 100,
-    dailyKg: 0.9,
-    intervalDays: 3,
-    fluctuation: 30,
+    ...ledger.defaults,
     capacityKg: 1000,
     riskLimit: 15,
     maxTrips: 4,

@@ -114,6 +114,8 @@ button, input, summary, a { -webkit-tap-highlight-color: transparent; }
   padding-block: 27px 22px;
 }
 
+.headline-title { display: flex; align-items: center; gap: 8px; }
+
 .page-intro h1 {
   font-size: clamp(1.55rem, 2.5vw, 2.25rem);
   letter-spacing: -.045em;
@@ -708,6 +710,25 @@ summary { cursor: pointer; }
 .swatch.reserve { background: repeating-linear-gradient(135deg, #e7ebd0 0 2px, #b7c492 2px 3px); border: 1px solid #a3b178; }
 .swatch.water { background: #afd2dd; border: 1px solid #7eacba; }
 .swatch.grade { width: 16px; height: 0; border-top: 2px dashed #9b774c; border-radius: 0; }
+
+.map-location {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin-top: 9px;
+  font-size: .83rem;
+}
+
+.map-location select {
+  width: min(100%, 24rem);
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: white;
+  color: inherit;
+  font: inherit;
+}
 
 .map-note {
   margin-top: 9px;

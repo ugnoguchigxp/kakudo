@@ -29,6 +29,10 @@ def main() -> int:
     )
     parser.add_argument("--version", action="version", version=f"%(prog)s {version('kakudo')}")
     commands = parser.add_subparsers(dest="command")
+    init = commands.add_parser("init", help="Prepare a draft design and ledger from local JSON Schemas")
+    init.add_argument("path", type=Path, help="New directory for the draft files")
+    init.add_argument("--source", required=True, type=Path, help="Source JSON Schema file")
+    init.add_argument("--target", required=True, type=Path, help="Target JSON Schema file")
     ledger_parser = commands.add_parser("ledger", help="Work with an assumption ledger")
     ledger_commands = ledger_parser.add_subparsers(dest="action", required=True)
     validate = ledger_commands.add_parser("validate", help="Validate the ledger and its references")
@@ -49,6 +53,12 @@ def main() -> int:
         return 0
 
     try:
+        if args.command == "init":
+            from kakudo.design_init import initialize_design
+
+            initialize_design(args.path, args.source, args.target)
+            print(f"{args.path / 'design.json'} と {args.path / 'ledger.yaml'} を作成しました。")
+            return 0
         if args.command == "design":
             from kakudo.design import run_design
             from kakudo.design_markdown import render_markdown
