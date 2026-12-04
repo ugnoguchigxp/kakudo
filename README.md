@@ -32,6 +32,10 @@ node --test examples/waste-collection/*.test.cjs
 uv run --locked kakudo ledger validate examples/waste-collection/ledger.yaml
 ```
 
+## 輸出コンテナ積付けのデモ
+
+[デモの HTML](examples/container-shipping/index.html) をブラウザで開くと、10工場が生産する20品目をトラック・鉄道で名古屋港倉庫に集め、4仕向地へ輸出する計画を試算できます。国内便、入出庫、輸出コンテナへの積付けに加え、現地在庫・日次使用量と船便所要日数から不足日と補充の出港期限を求めます。[操作方法と試算の前提](examples/container-shipping/README.md)
+
 ## 仮定台帳
 
 [受注・出荷の合成例](examples/order-shipping/ledger.yaml)で、台帳の検証と再評価が必要な判断の表示を試せます。`reassess` の既定出力は Markdown です。

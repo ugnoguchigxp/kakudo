@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="工場別に生産した部品のトラック・鉄道輸送、名古屋港倉庫の在庫、輸出コンテナ積付けを試算します。">
+  <title>輸出コンテナ積付け | Kakudo</title>
+  <link rel="stylesheet" href="styles.css">
+  <script defer src="inventory.js"></script>
+  <script defer src="scenario.js"></script>
+  <script defer src="packing.js"></script>
+  <script defer src="prediction.js"></script>
+  <script defer src="schedule.js"></script>
+  <script defer src="inland.js"></script>
+  <script defer src="planner.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <header class="masthead">
+    <div class="shell masthead-inner">
+      <div class="wordmark"><span class="mark" aria-hidden="true"></span>Kakudo</div>
+      <label class="preset-label" for="preset">試算ケース</label>
+      <select id="preset">
+        <option value="standard">標準</option>
+        <option value="late">豊田工場の到着遅延</option>
+        <option value="limited">米国向けの予約枠縮小</option>
+        <option value="warehouse">倉庫の容量縮小</option>
+        <option value="inventory">現地在庫から必要数を算定</option>
+        <option value="custom" disabled>編集した条件</option>
+      </select>
+    </div>
+  </header>
+
+  <main class="shell">
+    <div class="headline">
+      <div>
+        <h1>輸出コンテナ積付け</h1>
+        <div class="flow" aria-label="集荷から出荷まで">
+          <span id="factory-count">国内10工場</span><span class="arrow" aria-hidden="true">→</span>
+          <span>トラック・鉄道</span><span class="arrow" aria-hidden="true">→</span>
+          <strong>名古屋港倉庫</strong><span class="arrow" aria-hidden="true">→</span><span id="destination-count">4仕向地</span>
+        </div>
+      </div>
+      <div class="run-actions">
+        <span id="run-status" role="status">合成データで試算</span>
+        <button id="calculate" class="primary" type="submit" form="settings-form">再試算</button>
+      </div>
+    </div>
+
+    <div class="tabbar" role="tablist" aria-label="シミュレーション">
+      <button type="button" id="tab-shipping" role="tab" aria-controls="shipping" aria-selected="true">出荷計画</button>
+      <button type="button" id="tab-collection" role="tab" aria-controls="collection" aria-selected="false" tabindex="-1">国内輸送・倉庫</button>
+      <button type="button" id="tab-inventory" role="tab" aria-controls="inventory" aria-selected="false" tabindex="-1">現地在庫</button>
+      <button type="button" id="tab-settings" role="tab" aria-controls="settings" aria-selected="false" tabindex="-1">入力条件</button>
+    </div>
+    <p id="app-error" class="error" role="alert" hidden></p>
+    <noscript><p class="error">試算するにはブラウザのJavaScriptを有効にしてください。</p></noscript>
+
+    <section id="shipping" role="tabpanel" aria-labelledby="tab-shipping" tabindex="0">
+      <div id="summary" class="stats" aria-label="出荷計画の集計"></div>
+      <div id="destinations" class="destination-selector" role="group" aria-label="仕向地を選択"></div>
+
+      <article class="panel placement">
+        <div class="panel-head">
+          <div><h2>コンテナ積付け</h2><p id="route-description"></p></div>
+          <label id="container-selector-label" for="container-selector">表示するコンテナ <select id="container-selector"></select></label>
+        </div>
+        <div id="packing-content" class="packing-content">
+          <div class="diagram">
+            <div class="diagram-caption"><strong>上面図</strong><span id="dimensions"></span></div>
+            <div class="drawing-scroll" tabindex="0" role="region" aria-label="コンテナ内の梱包配置">
+              <div id="drawing"></div>
+            </div>
+            <p id="selected-box" aria-live="polite"></p>
+          </div>
+          <div id="container-metrics" class="container-metrics" aria-label="表示中のコンテナの積載量"></div>
+        </div>
+        <p id="no-containers" class="empty" hidden>この仕向地への積載はありません。下の品目別実績で不足を確認できます。</p>
+      </article>
+
+      <article class="panel demand-panel">
+        <div class="panel-head">
+          <div><h2>品目別の出荷量</h2><p id="demand-description"></p></div>
+          <div class="file-actions">
+            <label class="checkbox"><input type="checkbox" id="shortage-only">最低量が不足する品目のみ</label>
+            <button id="open-inventory" class="secondary" type="button">現地での不足を確認</button>
+          </div>
+        </div>
+        <div id="demand-table" class="table-scroll"></div>
+      </article>
+      <div class="export-row"><button type="button" id="export-result" class="secondary">積付け結果を保存</button></div>
+    </section>
+
+    <section id="inventory" role="tabpanel" aria-labelledby="tab-inventory" tabindex="0" hidden>
+      <article class="panel">
+        <div class="panel-head">
+          <div><h2>現地工場の在庫見通し</h2><p id="inventory-description"></p></div>
+          <label for="inventory-destination">仕向地 <select id="inventory-destination"></select></label>
+        </div>
+        <div id="inventory-unconfigured" class="empty" hidden>入力条件で、この仕向地の現地在庫試算を有効にできます。</div>
+        <div id="inventory-overview">
+          <div id="inventory-journey" class="inventory-journey" aria-label="船便と現地配送の日程"></div>
+          <div class="inventory-overview-actions">
+            <div id="inventory-totals" class="collection-total"></div>
+            <button id="show-replenishment" class="secondary" type="button">追加補充の期限と数量</button>
+          </div>
+          <div class="inventory-chart">
+            <div class="chart-head">
+              <h3>品目別の不足時期</h3>
+              <label for="inventory-part">表示する品目 <select id="inventory-part"></select></label>
+            </div>
+            <div id="inventory-chart"></div>
+          </div>
+          <div class="inventory-filter"><label class="checkbox"><input type="checkbox" id="inventory-shortage-only">今回便を反映しても不足する品目のみ</label></div>
+          <div id="inventory-table" class="table-scroll"></div>
+        </div>
+      </article>
+      <article id="replenishment-panel" class="panel" aria-labelledby="replenishment-heading" tabindex="-1">
+        <div class="panel-head">
+          <div><h2 id="replenishment-heading">ライン停止を避けるための追加補充</h2><p>今回便の積載量を含めたうえで、期間内に必要な追加分を表示します。</p></div>
+        </div>
+        <div id="replenishment-table" class="table-scroll"></div>
+        <p class="panel-note">出港期限は現地で不足する日から逆算します。先行補充の梱包端数は後の提案に繰り越します。追加便の予約や積付けは、便の条件を入れて再試算できます。</p>
+      </article>
+    </section>
+
+    <section id="collection" role="tabpanel" aria-labelledby="tab-collection" tabindex="0" hidden>
+      <article class="panel">
+        <div class="panel-head">
+          <div><h2>工場から名古屋港倉庫への輸送</h2><p>国内コンテナ1本ごとの予約。鉄道の運賃・日数には両端の集配を含めます。</p></div>
+        </div>
+        <div id="collection-total" class="collection-total"></div>
+        <div id="transport-table" class="table-scroll"></div>
+      </article>
+      <article class="panel">
+        <div class="panel-head">
+          <div><h2>名古屋港倉庫の入出庫</h2><p>入庫後に荷役し、船便の搬入締切日に倉庫から出庫して輸出コンテナに積み替えます。</p></div>
+        </div>
+        <div id="warehouse-total" class="collection-total"></div>
+        <div id="warehouse-table" class="table-scroll"></div>
+      </article>
+      <article class="panel">
+        <div class="panel-head"><div><h2>工場別の生産品目と割当</h2></div></div>
+        <div id="collection-table" class="table-scroll"></div>
+      </article>
+      <article class="panel">
+        <div class="panel-head"><div><h2>輸送の遅延予測</h2><p>同じ輸送手段で、距離と予定日数が近い実績を使って締切に間に合う確率を推定します。</p></div></div>
+        <div id="prediction-report" class="panel-note"></div>
+      </article>
+    </section>
+
+    <section id="settings" role="tabpanel" aria-labelledby="tab-settings" tabindex="0" hidden>
+      <div class="settings-head">
+        <p>初期値は合成データです。搬入締切と工場の出荷可能日は、共通の基準日からの日数で入力します。</p>
+        <div class="file-actions">
+          <button type="button" id="import-settings" class="secondary">条件を読み込む</button>
+          <input type="file" id="settings-file" accept=".json,application/json" hidden>
+          <button type="button" id="export-settings" class="secondary">条件を保存</button>
+        </div>
+      </div>
+      <form id="settings-form" novalidate>
+        <details class="panel settings-panel" open>
+          <summary>仕向地の必要量・船便・現地在庫</summary>
+          <div class="settings-body">
+            <p>D+0の使用前にある在庫と、1日あたりの使用量を入力します。工場に届く荷物は着日の使用前に入庫します。</p>
+            <div id="destination-settings"></div>
+          </div>
+        </details>
+        <details class="panel settings-panel">
+          <summary>生産工場と梱包サイズ</summary>
+          <div class="settings-body">
+            <p>生産工場を変更すると、その品目の供給数も新しい工場へ移ります。梱包重量は「部品1個の質量 × 入数 ＋ 梱包材の質量」です。</p>
+            <div id="part-settings" class="table-scroll"></div>
+          </div>
+        </details>
+        <details class="panel settings-panel">
+          <summary>工場の供給と国内輸送の予約枠</summary>
+          <div class="settings-body"><div id="factory-settings"></div></div>
+        </details>
+        <details class="panel settings-panel">
+          <summary>倉庫・国内コンテナ・輸送実績</summary>
+          <div class="settings-body">
+            <p>確率の下限は国内コンテナ1本ごとに適用します。倉庫の使用量は入庫直後と出庫後を計算します。</p>
+            <div id="warehouse-settings"></div>
+            <div class="file-actions">
+              <button type="button" id="import-history" class="secondary">輸送実績JSONを読み込む</button>
+              <input type="file" id="history-file" accept=".json,application/json" hidden>
+              <span id="history-source"></span>
+            </div>
+          </div>
+        </details>
+        <details class="panel settings-panel">
+          <summary>コンテナ仕様</summary>
+          <div class="settings-body">
+            <p>重量上限はコンテナと仕向地のうち小さい方を使います。積載重量には固定材も含めます。</p>
+            <div id="container-settings"></div>
+          </div>
+        </details>
+        <button type="submit" class="primary">条件を反映して試算</button>
+      </form>
+    </section>
+
+    <footer class="footer">同一仕向地の全品目が最低必要量を満たす案を優先します。<a href="README.md">試算方法と出典</a></footer>
+  </main>
+</body>
+</html>
