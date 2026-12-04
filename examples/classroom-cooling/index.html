@@ -34,9 +34,18 @@
   <main class="shell">
     <div class="intro">
       <div class="headline-title">
-        <h1>教室の冷房、いつ動かす？</h1>
+        <h1>教室の冷房、<wbr>いつ動かす？</h1>
         <calculation-help>
           <template>
+            <style>
+              .help-trigger {
+                display: inline-flex; gap: 7px; width: auto; height: 40px; padding: 0 11px;
+                border: 1px solid var(--help-rule); background: #fff; color: var(--ink);
+                font-size: .87rem; font-weight: 700; white-space: nowrap;
+              }
+              .help-trigger::before { content: "計算方法"; }
+              .help-trigger span { width: 18px; height: 18px; font-size: .8rem; }
+            </style>
             <p id="help-summary">教室の熱収支から1日分の室温を計算します。朝の冷房が午後の室温に与える影響を自動微分で求め、授業中の室温を保てる冷房スケジュールを探します。</p>
             <div class="method-grid">
               <section class="method">
@@ -99,25 +108,21 @@
 
     <div class="workspace" id="workspace" hidden>
       <aside class="panel settings" aria-labelledby="settings-heading">
-        <h2 id="settings-heading">シミュレーション条件</h2>
-        <fieldset class="featured">
-          <legend>比較ケース</legend>
-          <button type="button" data-case="peak" aria-pressed="false">午後ピークを抑える</button>
-          <button type="button" data-case="energy" aria-pressed="false">ピークは減る・電力量は増える</button>
-          <button type="button" data-case="limit" aria-pressed="false">厳しい電力上限を試す</button>
-        </fieldset>
-
+        <h2 id="settings-heading">試算条件</h2>
         <div class="fields">
-          <label for="weather">外気の最高気温</label>
-          <select id="weather"></select>
-          <div class="schedule">
-            <div><label for="class-start">授業開始</label><select id="class-start"></select></div>
-            <div><label for="class-end">授業終了</label><select id="class-end"></select></div>
-          </div>
-          <label for="limit">午後の電力上限</label>
-          <select id="limit" aria-describedby="limit-note"></select>
+          <div class="field"><label for="weather">外気の最高気温</label><select id="weather"></select></div>
+          <div class="field"><label for="class-start">授業開始</label><select id="class-start"></select></div>
+          <div class="field"><label for="class-end">授業終了</label><select id="class-end"></select></div>
+          <div class="field"><label for="limit">午後の電力上限</label><select id="limit" aria-describedby="limit-note"></select></div>
           <p class="hint" id="limit-note">13:00〜16:00の両運転に適用</p>
         </div>
+
+        <fieldset class="featured">
+          <legend>比較ケース</legend>
+          <button type="button" data-case="peak" aria-pressed="false">標準</button>
+          <button type="button" data-case="energy" aria-pressed="false">電力量が増える</button>
+          <button type="button" data-case="limit" aria-pressed="false">上限が厳しい</button>
+        </fieldset>
 
         <dl class="assumptions">
           <div><dt>授業中の室温範囲</dt><dd>24〜27 ℃</dd></div>
@@ -135,37 +140,57 @@
       </aside>
 
       <section class="results" aria-label="通常運転と最適化運転の比較">
-        <section class="insight" id="insight" aria-live="polite" aria-atomic="true">
-          <div>
-            <h2 id="insight-title"></h2>
-            <p id="insight-detail"></p>
-          </div>
-          <div class="precool">
-            <span id="precool-label">予冷の開始</span>
-            <strong id="precool-start"></strong>
-            <span id="precool-energy"></span>
-          </div>
-        </section>
+        <div class="timing">
+          <section class="timing-start" aria-labelledby="precool-label">
+            <div class="timing-reading">
+              <h2 id="precool-label">予冷開始</h2>
+              <strong id="precool-start"></strong>
+            </div>
+            <p id="precool-energy"></p>
+          </section>
+          <section class="timing-peak" aria-labelledby="day-peak-label">
+            <div class="timing-reading">
+              <h2 id="day-peak-label">1日の最大電力</h2>
+              <strong><span id="day-peak-value"></span> <small>kW</small></strong>
+              <time id="day-peak-time"></time>
+            </div>
+            <p id="normal-day-peak"></p>
+          </section>
+        </div>
 
-        <div class="metrics" aria-label="最適化運転の比較指標">
-          <section class="panel metric" data-metric="peak">
-            <h2>午後の最大電力</h2>
-            <p class="metric-value"></p>
-            <p class="metric-normal"></p>
+        <div class="metrics">
+          <section class="panel metric" data-metric="peak" aria-labelledby="peak-heading">
+            <h2 id="peak-heading">午後の最大電力</h2>
+            <div class="metric-pair">
+              <div><span class="metric-mode">通常運転</span><p class="metric-value normal"><span data-value="normal"></span> <small>kW</small></p></div>
+              <span class="metric-arrow" aria-hidden="true">→</span>
+              <div><span class="metric-mode" data-result-label>最適化運転</span><p class="metric-value optimized"><span data-value="optimized"></span> <small>kW</small></p></div>
+            </div>
+            <p class="metric-note" id="afternoon-window"></p>
+          </section>
+          <section class="panel metric" data-metric="energy" aria-labelledby="energy-heading">
+            <h2 id="energy-heading">1日の総消費電力量</h2>
+            <div class="metric-pair">
+              <div><span class="metric-mode">通常運転</span><p class="metric-value normal"><span data-value="normal"></span> <small>kWh</small></p></div>
+              <span class="metric-arrow" aria-hidden="true">→</span>
+              <div><span class="metric-mode" data-result-label>最適化運転</span><p class="metric-value optimized"><span data-value="optimized"></span> <small>kWh</small></p></div>
+            </div>
             <p class="metric-note"></p>
           </section>
-          <section class="panel metric" data-metric="energy">
-            <h2>1日の総消費電力量</h2>
-            <p class="metric-value"></p>
-            <p class="metric-normal"></p>
-            <p class="metric-note"></p>
+          <section class="panel metric" data-metric="comfort" aria-labelledby="comfort-heading">
+            <h2 id="comfort-heading">授業中の室温</h2>
+            <span class="metric-mode" data-result-label>最適化運転</span>
+            <div class="room-reading">
+              <p class="metric-value optimized"><span id="class-room-range"></span> <small>℃</small></p>
+              <p class="room-status" id="room-status"></p>
+            </div>
+            <p class="metric-note" id="normal-class-room"></p>
           </section>
-          <section class="panel metric" data-metric="comfort">
-            <h2>授業中の室温</h2>
-            <p class="metric-value"></p>
-            <p class="metric-normal"></p>
-            <p class="metric-note"></p>
-          </section>
+        </div>
+
+        <div class="insight" id="insight" role="status" aria-atomic="true">
+          <p id="insight-title"></p>
+          <p id="insight-detail"></p>
         </div>
 
         <section class="panel trajectory" aria-labelledby="trajectory-title">
@@ -173,29 +198,36 @@
             <h2 id="trajectory-title">室温と冷房電力の推移</h2>
             <ul class="legend" aria-label="線の凡例">
               <li><span class="line-key normal" aria-hidden="true"></span>通常運転</li>
-              <li><span class="line-key optimized" aria-hidden="true"></span><span id="optimized-legend">最適化運転</span></li>
-              <li><span class="line-key outdoor" aria-hidden="true"></span>外気温</li>
+              <li><span class="line-key optimized" aria-hidden="true"></span><span id="optimized-legend" data-result-label>最適化運転</span></li>
             </ul>
           </div>
           <figure class="chart">
-            <figcaption><strong>室温</strong> <span>℃</span><span class="chart-key comfort-key">授業中の室温範囲</span></figcaption>
+            <figcaption>
+              <strong>室温 <span>（℃）</span></strong>
+              <span class="chart-key comfort-key">授業中の室温範囲</span>
+              <span class="chart-key outdoor-key">外気温</span>
+            </figcaption>
             <canvas id="room-chart" role="img" aria-label="室温と外気温のグラフ。時間ごとの数値はグラフ下の時刻入力で確認できます。"></canvas>
           </figure>
           <figure class="chart">
-            <figcaption><strong>冷房電力</strong> <span>kW</span><span class="chart-key afternoon-key">午後の評価時間帯</span><span id="cap-legend" class="chart-key cap-key" hidden>電力上限</span></figcaption>
+            <figcaption>
+              <strong>冷房電力 <span>（kW）</span></strong>
+              <span id="afternoon-key" class="chart-key afternoon-key"></span>
+              <span id="cap-legend" class="chart-key cap-key" hidden>電力上限</span>
+            </figcaption>
             <canvas id="power-chart" role="img" aria-label="冷房電力のグラフ。時間ごとの数値はグラフ下の時刻入力で確認できます。"></canvas>
           </figure>
 
           <div class="time-inspector">
             <div class="time-control">
-              <label for="read-step">比較する時刻</label> <output id="read-time" for="read-step"></output>
-              <input type="range" id="read-step" min="0" max="95" value="56" aria-describedby="read-time">
+              <label for="read-step">時刻を比較</label> <output id="read-time" for="read-step"></output>
+              <input type="range" id="read-step" min="0" max="95" aria-describedby="read-time">
             </div>
             <table class="measurements" aria-label="選択した時刻の値">
               <thead><tr><th scope="col">運転</th><th scope="col">室温</th><th scope="col">電力</th></tr></thead>
               <tbody>
                 <tr><th scope="row">通常</th><td id="normal-room"></td><td id="normal-power"></td></tr>
-                <tr><th scope="row">最適化</th><td id="optimized-room"></td><td id="optimized-power"></td></tr>
+                <tr><th scope="row" data-result-label>最適化運転</th><td id="optimized-room"></td><td id="optimized-power"></td></tr>
               </tbody>
             </table>
           </div>

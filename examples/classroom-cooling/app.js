@@ -30,6 +30,7 @@
   const metricCards = Object.fromEntries([...document.querySelectorAll("[data-metric]")]
     .map((card) => [card.dataset.metric, card]));
   const caseButtons = [...document.querySelectorAll("[data-case]")];
+  const resultLabels = document.querySelectorAll("[data-result-label]");
   const canvases = [[byId("room-chart"), "room"], [byId("power-chart"), "power"]];
   const timeSlider = byId("read-step");
   const fileInput = byId("custom-file");
@@ -46,7 +47,7 @@
 
   function optionLabel(field, value) {
     if (field === "outdoor_max_c") return `${value} ℃`;
-    if (field === "afternoon_limit_kw") return value === null ? "追加上限なし" : `${value} kW`;
+    if (field === "afternoon_limit_kw") return value === null ? "上限なし" : `${value} kW`;
     return formatClock(value);
   }
 
@@ -65,15 +66,10 @@
     byId("back-to-presets").hidden = !custom;
   }
 
-  function renderMetric(name, value, unit, normal, note, tone = "") {
+  function renderComparison(name, normal, optimized) {
     const card = metricCards[name];
-    const suffix = document.createElement("small");
-    suffix.textContent = unit;
-    card.querySelector(".metric-value").replaceChildren(`${value} `, suffix);
-    card.querySelector(".metric-normal").textContent = normal;
-    const detail = card.querySelector(".metric-note");
-    detail.textContent = note;
-    detail.dataset.tone = tone;
+    card.querySelector('[data-value="normal"]').textContent = fixed(normal);
+    card.querySelector('[data-value="optimized"]').textContent = fixed(optimized);
   }
 
   function renderResults() {
@@ -84,7 +80,7 @@
     const shift = peakDifference < -0.005;
     const usesPrecool = optimized.precool_start !== null;
     let title = "午後の最大電力はほぼ同じです";
-    let detail = "通常運転と最適化運転はいずれも、授業中の室温が設定範囲内です。";
+    let detail = "両方の運転で授業中の室温は設定範囲内です。";
     let tone = "neutral";
     if (!feasible) {
       title = "設定した条件で室温範囲を保てません";
@@ -104,22 +100,35 @@
     byId("insight").dataset.tone = tone;
     byId("insight-title").textContent = title;
     byId("insight-detail").textContent = detail;
-    byId("precool-label").textContent = feasible ? "予冷の開始" : "参考案の予冷開始";
+    byId("precool-label").textContent = feasible ? "予冷開始" : "参考案の予冷開始";
     byId("precool-start").textContent = usesPrecool ? formatClock(optimized.precool_start) : "なし";
     byId("precool-energy").textContent = `授業前 ${kwh(optimized.precool_kwh)}`;
-    byId("optimized-legend").textContent = feasible ? "最適化運転" : "参考案";
+    for (const label of resultLabels) label.textContent = feasible ? "最適化運転" : "参考案";
     byId("cap-legend").hidden = result.scenario.afternoon_limit_kw === null;
 
-    const dayPeak = (metrics) => metrics.day_peak_step === null
-      ? kw(metrics.day_peak_kw) : `${kw(metrics.day_peak_kw)}（${formatClock(metrics.day_peak_step)}）`;
-    renderMetric("peak", fixed(optimized.afternoon_peak_kw), "kW", `通常 ${kw(normal.afternoon_peak_kw)}`,
-      `1日最大 ${dayPeak(optimized)}\n通常の1日最大 ${dayPeak(normal)}`);
-    const energyNote = Math.abs(energyDifference) < 0.005 ? "通常とほぼ同じ"
+    byId("day-peak-label").textContent = feasible ? "1日の最大電力" : "参考案の1日最大電力";
+    byId("day-peak-value").textContent = fixed(optimized.day_peak_kw);
+    const peakTime = byId("day-peak-time");
+    const optimizedPeakClock = optimized.day_peak_step === null ? "" : formatClock(optimized.day_peak_step);
+    peakTime.hidden = !optimizedPeakClock;
+    if (optimizedPeakClock) {
+      peakTime.dateTime = optimizedPeakClock;
+      peakTime.textContent = `（${optimizedPeakClock}）`;
+    }
+    const normalPeakTime = normal.day_peak_step === null ? "" : `（${formatClock(normal.day_peak_step)}）`;
+    byId("normal-day-peak").textContent = `通常運転 ${kw(normal.day_peak_kw)}${normalPeakTime}`;
+
+    renderComparison("peak", normal.afternoon_peak_kw, optimized.afternoon_peak_kw);
+    renderComparison("energy", normal.energy_kwh, optimized.energy_kwh);
+    const energyNote = metricCards.energy.querySelector(".metric-note");
+    energyNote.textContent = Math.abs(energyDifference) < 0.005 ? "通常とほぼ同じ"
       : `通常より ${kwh(Math.abs(energyDifference))} ${energyDifference > 0 ? "増加" : "減少"}`;
-    renderMetric("energy", fixed(optimized.energy_kwh), "kWh", `通常 ${kwh(normal.energy_kwh)}`, energyNote,
-      energyDifference > 0.005 ? "warning" : "positive");
-    renderMetric("comfort", roomRange(optimized), "℃", `通常 ${roomRange(normal)} ℃ · ${outside(normal.outside_minutes)}`,
-      outside(optimized.outside_minutes), optimized.outside_minutes ? "warning" : "positive");
+    energyNote.dataset.tone = energyDifference >= 0.005 ? "warning" : energyDifference <= -0.005 ? "positive" : "";
+    byId("class-room-range").textContent = roomRange(optimized);
+    byId("normal-class-room").textContent = `通常運転 ${roomRange(normal)} ℃ · ${outside(normal.outside_minutes)}`;
+    const roomStatus = byId("room-status");
+    roomStatus.textContent = optimized.outside_minutes ? outside(optimized.outside_minutes) : "範囲内";
+    roomStatus.dataset.tone = optimized.outside_minutes ? "warning" : "positive";
 
     const reference = result.without_precool;
     let referenceText = "授業前の冷房をゼロにした最適化でも、授業中の室温条件を満たせません。";
@@ -241,6 +250,10 @@
   const observer = new ResizeObserver(draw);
   for (const [canvas] of canvases) observer.observe(canvas);
 
+  const afternoon = `${formatClock(model.afternoon_start)}〜${formatClock(model.afternoon_end)}`;
+  byId("afternoon-window").textContent = afternoon;
+  byId("afternoon-key").textContent = `午後 ${afternoon}`;
+  timeSlider.value = result.optimized.metrics.precool_start ?? model.afternoon_start;
   byId("workspace").hidden = false;
   render();
 })();
