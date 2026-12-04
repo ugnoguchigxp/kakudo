@@ -1,0 +1,12 @@
+{
+  "name": "kakudo-fermi-estimation",
+  "private": true,
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "start": "node serve.cjs",
+    "test": "node --test *.test.cjs"
+  },
+  "dependencies": {
+    "@openai/codex-sdk": "0.174.0"
+  }
+}

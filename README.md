@@ -45,6 +45,21 @@ uv run --locked python examples/waste-collection/sync_ledger.py --check
 
 [デモの HTML](examples/classroom-cooling/index.html) では、通常運転と予冷を許可した最適化運転を、授業中の室温・最大電力・総消費電力量で比較できます。外気の最高気温、授業時間、午後の電力上限を切り替えられます。[PyTorchで任意条件を計算する方法](examples/classroom-cooling/README.md)
 
+## フェルミ推定のデモ
+
+問いを入力すると、Codex SDKのLunaが対象範囲、仮定、計算式を組み立てます。計算と検索の前に、対象の概数や定員などを答えの代用にしていないか、計画を別のLunaの呼び出しで検査します。たとえば地域の人数は、地域の人口と全国や比較地域の比率など、別々に確認できる値から推定します。
+
+計画の検査後に、Lunaへ統計の項目名・地域・期間・単位を個別に渡して調べます。条件に合う出典付きの値を試算に反映します。主要な統計が見つからない場合は、その情報を使って別の基礎量から一度組み直します。統計を仮定で補った結果は「暫定試算」と表示します。調査した項目、検索語句、出典、仮定で試算した箇所を画面で確認できます。四則演算と単位の検査で中心値を求め、5,000回のモンテカルロ試算で推定の幅を表示します。仮定を変更して再計算でき、計画、式、調査結果はJSONで保存できます。
+
+Node.js 22以上と、`gpt-6-luna` を利用できるCodexのログインが必要です。リポジトリのルートで起動して、[フェルミ推定](http://127.0.0.1:4178/)を開きます。[Codex SDK](https://learn.chatgpt.com/docs/codex-sdk)
+
+```sh
+npm ci --prefix examples/fermi-estimation
+npm start --prefix examples/fermi-estimation
+```
+
+`npm test --prefix examples/fermi-estimation` で、式と単位、推定結果の再現性、計画から調査に渡す項目を検証できます。
+
 ## 仮定台帳
 
 [受注・出荷の合成例](examples/order-shipping/ledger.yaml)で、台帳の検証と再評価が必要な判断の表示を試せます。`reassess` の既定出力は Markdown です。

@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="任意の問いを分解し、仮定と式をたどりながらフェルミ推定を行います。">
+  <title>フェルミ推定 | Kakudo</title>
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="../shared/demo-navigation.css">
+  <script defer src="../shared/demo-navigation.js"></script>
+  <script defer src="../shared/calculation-help.js"></script>
+  <script defer src="engine.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <header class="masthead">
+    <div class="shell demo-header masthead-inner">
+      <div class="demo-header-group">
+        <div class="wordmark"><span class="mark" aria-hidden="true"></span>Kakudo</div>
+        <details class="demo-nav">
+          <summary aria-label="画面切り替え（現在はフェルミ推定）">フェルミ推定</summary>
+          <nav aria-label="画面切り替え">
+            <a href="../waste-collection/index.html">ごみ収集</a>
+            <a href="../container-shipping/index.html">コンテナ最適化</a>
+            <span aria-current="page">フェルミ推定</span>
+          </nav>
+        </details>
+      </div>
+      <button type="button" id="connection" class="connection" aria-controls="connection-help" aria-expanded="false">ローカル未接続</button>
+    </div>
+  </header>
+
+  <main class="shell">
+    <div class="intro">
+      <div class="intro-title">
+        <h1>フェルミ推定</h1>
+        <calculation-help>
+          <template>
+            <p id="help-summary">問いを、人口や比率など個別に確かめられる量に分けます。入力値の根拠を調べ、式に入れて推定します。</p>
+            <div class="method-grid">
+              <section class="method">
+                <p class="stage">計画</p>
+                <h3>Codex SDK の gpt-6-luna</h3>
+                <dl>
+                  <dt>分解</dt>
+                  <dd>入力された問いに合わせて、対象範囲、必要な量、仮定、計算式を組み立てます。</dd>
+                  <dt>検査</dt>
+                  <dd>もう一度 Luna を呼び出し、独立した入力値から答えを求める式になっているか確認します。計画と検査は検索なしで行います。</dd>
+                </dl>
+              </section>
+              <section class="method">
+                <p class="stage">入力統計</p>
+                <h3>Luna による公開資料の検索</h3>
+                <dl>
+                  <dt>検索対象</dt>
+                  <dd>検索は式に必要な統計項目に限ります。項目ごとに地域、時点、単位が合う出典を確認します。</dd>
+                  <dt>欠けた値</dt>
+                  <dd>必要な統計が見つからなければ、別の基礎量を使えるか計画を見直します。統計を仮定で補う場合は「暫定試算」と表示します。</dd>
+                </dl>
+              </section>
+              <section class="method">
+                <p class="stage">中心値</p>
+                <h3>四則演算と単位の検査</h3>
+                <dl>
+                  <dt>計算</dt>
+                  <dd>入力値の範囲と式の単位を検査し、各入力の中心値を式に入れます。式と途中の数値は「計算の内訳」で確認できます。</dd>
+                  <dt>感度</dt>
+                  <dd>入力を一つずつ下限から上限に動かし、ほかは中心に固定します。結果の変動幅が大きい順に最大5件を表示します。</dd>
+                </dl>
+              </section>
+              <section class="method">
+                <p class="stage">推定の幅</p>
+                <h3>モンテカルロ試算</h3>
+                <dl>
+                  <dt>入力分布</dt>
+                  <dd>各入力の下限・中心・上限から三角分布を作り、互いに独立として固定シードで5,000回試算します。</dd>
+                  <dt>中央80%</dt>
+                  <dd>試算結果の10〜90パーセンタイルを表示します。この幅は入力に設定した範囲に依存します。</dd>
+                </dl>
+              </section>
+            </div>
+          </template>
+        </calculation-help>
+      </div>
+      <p>わからない数を、見積もれる量に分けて求める。</p>
+    </div>
+
+    <section class="query-card card" aria-labelledby="question-label">
+      <form id="question-form">
+        <label id="question-label" for="question">推定したい問い</label>
+        <div class="query-controls">
+          <textarea id="question" name="question" rows="2" maxlength="1200" required placeholder="数や規模を知りたいことを入力"></textarea>
+          <button type="submit" id="estimate" class="primary" aria-busy="false">
+            <span id="estimate-label">LLMで推定</span><span class="estimate-arrow" aria-hidden="true">→</span>
+          </button>
+        </div>
+      </form>
+      <p id="query-status" class="query-status" role="status" hidden></p>
+      <p id="query-error" class="error" role="alert" hidden></p>
+      <div id="connection-help" class="connection-help" hidden>
+        <p id="connection-info">Codexにログインした状態で、リポジトリのルートから起動します。</p>
+        <pre id="start-command"><code>npm ci --prefix examples/fermi-estimation
+npm start --prefix examples/fermi-estimation</code></pre>
+        <p id="open-local">ブラウザで <a href="http://127.0.0.1:4178/">http://127.0.0.1:4178/</a> を開きます。</p>
+      </div>
+      <noscript><p class="error">試算するにはJavaScriptを有効にしてください。</p></noscript>
+    </section>
+
+    <section id="empty" class="empty-state" aria-label="推定の流れ">
+      <ol>
+        <li><strong>問いを分解</strong><span>答えを求めるための量と式を組み立てる</span></li>
+        <li><strong>入力統計を調べる</strong><span>独立した基礎量を公開資料で探す</span></li>
+        <li><strong>式で試算</strong><span>使った値と出典、途中の計算を確かめる</span></li>
+      </ol>
+    </section>
+
+    <section id="workspace" class="workspace" aria-labelledby="results-title" hidden>
+      <div class="section-head">
+        <div>
+          <div class="section-title"><h2 id="results-title" tabindex="-1">推定結果</h2><span id="provenance" class="tag"></span></div>
+          <p id="result-question" class="result-question"></p>
+          <p id="scope" class="muted"></p>
+          <p id="evidence-summary" class="muted"></p>
+        </div>
+        <div class="section-actions">
+          <button type="button" id="open-research" class="secondary" hidden>入力統計 <span aria-hidden="true">↓</span></button>
+          <button type="button" id="open-assumptions" class="secondary">仮定を調整 <span aria-hidden="true">↓</span></button>
+          <button type="button" id="download" class="secondary">結果を保存</button>
+        </div>
+      </div>
+
+      <div id="method-options" class="method-options" role="group" aria-label="推定方法を切り替える" hidden></div>
+
+      <div class="answer">
+        <div class="answer-main">
+          <p class="answer-label">推定の中心値</p>
+          <p class="answer-value"><span class="estimate-prefix">約</span> <span id="estimate-value"></span> <span id="estimate-unit"></span></p>
+          <p class="answer-range"><span>中央80%の範囲</span> <strong id="estimate-range"></strong></p>
+        </div>
+        <div class="answer-chart">
+          <div class="chart-head"><h3>試算の分布</h3><span id="trial-count"></span></div>
+          <div id="histogram" class="histogram" aria-hidden="true"></div>
+          <dl id="quantiles" class="quantiles" aria-label="推定値の分位点"></dl>
+        </div>
+      </div>
+
+      <div class="insight-grid">
+        <article class="card trace-card" aria-labelledby="trace-title">
+          <h3 id="trace-title">計算の内訳</h3>
+          <p id="method-description" class="muted"></p>
+          <ol id="trace" class="trace"></ol>
+        </article>
+        <div class="side-cards">
+          <article class="card sensitivity-card" aria-labelledby="sensitivity-title">
+            <h3 id="sensitivity-title">結果を左右する仮定</h3>
+            <p class="muted">仮定を一つずつ下限から上限に変えたときの結果です。</p>
+            <ol id="sensitivity" class="sensitivity"></ol>
+            <p id="no-sensitivity" class="muted" hidden>仮定を一つずつ動かした場合の変動はありません。</p>
+          </article>
+          <article id="checks-card" class="card checks-card" aria-labelledby="checks-title" hidden>
+            <h3 id="checks-title">確認したいデータ</h3>
+            <ul id="checks"></ul>
+          </article>
+        </div>
+      </div>
+
+      <details id="research" class="card assumptions" hidden>
+        <summary id="research-summary">入力統計と出典 <span id="research-count" class="tag"></span></summary>
+        <p class="muted">試算に使った統計の出典・時点と、調べた項目を確認できます。</p>
+        <ul id="research-list" class="research-list"></ul>
+        <div class="assumption-actions">
+          <button type="button" id="start-research" class="primary">統計を調べ直す</button>
+          <span id="research-status" class="muted" role="status"></span>
+        </div>
+        <p id="research-error" class="error" role="alert" hidden></p>
+      </details>
+
+      <details id="assumptions" class="card assumptions">
+        <summary id="assumptions-summary">仮定を調整する <span id="assumption-count" class="tag"></span></summary>
+        <p id="assumptions-help" class="muted">百分率は小数で入力します。例えば、5%は0.05です。</p>
+        <form id="assumption-form" novalidate aria-describedby="assumptions-help">
+          <div class="table-scroll" role="region" aria-label="仮定の一覧">
+            <table>
+              <thead><tr><th scope="col">項目と根拠</th><th scope="col">単位</th><th scope="col">下限</th><th scope="col">中心</th><th scope="col">上限</th></tr></thead>
+              <tbody id="assumption-rows"></tbody>
+            </table>
+          </div>
+          <div class="assumption-actions">
+            <button type="submit" class="primary">再計算</button>
+            <button type="button" id="reset" class="secondary">この方法を初期値に戻す</button>
+            <span id="edit-status" class="muted" role="status"></span>
+          </div>
+          <p id="edit-error" class="error" role="alert" hidden></p>
+        </form>
+      </details>
+    </section>
+  </main>
+</body>
+</html>
