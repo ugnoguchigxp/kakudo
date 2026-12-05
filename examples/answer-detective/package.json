@@ -1,0 +1,13 @@
+{
+  "name": "kakudo-answer-detective",
+  "version": "1.0.0",
+  "private": true,
+  "engines": { "node": ">=24" },
+  "scripts": {
+    "start": "node serve.cjs",
+    "test": "node --test *.test.cjs"
+  },
+  "dependencies": {
+    "@openai/codex-sdk": "0.174.0"
+  }
+}

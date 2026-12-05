@@ -54,3 +54,5 @@
   background: var(--accent-pale, var(--green-pale, #eaf6f2));
 }
 .demo-nav [aria-current="page"] { font-weight: 700; }
+
+.demo-nav nav small { display: block; margin-top: 2px; font-size: .72rem; font-weight: 400; }

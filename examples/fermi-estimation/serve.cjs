@@ -9,6 +9,7 @@ const { WorkflowError } = require("./luna.cjs");
 const { createPlanner } = require("./planner.cjs");
 const { createResearcher } = require("./research.cjs");
 const { limits } = require("./engine.js");
+const { createApp: createAnswerDetectiveApp } = require("../answer-detective/serve.cjs");
 
 const DEFAULT_ORIGIN = "http://127.0.0.1:4178";
 const HOME = "/fermi-estimation/index.html";
@@ -90,6 +91,7 @@ async function staticFile(path, method) {
 function createApp({ origin = DEFAULT_ORIGIN, run } = {}) {
   const planQuestion = createPlanner(run);
   const researchPlan = createResearcher(run);
+  const handleAnswerDetective = createAnswerDetectiveApp({ origin });
   const reviewKey = randomBytes(32);
   const signPlan = (plan) => createHmac("sha256", reviewKey).update(JSON.stringify(plan)).digest();
 
@@ -97,6 +99,9 @@ function createApp({ origin = DEFAULT_ORIGIN, run } = {}) {
     const url = new URL(request.url);
     if (url.origin !== origin) return json({ error: "ローカルのアプリURLを開いてください。" }, 403);
     try {
+      if (url.pathname.startsWith("/answer-detective/") || url.pathname.startsWith("/api/knowledge/")) {
+        return await handleAnswerDetective(request);
+      }
       if (url.pathname === "/api/status" && request.method === "GET") {
         return json({ connected: true });
       }

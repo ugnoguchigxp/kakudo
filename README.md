@@ -80,6 +80,23 @@ npm start --prefix examples/fermi-estimation
 
 `npm test --prefix examples/fermi-estimation` で、式と単位、推定結果の再現性、計画から調査に渡す項目を検証できます。
 
+## 魔法瓶の魔人のデモ
+
+[デモの HTML](examples/answer-detective/index.html) をブラウザで開きます。動物、実在の人物や物語の登場人物、身近な道具、名所からひとつ思い浮かべ、魔法瓶から現れた魔人の質問に「はい」「いいえ」「わからない」で答えます。内蔵候補は人物16件、動物・道具・名所は各12件です。
+
+- 回答との一致に応じて候補の重みを更新し、候補を分けられる質問を優先します。「わからない」を選んだ質問は、候補の重みを保って先に進みます。画面で質問ごとの情報利得、候補の重み、回答履歴を確認できます。
+- ローカル版では、分野などの手掛かりがそろうとCodex SDKの `gpt-6-luna` が出典付きの候補を検索します。検索中も質問に答えられ、届いた候補は最新の回答と照合します。候補ごとの一致・矛盾・未確認の件数と、実際に検索に使った回答を確認できます。
+- 候補の重みは、読み込んだ候補の合計を1とした値です。候補の確認で「いいえ」を選ぶとその候補を外して推理を続けます。回答と検索で得た出典から一つに特定できたら、答え合わせに進みます。「はい」でクリアです。検索で得た候補と出典は、同じブラウザの次のプレイにも使えます。
+
+Web検索つきで遊ぶ場合は、Node.js 24と `gpt-6-luna` を利用できるCodexログインを用意し、リポジトリのルートから起動します。[Codex SDK](https://learn.chatgpt.com/docs/codex-sdk)
+
+```sh
+npm ci --prefix examples/answer-detective
+npm start --prefix examples/answer-detective
+```
+
+[ローカルのデモ](http://127.0.0.1:4179/) を開くと自動検索が有効になります。検索を中止した場合は「検索を再開」で続けられます。`npm ci --prefix examples/answer-detective` を済ませていれば、[フェルミ推定側のローカル版](http://127.0.0.1:4178/answer-detective/index.html)でも同じように遊べます。検証は `npm test --prefix examples/answer-detective` で実行できます。
+
 ## 仮定台帳
 
 [受注・出荷の合成例](examples/order-shipping/ledger.yaml)で、台帳の検証と再評価が必要な判断の表示を試せます。`reassess` の既定出力は Markdown です。

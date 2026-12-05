@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="魔法瓶の魔人が3択で質問し、情報利得を使って思い浮かべた答えを探すKakudoのデモ。">
+  <title>魔法瓶の魔人 | Kakudo</title>
+  <link rel="stylesheet" href="../shared/demo-navigation.css">
+  <link rel="stylesheet" href="styles.css">
+  <script defer src="../shared/demo-navigation.js"></script>
+  <script defer src="../shared/calculation-help.js"></script>
+  <script defer src="catalog.js"></script>
+  <script defer src="engine.js"></script>
+  <script defer src="session.js"></script>
+  <script defer src="../shared/local-connection.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <header class="masthead">
+    <div class="shell demo-header masthead-inner">
+      <div class="demo-header-group">
+        <div class="wordmark"><span class="brand-mark" aria-hidden="true"></span>Kakudo</div>
+        <details class="demo-nav" data-demo="answer-detective">
+          <summary aria-label="画面切り替え（現在は魔法瓶の魔人）">デモ一覧</summary>
+          <nav aria-label="デモ一覧"></nav>
+        </details>
+      </div>
+      <button id="reset" class="text-button" type="button">はじめから</button>
+    </div>
+  </header>
+
+  <main class="shell">
+    <div class="game-setup">
+      <div class="headline">
+        <h1>魔法瓶の魔人</h1>
+        <calculation-help>
+          <template>
+            <p id="help-summary">回答を受けるたびに、候補の重みと次の質問を計算し直します。</p>
+            <div class="method-grid">
+              <section class="method">
+                <h3>回答から候補の重みを更新</h3>
+                <p>最初は全候補を同じ重みで扱います。回答との一致に0.97、不一致に0.03、候補の属性が不明なら0.5を掛け、合計が1になるように調整します。同じ生年を確かめる複数の回答は、重みの計算では一つの手掛かりにまとめます。同じ質問に答え直した場合は、最後の「はい」か「いいえ」を使います。</p>
+              </section>
+              <section class="method">
+                <h3>大きく分類してから情報利得で絞る</h3>
+                <p>人物は実在性・地域・性別から絞り、活動時代や登場作品へ進みます。歴史人物は大きな時代区分から絞ります。その後、未出の質問で候補を「はい」「いいえ」にどれだけ絞れるかをシャノンエントロピーで見積もります。以前の回答は回答履歴から変更できます。</p>
+              </section>
+              <section class="method">
+                <h3>答えを確認</h3>
+                <p>回答と出典から候補を一つに特定できたら、答え合わせに進みます。候補が複数いるときは、候補を分けられる質問を優先します。「はい」でクリアし、「いいえ」ならその候補を外します。「わからない」なら候補を保留して質問を続けます。</p>
+              </section>
+              <section class="method">
+                <h3>Lunaが候補を検索</h3>
+                <p>回答を続けている間に、Codex SDKのLunaが候補と出典を調べます。通常の質問が尽きたら、名前の読みを絞る質問に進みます。地名や経歴などを自分で補足することもできます。検索結果はその時点の回答で照合します。</p>
+              </section>
+            </div>
+            <p class="scope">画面の割合は、読み込んだ候補の間で正規化した重みです。</p>
+          </template>
+        </calculation-help>
+      </div>
+      <fieldset class="theme-selection">
+        <legend class="visually-hidden">テーマを選ぶ</legend>
+        <div id="themes" class="theme-options"></div>
+      </fieldset>
+      <p id="instruction"></p>
+      <p id="local-search-link" class="local-search-notice" hidden>HTMLを直接開いているため、内蔵候補でプレイ中です。<a href="http://127.0.0.1:4178/answer-detective/index.html">Luna検索付きで遊ぶ</a></p>
+    </div>
+
+    <div class="workbench">
+      <div class="play-column">
+        <section id="question-card" class="question-card" aria-labelledby="prompt-title">
+          <div class="question-top">
+            <p id="question-step" class="question-step"></p>
+            <p id="examples" class="examples"></p>
+          </div>
+          <img id="genie-idle" class="genie-art" src="genie.png" width="1122" height="1402" alt="">
+          <img id="genie-clear" class="genie-art" src="genie-clear.png" width="1122" height="1402" alt="ガッツポーズで正解を祝う魔人" hidden>
+          <div class="speech-bubble">
+            <h2 id="prompt-title" tabindex="-1"></h2>
+            <p id="prompt-note"></p>
+            <ul id="result-facts" hidden></ul>
+          </div>
+          <div id="answer-actions" class="answer-actions" role="group" aria-label="回答">
+            <button type="button" data-answer="yes">はい</button>
+            <button type="button" data-answer="no">いいえ</button>
+            <button type="button" data-answer="unknown">わからない</button>
+          </div>
+        </section>
+        <div class="game-controls">
+          <button id="undo" class="text-button" type="button"><span aria-hidden="true">←</span> ひとつ戻る</button>
+          <button id="show-guess" class="search-button" type="button" hidden>答え合わせへ</button>
+          <button id="retry-search" class="search-button" type="button" hidden>検索をやり直す</button>
+          <a id="search-jump" href="#search" hidden>知識検索へ</a>
+          <button id="play-again" class="text-button replay" type="button" hidden>もう一度遊ぶ</button>
+        </div>
+        <form id="hint-form" class="hint-form" hidden>
+          <label for="hint-input">手掛かりを補足する</label>
+          <div class="hint-entry">
+            <input id="hint-input" type="text" placeholder="例 活躍した場所、覚えている出来事" required>
+            <button class="search-button" type="submit">追加</button>
+          </div>
+          <p id="hint-status" role="status"></p>
+        </form>
+      </div>
+
+      <aside class="analysis-column" aria-label="推理の内訳と知識検索">
+        <section class="panel analysis" aria-labelledby="analysis-title">
+          <h2 id="analysis-title">なぜこの質問？</h2>
+          <dl class="stats">
+            <div><dt>矛盾のない候補</dt><dd><span id="candidate-count"></span><small>件</small></dd></div>
+            <div><dt>不確実性</dt><dd><span id="uncertainty"></span><small>bit</small></dd></div>
+          </dl>
+          <div id="split" class="split">
+            <div class="split-heading">
+              <h3>この質問の情報利得</h3>
+              <strong id="gain"></strong>
+            </div>
+            <div id="split-bar" class="split-bar" aria-hidden="true">
+              <span data-split="yes"></span><span data-split="no"></span><span data-split="unknown"></span>
+            </div>
+            <dl class="split-legend">
+              <div><dt class="yes">はい</dt><dd id="split-yes"></dd></div>
+              <div><dt class="no">いいえ</dt><dd id="split-no"></dd></div>
+              <div><dt class="unknown">属性不明</dt><dd id="split-unknown"></dd></div>
+            </dl>
+            <p class="muted">質問を出した時点の候補の内訳</p>
+          </div>
+          <p id="birth-alternatives" class="muted catalog-count" hidden></p>
+          <p id="catalog-count" class="muted catalog-count"></p>
+          <details id="ranking" class="ranking">
+            <summary>候補と回答の一致を見る</summary>
+            <p id="ranking-note" class="muted"></p>
+            <ol id="ranking-list"></ol>
+          </details>
+        </section>
+
+        <section class="panel knowledge" aria-labelledby="knowledge-title">
+          <div class="knowledge-heading">
+            <div>
+              <h2 id="knowledge-title">知識検索</h2>
+              <p id="knowledge-status" class="muted" role="status">内蔵データでプレイ中</p>
+            </div>
+            <button id="search" class="search-button" type="button" disabled hidden>今すぐ候補を検索</button>
+          </div>
+          <p id="search-status" class="search-status" role="status"></p>
+          <details id="search-trace" class="search-trace" hidden>
+            <summary>検索に使った回答 <span id="search-clue-count" class="muted"></span> <span id="web-search-count" class="muted"></span></summary>
+            <p id="search-purpose" class="muted"></p>
+            <ul id="search-clue-list"></ul>
+          </details>
+          <details id="connection-help" class="connection-help">
+            <summary>Lunaの自動検索を使う</summary>
+            <p>Node.js 24とCodexのログインを用意し、リポジトリのルートで実行します。</p>
+            <pre><code>npm ci --prefix examples/answer-detective
+npm start --prefix examples/answer-detective</code></pre>
+            <p><a href="http://127.0.0.1:4179/">ローカル版を開く</a> · <a href="http://127.0.0.1:4178/answer-detective/index.html">フェルミ推定側のローカル版を開く</a></p>
+          </details>
+        </section>
+      </aside>
+
+      <details class="panel history">
+        <summary>回答履歴 <span id="history-count" class="muted"></span></summary>
+        <p id="history-empty" class="muted">まだ回答していません。</p>
+        <ol id="history-list"></ol>
+      </details>
+    </div>
+    <noscript><p>プレイするにはブラウザのJavaScriptを有効にしてください。</p></noscript>
+  </main>
+</body>
+</html>

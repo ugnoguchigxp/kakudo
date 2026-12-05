@@ -348,3 +348,21 @@ test("同一画面からの妥当な入力を受け付け、ブラウザから�
   }
   assert.equal((await handle(new Request(origin + "/fermi-estimation/serve.cjs"))).status, 404);
 });
+
+test("フェルミ推定の上部メニューから魔法瓶の魔人を開き、同じオリジンで知識検索を使える", async () => {
+  const handle = createApp();
+  const menu = await handle(new Request(origin + "/fermi-estimation/index.html"));
+  assert.match(await menu.text(), /<a href="\.\.\/answer-detective\/index\.html">魔法瓶の魔人<\/a>/);
+  const screen = await handle(new Request(origin + "/answer-detective/index.html"));
+  assert.equal(screen.status, 200);
+  assert.match(await screen.text(), /<title>魔法瓶の魔人/);
+  const illustration = await handle(new Request(origin + "/answer-detective/genie.png"));
+  assert.equal(illustration.status, 200);
+  assert.equal(illustration.headers.get("content-type"), "image/png");
+  const status = await handle(new Request(origin + "/api/knowledge/status"));
+  const { sdk, ...configuration } = await status.json();
+  assert.ok(["installed", "missing"].includes(sdk));
+  assert.deepEqual(configuration, { model: "gpt-6-luna", extendedClues: true, adaptiveQuestions: true });
+  assert.equal((await handle(routeRequest("/api/knowledge/search", {}, "https://example.org"))).status, 403);
+  assert.equal((await handle(routeRequest("/api/knowledge/search", {}))).status, 400);
+});

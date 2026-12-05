@@ -33,5 +33,6 @@ jobs:
           uv run --locked python examples/mountain-search/sync_ledger.py --check
           node --test examples/mountain-search/*.test.cjs
           npm test --prefix examples/fermi-estimation
+          npm test --prefix examples/answer-detective
           uv run --locked --extra decisions-eval pytest benchmarks/ranking/test_evaluation.py
           uv build
