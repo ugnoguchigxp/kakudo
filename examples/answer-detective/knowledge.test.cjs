@@ -455,15 +455,23 @@ test("中止した検索の終了を待ってから後続の検索を始める",
   assert.equal(calls, 2);
 });
 
-test("応答しない検索も期限で終了して、新しい検索を受け付ける", async () => {
+test("既定の検索は3分まで待ち、期限に達すると新しい検索を受け付ける", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const entered = Promise.withResolvers();
   const late = Promise.withResolvers();
-  let firstSignal;
-  const handle = createApp({ timeoutMs: 30, search: (_, { signal }) => {
-    if (firstSignal) return [];
-    firstSignal = signal;
+  let calls = 0;
+  const handle = createApp({ search: (_, { signal }) => {
+    calls += 1;
+    if (calls > 1) return [];
+    entered.resolve(signal);
     return late.promise;
   } });
-  const timedOut = await handle(request(query));
+  const pending = handle(request(query));
+  const firstSignal = await entered.promise;
+  t.mock.timers.tick(179_999);
+  assert.equal(firstSignal.aborted, false);
+  t.mock.timers.tick(1);
+  const timedOut = await pending;
   assert.equal(timedOut.status, 504);
   assert.match((await timedOut.json()).error, /時間内/);
   assert.equal(firstSignal.aborted, true);

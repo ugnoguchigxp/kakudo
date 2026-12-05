@@ -4,6 +4,9 @@
   const engine = typeof module === "object" && module.exports ? require("./engine.js") : root.DetectiveEngine;
   const { candidateKey, mergeCandidates, minSearchClues, maxSearchClues, maxPlayerHints, questionFor, questionTextKey, readLearnedQuestion, readIdentification } = engine;
   const storageKey = "kakudo.answer-detective.knowledge.v1";
+  const SEARCH_TIMEOUT_MS = 180_000;
+  // Let the browser receive the server's response after the search deadline.
+  const SEARCH_RESPONSE_TIMEOUT_MS = SEARCH_TIMEOUT_MS + 10_000;
 
   function buildLookup(themeId, attributes, measures, snapshot, rejectedNames, { adaptive, extendedClues, askedQuestions = [], playerHints = [] }) {
     if (snapshot.guess || snapshot.confirmed) return null;
@@ -183,7 +186,10 @@
     }
   }
 
-  const session = { buildLookup, lookupKey, nextLookup, refinementPurpose, mergeQuestions, readKnowledge, saveKnowledge };
+  const session = {
+    SEARCH_TIMEOUT_MS, SEARCH_RESPONSE_TIMEOUT_MS,
+    buildLookup, lookupKey, nextLookup, refinementPurpose, mergeQuestions, readKnowledge, saveKnowledge,
+  };
   if (typeof module === "object" && module.exports) module.exports = session;
   else root.DetectiveSession = session;
 })(globalThis);

@@ -3,7 +3,9 @@
 
   const themes = window.DetectiveCatalog;
   const { answerLabels, evaluate, measureOf, questionFor, mergeCandidates, maxPlayerHintLength, cleanPlayerHint } = window.DetectiveEngine;
-  const { buildLookup, lookupKey, nextLookup, refinementPurpose, mergeQuestions, readKnowledge, saveKnowledge } = window.DetectiveSession;
+  const {
+    SEARCH_RESPONSE_TIMEOUT_MS, buildLookup, lookupKey, nextLookup, refinementPurpose, mergeQuestions, readKnowledge, saveKnowledge,
+  } = window.DetectiveSession;
   const byId = (id) => document.getElementById(id);
   const answerButtons = [...document.querySelectorAll("[data-answer]")];
   const splitBars = [...document.querySelectorAll("[data-split]")];
@@ -352,7 +354,7 @@
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(request),
-        signal: AbortSignal.any([controller.signal, AbortSignal.timeout(50000)]),
+        signal: AbortSignal.any([controller.signal, AbortSignal.timeout(SEARCH_RESPONSE_TIMEOUT_MS)]),
       };
       let response = await fetch("/api/knowledge/search", options);
       if (response.status === 429 && replacing && pendingSearch === controller) {
