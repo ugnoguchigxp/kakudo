@@ -4,17 +4,18 @@ import argparse
 import json
 from pathlib import Path
 
-from kakudo.ledger import Estimate, load_ledger
+from kakudo.ledger import Estimate, estimate_limits, load_ledger, replacement_index
 
 
 DEMO = Path(__file__).resolve().parent
 
 
-def render_ledger() -> str:
+def render_ledger(path: Path = DEMO / "ledger.yaml") -> str:
+    entries = load_ledger(path).entries
+    successors = replacement_index(entries)
     estimates = {
-        entry.id: [float(value) for value in (entry.low, entry.typical, entry.high)]
-        for entry in load_ledger(DEMO / "ledger.yaml").entries
-        if isinstance(entry, Estimate) and entry.status == "active"
+        entry.id: [float(value) for value in estimate_limits(entry, successors)[1]]
+        for entry in entries if isinstance(entry, Estimate) and entry.status != "withdrawn"
     }
     # Keep the generated values one line per ledger entry for easy comparison.
     values = ",\n".join(f"  {json.dumps(key)}: {json.dumps(value)}" for key, value in estimates.items())
@@ -25,10 +26,12 @@ def render_ledger() -> str:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--ledger", type=Path, default=DEMO / "ledger.yaml")
+    parser.add_argument("--output", type=Path, default=DEMO / "ledger-data.js")
     parser.add_argument("--check", action="store_true", help="Check that the generated file matches the ledger")
     args = parser.parse_args()
-    output = DEMO / "ledger-data.js"
-    content = render_ledger()
+    output = args.output
+    content = render_ledger(args.ledger)
     if args.check:
         if output.read_text(encoding="utf-8") != content:
             parser.error("ledger-data.js を sync_ledger.py で更新してください。")

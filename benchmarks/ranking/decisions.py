@@ -166,6 +166,18 @@ def _matched_answers(suite: Suite, pools: list[FixedPool], snapshot: DecisionsSn
     return list(zip(pairs, snapshot.answers, strict=True))
 
 
+def review_sheet(suite: Suite, pools: list[FixedPool], snapshot: DecisionsSnapshot, *, assisted: bool) -> dict:
+    questions = []
+    for pair, answer in _matched_answers(suite, pools, snapshot):
+        row = {"id": pair.name, "target": _metadata(pair.target), "source": _metadata(pair.source)}
+        if assisted:
+            row["suggestion"] = answer.choice if isinstance(answer, ChoiceAnswer) else "refusal"
+        questions.append(row)
+    return {"condition": "assisted" if assisted else "unaided",
+            "decisions_digest": digest(snapshot.model_dump(mode="json")),
+            "options": dict(OPTIONS), "pairs": questions}
+
+
 def evaluate_decisions(suite: Suite, pools: list[FixedPool], snapshot: DecisionsSnapshot,
                        times: ReviewTimes | None = None) -> dict:
     matched = _matched_answers(suite, pools, snapshot)

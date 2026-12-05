@@ -222,6 +222,9 @@ def render_markdown(report: dict) -> str:
             subject = "、".join(row["subjects"])
             result.append(f"- 台帳の根拠が見つかりません。{MODEL_RULE[row['kind']]}（{subject}）")
     if report["stale_basis_ids"]:
-        result.append(f"- 選ばれた候補に古い根拠が残っています。{_ids(report['stale_basis_ids'])}")
+        result.append(f"- 設計に古い根拠が残っています。{_ids(report['stale_basis_ids'])}")
+    for item in report.get("schema_versions", []):
+        if item["status"] == "changed":
+            result.append(f"- 仕様ファイルが更新されています。 `{item['document']}` の根拠を確認してください{_ids([item['fact_id']])}。")
     section("求解と制約の確認", result)
     return "\n".join(lines) + "\n"

@@ -1,6 +1,7 @@
-const fermiEngine = (() => {
+const fermiEngine = ((probability) => {
   "use strict";
 
+  const { randomGenerator, triangular, quantile } = probability;
   const simulation = Object.freeze({ distribution: "triangular", count: 5000, seed: 48151623 });
   const limits = Object.freeze({ methods: 2, assumptions: 12, steps: 12, inputs: 8, lookups: 4 });
   const operators = Object.freeze({
@@ -225,32 +226,6 @@ const fermiEngine = (() => {
     return values;
   }
 
-  function randomGenerator(seed) {
-    // Mulberry32 keeps the same stream across repeated trials and runtimes.
-    let state = seed;
-    return () => {
-      state = (state + 0x6D2B79F5) | 0;
-      let value = Math.imul(state ^ (state >>> 15), state | 1);
-      value ^= value + Math.imul(value ^ (value >>> 7), value | 61);
-      return ((value ^ (value >>> 14)) >>> 0) / 4294967296;
-    };
-  }
-
-  function triangular({ low, base, high }, probability) {
-    if (low === high) return low;
-    const width = high - low;
-    const split = (base - low) / width;
-    return probability < split
-      ? low + width * Math.sqrt(probability * split)
-      : high - width * Math.sqrt((1 - probability) * (1 - split));
-  }
-
-  function quantile(sorted, probability) {
-    const offset = (sorted.length - 1) * probability;
-    const index = Math.floor(offset);
-    return sorted[index] + (sorted[Math.ceil(offset)] - sorted[index]) * (offset - index);
-  }
-
   function distributionOf(method, resultId) {
     const random = randomGenerator(simulation.seed);
     const samples = Array.from({ length: simulation.count }, () => {
@@ -367,6 +342,6 @@ const fermiEngine = (() => {
 
   return { evaluate, researchTargets, withInputRange, withObservedValue, comparisonInputs, withComparison, productUnit, sameUnit,
     simulation, limits, operatorNames: Object.keys(operators) };
-})();
+})(typeof module === "object" && module.exports ? require("../shared/probability.js") : globalThis.KakudoProbability);
 
 if (typeof module !== "undefined") module.exports = fermiEngine;

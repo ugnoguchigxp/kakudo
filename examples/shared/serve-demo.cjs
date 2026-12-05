@@ -9,16 +9,24 @@ const types = {
   css: "text/css; charset=utf-8",
   js: "text/javascript; charset=utf-8",
   png: "image/png",
+  yaml: "application/yaml; charset=utf-8",
+  md: "text/plain; charset=utf-8",
 };
-const asset = /^\/([a-z0-9-]+)\/([a-z0-9-]+)\.(html|css|js|png)$/;
+const asset = /^\/([a-z0-9-]+)\/([a-z0-9-]+|README)\.(html|css|js|png|yaml|md)$/;
 const csp = "default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'";
 const policies = {
   "fermi-estimation": csp,
   "answer-detective": csp,
+  "workload-analysis": csp + "; form-action 'none'",
+  "test-optimization": csp + "; form-action 'none'",
+  "disaster-response": csp + "; script-src 'self' 'wasm-unsafe-eval'; worker-src blob:",
+  "quality-decomposition": csp + "; script-src 'self' 'wasm-unsafe-eval'; worker-src blob:",
 };
+const demoDocuments = new Set(demos.flatMap(({ id, documents = [] }) =>
+  documents.map((file) => "/" + id + "/" + file)));
 
-function createDemoFiles(home) {
-  const directories = new Set(["shared", ...demos.map(({ id }) => id)]);
+function createDemoFiles(home, additionalDirectories = []) {
+  const directories = new Set(["shared", ...demos.map(({ id }) => id), ...additionalDirectories]);
   return async function staticFile(path, method) {
     const notFound = () => new Response(null, { status: 404 });
     if (method !== "GET" && method !== "HEAD") return notFound();
@@ -27,6 +35,7 @@ function createDemoFiles(home) {
     if (!match) return notFound();
     const [, directory, filename, extension] = match;
     if (!directories.has(directory)) return notFound();
+    if ((extension === "yaml" || extension === "md" || filename === "README") && !demoDocuments.has(path)) return notFound();
     const headers = { "Content-Type": types[extension], "X-Content-Type-Options": "nosniff" };
     if (extension === "html" && policies[directory]) headers["Content-Security-Policy"] = policies[directory];
     try {

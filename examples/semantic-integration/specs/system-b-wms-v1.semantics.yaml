@@ -1,0 +1,24 @@
+system_id: system_b_wms
+name: NovaWMS Logistics (倉庫・物流管理システム)
+version: "2.0.0"
+default_timezone: UTC
+default_currency: JPY
+apis:
+  wms_lookup_partner:
+    business_purpose: 外部顧客コードからWMS取引先IDを照会する
+    related_apis: [wms_create_outbound_order]
+  wms_lookup_sku:
+    business_purpose: 外部商品コードからWMS内部SKU IDを照会する
+    related_apis: [wms_create_outbound_order, wms_get_packaging_spec]
+  wms_create_outbound_order:
+    business_purpose: 確定済み受注を倉庫の出庫指示として登録する
+    related_apis: [wms_lookup_partner, wms_lookup_sku, wms_get_warehouse, wms_confirm_shipment]
+    fields:
+      $.warehouse_id:
+        certainty: unconfirmed
+        constraints: ["受注データに倉庫指定項目が存在せず、決定ロジックは倉庫管理業務責任者への確認が必要"]
+      $.cold_chain_logger_serial:
+        constraints: ["System A（受注システム）には温度ロガー管理機能が存在しないため連携仕様上のGap"]
+      $.aux_tag_code:
+        certainty: unconfirmed
+        ja_definition: "補助タグコード（仕様書に業務上の用途・許容値記載なし）"

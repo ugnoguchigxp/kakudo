@@ -2,12 +2,26 @@
 
 const assert = require("node:assert/strict");
 const test = require("node:test");
-const { people, places } = require("./catalog.js");
+const { animals, people, places } = require("./catalog.js");
 const { evaluate, mergeCandidates } = require("./engine.js");
-const { buildLookup, lookupKey, nextLookup, refinementPurpose, readKnowledge, saveKnowledge } = require("./session.js");
+const { buildLookup, lookupKey, nextLookup, readKnowledge, saveKnowledge } = require("./session.js");
 
 const options = { searchContext: true, adaptive: true, extendedClues: true };
 const answer = (questionId, value) => ({ type: "answer", questionId, answer: value });
+
+test("候補を分ける質問を出せる間は回答を使い、候補の不足が分かると検索する", () => {
+  const { attributes, measures, candidates } = animals;
+  const clues = [answer("aquatic", "no"), answer("flight", "no")];
+  const run = (history) => evaluate(attributes, candidates, history, measures, { ...options, classify: false });
+  const lookup = (snapshot, rejectedNames = []) => buildLookup("animals", attributes, measures, snapshot, rejectedNames, options);
+  const initial = run(clues);
+  assert.ok(lookup(initial));
+  assert.equal(initial.question.id, "heavy");
+  assert.equal(nextLookup(initial, lookup(initial), null, new Set()), null);
+  const noFit = run([...clues, answer("heavy", "yes"), answer("fourLegs", "no")]);
+  assert.equal(noFit.supported.length, 0);
+  assert.equal(nextLookup(noFit, lookup(noFit), null, new Set()), "search");
+});
 
 test("最初の2種類の回答だけで検索し、次の否定や答え合わせの否定も再検索に反映する", () => {
   const { attributes, measures, candidates } = people;
@@ -40,13 +54,11 @@ test("経歴がそろったら生年の範囲を広げ、未出の質問がな�
   const snapshot = evaluate(attributes, candidates, clues, measures, options);
   const query = buildLookup("people", attributes, measures, snapshot, [], options);
   assert.equal(query.canWidenBirth, true);
-  assert.equal(query.canRefineEarly, true);
-  const first = { purpose: "search", clues: query.clues.slice(0, 2), focusLevel: 2, received: false };
-  assert.equal(refinementPurpose(snapshot, query, first, new Set()), "widenBirth");
+  assert.equal(nextLookup(snapshot, query, null, new Set()), "search");
   const sent = new Set([lookupKey(query)]);
   assert.equal(nextLookup(snapshot, query, { received: true }, sent), "widenBirth");
   sent.add(lookupKey(query, "widenBirth"));
-  assert.equal(refinementPurpose(snapshot, query, first, sent), null);
+  assert.notEqual(nextLookup(snapshot, query, { received: true }, sent), "widenBirth");
   const noQuestions = { ...snapshot, clues: [], question: null, canSearch: false };
   const askedQuestions = ["日本の人物ですか？"];
   const questions = buildLookup("people", attributes, measures, noQuestions, [], { ...options, askedQuestions });
@@ -96,7 +108,7 @@ test("出典で一意に特定できる条件を保存し、再開したゲー�
   assert.equal(evaluate(places.attributes, recovered, history.slice(0, -1), places.measures, options).guess, null);
 });
 
-test("人物の検索は活動時代から始め、詳しい時代や役割が分かると検索を切り替える", () => {
+test("人物の検索は活動時代から始め、次に検索するときは詳しい時代や役割を優先する", () => {
   const { attributes, measures, candidates } = people;
   const history = [answer("real", "yes"), answer("japan", "yes"), answer("woman", "no")];
   const snapshot = () => evaluate(attributes, candidates, history, measures, options);
@@ -104,29 +116,29 @@ test("人物の検索は活動時代から始め、詳しい時代や役割が�
   assert.equal(lookup(), null);
   history.push(answer("historical", "yes"));
   const first = lookup();
-  assert.equal(first.focusLevel, 0);
+  assert.ok(first.clues.some(({ questionId }) => questionId === "historical"));
   assert.equal(nextLookup(snapshot(), first, null, new Set()), "search");
 
   history.push(answer("beforeKamakura", "yes"), answer("beforeHeian", "yes"), answer("asuka", "yes"), answer("government", "yes"));
   const narrowed = lookup();
-  const previous = { ...first, purpose: "search" };
+  const previous = { ...first, purpose: "search", received: true };
   const started = new Set([lookupKey(first)]);
-  assert.equal(refinementPurpose(snapshot(), narrowed, previous, started), "search");
+  assert.equal(nextLookup(snapshot(), narrowed, previous, started), "search");
   assert.deepEqual(narrowed.clues.map(({ questionId }) => questionId).slice(0, 2), ["government", "asuka"]);
   assert.equal(narrowed.canWidenBirth, false);
   started.add(lookupKey(narrowed));
-  assert.equal(refinementPurpose(snapshot(), narrowed, previous, started), null);
+  assert.notEqual(nextLookup(snapshot(), narrowed, previous, started), "search");
 
   history.push(answer("reigned", "no"));
   const role = lookup();
-  assert.equal(refinementPurpose(snapshot(), role, { ...narrowed, purpose: "search" }, started), "search");
+  assert.equal(nextLookup(snapshot(), role, previous, started), "search");
   assert.deepEqual(role.clues[0], { questionId: "reigned", answer: "no" });
   history.push(answer("regent", "yes"));
   const office = lookup();
-  assert.equal(refinementPurpose(snapshot(), office, { ...role, purpose: "search" }, started), "search");
+  assert.equal(nextLookup(snapshot(), office, previous, started), "search");
 });
 
-test("発明の種類まで分かると、先に始めた広い経歴検索を切り替える", () => {
+test("発明の種類まで分かると、次の経歴検索でその手掛かりを優先する", () => {
   const { attributes, measures, candidates } = people;
   const history = [answer("japan", "yes"), answer("historical", "yes"), answer("beforeKamakura", "no"),
     answer("edo", "yes"), answer("science", "yes"), answer("invention", "yes")];
@@ -135,7 +147,7 @@ test("発明の種類まで分かると、先に始めた広い経歴検索を�
   const broad = build();
   history.push(answer("electricalInventions", "yes"));
   const focused = build();
-  assert.equal(refinementPurpose(snapshot(), focused, { ...broad, purpose: "search" }, new Set([lookupKey(broad)])), "search");
+  assert.equal(nextLookup(snapshot(), focused, { ...broad, received: true }, new Set([lookupKey(broad)])), "search");
   assert.deepEqual(focused.clues[0], { questionId: "electricalInventions", answer: "yes" });
 });
 
@@ -162,11 +174,11 @@ test("地域が未確定の海外人物は手掛かりを待ち、軍を率い�
   history.push(answer("regent", "no"), answer("royalFamily", "no"), answer("military", "yes"));
   const latest = build();
   assert.equal(latest.clues[0].questionId, "military");
-  assert.equal(refinementPurpose(snapshot(), latest, { ...previous, purpose: "search" }, sent), "search");
+  assert.equal(nextLookup(snapshot(), latest, { ...previous, received: true }, sent), "search");
   assert.equal(nextLookup(snapshot(), latest, { failedFor: lookupKey(previous) }, sent), "search");
 });
 
-test("出題を続けながら検索の質問も集め、保留した読みの質問ごとには検索を繰り返さない", () => {
+test("新しい質問を検索し、読みの質問を保留しても同じ手掛かりでは繰り返さない", () => {
   const history = [];
   const run = () => evaluate([], [], history, [], { ...options, continueLocally: true });
   const queryFor = (askedQuestions, playerHints = []) => buildLookup("people", [], [], run(), [], { ...options, askedQuestions, playerHints });
@@ -181,5 +193,5 @@ test("出題を続けながら検索の質問も集め、保留した読みの�
   const supplemented = queryFor([first.text], ["独立戦争の指揮官"]);
   assert.equal(supplemented.questionOnly, false);
   assert.equal(nextLookup(run(), supplemented, { failedFor: lookupKey(lookup) }, attempted), "search");
-  assert.equal(refinementPurpose(run(), supplemented, { ...lookup, purpose: "questions" }, attempted), "search");
+  assert.equal(nextLookup(run(), supplemented, { ...lookup, received: true }, attempted), "search");
 });

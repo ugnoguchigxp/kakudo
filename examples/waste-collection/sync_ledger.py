@@ -8,7 +8,7 @@ from pathlib import Path
 
 import yaml
 
-from kakudo.ledger import Estimate, Fact, load_ledger
+from kakudo.ledger import Estimate, estimate_limits, load_ledger, replacement_index
 
 DEMO = Path(__file__).resolve().parent
 ESTIMATES = {
@@ -22,24 +22,13 @@ SLIDER_PRECISION = 100_000
 
 def render_settings(path: Path) -> str:
     entries = {entry.id: entry for entry in load_ledger(path).entries}
-    successors = {previous: entry.id for entry in entries.values() for previous in entry.replaces}
+    successors = replacement_index(entries.values())
     defaults, limits = {}, {}
     for setting, (id_, unit, minimum, maximum, default_step) in ESTIMATES.items():
         original = entries.get(id_)
         if not isinstance(original, Estimate) or original.unit != unit:
             raise ValueError(f"{id_} に単位 {unit} の推定が必要です。")
-        entry = original
-        while entry.status == "replaced":
-            entry = entries[successors[entry.id]]
-        if entry.status != "active":
-            raise ValueError(f"{id_} には有効な推定または実測値が必要です。")
-        if isinstance(entry, Estimate) and entry.unit == unit:
-            low, typical, high = entry.low, entry.typical, entry.high
-        elif isinstance(entry, Fact) and entry.measurement is not None and entry.measurement.unit == unit:
-            typical = entry.measurement.value
-            low, high = min(original.low, typical), max(original.high, typical)
-        else:
-            raise ValueError(f"{entry.id} に単位 {unit} の推定幅または実測値が必要です。")
+        entry, (low, typical, high) = estimate_limits(original, successors)
 
         if not Decimal(minimum) <= low < high <= Decimal(maximum):
             raise ValueError(f"{entry.id} の試算範囲には {minimum}〜{maximum} {unit} の中で幅が必要です。")

@@ -1,0 +1,254 @@
+openapi: 3.1.0
+info:
+  title: CarrierDispatch TMS (配送・運送管理システム)
+  version: 1.0.0
+  description: 架空の運送管理システム（System C）。受注情報(A)をもとに倉庫拠点・配送便サービスコードを選定し、配送手配と概算運賃・送り状予約を発行する。
+x-system-id: system_c_tms
+x-default-timezone: UTC
+x-default-currency: JPY
+paths:
+  /tms/v1/dispatches:
+    post:
+      operationId: tms_create_dispatch
+      summary: 配車・配送予約登録（送り状発番）
+      description: 受注および出荷予定情報をもとに運送便を予約し、送り状番号と概算運賃を発行する。
+      x-entity: 配送指示
+      x-granularity: header
+      x-lifecycle: allocated
+      x-idempotent: true
+      x-idempotency-key-field: $.order_ref_no
+      x-preconditions: [order_confirmed]
+      x-state-effects: [reserve_carrier, issue_waybill]
+      x-latency-ms: 55
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TmsDispatchRequest'
+      responses:
+        '201':
+          description: 配車予約完了
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TmsDispatchResponse'
+  /tms/v1/dispatches/{dispatch_id}/tracking:
+    get:
+      operationId: tms_get_tracking
+      summary: 配送追跡・運賃照会
+      x-entity: 配送実績
+      x-granularity: header
+      x-lifecycle: allocated
+      x-latency-ms: 30
+      x-lookup-keys: [dispatch_id]
+      parameters:
+        - name: dispatch_id
+          in: path
+          required: true
+          schema:
+            type: string
+            x-key-role: pk
+      responses:
+        '200':
+          description: 追跡情報
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TmsTrackingInfo'
+  /tms/v1/dispatches/{dispatch_id}/cancel:
+    post:
+      operationId: tms_cancel_dispatch
+      summary: 配車取消
+      x-entity: 配車取消
+      x-granularity: header
+      x-lifecycle: cancelled
+      x-idempotent: true
+      x-latency-ms: 40
+      parameters:
+        - name: dispatch_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: 取消済
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [dispatch_id, cancelled]
+                properties:
+                  dispatch_id:
+                    type: string
+                  cancelled:
+                    type: boolean
+  /tms/v1/carriers:
+    get:
+      operationId: tms_list_carriers
+      summary: 契約運送便マスター一覧
+      x-entity: 運送便マスター
+      x-granularity: master
+      x-lifecycle: master
+      x-latency-ms: 20
+      responses:
+        '200':
+          description: 契約運送便一覧
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  carrier_service_code:
+                    type: string
+                    x-code-system: TMS_CARRIER_SERVICE
+                    x-semantic-role: carrier_service_code
+                    x-ja-definition: 契約配送サービスコード
+                  carrier_name:
+                    type: string
+                    x-ja-definition: 運送業者名
+  /tms/v1/rates/quote:
+    get:
+      operationId: tms_get_freight_quote
+      summary: 運賃概算照会
+      x-entity: 運賃テーブル
+      x-granularity: master
+      x-lifecycle: master
+      x-latency-ms: 25
+      parameters:
+        - name: carrier_service_code
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: 運賃概算
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  carrier_service_code:
+                    type: string
+                    x-code-system: TMS_CARRIER_SERVICE
+                    x-semantic-role: carrier_service_code
+                  base_freight_jpy:
+                    type: number
+                    x-unit: JPY
+                    x-currency: JPY
+                    x-semantic-role: freight_amount
+components:
+  schemas:
+    TmsDispatchRequest:
+      type: object
+      required:
+        - order_ref_no
+        - origin_warehouse_id
+        - carrier_service_code
+        - recipient_name
+        - delivery_postal_code
+        - delivery_address
+        - requested_pickup_at_utc
+        - estimated_weight_kg
+        - declared_value_jpy
+      properties:
+        order_ref_no:
+          type: string
+          maxLength: 32
+          x-key-role: pk
+          x-semantic-role: order_identifier
+          x-ja-definition: 連携元ERP受注番号（冪等性キー）
+        origin_warehouse_id:
+          type: string
+          maxLength: 16
+          x-key-role: fk
+          x-semantic-role: warehouse_assignment
+          x-ja-definition: 出荷担当倉庫ID（都道府県×温度帯ルールから決定）
+        carrier_service_code:
+          type: string
+          x-code-system: TMS_CARRIER_SERVICE
+          x-semantic-role: carrier_service_code
+          x-ja-definition: 配送便サービスコード（都道府県×温度帯から変換表で決定）
+        recipient_name:
+          type: string
+          x-semantic-role: contact_person_name
+          x-ja-definition: 荷受担当者名
+        delivery_postal_code:
+          type: string
+          x-semantic-role: shipping_postal_code
+          x-ja-definition: 配送先郵便番号
+        delivery_address:
+          type: string
+          x-semantic-role: shipping_address
+          x-ja-definition: 配送先完全住所
+        requested_pickup_at_utc:
+          type: string
+          format: date-time
+          x-timezone: UTC
+          x-semantic-role: requested_ship_timestamp
+          x-ja-definition: 希望集荷日時（UTC・ERP JST日時からタイムゾーン変換）
+        estimated_weight_kg:
+          type: number
+          multipleOf: 0.001
+          minimum: 0.001
+          x-unit: kg
+          x-granularity: header
+          x-semantic-role: box_gross_weight
+          x-ja-definition: 見積梱包重量（キログラム・商品換算重量合計）
+        declared_value_jpy:
+          type: number
+          minimum: 0
+          x-unit: JPY
+          x-currency: JPY
+          x-semantic-role: total_amount
+          x-ja-definition: 貨物補償申告価額（JPY）
+        temp_control_zone:
+          type: string
+          enum: [AMBIENT, CHILLED, FROZEN]
+          x-code-system: ERP_TEMP_ZONE
+          x-semantic-role: temperature_zone
+          x-ja-definition: 指定定温輸送区分
+    TmsDispatchResponse:
+      type: object
+      required: [dispatch_id, order_ref_no, waybill_no, freight_fee_jpy]
+      properties:
+        dispatch_id:
+          type: string
+          x-key-role: pk
+        order_ref_no:
+          type: string
+          x-semantic-role: order_identifier
+        waybill_no:
+          type: string
+          x-semantic-role: waybill_identifier
+          x-ja-definition: 予約済送り状番号
+        freight_fee_jpy:
+          type: number
+          x-unit: JPY
+          x-currency: JPY
+          x-semantic-role: freight_amount
+          x-ja-definition: 見積運賃金額（JPY）
+    TmsTrackingInfo:
+      type: object
+      required: [dispatch_id, order_ref_no, waybill_no, freight_fee_jpy, delivery_status]
+      properties:
+        dispatch_id:
+          type: string
+          x-key-role: pk
+        order_ref_no:
+          type: string
+          x-key-role: fk
+          x-semantic-role: order_identifier
+        waybill_no:
+          type: string
+          x-semantic-role: waybill_identifier
+        freight_fee_jpy:
+          type: number
+          x-unit: JPY
+          x-currency: JPY
+          x-semantic-role: freight_amount
+        delivery_status:
+          type: string
+          enum: [RESERVED, IN_TRANSIT, DELIVERED]

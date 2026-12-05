@@ -7,6 +7,7 @@
     "test": "node --test *.test.cjs"
   },
   "dependencies": {
-    "@openai/codex-sdk": "0.174.0"
+    "@openai/codex-sdk": "0.174.0",
+    "typescript": "5.9.3"
   }
 }

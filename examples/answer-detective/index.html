@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="魔法瓶の魔人が3択で質問し、情報利得を使って思い浮かべた答えを探すKakudoのデモ。">
   <title>魔法瓶の魔人 | Kakudo</title>
-  <link rel="stylesheet" href="../shared/demo-navigation.css">
+  <link rel="stylesheet" href="../shared/demo-layout.css">
   <link rel="stylesheet" href="styles.css">
   <script defer src="../shared/demo-navigation.js"></script>
   <script defer src="../shared/calculation-help.js"></script>
@@ -16,52 +16,52 @@
   <script defer src="app.js"></script>
 </head>
 <body>
-  <header class="masthead">
-    <div class="shell demo-header masthead-inner">
-      <div class="demo-header-group">
-        <div class="wordmark"><span class="brand-mark" aria-hidden="true"></span>Kakudo</div>
-        <details class="demo-nav" data-demo="answer-detective">
-          <summary aria-label="画面切り替え（現在は魔法瓶の魔人）">デモ一覧</summary>
-          <nav aria-label="デモ一覧"></nav>
-        </details>
-      </div>
-      <button id="reset" class="text-button" type="button">はじめから</button>
+  <header class="demo-header">
+    <div class="demo-shell demo-header-inner">
+      <span class="demo-brand">Kakudo</span>
+      <calculation-help>
+        <template>
+          <p id="help-summary">回答を受けるたびに、候補の重みと次の質問を計算し直します。</p>
+          <div class="method-grid">
+            <section class="method">
+              <h3>回答から候補の重みを更新</h3>
+              <p>最初は全候補を同じ重みで扱います。回答との一致に0.97、不一致に0.03、候補の属性が不明なら0.5を掛け、合計が1になるように調整します。同じ生年を確かめる複数の回答は、重みの計算では一つの手掛かりにまとめます。同じ質問に答え直した場合は、最後の「はい」か「いいえ」を使います。</p>
+            </section>
+            <section class="method">
+              <h3>大きく分類してから情報利得で絞る</h3>
+              <p>人物は実在性・地域・性別から絞り、活動時代や登場作品へ進みます。歴史人物は大きな時代区分から絞ります。その後、未出の質問で候補を「はい」「いいえ」にどれだけ絞れるかをシャノンエントロピーで見積もります。以前の回答は回答履歴から変更できます。</p>
+            </section>
+            <section class="method">
+              <h3>答えを確認</h3>
+              <p>内蔵候補が複数の手掛かりと一致し、重みが十分に高まると答え合わせに進みます。検索候補は出典のある手掛かりでも照合します。「はい」でクリアし、「いいえ」ならその候補を外します。「わからない」なら候補を保留します。</p>
+            </section>
+            <section class="method">
+              <h3>Lunaが候補を検索</h3>
+              <p>候補や質問の根拠が必要になると、Codex SDKのLunaが情報を調べます。検索中は魔人が待機を案内します。結果が届いたら、これまでの回答と照合して次の質問か答え合わせに進みます。</p>
+            </section>
+          </div>
+          <p class="scope">画面の割合は、読み込んだ候補の間で正規化した重みです。</p>
+        </template>
+      </calculation-help>
+      <details class="demo-nav" data-demo="answer-detective">
+        <summary>デモ一覧</summary>
+        <nav aria-label="デモ一覧">
+          <p>デモ一覧を読み込めない場合は、ファイル一式を確認して開き直してください。</p>
+        </nav>
+      </details>
     </div>
   </header>
 
-  <main class="shell">
-    <div class="game-setup">
-      <div class="headline">
-        <h1>魔法瓶の魔人</h1>
-        <calculation-help>
-          <template>
-            <p id="help-summary">回答を受けるたびに、候補の重みと次の質問を計算し直します。</p>
-            <div class="method-grid">
-              <section class="method">
-                <h3>回答から候補の重みを更新</h3>
-                <p>最初は全候補を同じ重みで扱います。回答との一致に0.97、不一致に0.03、候補の属性が不明なら0.5を掛け、合計が1になるように調整します。同じ生年を確かめる複数の回答は、重みの計算では一つの手掛かりにまとめます。同じ質問に答え直した場合は、最後の「はい」か「いいえ」を使います。</p>
-              </section>
-              <section class="method">
-                <h3>大きく分類してから情報利得で絞る</h3>
-                <p>人物は実在性・地域・性別から絞り、活動時代や登場作品へ進みます。歴史人物は大きな時代区分から絞ります。その後、未出の質問で候補を「はい」「いいえ」にどれだけ絞れるかをシャノンエントロピーで見積もります。以前の回答は回答履歴から変更できます。</p>
-              </section>
-              <section class="method">
-                <h3>答えを確認</h3>
-                <p>回答と出典から候補を一つに特定できたら、答え合わせに進みます。候補が複数いるときは、候補を分けられる質問を優先します。「はい」でクリアし、「いいえ」ならその候補を外します。「わからない」なら候補を保留して質問を続けます。</p>
-              </section>
-              <section class="method">
-                <h3>Lunaが候補を検索</h3>
-                <p>回答を続けている間に、Codex SDKのLunaが候補と出典を調べます。通常の質問が尽きたら、名前の読みを絞る質問に進みます。地名や経歴などを自分で補足することもできます。検索結果はその時点の回答で照合します。</p>
-              </section>
-            </div>
-            <p class="scope">画面の割合は、読み込んだ候補の間で正規化した重みです。</p>
-          </template>
-        </calculation-help>
+  <main class="demo-shell">
+    <div class="demo-intro">
+      <h1 class="demo-title">魔法瓶の魔人</h1>
+      <div class="game-controls">
+        <fieldset class="theme-selection">
+          <legend class="visually-hidden">テーマを選ぶ</legend>
+          <div id="themes" class="theme-options"></div>
+        </fieldset>
+        <button id="reset" class="demo-button" type="button">はじめから</button>
       </div>
-      <fieldset class="theme-selection">
-        <legend class="visually-hidden">テーマを選ぶ</legend>
-        <div id="themes" class="theme-options"></div>
-      </fieldset>
       <p id="instruction"></p>
       <p id="local-search-link" class="local-search-notice" hidden>HTMLを直接開いているため、内蔵候補でプレイ中です。<a href="http://127.0.0.1:4178/answer-detective/index.html">Luna検索付きで遊ぶ</a></p>
     </div>
@@ -88,8 +88,7 @@
         </section>
         <div class="game-controls">
           <button id="undo" class="text-button" type="button"><span aria-hidden="true">←</span> ひとつ戻る</button>
-          <button id="show-guess" class="search-button" type="button" hidden>答え合わせへ</button>
-          <button id="retry-search" class="search-button" type="button" hidden>検索をやり直す</button>
+          <button id="in-game-search" class="search-button" type="button" hidden>検索を中止</button>
           <a id="search-jump" href="#search" hidden>知識検索へ</a>
           <button id="play-again" class="text-button replay" type="button" hidden>もう一度遊ぶ</button>
         </div>

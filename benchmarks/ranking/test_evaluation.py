@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from decisions import DecisionsSnapshot, ReviewTimes, api_key, capture_decisions, evaluate_decisions, fixed_pairs, request_body
+from decisions import DecisionsSnapshot, ReviewTimes, api_key, capture_decisions, evaluate_decisions, fixed_pairs, request_body, review_sheet
 from evaluation import LocalSnapshot, evaluate_local, fixed_pool, load_suite
 from kakudo.ledger import Ledger
 from kakudo.mapping import ranking
@@ -149,3 +149,29 @@ def test_suggestions_filter_incompatible_references_and_require_review(monkeypat
         {"target": "destination", "source": "address", "status": "needs_review",
          "embedding_score": 1234, "reranker_score": .6},
     ]
+
+
+
+def test_holdout_replays_independently_of_original_suite(prepared):
+    suite = load_suite(ROOT / "holdout.json")
+    pools = [fixed_pool(case) for case in suite.cases]
+    snapshot = LocalSnapshot.model_validate_json((ROOT / "holdout-ruri-snapshot.json").read_bytes())
+    result = evaluate_local(suite, pools, snapshot)
+    assert {case.id for case in suite.cases}.isdisjoint(case.id for case in prepared[0].cases)
+    assert (result["fixed_pairs"], result["equivalent_pairs"]) == (30, 5)
+    assert {name: row["retained"] for name, row in result["methods"].items()} == {
+        "lexical": 1, "embedding": 2, "reranked": 5,
+    }
+    with pytest.raises(ValueError, match="different evaluation suite"):
+        evaluate_local(*prepared, snapshot)
+
+
+def test_review_sheets_use_the_same_pairs_and_blind_reference_answers(prepared, luna):
+    unaided = review_sheet(*prepared, luna, assisted=False)
+    assisted = review_sheet(*prepared, luna, assisted=True)
+    assert unaided["decisions_digest"] == assisted["decisions_digest"]
+    assert len(unaided["pairs"]) == len(assisted["pairs"]) == 60
+    for baseline, suggestion in zip(unaided["pairs"], assisted["pairs"], strict=True):
+        assert set(baseline) == {"id", "target", "source"}
+        assert suggestion.pop("suggestion") in {"equivalent", "different", "insufficient", "refusal"}
+        assert suggestion == baseline

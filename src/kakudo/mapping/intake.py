@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 from decimal import Decimal
+from hashlib import sha256
 from pathlib import Path
 from typing import Literal
 from urllib.parse import unquote
@@ -13,7 +14,7 @@ import yaml
 from pydantic import ValidationError
 
 from .models import Evidence, Field, Operation, RecordGroup, SpecPair, number
-from .jsonio import fixed_point, load_json
+from .jsonio import decode_json, fixed_point
 
 SourceFormat = Literal["json-schema", "openapi"]
 DIALECT = "https://json-schema.org/draft/2020-12/schema"
@@ -114,7 +115,10 @@ class SchemaDocument:
         unsupported = node.keys() - permitted - ANNOTATIONS
         if unsupported:
             key = min(unsupported)
-            raise self.error(_at(pointer, key), "unsupported schema keyword")
+            message = "unsupported schema keyword"
+            if key in {"oneOf", "anyOf", "allOf"}:
+                message += "; prepare a schema for each confirmed input or output shape"
+            raise self.error(_at(pointer, key), message)
 
     def resolve(self, node: object, pointer: str, trail: tuple[str, ...],
                 permitted_siblings: set[str] = ANNOTATIONS) -> tuple[dict, str, tuple[str, ...]]:
@@ -125,7 +129,8 @@ class SchemaDocument:
             if current.keys() - {"$ref"} - permitted_siblings - scope:
                 raise self.error(_at(pointer, "$ref"), "adjacent validation keywords are unsupported")
             if not isinstance(ref, str) or (ref != "#" and not ref.startswith("#/")):
-                raise self.error(_at(pointer, "$ref"), "only local JSON Pointer references are supported")
+                raise self.error(_at(pointer, "$ref"), "only local JSON Pointer references are supported; "
+                                 "bundle the referenced schema into this document")
             ref = unquote(ref)
             if ref in trail:
                 raise self.error(_at(pointer, "$ref"), f"cyclic reference to {ref}")
@@ -186,12 +191,12 @@ class SchemaDocument:
         if self.object(node, pointer).get("$schema", DIALECT) not in (DIALECT, OAS_DIALECT):
             raise self.error(_at(pointer, "$schema"), "unsupported schema dialect")
         node, pointer, trail = self.resolve(node, pointer, trail)
-        if node.get("type") != "object":
-            raise self.error(_at(pointer, "type"), "expected an object schema")
         if node.get("$schema", DIALECT) not in (DIALECT, OAS_DIALECT):
             raise self.error(_at(pointer, "$schema"), "unsupported schema dialect")
         scope_keywords = {"$id", "$schema", "$defs"} if pointer == "#" else {"$defs"}
         self.keywords(node, pointer, {"type", "properties", "required", "additionalProperties", *scope_keywords})
+        if node.get("type") != "object":
+            raise self.error(_at(pointer, "type"), "expected an object schema")
         props = self.object(node.get("properties", {}), _at(pointer, "properties"))
         required = node.get("required", [])
         if (not isinstance(required, list) or any(type(name) is not str for name in required)
@@ -233,6 +238,8 @@ class SchemaDocument:
         if isinstance(kind, list) and len(kind) == 2 and "null" in kind:
             nullable = True
             kind = next(value for value in kind if value != "null") if kind.count("null") == 1 else None
+        if kind == "object":
+            raise self.error(_at(pointer, "type"), "nested objects require projecting scalar fields into a flat schema")
         if not isinstance(kind, str) or kind not in {"string", "boolean", "integer", "number"}:
             raise self.error(_at(pointer, "type"), "expected a supported scalar type or its nullable form")
         arguments = {
@@ -312,14 +319,18 @@ class Intake:
     allows_extras: bool
     operation: Operation | None = None
     keys: tuple[str, ...] = ()
+    file_version: str | None = None
+    document: str = ""
 
 
 def intake(path: Path, form: SourceFormat, selector: OperationSelector | None = None) -> Intake:
     if form not in {"json-schema", "openapi"}:
         raise ValueError(f"{path.name}: unsupported interface format {form}")
     try:
-        raw = (yaml.load(path.read_text(encoding="utf-8"), Loader=_YamlLoader) if path.suffix in {".yaml", ".yml"}
-               else load_json(path, parse_float=Decimal))
+        content = path.read_bytes()
+        decoded = content.decode("utf-8")
+        raw = (yaml.load(decoded, Loader=_YamlLoader) if path.suffix.lower() in {".yaml", ".yml"}
+               else decode_json(decoded, path.name, parse_float=Decimal))
     except (yaml.YAMLError, ValueError, ArithmeticError) as error:
         raise ValueError(f"{path.name}: {error}") from error
     doc = SchemaDocument(path, raw)
@@ -333,12 +344,16 @@ def intake(path: Path, form: SourceFormat, selector: OperationSelector | None = 
             raise ValueError("operation selection is only supported for OpenAPI")
         node, pointer = raw, "#"
     fields, groups, extra = doc.fields(node, pointer)
-    return Intake(fields, groups, extra, operation)
+    return Intake(fields, groups, extra, operation, file_version=f"sha256:{sha256(content).hexdigest()}",
+                  document=path.name)
 
 
 def normalized_pair(identifier: str, source: Intake, target: Intake) -> SpecPair:
-    if target.groups.keys() - source.groups.keys():
-        raise ValueError("a target-only group needs an explicit repeat source in the normalized specification")
+    target_only = target.groups.keys() - source.groups.keys()
+    if target_only:
+        group = target.groups[min(target_only)]
+        raise ValueError(f"{target.document}{group.location}: a target-only group needs an explicit repeat source "
+                         "in the normalized specification; use a shared array name for the same collection")
     groups = []
     for key, item in source.groups.items():
         output = target.groups.get(key)
@@ -350,11 +365,11 @@ def normalized_pair(identifier: str, source: Intake, target: Intake) -> SpecPair
             ))
             continue
         if item.parent != output.parent:
-            raise ValueError(f"{output.location}: source and target array groups have different parents")
+            raise ValueError(f"{target.document}{output.location}: source and target array groups have different parents")
         missing_invalid = not item.required and output.required and output.minimum > 0
         maximum_invalid = output.maximum is not None and (item.maximum is None or item.maximum > output.maximum)
         if item.minimum < output.minimum or missing_invalid or maximum_invalid:
-            raise ValueError(f"{output.location}: target array cardinality cannot cover the source domain")
+            raise ValueError(f"{target.document}{output.location}: target array cardinality cannot cover the source domain")
         properties = {}
         if item.keys or output.keys or item.evidence is not None or output.evidence is not None:
             properties.update(source_keys=list(item.keys), target_keys=list(output.keys), evidence=item.evidence,

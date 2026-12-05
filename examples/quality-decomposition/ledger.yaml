@@ -1,0 +1,188 @@
+entries:
+  - id: O-001
+    kind: objective
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 不良率の変化を工程側の率と生産構成に分け、品質目標を満たす生産配分と施策費用を比べる。
+  - id: C-001
+    kind: constraint
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 架空の6工場・10製品・各2ラインで、2024年1月から24か月の生産を生成する。2工場モデルは2製品・各1ラインを使う。工場と製品の基準値、製造可否、投入月、移管・品質変化のプロファイルは data.js に記載する。
+  - id: C-002
+    kind: constraint
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 不良率は不良数割る生産数。標準化は実績のセル率を重み付けする。片期しか生産しないセルのKitagawa分解では、観測側のセル率で構成効果を計算する。
+  - id: C-003
+    kind: constraint
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 計画は比較後の最終月を基準とする。製品別需要を全量満たし、工場能力、製造可否、品質目標、投資予算、各発地からの移管上限を守る。試算中の工場・製品別不良リスクは配分量に対して固定する。
+  - id: C-004
+    kind: constraint
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 合成の施策評価では、工場・製品難易度・設備・生産負荷が採用と不良リスクに影響する。施策は工程の安定性を介して不良に影響する。重点検査は施策と未記録の工程異常の両方で増える。因果の矢印と生成式は causal.js に置く。
+  - id: E-001
+    kind: estimate
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 工場別の基準不良リスクに掛ける係数。
+    basis: 工場固有の環境・工程能力の合成値を同率で動かす。
+    low: 50
+    typical: 100
+    high: 160
+    unit: '%'
+  - id: E-002
+    kind: estimate
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 製品難易度が不良リスクに与える強さ。
+    basis: 製品の難易度倍率の指数を変える。100%ではカタログの倍率をそのまま使う。
+    low: 40
+    typical: 100
+    high: 160
+    unit: '%'
+  - id: E-003
+    kind: estimate
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 生産計画に使う工場能力。
+    basis: 工場別の公称月産能力を一律に拡大・縮小する。
+    low: 60
+    typical: 100
+    high: 150
+    unit: '%'
+  - id: E-004
+    kind: estimate
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 過去の改善・悪化の強さ。
+    basis: プリセットが定めた月別の工場ごとの改善または悪化の相対変化に掛ける。
+    low: 50
+    typical: 100
+    high: 140
+    unit: '%'
+  - id: E-005
+    kind: estimate
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 生産移管の1個あたり追加費用。
+    basis: 需要を配り直した時点の工場・製品別計画に対し、受入数量の純増分に課す。
+    low: 0
+    typical: 80
+    high: 400
+    unit: 円/個
+  - id: E-006
+    kind: estimate
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 品質改善プロジェクトの不良リスク低減率。
+    basis: 最適化では採用した工場の全対象製品に適用する。比較画面では別の実現率も試せる。
+    low: 5
+    typical: 30
+    high: 70
+    unit: '%'
+  - id: E-007
+    kind: estimate
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 品質改善プロジェクトの工場あたり基準投資額。
+    basis: 基準額に工場別の投資係数を掛ける。採用時に全額を計上する。
+    low: 10000
+    typical: 130000
+    high: 500000
+    unit: 円
+  - id: E-008
+    kind: estimate
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 計画で使える品質改善投資の総予算。
+    basis: 製造費と移管費は別集計とし、改善の固定投資額の合計だけに上限を適用する。
+    low: 0
+    typical: 430000
+    high: 1500000
+    unit: 円
+  - id: E-009
+    kind: estimate
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 発地・製品ごとの生産移管上限。
+    basis: 需要変更後の計画数量に割合を掛け、個数の端数を切り捨てる。
+    low: 0
+    typical: 45
+    high: 100
+    unit: '%'
+  - id: E-010
+    kind: estimate
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 全社の計画不良率の上限。
+    basis: 期待不良数の合計を計画の総生産数量で割って評価する。
+    low: 0
+    typical: 3
+    high: 12
+    unit: '%'
+  - id: E-011
+    kind: estimate
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 合成の施策評価で、工程安定性を介さない直接効果。
+    basis: 施策を採用したときに不良確率から引く値。確率は0〜1の範囲に収める。
+    low: 0
+    typical: 0.25
+    high: 1.2
+    unit: pp
+  - id: E-012
+    kind: estimate
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 合成の施策評価で、不安定な工程が上乗せする不良確率。
+    basis: 施策採用後に変わり得る工程状態から不良に至る媒介経路の一部。
+    low: 0
+    typical: 2.1
+    high: 5
+    unit: pp
+  - id: E-013
+    kind: estimate
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 合成の施策評価で、採用が工程不安定の確率を下げる幅。
+    basis: 施策を通じた工程安定化の強さを表す。
+    low: 10
+    typical: 45
+    high: 55
+    unit: pp
+  - id: E-014
+    kind: estimate
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 工場別・製品別の製造原価に掛ける係数。
+    basis: 工場の基準原価と難易度に応じた製品別費用をまとめて動かす。
+    low: 50
+    typical: 100
+    high: 250
+    unit: '%'
+  - id: E-015
+    kind: estimate
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 合成の施策評価で、未記録の工程異常が上乗せする不良確率。
+    basis: 工程異常は施策の採用前には独立で、重点検査と不良の両方を増やす。
+    low: 0
+    typical: 4
+    high: 8
+    unit: pp
+  - id: D-001
+    kind: decision
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 実績の分解、標準化、施策試算と最適化を確認して採用候補を選び、台帳が改訂されたら再計算する。
+    depends_on: [O-001, C-001, C-002, C-003, C-004, E-001, E-002, E-003, E-004, E-005, E-006, E-007, E-008, E-009, E-010, E-014]
+  - id: D-002
+    kind: decision
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 因果推定の比較は既知の合成モデルで検証し、実データへの適用時は仮定と施策採用過程を現場で確認する。
+    depends_on: [C-004, E-001, E-002, E-011, E-012, E-013, E-015]

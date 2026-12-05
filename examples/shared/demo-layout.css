@@ -102,7 +102,7 @@ main.demo-shell select:focus-visible {
 }
 
 .demo-nav { position: relative; flex: none; }
-.demo-nav > summary { list-style: none; }
+.demo-nav > summary { box-sizing: border-box; list-style: none; }
 .demo-nav > summary::-webkit-details-marker { display: none; }
 .demo-nav > summary::after {
   content: "";

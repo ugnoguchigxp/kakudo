@@ -253,3 +253,42 @@ entries:
     recorded_on: 2026-11-29
     statement: ruri の埋め込みとリランカーを明示的に指定した候補検索に取り込む。提案された候補は要確認として表示する。Luna の利用判断には人の確認時間を追加する。
     depends_on: [F-007, F-008, Q-002]
+
+  - id: F-009
+    kind: fact
+    author: Kakudo 開発
+    recorded_on: 2026-12-05
+    statement: 独立した合成30対では、上位2件に残った正解は5件中、語彙一致1件、ruri埋め込み2件、リランカー併用5件だった。
+    evidence:
+      - document: benchmarks/ranking/holdout-ruri-snapshot.json
+        location: 固定版のスコア
+      - document: benchmarks/ranking/test_evaluation.py
+        location: test_holdout_replays_independently_of_original_suite
+    supports: [C-009]
+
+  - id: T-001
+    kind: trial
+    author: Kakudo 開発
+    recorded_on: 2026-12-05
+    statement: 同じ合成仕様で台帳読み込みの処理時間を比較した。
+    method: macOS ARM64、Python 3.11、出力96項目、候補384件、同じ入力ハッシュで各5回計測した。
+    result: 実行時間の中央値は0.670秒から0.260秒、台帳読み込みは0.437秒から0.049秒になった。全回で採否、得点、Z3の検証状態が一致し、未判定は0件だった。
+    depends_on: [D-003]
+
+  - id: Q-003
+    kind: question
+    author: Kakudo 開発
+    recorded_on: 2026-12-05
+    statement: 実案件での設計準備・レビュー時間と判断の質を測るための資料、正解表、担当者を確認する。
+    contact: 実案件の仕様管理者と設計レビュー担当者
+    question: 利用許可のある入出力仕様と正解表を用意し、通常手順とKakudoの両方で準備・レビューを計測できるか。
+    fallback: 受注・出荷の合成例で判断と入出力を確認し、実案件に関する効果は計測後に判断する。
+    depends_on: [D-004, Q-002]
+
+  - id: T-002
+    kind: trial
+    author: Kakudo 開発
+    recorded_on: 2026-12-05
+    statement: フェルミ推定の公開統計の再生例で、中心値と推定幅を公表された値と照合した。
+    method: 2020年の一般世帯人員を、2015年の世帯当たり人員を中心に置いた仮定で割り、後から2020年の一般世帯数と比較した。
+    result: 中心値は約5286万世帯、公表値は約5570万世帯だった。相対誤差は約5.1%で、公表値は試算の10〜90パーセンタイル区間の上限を超えた。別地域の観測値は計算から除いた。

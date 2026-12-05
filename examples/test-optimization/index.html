@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>テスト集合の最適化 | Kakudo</title>
+  <link rel="stylesheet" href="../shared/demo-layout.css">
+  <link rel="stylesheet" href="styles.css">
+  <script defer src="../shared/demo-navigation.js"></script>
+  <script defer src="../shared/calculation-help.js"></script>
+  <script defer src="../shared/local-connection.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <header class="demo-header">
+    <div class="demo-shell demo-header-inner">
+      <span class="demo-brand">Kakudo</span>
+      <calculation-help>
+        <template>
+          <p>Git 差分と静的な依存関係から、pytest・Bun・Node.js の実行候補を選びます。Optimized は追加で確認できる検証条件の価値を秒数で割り、時間予算に収まる候補を選びます。</p>
+          <p>組合せテストは、有効な設定に拡張できる相互作用を数え、生成した入力から被覆率を再計算します。実行には期待結果とアサーションが必要です。</p>
+          <p><a href="README.md">入出力の仕様と計算方法</a> · <a href="ledger.yaml">仮定台帳</a></p>
+        </template>
+      </calculation-help>
+      <details class="demo-nav" data-demo="test-optimization">
+        <summary>デモ一覧</summary>
+        <nav aria-label="デモ一覧"><p>デモ一覧を読み込めませんでした。</p></nav>
+      </details>
+    </div>
+  </header>
+
+  <main class="demo-shell optimization">
+    <div class="intro">
+      <div>
+        <h1>テスト集合の最適化</h1>
+        <p>変更の影響とテストの検証条件を確認し、使える時間に合わせて実行計画を作ります。</p>
+      </div>
+      <nav class="section-links" aria-label="ページ内">
+        <a href="#plan-title">テスト実行計画</a><a href="#cover-title">組合せテスト</a>
+      </nav>
+    </div>
+    <p id="connection" class="connection">この画面は <a href="http://127.0.0.1:4178/test-optimization/index.html">Kakudoのローカルアプリ</a>で操作できます。<a href="README.md">起動手順</a></p>
+
+    <section aria-labelledby="plan-title" class="workspace">
+      <form id="plan-form" class="panel controls">
+        <h2 id="plan-title">テスト実行計画</h2>
+        <label>対象データ
+          <select id="data-kind"><option value="synthetic">合成データ</option><option value="project">ローカルプロジェクト</option></select>
+        </label>
+        <label id="scenario-field">シナリオ
+          <select id="scenario">
+            <option value="set-cover">5件の重み付き集合被覆</option>
+            <option value="overlap">24,000件のテストと重複</option>
+            <option value="module">受注モジュールの変更</option>
+            <option value="shared">共通ライブラリの変更</option>
+            <option value="slow">長時間の必須テスト</option>
+            <option value="assertions">同じカバレッジ・異なるアサーション</option>
+            <option value="missed">圧縮で見逃す不具合</option>
+          </select>
+        </label>
+        <div id="project-fields" class="fields" hidden>
+          <div class="line"><button id="browse" class="demo-button" type="button" disabled>Browse</button><span id="project-name">未選択</span></div>
+          <label>Git 比較基準<input id="baseline" type="text" value="HEAD" maxlength="120" spellcheck="false"></label>
+          <details>
+            <summary>計測レポートと選定条件</summary>
+            <p class="muted">選択したフォルダからの相対パスを入力します。</p>
+            <div class="fields">
+              <label>Coverage.py JSON<input id="coverage" type="text" placeholder="coverage.json"></label>
+              <label>JUnit XML（pytest・Bun）<input id="junit" type="text" placeholder="junit.xml"></label>
+              <label>実行履歴 JSON<input id="history" type="text" placeholder="test-history.json"></label>
+              <label>収集済み node ID 一覧<input id="collection" type="text"></label>
+              <label>選定条件 JSON<input id="policy" type="text" placeholder="test-optimization.json"></label>
+              <label>履歴がないテストの所要時間（秒）<input id="fallback" type="number" value="5" min="0" step="any" required></label>
+              <label>Ruri で関連テストを探す<input id="semantic-query" type="text" maxlength="400"></label>
+            </div>
+          </details>
+        </div>
+        <label>モード
+          <select id="mode">
+            <option value="quick">Quick</option><option value="standard">Standard</option>
+            <option value="optimized" selected>Optimized（実験的）</option>
+            <option value="deep">Deep</option><option value="full">Full</option>
+          </select>
+        </label>
+        <p id="mode-description" class="hint">重複する検証条件を圧縮し、残る未検証範囲を示します。</p>
+        <label>時間予算
+          <select id="budget"><option value="">制限なし</option><option value="30">30秒</option><option value="60">1分</option>
+            <option value="300">5分</option><option value="600">10分</option><option value="1800">30分</option><option value="3600">60分</option>
+            <option value="custom">秒数を入力</option>
+          </select>
+        </label>
+        <label id="custom-budget-field" hidden>予算（秒）<input id="custom-budget" type="number" min="0" step="any"></label>
+        <div class="line">
+          <button id="plan-submit" class="demo-button primary" disabled>計画を作成</button>
+          <button id="plan-cancel" class="demo-button" type="button" hidden>中止</button>
+        </div>
+        <p id="plan-status" class="hint" role="status"></p>
+        <p id="plan-error" class="error" role="alert" hidden></p>
+      </form>
+
+      <div class="panel results">
+        <div class="line result-heading"><h2>選定結果</h2><span id="result-scope" class="muted"></span></div>
+        <p id="plan-empty" class="muted">計画を作成すると、テスト数と実行時間の比較が表示されます。</p>
+        <div id="plan-result" hidden>
+          <div id="plan-notices" class="notices"></div>
+          <dl id="plan-metrics" class="metrics"></dl>
+          <div id="comparison" class="comparison"></div>
+          <h3>実行時間の予測</h3>
+          <dl id="prediction" class="metrics"></dl>
+          <p id="prediction-source" class="hint"></p>
+          <details>
+            <summary>時間と検証価値の比較</summary>
+            <div class="table-wrap" tabindex="0" role="region" aria-label="時間と検証価値">
+              <table><thead><tr><th scope="col">範囲</th><th scope="col">直列時間</th><th scope="col">検証価値</th></tr></thead>
+                <tbody id="tradeoff"></tbody></table>
+            </div>
+          </details>
+          <details id="scan-detail" hidden>
+            <summary>プロジェクト解析とキャッシュ</summary>
+            <dl id="scan-metrics" class="metrics compact"></dl>
+            <p id="analysis-warnings" class="muted"></p>
+          </details>
+          <details>
+            <summary>実行順序と検証条件</summary>
+            <div class="table-wrap" tabindex="0" role="region" aria-label="実行順序">
+              <table><thead><tr><th scope="col">順序</th><th scope="col">テスト</th><th scope="col">秒</th><th scope="col">検証条件・必須理由</th></tr></thead>
+                <tbody id="selected-tests"></tbody></table>
+            </div>
+          </details>
+          <details>
+            <summary>検証範囲・依存関係</summary>
+            <p id="coverage-note" class="hint"></p>
+            <canvas id="relation-graph" role="img" aria-label="変更ファイルと選択テストの対応。下の表でも確認できます。" hidden></canvas>
+            <div class="table-wrap" tabindex="0" role="region" aria-label="変更ファイルとテスト">
+              <table><thead><tr><th scope="col">変更ファイル</th><th scope="col">関数・クラス</th><th scope="col">選択テストと根拠</th></tr></thead>
+                <tbody id="changes"></tbody></table>
+            </div>
+            <dl id="verification-gaps" class="gaps"></dl>
+          </details>
+          <details id="candidate-detail" hidden>
+            <summary>組合せパラメータ・関連テストの候補</summary>
+            <ul id="candidate-list"></ul>
+          </details>
+          <pre id="pytest-command" tabindex="0" hidden></pre>
+          <div class="line downloads" aria-label="実行計画を保存">
+            <button class="demo-button" type="button" data-plan-download="json">計画 JSON</button>
+            <button class="demo-button" type="button" data-plan-download="csv">CSV</button>
+            <button class="demo-button" type="button" data-plan-download="markdown">Markdown</button>
+            <button class="demo-button" type="button" id="pytest-args" hidden>pytest 引数</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section aria-labelledby="cover-title" class="workspace">
+      <form id="cover-form" class="panel controls">
+        <h2 id="cover-title">組合せテスト</h2>
+        <label>入力モデル
+          <select id="cover-preset"><option value="binary">20パラメータ × 2値</option><option value="mixed">混合水準と禁止条件</option>
+            <option value="high-risk">認証だけ 6-way</option></select>
+        </label>
+        <label>全体の強度<select id="strength"><option value="2">2-way（Pairwise）</option><option value="3">3-way</option><option value="4">4-way</option></select></label>
+        <label>パラメータと選択肢（JSON）<textarea id="parameters" rows="8" spellcheck="false" required></textarea></label>
+        <details>
+          <summary>禁止条件・高強度グループ・生成上限</summary>
+          <p class="muted">禁止条件には同時に成立しない値を書きます。高強度グループでは対象パラメータと強度を指定します。</p>
+          <div class="fields">
+            <label>禁止条件（JSON）<textarea id="forbidden" rows="4" spellcheck="false"></textarea></label>
+            <label>高強度グループ（JSON）<textarea id="groups" rows="4" spellcheck="false"></textarea></label>
+            <label>生成ケース上限<input id="max-rows" type="number" min="1" max="2000" value="2000" required></label>
+          </div>
+        </details>
+        <button id="cover-submit" class="demo-button primary" disabled>生成して検証</button>
+        <p id="cover-status" class="hint" role="status"></p>
+        <p id="cover-error" class="error" role="alert" hidden></p>
+      </form>
+
+      <div class="panel results">
+        <h2>組合せの生成結果</h2>
+        <p id="cover-empty" class="muted">生成すると、入力ケースと独立検証の結果を確認できます。</p>
+        <div id="cover-result" hidden>
+          <p id="cover-notice" class="notices"></p>
+          <dl id="cover-metrics" class="metrics"></dl>
+          <div class="table-wrap" tabindex="0" role="region" aria-label="強度ごとの被覆率">
+            <table><thead><tr><th scope="col">強度</th><th scope="col">網羅済み</th><th scope="col">有効</th><th scope="col">成立しない相互作用</th></tr></thead>
+              <tbody id="coverage-strength"></tbody></table>
+          </div>
+          <details open>
+            <summary id="case-summary">生成ケース</summary>
+            <div class="table-wrap" tabindex="0" role="region" aria-label="生成ケース">
+              <table><thead id="case-head"></thead><tbody id="cases"></tbody></table>
+            </div>
+          </details>
+          <details>
+            <summary id="uncovered-summary">未網羅の相互作用</summary>
+            <ul id="uncovered"></ul>
+          </details>
+          <p class="hint">期待結果を定義してから、既存のパラメータ化テストに適用してください。</p>
+          <div class="line downloads" aria-label="組合せ条件を保存">
+            <button class="demo-button" type="button" data-cover-download="json">組合せ JSON</button>
+            <button class="demo-button" type="button" data-cover-download="csv">CSV</button>
+            <button class="demo-button" type="button" data-cover-download="pytest">pytest 入力</button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

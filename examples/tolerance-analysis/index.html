@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="公差累積・RSS・モンテカルロ・選択組立・製造原価最適化のシミュレーター（合成データ）">
+<title>公差解析と選択組立 | Kakudo</title>
+<link rel="stylesheet" href="../shared/demo-layout.css"><link rel="stylesheet" href="styles.css">
+<script defer src="../shared/demo-navigation.js"></script>
+<script defer src="../shared/calculation-help.js"></script>
+<script defer src="engine.js"></script>
+<script defer src="app.js"></script>
+</head>
+<body>
+<header class="demo-header">
+  <div class="demo-shell demo-header-inner">
+    <span class="demo-brand">Kakudo</span>
+    <calculation-help>
+      <template>
+        <p id="help-summary">部品やケースの寸法のばらつきから、完成品の隙間と組立適合率を試算します。</p>
+        <div class="method-grid">
+          <section class="method">
+            <h3>寸法のばらつきと完成品の隙間</h3>
+            <p>ケース内寸から部品A・B・Cの寸法を引き、最悪値の範囲を求めます。RSSと共分散から分散を計算し、モンテカルロ試算では選んだ製造ばらつきと選別の条件を使って適合率を比較します。</p>
+          </section>
+          <section class="method">
+            <h3>選択組立と公差の費用</h3>
+            <p>シャフトと穴を無作為に組む場合と、実測寸法の順で対応させる場合を比べます。原価の試算では公差を±3σに対応させ、目標適合率を満たす倍率から最小原価を探します。</p>
+          </section>
+        </div>
+        <p class="scope"><a href="ledger.yaml">仮定台帳を開く（YAML）</a></p>
+      </template>
+    </calculation-help>
+    <details class="demo-nav" data-demo="tolerance-analysis">
+      <summary>デモ一覧</summary>
+      <nav aria-label="デモ一覧">
+        <p>デモ一覧を読み込めない場合は、ファイル一式を確認して開き直してください。</p>
+      </nav>
+    </details>
+  </div>
+</header>
+<main class="demo-shell">
+<div class="demo-intro">
+  <h1 class="demo-title">公差解析・選択組立・製造原価最適化</h1>
+  <p class="demo-description">「全部品が寸法検査に合格しても、完成品として組み立てられない」現象を、最悪値解析・RSS/共分散・モンテカルロ・感度分析・選択組立・原価最適化で分析します。すべての数値は合成データです。最悪値解析の保証は定義した寸法モデルと仮定の範囲内に限ります。</p>
+</div>
+
+<section class="analysis-panel"><h2>モデルA：寸法累積（ケース − 部品A−B−C = 隙間）</h2>
+<div class="grid controls">
+<label>部品A/B/C 公差 ±<input id="tolPart" type="number" step="0.01" value="0.10"> mm</label>
+<label>ケース公差 ±<input id="tolCase" type="number" step="0.01" value="0.05"> mm</label>
+<label>製造σ（部品、公差とは独立）<input id="sigmaPart" type="number" step="0.005" value="0.033"> mm</label>
+<label>相関 ρ（correlated選択時）<input id="rho" type="number" step="0.1" min="-0.9" max="0.9" value="0.5"></label>
+<label>ばらつきモデル <select id="dist"><option value="normal">正規分布</option><option value="uniform">一様分布</option><option value="biased">平均値の偏り</option><option value="lot">ロット間平均変動</option><option value="correlated">設備間の相関</option><option value="wear">工具摩耗ドリフト</option></select></label>
+<label>試行数 <input id="trials" type="number" step="1000" value="10000"></label>
+<label>シード <input id="seed" type="number" value="42"></label>
+<label><input id="screen" type="checkbox" checked> 規格外を除外してから組立（選別あり）</label>
+<button id="runA" type="button">モデルAを計算</button>
+</div>
+<p id="assump">仮定：設計公差と実製造σは独立パラメータです。最適化タブでのみ「公差＝±3σ」と明示して換算します。</p>
+<div id="resultA" class="cards"></div>
+<canvas id="hist" width="860" height="260"></canvas>
+<h3 id="sensitivity-heading">感度分析（分散寄与と σ+20% 時の完成品適合率）</h3><div id="sens" class="table-scroll" role="region" aria-labelledby="sensitivity-heading" tabindex="0"></div>
+<h3 id="cost-heading">製造原価最適化（公差倍率の一様探索）</h3><p>原価 = Σ(100 + 50×(基準公差/公差)²)。目標適合率 99% を満たす最小原価の倍率を示します。</p><div id="opt" class="table-scroll" role="region" aria-labelledby="cost-heading" tabindex="0"></div>
+</section>
+
+<section class="analysis-panel"><h2>モデルB：シャフトと穴の嵌合（選択組立とMES組立指示）</h2>
+<div class="grid controls">
+<label>個数 <input id="fitCount" type="number" value="60"></label>
+<label>シャフトσ <input id="shaftSigma" type="number" step="0.005" value="0.03"></label>
+<label>穴σ <input id="holeSigma" type="number" step="0.005" value="0.03"></label>
+<label>クリアランス規格 <input id="fitLo" type="number" step="0.01" value="0.02"> 〜 <input id="fitHi" type="number" step="0.01" value="0.20"> mm</label>
+<button id="runB" type="button">モデルBを計算</button>
+</div>
+<div id="resultB" class="cards"></div>
+<h3 id="mes-heading">組立指示（選択組立・先頭20件）</h3><div id="mes" class="table-scroll" role="region" aria-labelledby="mes-heading" tabindex="0"></div>
+</section>
+<p class="note">分母の定義：部品合格率＝規格内部品数/製造数、組立可能率＝組立数/製造数、完成品適合率（組立分母）＝適合完成品/組立数、同（製造分母）＝適合完成品/製造数、廃棄率＝規格外部品を含む組/製造数として画面に併記します。選別なしでは選別前の製造ばらつきそのものを分析します。</p>
+</main>
+</body></html>

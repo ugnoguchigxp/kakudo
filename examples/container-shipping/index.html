@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="工場別に生産した部品のトラック・鉄道輸送、名古屋港倉庫の在庫、輸出コンテナ積付けを試算します。">
   <title>輸出コンテナ積付け | Kakudo</title>
+  <link rel="stylesheet" href="../shared/demo-layout.css">
   <link rel="stylesheet" href="styles.css">
-  <link rel="stylesheet" href="../shared/demo-navigation.css">
   <script defer src="../shared/demo-navigation.js"></script>
   <script defer src="inventory.js"></script>
   <script defer src="scenario.js"></script>
@@ -19,100 +19,82 @@
   <script defer src="app.js"></script>
 </head>
 <body>
-  <header class="masthead">
-    <div class="shell masthead-inner demo-header">
-      <div class="demo-header-group">
-        <div class="wordmark"><span class="mark" aria-hidden="true"></span>Kakudo</div>
-        <details class="demo-nav">
-          <summary aria-label="画面切り替え（現在はコンテナ最適化）">コンテナ最適化</summary>
-          <nav aria-label="画面切り替え">
-            <a href="../waste-collection/index.html">ごみ収集</a>
-            <span aria-current="page">コンテナ最適化</span>
-            <a href="../fermi-estimation/index.html">フェルミ推定</a>
-            <a href="../classroom-cooling/index.html">教室の冷房</a>
-          </nav>
-        </details>
-      </div>
-      <div class="demo-header-controls">
-        <label class="preset-label" for="preset">試算ケース</label>
-        <select id="preset">
-          <option value="standard">標準</option>
-          <option value="late">豊田工場の到着遅延</option>
-          <option value="limited">米国向けの予約枠縮小</option>
-          <option value="warehouse">倉庫の容量縮小</option>
-          <option value="inventory">現地在庫から必要数を算定</option>
-          <option value="custom" disabled>編集した条件</option>
-        </select>
-      </div>
+  <header class="demo-header">
+    <div class="demo-shell demo-header-inner">
+      <span class="demo-brand">Kakudo</span>
+      <calculation-help>
+        <template>
+          <p id="help-summary">梱包の寸法と必要数から積付け案を作り、遅延予測を使って国内便を選びます。工場に届く数量は、現地の在庫と補充期限の計算に使います。</p>
+          <div class="method-grid">
+            <section class="method">
+              <p class="stage">コンテナ積付け</p>
+              <h3>MaxRects系の長方形詰込み</h3>
+              <dl>
+                <dt>入力</dt>
+                <dd>品目ごとの必要数と工場在庫、梱包の外寸・重量、回転と段積みの可否、コンテナの内寸・開口・予約枠。</dd>
+                <dt>計算</dt>
+                <dd>同品目の箱を段積みできる場所があれば先に使います。新しく床に置く場合は、残る隙間の短辺が小さい空き長方形を優先します。箱を置くたびに空き領域を更新し、固定材込みの重量上限も確認します。</dd>
+                <dt>結果</dt>
+                <dd>配置、積載数、重量、容積利用率を表示します。本数の下限は、必要な床面積・容積・重量で個別に求めた下限のうち最大の値です。</dd>
+              </dl>
+            </section>
+            <section class="method">
+              <p class="stage">国内便の遅延予測</p>
+              <h3>距離加重k近傍法</h3>
+              <dl>
+                <dt>入力</dt>
+                <dd>同じ輸送手段の距離、予定日数、実際の所要日数を記録した輸送実績。初期値には合成実績を使います。</dd>
+                <dt>計算</dt>
+                <dd>距離差250 kmと予定日数差1日を同じ尺度にして、近い最大32件を選びます。近い実績ほど重みを大きくし、実績が予定を超えた日数の分布を求めます。</dd>
+                <dt>結果</dt>
+                <dd>予定入庫日と荷役日数を引いた後、締切までに何日余裕があるかを求めます。その日数以内の遅延確率を足し、設定値以上（初期値90%）の便を割当候補にします。</dd>
+              </dl>
+            </section>
+            <section class="method">
+              <p class="stage">国内輸送・倉庫</p>
+              <h3>分枝限定法</h3>
+              <dl>
+                <dt>入力</dt>
+                <dd>国内コンテナにまとめた梱包、トラックと鉄道の予約枠、便ごとの遅延見込み、倉庫容量、運賃と保管単価。</dd>
+                <dt>計算</dt>
+                <dd>コンテナごとに便を割り当てるか見送るかを試します。荷役後の締切、予約枠、入庫直後の保管容量を確認し、今の最良案を上回れない組合せは探索から外します。</dd>
+                <dt>結果</dt>
+                <dd>固定した荷姿で最低必要分の梱包数、全梱包数、運賃と保管費、遅延リスクの順に比べます。保管費は、梱包数 × 保管日数 × 単価で、入庫日と出庫日も数えます。</dd>
+              </dl>
+            </section>
+            <section class="method">
+              <p class="stage">現地在庫・補充</p>
+              <h3>在庫収支と期限の逆算</h3>
+              <dl>
+                <dt>入力</dt>
+                <dd>開始在庫、日次使用量、出港日、船便と現地配送の日数、積付け案で運べる数量。</dd>
+                <dt>計算</dt>
+                <dd>工場着日の使用前に積載分を入庫します。予定使用量を引き、最初に足りなくなる日を求めます。追加分の出港期限は、不足日から船便と現地配送の日数を引いた日です。</dd>
+                <dt>結果</dt>
+                <dd>不足日、補充数と出港期限を表示します。補充数は梱包単位に切り上げ、つなぎ便の端数は後の補充に繰り越します。</dd>
+              </dl>
+            </section>
+          </div>
+          <section class="priority">
+            <h3>採用する案の優先順</h3>
+            <p>最低量を満たす仕向地数を最優先し、品目の充足率は低い値から順に比べます。そのあとで希望量の充足、輸出コンテナ本数、国内輸送と保管の費用を比べます。</p>
+          </section>
+          <p class="scope">積付けは候補を比べる近似探索です。便割当の最適性は、探索を完了した固定荷姿と予約候補の範囲で成り立ちます。上限到達時は、その時点の実行可能案を表示します。</p>
+        </template>
+      </calculation-help>
+      <details class="demo-nav" data-demo="container-shipping">
+        <summary>デモ一覧</summary>
+        <nav aria-label="デモ一覧">
+          <p>デモ一覧を読み込めない場合は、ファイル一式を確認して開き直してください。</p>
+        </nav>
+      </details>
     </div>
   </header>
 
-  <main class="shell">
-    <div class="headline">
+  <main class="demo-shell">
+    <div class="demo-intro headline">
       <div>
-        <div class="headline-title">
-          <h1>輸出コンテナ積付け</h1>
-          <calculation-help>
-            <template>
-              <p id="help-summary">梱包の寸法と必要数から積付け案を作り、遅延予測を使って国内便を選びます。工場に届く数量は、現地の在庫と補充期限の計算に使います。</p>
-              <div class="method-grid">
-                <section class="method">
-                  <p class="stage">コンテナ積付け</p>
-                  <h3>MaxRects系の長方形詰込み</h3>
-                  <dl>
-                    <dt>入力</dt>
-                    <dd>品目ごとの必要数と工場在庫、梱包の外寸・重量、回転と段積みの可否、コンテナの内寸・開口・予約枠。</dd>
-                    <dt>計算</dt>
-                    <dd>同品目の箱を段積みできる場所があれば先に使います。新しく床に置く場合は、残る隙間の短辺が小さい空き長方形を優先します。箱を置くたびに空き領域を更新し、固定材込みの重量上限も確認します。</dd>
-                    <dt>結果</dt>
-                    <dd>配置、積載数、重量、容積利用率を表示します。本数の下限は、必要な床面積・容積・重量で個別に求めた下限のうち最大の値です。</dd>
-                  </dl>
-                </section>
-                <section class="method">
-                  <p class="stage">国内便の遅延予測</p>
-                  <h3>距離加重k近傍法</h3>
-                  <dl>
-                    <dt>入力</dt>
-                    <dd>同じ輸送手段の距離、予定日数、実際の所要日数を記録した輸送実績。初期値には合成実績を使います。</dd>
-                    <dt>計算</dt>
-                    <dd>距離差250 kmと予定日数差1日を同じ尺度にして、近い最大32件を選びます。近い実績ほど重みを大きくし、実績が予定を超えた日数の分布を求めます。</dd>
-                    <dt>結果</dt>
-                    <dd>予定入庫日と荷役日数を引いた後、締切までに何日余裕があるかを求めます。その日数以内の遅延確率を足し、設定値以上（初期値90%）の便を割当候補にします。</dd>
-                  </dl>
-                </section>
-                <section class="method">
-                  <p class="stage">国内輸送・倉庫</p>
-                  <h3>分枝限定法</h3>
-                  <dl>
-                    <dt>入力</dt>
-                    <dd>国内コンテナにまとめた梱包、トラックと鉄道の予約枠、便ごとの遅延見込み、倉庫容量、運賃と保管単価。</dd>
-                    <dt>計算</dt>
-                    <dd>コンテナごとに便を割り当てるか見送るかを試します。荷役後の締切、予約枠、入庫直後の保管容量を確認し、今の最良案を上回れない組合せは探索から外します。</dd>
-                    <dt>結果</dt>
-                    <dd>固定した荷姿で最低必要分の梱包数、全梱包数、運賃と保管費、遅延リスクの順に比べます。保管費は、梱包数 × 保管日数 × 単価で、入庫日と出庫日も数えます。</dd>
-                  </dl>
-                </section>
-                <section class="method">
-                  <p class="stage">現地在庫・補充</p>
-                  <h3>在庫収支と期限の逆算</h3>
-                  <dl>
-                    <dt>入力</dt>
-                    <dd>開始在庫、日次使用量、出港日、船便と現地配送の日数、積付け案で運べる数量。</dd>
-                    <dt>計算</dt>
-                    <dd>工場着日の使用前に積載分を入庫します。予定使用量を引き、最初に足りなくなる日を求めます。追加分の出港期限は、不足日から船便と現地配送の日数を引いた日です。</dd>
-                    <dt>結果</dt>
-                    <dd>不足日、補充数と出港期限を表示します。補充数は梱包単位に切り上げ、つなぎ便の端数は後の補充に繰り越します。</dd>
-                  </dl>
-                </section>
-              </div>
-              <section class="priority">
-                <h3>採用する案の優先順</h3>
-                <p>最低量を満たす仕向地数を最優先し、品目の充足率は低い値から順に比べます。そのあとで希望量の充足、輸出コンテナ本数、国内輸送と保管の費用を比べます。</p>
-              </section>
-              <p class="scope">積付けは候補を比べる近似探索です。便割当の最適性は、探索を完了した固定荷姿と予約候補の範囲で成り立ちます。上限到達時は、その時点の実行可能案を表示します。</p>
-            </template>
-          </calculation-help>
-        </div>
+        <h1 class="demo-title">輸出コンテナ積付け</h1>
         <div class="flow" aria-label="集荷から出荷まで">
           <span id="factory-count">国内10工場</span><span class="arrow" aria-hidden="true">→</span>
           <span>トラック・鉄道</span><span class="arrow" aria-hidden="true">→</span>
@@ -120,6 +102,17 @@
         </div>
       </div>
       <div class="run-actions">
+        <div class="preset-field">
+          <label class="preset-label" for="preset">試算ケース</label>
+          <select id="preset">
+            <option value="standard">標準</option>
+            <option value="late">豊田工場の到着遅延</option>
+            <option value="limited">米国向けの予約枠縮小</option>
+            <option value="warehouse">倉庫の容量縮小</option>
+            <option value="inventory">現地在庫から必要数を算定</option>
+            <option value="custom" disabled>編集した条件</option>
+          </select>
+        </div>
         <span id="run-status" role="status">合成データで試算</span>
         <button id="calculate" class="primary" type="submit" form="settings-form">再試算</button>
       </div>

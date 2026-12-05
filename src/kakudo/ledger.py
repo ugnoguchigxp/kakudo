@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections import defaultdict, deque
+from collections.abc import Iterable, Mapping
 from datetime import date
 from decimal import Decimal
 from graphlib import CycleError, TopologicalSorter
@@ -175,6 +176,28 @@ LedgerEntry = Annotated[
     Field(discriminator="kind"),
 ]
 
+def replacement_index(entries: Iterable[LedgerEntry]) -> dict[str, LedgerEntry]:
+    return {target: entry for entry in entries for target in entry.replaces}
+
+
+def latest_revision(entry: LedgerEntry, successors: Mapping[str, LedgerEntry]) -> LedgerEntry:
+    while entry.status == "replaced":
+        entry = successors[entry.id]
+    return entry
+
+
+def estimate_limits(estimate: Estimate, successors: Mapping[str, LedgerEntry]) -> tuple[LedgerEntry, tuple[Decimal, Decimal, Decimal]]:
+    """Use a measurement as the usual value and retain the scenario's original range."""
+    current = latest_revision(estimate, successors)
+    if current.status == "active":
+        if isinstance(current, Estimate) and current.unit == estimate.unit:
+            return current, (current.low, current.typical, current.high)
+        if isinstance(current, Fact) and current.measurement and current.measurement.unit == estimate.unit:
+            usual = current.measurement.value
+            return current, (min(estimate.low, usual), usual, max(estimate.high, usual))
+    raise ValueError(f"{estimate.id}: 同じ単位 {estimate.unit} の有効な推定または実測値が必要です。")
+
+
 PREFIXES = {
     "fact": "F",
     "estimate": "E",
@@ -194,11 +217,17 @@ class ReassessmentReason(LedgerModel):
     dependency_path: tuple[EntryId, ...]
 
 
+class FactReassessmentReason(LedgerModel):
+    fact_id: EntryId
+    replacement_id: EntryId
+    dependency_path: tuple[EntryId, ...]
+
+
 class Reassessment(LedgerModel):
     decision_id: EntryId
     statement: Text
     status: Status
-    reasons: tuple[ReassessmentReason, ...]
+    reasons: tuple[ReassessmentReason | FactReassessmentReason, ...]
 
 
 def _check_cycles(graph: dict[str, tuple[str, ...]], relation: str) -> None:
@@ -259,22 +288,22 @@ class Ledger(LedgerModel):
         return self
 
     def reassessments(self) -> tuple[Reassessment, ...]:
-        """Return unresolved decisions with a shortest dependency path for each replaced estimate."""
+        """Return unresolved decisions with a shortest path to each replaced fact or estimate."""
         dependents: dict[str, list[str]] = defaultdict(list)
         decisions: dict[str, Decision] = {}
-        replacements = {target: entry.id for entry in self.entries for target in entry.replaces}
-        replaced_estimates = []
+        replacements = replacement_index(self.entries)
+        replaced_bases: list[Fact | Estimate] = []
         for entry in sorted(self.entries, key=lambda entry: entry.id):
             for target in entry.depends_on:
                 dependents[target].append(entry.id)
             if isinstance(entry, Decision) and entry.status != "replaced":
                 decisions[entry.id] = entry
-            if isinstance(entry, Estimate) and entry.status == "replaced":
-                replaced_estimates.append(entry.id)
+            if isinstance(entry, Fact | Estimate) and entry.status == "replaced":
+                replaced_bases.append(entry)
 
-        reasons: dict[str, list[ReassessmentReason]] = defaultdict(list)
-        for estimate_id in replaced_estimates:
-            queue = deque([estimate_id])
+        reasons: dict[str, list[ReassessmentReason | FactReassessmentReason]] = defaultdict(list)
+        for basis in replaced_bases:
+            queue = deque([basis.id])
             predecessor: dict[str, str] = {}
             while queue:
                 current = queue.popleft()
@@ -285,15 +314,15 @@ class Ledger(LedgerModel):
 
                 if current in decisions:
                     path = [current]
-                    while path[-1] != estimate_id:
+                    while path[-1] != basis.id:
                         path.append(predecessor[path[-1]])
-                    reasons[current].append(
-                        ReassessmentReason(
-                            estimate_id=estimate_id,
-                            replacement_id=replacements[estimate_id],
-                            dependency_path=tuple(path),
-                        )
+                    replacement_id = replacements[basis.id].id
+                    reason = (
+                        ReassessmentReason(estimate_id=basis.id, replacement_id=replacement_id, dependency_path=tuple(path))
+                        if isinstance(basis, Estimate)
+                        else FactReassessmentReason(fact_id=basis.id, replacement_id=replacement_id, dependency_path=tuple(path))
                     )
+                    reasons[current].append(reason)
 
         return tuple(
             Reassessment(
@@ -307,7 +336,7 @@ class Ledger(LedgerModel):
         )
 
 
-class _LedgerLoader(yaml.SafeLoader):
+class _LedgerLoader(getattr(yaml, "CSafeLoader", yaml.SafeLoader)):
     def construct_mapping(self, node: MappingNode, deep: bool = False) -> dict[str, object]:
         self.flatten_mapping(node)
         mapping = {}

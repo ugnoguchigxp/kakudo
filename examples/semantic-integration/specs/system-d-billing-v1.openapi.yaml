@@ -1,0 +1,214 @@
+openapi: 3.1.0
+info:
+  title: FinLedger BI & Billing (経理・請求・分析マート)
+  version: 1.0.0
+  description: 架空の経理・請求システム（System D）。受注情報(A)をもとに勘定科目変換表と税区分変換表を用いて売掛・売上仕訳と分析レコードを重複なく起票する。
+x-system-id: system_d_billing
+x-default-timezone: Asia/Tokyo
+x-default-currency: JPY
+paths:
+  /fin/v1/journals/revenue:
+    post:
+      operationId: fin_post_revenue_journal
+      summary: 受注基準売掛・売上予約仕訳計上
+      description: 受注金額・総個数(PCS換算済)・勘定科目変換・税区分変換を統合して重複なく仕訳を計上する。
+      x-entity: 売上仕訳
+      x-granularity: header
+      x-lifecycle: allocated
+      x-idempotent: true
+      x-idempotency-key-field: $.source_order_no
+      x-preconditions: [order_confirmed]
+      x-state-effects: [post_revenue_journal, record_receivable]
+      x-latency-ms: 65
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FinRevenueJournalRequest'
+      responses:
+        '201':
+          description: 仕訳計上完了
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [journal_no, source_order_no, merchandise_amount_jpy]
+                properties:
+                  journal_no:
+                    type: string
+                    x-key-role: pk
+                  source_order_no:
+                    type: string
+                  merchandise_amount_jpy:
+                    type: number
+                    x-unit: JPY
+                    x-currency: JPY
+  /fin/v1/invoices/{order_no}:
+    get:
+      operationId: fin_get_invoice_ledger
+      summary: 請求元帳照会
+      x-entity: 請求元帳
+      x-granularity: header
+      x-lifecycle: billed
+      x-latency-ms: 30
+      parameters:
+        - name: order_no
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: 請求元帳
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  journal_no:
+                    type: string
+                  merchandise_amount_jpy:
+                    type: number
+  /fin/v1/masters/accounts:
+    get:
+      operationId: fin_get_account_master
+      summary: 勘定科目マスター参照
+      x-entity: 勘定科目マスター
+      x-granularity: master
+      x-lifecycle: master
+      x-latency-ms: 20
+      responses:
+        '200':
+          description: 勘定科目
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  gl_account_code:
+                    type: string
+                    x-code-system: FIN_GL_ACCOUNT
+                    x-semantic-role: gl_account_code
+                  account_name:
+                    type: string
+  /fin/v1/masters/fx-rates:
+    get:
+      operationId: fin_get_fx_rates
+      summary: 為替レート参照
+      x-entity: 為替レート
+      x-granularity: master
+      x-lifecycle: master
+      x-latency-ms: 20
+      responses:
+        '200':
+          description: 為替換算率
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  currency_cd:
+                    type: string
+                    x-code-system: ISO_CURRENCY
+                    x-semantic-role: currency_code
+                  jpy_rate:
+                    type: number
+  /fin/v1/cost-allocations:
+    post:
+      operationId: fin_post_cost_allocation
+      summary: 売上予測按分登録
+      x-entity: 費用按分
+      x-granularity: header
+      x-lifecycle: allocated
+      x-idempotent: true
+      x-latency-ms: 45
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                source_order_no:
+                  type: string
+                  x-semantic-role: order_identifier
+                merchandise_amount_jpy:
+                  type: number
+                  x-unit: JPY
+                  x-currency: JPY
+                  x-semantic-role: total_amount
+      responses:
+        '201':
+          description: 按分登録完了
+components:
+  schemas:
+    FinRevenueJournalRequest:
+      type: object
+      required:
+        - source_order_no
+        - customer_code
+        - customer_name
+        - billing_address
+        - gl_account_code
+        - tax_category_code
+        - ordered_total_pcs
+        - merchandise_amount_jpy
+        - currency_code
+        - posting_datetime_jst
+      properties:
+        source_order_no:
+          type: string
+          maxLength: 32
+          x-key-role: pk
+          x-semantic-role: order_identifier
+          x-ja-definition: 対象ERP受注番号（重複計上防止冪等キー）
+        customer_code:
+          type: string
+          x-key-role: fk
+          x-semantic-role: partner_identifier
+          x-ja-definition: 請求対象得意先コード
+        customer_name:
+          type: string
+          x-semantic-role: company_name
+          x-ja-definition: 請求先取引先正式名称
+        billing_address:
+          type: string
+          x-semantic-role: billing_address
+          x-ja-definition: 請求書送付先住所（納品先住所とは異なる経理住所）
+        gl_account_code:
+          type: string
+          x-code-system: FIN_GL_ACCOUNT
+          x-semantic-role: gl_account_code
+          x-ja-definition: 売上勘定科目コード（商品温度帯区分から変換表で導出）
+        tax_category_code:
+          type: string
+          x-code-system: FIN_TAX_CATEGORY
+          x-semantic-role: tax_category_code
+          x-ja-definition: 消費税区分コード（取引通貨コードから変換表で決定）
+        ordered_total_pcs:
+          type: integer
+          minimum: 1
+          x-unit: PCS
+          x-lifecycle: allocated
+          x-semantic-role: ordered_quantity
+          x-ja-definition: 受注総数量（PCS換算済合計）
+        merchandise_amount_jpy:
+          type: number
+          minimum: 0
+          x-unit: JPY
+          x-currency: JPY
+          x-semantic-role: total_amount
+          x-ja-definition: 受注基準売上合計金額（JPY）
+        currency_code:
+          type: string
+          enum: [JPY]
+          x-code-system: ISO_CURRENCY
+          x-semantic-role: currency_code
+          x-ja-definition: 決済通貨コード（ISO 4217）
+        posting_datetime_jst:
+          type: string
+          format: date-time
+          x-timezone: Asia/Tokyo
+          x-semantic-role: requested_ship_timestamp
+          x-ja-definition: 会計計上基準予定日時（JST）

@@ -80,14 +80,6 @@
       query.questionOnly = !hasClues;
       const hasSubject = (entry) => entry.clue.answer === "yes" && entry.question.searchTopic === true;
       query.canWidenBirth = birth.size > 0 && selected.filter(hasSubject).length >= (needsQuestion ? 1 : 2);
-      query.canRefineEarly = query.canWidenBirth && selected.some((entry) => hasSubject(entry) && entry.question.extended);
-      const roles = selected.filter(({ question }) => question.cluster === "role");
-      const specifics = selected.filter((entry) => hasSubject(entry) && (entry.question.extended || entry.question.locksTopic));
-      query.focusLevel = themeId === "people" ? Math.max(
-        Number(selected.some(hasSubject)),
-        roles.length ? 2 + Math.min(roles.filter(hasSubject).length, 2) : 0,
-        specifics.length ? 1 + Math.min(specifics.length, 2) : 0,
-      ) : 0;
     }
     return query;
   }
@@ -102,18 +94,13 @@
     if (!query || snapshot.confirmed || snapshot.guess || previous?.failedFor === lookupKey(query)) return null;
     const widened = searched.has(lookupKey(query, "widenBirth"));
     if (previous && query.canWidenBirth && !widened) return "widenBirth";
+    const { question } = snapshot;
+    const hasNewHint = query.playerHints?.some((hint) => !previous?.playerHints?.includes(hint));
+    if (query.adaptive && question?.split?.yes > 0 && question.split.no > 0 &&
+        !question.clarifiesSearch && !question.nameCharacter && !hasNewHint) return null;
     if (!query.questionOnly && !searched.has(lookupKey(query)) && !widened) return "search";
     if (query.adaptive && (!snapshot.question || snapshot.question.continuation) && !searched.has(lookupKey(query, "questions"))) return "questions";
     if (previous?.received && !query.questionOnly && !snapshot.supported.length && !widened && !searched.has(lookupKey(query, "expand"))) return "expand";
-    return null;
-  }
-
-  function refinementPurpose(snapshot, query, previous, searched) {
-    if (snapshot.guess || snapshot.confirmed || !query || !previous) return null;
-    if (query.playerHints?.some((hint) => !previous.playerHints?.includes(hint)) && !searched.has(lookupKey(query))) return "search";
-    if (previous.purpose !== "search") return null;
-    if (query.canRefineEarly && !searched.has(lookupKey(query, "widenBirth"))) return "widenBirth";
-    if (query.focusLevel > previous.focusLevel && !searched.has(lookupKey(query))) return "search";
     return null;
   }
 
@@ -188,7 +175,7 @@
 
   const session = {
     SEARCH_TIMEOUT_MS, SEARCH_RESPONSE_TIMEOUT_MS,
-    buildLookup, lookupKey, nextLookup, refinementPurpose, mergeQuestions, readKnowledge, saveKnowledge,
+    buildLookup, lookupKey, nextLookup, mergeQuestions, readKnowledge, saveKnowledge,
   };
   if (typeof module === "object" && module.exports) module.exports = session;
   else root.DetectiveSession = session;

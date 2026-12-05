@@ -8,7 +8,9 @@ function opts() {
   return { liveRetentionDays: Number($("retention").value), syncId: $("sync").value || null, useCache: $("cache").checked };
 }
 function loadProfile(p) {
+  const errors = E.validateProfile(p);
   profile = p; $("profileText").value = JSON.stringify(p, null, 1);
+  if (errors.length) { $("profileSummary").textContent = `入力エラー: ${errors.join(" / ")}`; return; }
   $("profileSummary").textContent = `${p.name} / データセット ${p.datasets.length} 件 / クエリ ${p.queries.length} 件 / 単価は合成単価（実価格ではない）`;
   run();
 }
@@ -128,9 +130,10 @@ function renderMarts(best) {
     const src = (profile.martCandidates || []).find((x) => x.id === m.id); if (!src) continue;
     const q0 = profile.queries.find((x) => x.id === (m.queries || [])[0]); if (!q0) continue;
     const be = E.martBreakEven({ cDirect: q0.cpuSecPerExec || 5, cRead: (q0.cpuSecPerExec || 5) * (m.type === "view" ? 1 : 0.05), refreshPerDay: m.refreshPerDay || 0, cRefresh: m.refreshCpuSec || 0, queriesPerDay: q0.execPerDay || 0 });
-    rows.push([`${r.archId}: ${m.name}`, m.type || "materialized", fmt(be.directCost), fmt(be.martCost), be.breakEvenQueries === Infinity ? "—" : fmt(be.breakEvenQueries), r.marts.selected.includes(m.id) ? "作成する" : "作成しない", m.note]);
+    // 費用は対象クエリ全体の合算。損益分岐クエリ数だけは式の定義上、先頭クエリ基準の参考値
+    rows.push([`${r.archId}: ${m.name}`, m.type || "materialized", fmt(m.directCpuPerDay), fmt(m.readCpuPerDay + m.refreshCpuPerDay), be.breakEvenQueries === Infinity ? "—" : fmt(be.breakEvenQueries), r.marts.selected.includes(m.id) ? "作成する" : "作成しない", m.note]);
   }
-  $("martTable").replaceChildren(table(["候補（構成: Mart）", "種別", "直接集計/日", "Mart費用/日", "損益分岐クエリ数/日", "判定", "備考"], rows));
+  $("martTable").replaceChildren(table(["候補（構成: Mart）", "種別", "直接集計CPU秒/日（対象全体）", "Mart費用CPU秒/日（参照+更新）", "損益分岐クエリ数/日（先頭クエリ基準）", "判定", "備考"], rows));
   // 損益分岐図: 最初の材料化Mart候補について Q を横軸に2直線を描く
   const m0 = (profile.martCandidates || []).find((m) => m.type !== "view"), q0 = m0 && profile.queries.find((x) => x.id === (m0.queries || [])[0]);
   if (!m0 || !q0) { $("martChart").innerHTML = "<p class='note'>Data Mart候補がありません。</p>"; return; }
@@ -149,7 +152,7 @@ function run() {
   results = E.ARCHITECTURES.map((a) => E.evaluate(profile, a.id, currentOpts));
   const feas = results.filter((r) => r.feasible);
   const best = feas.length ? feas.reduce((a, b) => (a.costs.totalMonthly <= b.costs.totalMonthly ? a : b)) : results[0];
-  mc = E.monteCarlo(profile, E.ARCHITECTURES.map((a) => a.id), { trials: Number($("trials").value) || 10000, seed: Number($("seed").value) || 42, opts: currentOpts });
+  mc = E.monteCarlo(profile, E.ARCHITECTURES.map((a) => a.id), { trials: Math.min(100000, Math.max(100, Number($("trials").value) || 10000)), seed: Number($("seed").value) || 42, opts: currentOpts });
   renderSummary(best, feas); renderClassification(best); diagram(best); renderArchTable(best);
   const sel = $("loadArch");
   sel.replaceChildren(...E.ARCHITECTURES.map((a) => Object.assign(document.createElement("option"), { value: a.id, textContent: `${a.id}: ${a.name}` })));
@@ -189,7 +192,7 @@ function runMap() {
 $("scenario").replaceChildren(...SC.scenarios.map((s) => Object.assign(document.createElement("option"), { value: s.id, textContent: s.name })));
 $("sync").append(...E.SYNC_OPTIONS.map((s) => Object.assign(document.createElement("option"), { value: s.id, textContent: s.name })));
 $("scenario").addEventListener("change", () => loadProfile(JSON.parse(JSON.stringify(SC.scenarios.find((s) => s.id === $("scenario").value).profile))));
-$("file").addEventListener("change", async () => { const f = $("file").files[0]; if (f) loadProfile(E.parseProfile(await f.text())); });
+$("file").addEventListener("change", async () => { const f = $("file").files[0]; if (!f) return; try { loadProfile(E.parseProfile(await f.text())); } catch (e) { $("profileSummary").textContent = `読み込み失敗: ${e.message}`; } });
 $("profileText").addEventListener("change", () => { try { loadProfile(E.parseProfile($("profileText").value)); } catch (e) { $("profileSummary").textContent = `読み込み失敗: ${e.message}`; } });
 $("run").addEventListener("click", run);
 $("loadArch").addEventListener("change", renderLoads);

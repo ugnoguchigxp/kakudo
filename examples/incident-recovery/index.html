@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>障害診断・復旧計画 | Kakudo</title>
+  <link rel="stylesheet" href="../shared/demo-layout.css">
+  <link rel="stylesheet" href="styles.css">
+  <script defer src="../shared/demo-navigation.js"></script>
+  <script defer src="../shared/calculation-help.js"></script>
+  <script defer src="../shared/probability.js"></script>
+  <script defer src="../global-batch-scheduling/ledger-data.js"></script>
+  <script defer src="../global-batch-scheduling/presets.js"></script>
+  <script defer src="../global-batch-scheduling/model.js"></script>
+  <script defer src="../global-batch-scheduling/calendar.js"></script>
+  <script defer src="../global-batch-scheduling/scheduler.js"></script>
+  <script defer src="../global-batch-scheduling/recovery.js"></script>
+  <script defer src="../cloud-architecture/catalog-data.js"></script>
+  <script defer src="../cloud-architecture/engine.js"></script>
+  <script defer src="ledger-data.js"></script>
+  <script defer src="topology.js"></script>
+  <script defer src="observations.js"></script>
+  <script defer src="catalog.js"></script>
+  <script defer src="diagnosis.js"></script>
+  <script defer src="processing.js"></script>
+  <script defer src="recovery.js"></script>
+  <script defer src="simulation.js"></script>
+  <script defer src="architecture.js"></script>
+  <script defer src="scenarios.js"></script>
+  <script defer src="engine.js"></script>
+  <script defer src="views.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <header class="demo-header">
+    <div class="demo-shell demo-header-inner">
+      <span class="demo-brand">Kakudo</span>
+      <details class="demo-nav" data-demo="incident-recovery">
+        <summary>デモ一覧</summary>
+        <nav aria-label="デモ一覧"></nav>
+      </details>
+      <calculation-help>
+        <template>
+          <p id="help-summary">観測を追加しながら障害原因を絞り込み、業務データを保全できる復旧案を比較します。</p>
+          <h3>診断と次の調査</h3>
+          <p>正常・異常を確認できた処理の依存関係を比較します。同じ事象の通知をまとめ、原因を支持する証拠と矛盾する証拠を評価します。確率モデルの指定がある場合は、調査の期待情報利得を計算します。</p>
+          <h3>再処理と復旧</h3>
+          <p>連携先のコミット結果、遅延した元処理の停止手段、冪等キー、RPOなどを確認します。操作と依存順序を独立に検証し、条件を満たす案を時間・追加影響・費用で比較します。</p>
+          <p><a href="README.md">入力形式と数理モデル</a> · <a href="ledger.yaml">仮定台帳</a></p>
+        </template>
+      </calculation-help>
+    </div>
+  </header>
+
+  <main class="demo-shell workspace">
+    <div class="page-heading">
+      <h1>障害診断・復旧計画</h1>
+      <button type="button" class="demo-button" id="export-report" disabled>診断結果をJSONで保存</button>
+    </div>
+    <section class="controls" aria-label="診断への入力">
+      <div class="control-row">
+        <label class="case-control">合成ケース <select id="preset"></select></label>
+        <div class="file-control">
+          <label for="observation-files">観測ファイルを追加</label>
+          <input type="file" id="observation-files" accept=".csv,.json,.jsonl,.ndjson,.txt,.log" multiple>
+        </div>
+      </div>
+      <p id="case-description"></p>
+      <details class="input-details">
+        <summary>システム構成と基準時刻</summary>
+        <div class="control-row">
+          <div class="file-control">
+            <label for="scenario-file">構成・処理状態を含む入力JSON</label>
+            <input type="file" id="scenario-file" accept=".json">
+          </div>
+          <form id="as-of-form">
+            <label>診断基準時刻（UTCオフセット付き） <input id="as-of" type="text" required></label>
+            <button type="submit" class="demo-button">時刻を適用</button>
+          </form>
+          <button type="button" class="demo-button" id="export-input">入力JSONを保存</button>
+        </div>
+      </details>
+      <p id="report-status" role="status"></p>
+      <p id="error" role="alert" hidden></p>
+    </section>
+
+    <dl class="overview-metrics" aria-label="障害の概要">
+      <div><dt>影響を観測した拠点</dt><dd id="affected-count">—</dd><dd class="metric-note" id="affected-note"></dd></div>
+      <div><dt>最上位の原因候補</dt><dd id="leading-cause">—</dd><dd class="metric-note" id="leading-note"></dd></div>
+      <div><dt>再処理対象</dt><dd id="replay-count">—</dd><dd class="metric-note" id="replay-note"></dd></div>
+      <div><dt>復旧時間の中央値</dt><dd id="recovery-p50">—</dd><dd class="metric-note" id="recovery-note"></dd></div>
+    </dl>
+
+    <nav class="section-nav" aria-label="診断結果のセクション">
+      <a href="#topology">影響範囲</a>
+      <a href="#cause">原因候補</a>
+      <a href="#probe">次の調査</a>
+      <a href="#timeline">タイムライン</a>
+      <a href="#recovery">復旧計画</a>
+      <a href="#comparison">構成比較</a>
+      <a href="#coverage">監視の不足</a>
+    </nav>
+    <div class="overview-grid">
+      <section class="panel" id="topology" aria-labelledby="topology-title">
+        <div class="panel-heading">
+          <h2 id="topology-title">依存関係と影響範囲</h2>
+          <label>表示拠点 <select id="graph-site"></select></label>
+        </div>
+        <ul class="legend" aria-label="正常性の凡例">
+          <li data-health="down">停止を観測</li>
+          <li data-health="degraded">異常の観測あり</li>
+          <li data-health="healthy">正常の観測あり</li>
+          <li data-health="unknown">未確認</li>
+          <li data-health="estimated">影響の推定</li>
+          <li data-health="candidate">上位候補</li>
+        </ul>
+        <div class="graph-scroll" role="region" tabindex="0" aria-label="拠点の依存関係図">
+          <canvas id="topology-canvas" role="img" aria-label="選択した拠点と共有システムの依存関係"></canvas>
+        </div>
+        <p id="impact-note" class="subtle"></p>
+        <div id="site-grid" class="site-grid" aria-label="拠点別の状態"></div>
+        <details>
+          <summary>依存関係の一覧</summary>
+          <div class="table-scroll" role="region" aria-label="依存関係の一覧" tabindex="0" id="edge-table"></div>
+        </details>
+      </section>
+      <section class="panel" id="cause" aria-labelledby="cause-title">
+        <div class="panel-heading"><h2 id="cause-title">原因候補</h2><span id="cause-method" class="subtle"></span></div>
+        <div id="cause-list" class="cause-list"></div>
+        <details>
+          <summary>全候補を表示</summary>
+          <div class="table-scroll" role="region" aria-label="すべての原因候補" tabindex="0" id="cause-table"></div>
+        </details>
+      </section>
+    </div>
+
+    <section class="panel" id="probe" aria-labelledby="probe-title">
+      <div class="panel-heading"><h2 id="probe-title">次の調査</h2></div>
+      <div id="probe-required"></div>
+      <div class="table-scroll" role="region" aria-label="調査の候補と必要権限" tabindex="0" id="probe-table"></div>
+      <form id="probe-form" class="probe-form">
+        <label>調査 <select id="probe-picker" required></select></label>
+        <label>調査結果 <select id="probe-result">
+          <option value="abnormal">異常を確認</option>
+          <option value="normal">正常を確認</option>
+          <option value="inconclusive">判断できない</option>
+        </select></label>
+        <button type="submit" class="demo-button primary" id="apply-probe">結果を反映</button>
+      </form>
+    </section>
+
+    <section class="panel" id="timeline" aria-labelledby="timeline-title">
+      <div class="panel-heading">
+        <h2 id="timeline-title">障害タイムライン</h2>
+        <label>表示時刻 <select id="time-zone">
+          <option value="UTC">UTC</option>
+          <option value="Asia/Tokyo">JST</option>
+          <option value="local">観測拠点の現地時刻</option>
+        </select></label>
+      </div>
+      <p id="timeline-summary" class="subtle"></p>
+      <div class="table-scroll timeline-scroll" role="region" aria-label="障害イベント" tabindex="0" id="timeline-table"></div>
+      <p id="import-note"></p>
+      <details id="import-issues" hidden>
+        <summary>取り込み時の確認事項</summary>
+        <div class="table-scroll" role="region" aria-label="取り込み時の確認事項" tabindex="0" id="issue-table"></div>
+      </details>
+    </section>
+
+    <section class="panel" id="recovery" aria-labelledby="recovery-title">
+      <div class="panel-heading"><h2 id="recovery-title">復旧計画</h2><span id="plan-status" class="state"></span></div>
+      <p id="plan-blockers"></p>
+      <div class="plan-toolbar control-row">
+        <label>案の選び方 <select id="objective">
+          <option value="fastest">最短時間</option>
+          <option value="leastImpact">業務影響が最小</option>
+          <option value="leastReplay">再処理件数が最小</option>
+          <option value="lowestCost">最小費用</option>
+          <option value="conservative">残存リスクが低い</option>
+          <option value="temporaryThenPermanent">暫定復旧後に恒久対策</option>
+        </select></label>
+        <label>表示する計画 <select id="plan-choice"></select></label>
+      </div>
+      <p id="plan-note" class="subtle"></p>
+      <div class="table-scroll" role="region" aria-label="計画の操作順と前提条件" tabindex="0" id="operation-table"></div>
+      <div class="recovery-summary-grid">
+        <div>
+          <h3>業務データの再処理</h3>
+          <dl class="compact-metrics" id="replay-metrics"></dl>
+          <div class="replay-bar" id="replay-bar" aria-hidden="true"></div>
+          <p id="lookup-cost" class="subtle"></p>
+          <details><summary>対象IDと判定根拠</summary><div id="replay-groups"></div></details>
+        </div>
+        <div>
+          <h3>復旧時間の分布</h3>
+          <dl class="compact-metrics" id="time-metrics"></dl>
+          <div id="duration-chart"></div>
+          <p id="estimate-note" class="subtle"></p>
+        </div>
+      </div>
+      <details>
+        <summary>全計画の比較と採否の理由</summary>
+        <div class="table-scroll" role="region" aria-label="復旧計画の比較と検証結果" tabindex="0" id="plan-table"></div>
+      </details>
+    </section>
+
+    <section class="panel" id="comparison" aria-labelledby="comparison-title">
+      <div class="panel-heading">
+        <h2 id="comparison-title">Service・Batchの構成比較</h2>
+        <label>障害の種類 <select id="fault-choice"></select></label>
+      </div>
+      <p class="subtle" id="architecture-note"></p>
+      <div class="table-scroll" role="region" aria-label="構成別の障害影響と費用" tabindex="0" id="architecture-table"></div>
+    </section>
+
+    <section class="panel" id="coverage" aria-labelledby="coverage-title">
+      <div class="panel-heading"><h2 id="coverage-title">診断に不足する観測</h2></div>
+      <p id="coverage-note" class="subtle"></p>
+      <p id="observation-gaps"></p>
+      <div class="table-scroll" role="region" aria-label="原因候補と観測の対応" tabindex="0" id="heatmap"></div>
+      <details>
+        <summary>追加監視で区別できる候補</summary>
+        <div class="table-scroll" role="region" aria-label="追加監視の候補と識別数" tabindex="0" id="upgrade-table"></div>
+      </details>
+    </section>
+  </main>
+</body>
+</html>

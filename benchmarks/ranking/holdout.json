@@ -1,0 +1,217 @@
+{
+  "schema_version": 1,
+  "cases": [
+    {
+      "id": "accepted-delivery-at",
+      "kind": "string",
+      "target": {
+        "id": "delivery_accepted_at",
+        "description": "荷受人が配送された荷物を受領した日時。"
+      },
+      "sources": [
+        {
+          "id": "recipient_ack_time",
+          "description": "荷物が荷受側で引き渡し済みになったタイムスタンプ。",
+          "truth": "equivalent"
+        },
+        {
+          "id": "delivery_scheduled_at",
+          "description": "荷物を届ける予定の日時。",
+          "truth": "different"
+        },
+        {
+          "id": "delivery_attempt_at",
+          "description": "受領の有無によらず配達を試みた日時。",
+          "truth": "different"
+        },
+        {
+          "id": "received_at",
+          "description": "受領タイムスタンプ。受領した主体と対象は未記載。",
+          "truth": "insufficient"
+        },
+        {
+          "id": "carrier_handover_at",
+          "description": "倉庫が配送会社に梱包を渡した日時。",
+          "truth": "different"
+        }
+      ]
+    },
+    {
+      "id": "available-to-pick",
+      "kind": "integer",
+      "unit": "個",
+      "target": {
+        "id": "available_to_pick",
+        "description": "倉庫の現物から引当分と検査保留分を除き、現在ピッキングに回せる個数。"
+      },
+      "sources": [
+        {
+          "id": "free_pick_units",
+          "description": "引当済みと品質検査で止めている品を除いた、棚から取り出せる数量。",
+          "truth": "equivalent"
+        },
+        {
+          "id": "available_stock",
+          "description": "現物在庫から引当済みを引いた数。検査保留品も含む。",
+          "truth": "different"
+        },
+        {
+          "id": "pick_count",
+          "description": "出庫指示に記載された個数。",
+          "truth": "different"
+        },
+        {
+          "id": "available_qty",
+          "description": "利用可能数。引当分と検査保留品の扱いは未記載。",
+          "truth": "insufficient"
+        },
+        {
+          "id": "expected_stock",
+          "description": "翌日までの入荷予定を含む予定在庫数。",
+          "truth": "different"
+        }
+      ]
+    },
+    {
+      "id": "consignee-registration",
+      "kind": "string",
+      "target": {
+        "id": "delivery_receiver_registration",
+        "description": "商品を受け取る法人の登記番号。"
+      },
+      "sources": [
+        {
+          "id": "consignee_company_number",
+          "description": "荷受法人の登記簿上の番号。",
+          "truth": "equivalent"
+        },
+        {
+          "id": "delivery_company_registration",
+          "description": "配送を担当する運送会社の登記番号。",
+          "truth": "different"
+        },
+        {
+          "id": "receiver_contact_id",
+          "description": "荷受人の担当者を表す社内ID。",
+          "truth": "different"
+        },
+        {
+          "id": "customer_registration",
+          "description": "取引先の登記番号。対象となる役割は未記載。",
+          "truth": "insufficient"
+        },
+        {
+          "id": "contract_partner_registration",
+          "description": "配送契約を発注した法人の登記番号。",
+          "truth": "different"
+        }
+      ]
+    },
+    {
+      "id": "verified-invoice-amount",
+      "kind": "integer",
+      "unit": "円",
+      "target": {
+        "id": "verified_invoice_amount",
+        "description": "照合承認を終えた請求書の税込合計額。"
+      },
+      "sources": [
+        {
+          "id": "audited_gross_amount",
+          "description": "承認済み請求書の消費税を含む全額。",
+          "truth": "equivalent"
+        },
+        {
+          "id": "verified_invoice_net",
+          "description": "承認後の請求書の税抜合計。",
+          "truth": "different"
+        },
+        {
+          "id": "verified_payment_amount",
+          "description": "請求に対して実際に送金した金額。",
+          "truth": "different"
+        },
+        {
+          "id": "invoice_total_gross",
+          "description": "下書き状態の税込請求額。承認前の値。",
+          "truth": "different"
+        },
+        {
+          "id": "accepted_amount",
+          "description": "承認済み金額。請求書・支払の区別と税の扱いが不明。",
+          "truth": "insufficient"
+        }
+      ]
+    },
+    {
+      "id": "warehouse-stock-as-of",
+      "kind": "string",
+      "target": {
+        "id": "snapshot_stock_as_of",
+        "description": "在庫数量を実際に観測した時点。後で登録・訂正しても観測した日時を記録する。"
+      },
+      "sources": [
+        {
+          "id": "counted_effective_at",
+          "description": "棚卸しで数量を数えた瞬間の日時。入力した日時と独立に保持する。",
+          "truth": "equivalent"
+        },
+        {
+          "id": "snapshot_created_at",
+          "description": "棚卸データをシステムに初めて保存した日時。",
+          "truth": "different"
+        },
+        {
+          "id": "warehouse_stock_updated_at",
+          "description": "在庫レコードが最後に上書きされた日時。",
+          "truth": "different"
+        },
+        {
+          "id": "stock_timestamp",
+          "description": "在庫のタイムスタンプ。観測時刻か登録時刻かは不明。",
+          "truth": "insufficient"
+        },
+        {
+          "id": "scheduled_count_at",
+          "description": "棚卸の実施予定日時。",
+          "truth": "different"
+        }
+      ]
+    },
+    {
+      "id": "return-damage-approved",
+      "kind": "boolean",
+      "target": {
+        "id": "return_damage_approved",
+        "description": "返品品が破損扱いであると品質責任者が承認したか。"
+      },
+      "sources": [
+        {
+          "id": "return_damage_reported",
+          "description": "返品した顧客が破損を申告したかどうか。",
+          "truth": "different"
+        },
+        {
+          "id": "return_approved",
+          "description": "返金処理を承認したかどうか。破損判定とは独立。",
+          "truth": "different"
+        },
+        {
+          "id": "damage_flag",
+          "description": "破損フラグ。承認者や判定段階は未記載。",
+          "truth": "insufficient"
+        },
+        {
+          "id": "return_condition_checked",
+          "description": "品質部門の確認作業が完了したかどうか。",
+          "truth": "different"
+        },
+        {
+          "id": "returned_item_damaged",
+          "description": "返品品に破損の形跡があるか。承認情報なし。",
+          "truth": "insufficient"
+        }
+      ]
+    }
+  ]
+}

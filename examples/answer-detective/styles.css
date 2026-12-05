@@ -1,14 +1,7 @@
 :root {
-  color-scheme: light;
-  --page: #f5f0e7;
-  --surface: #fffaf1;
-  --ink: #172e23;
-  --muted: #536257;
-  --rule: #d5cdbf;
   --accent: #23563f;
   --accent-dark: #143c2c;
   --accent-pale: #e6ebdc;
-  --demo-nav-border: #d5cdbf;
   --stage: #103226;
   --stage-text: #fbf4e5;
   --speech: #fff4dc;
@@ -16,10 +9,7 @@
   --split-yes: #2d6249;
   --split-no: #cf9440;
   --split-unknown: #e0d9cd;
-  font-family: "Hiragino Sans", "Yu Gothic", Meiryo, system-ui, sans-serif;
   line-height: 1.6;
-  color: var(--ink);
-  background: var(--page);
 }
 
 *, *::before, *::after { box-sizing: border-box; }
@@ -31,23 +21,12 @@ button:disabled { cursor: default; opacity: .55; }
 a { color: var(--accent-dark); text-underline-offset: 3px; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
 .muted { color: var(--muted); }
-.shell { width: min(1240px, calc(100% - 64px)); margin-inline: auto; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
-.masthead { background: var(--surface); border-bottom: 1px solid var(--rule); }
-.masthead-inner, .wordmark { display: flex; align-items: center; }
-.masthead-inner { min-height: 64px; justify-content: space-between; gap: 12px; }
-.wordmark { gap: 9px; margin-right: 9px; font-size: 1.1rem; font-weight: 800; letter-spacing: .025em; }
-.brand-mark { width: 17px; height: 17px; border: 2px solid var(--accent); border-radius: 50% 50% 50% 3px; transform: rotate(-45deg); }
-.text-button { min-height: 40px; padding: 6px 10px; background: transparent; border: 0; border-radius: 6px; font-size: .87rem; font-weight: 650; }
-.text-button:not(:disabled):hover { background: var(--accent-pale); }
-
-main { padding-block: 27px 48px; }
-.game-setup { display: flex; flex-wrap: wrap; align-items: center; gap: 9px 26px; margin-bottom: 23px; }
-.headline { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
-h1 { font-size: clamp(1.85rem, 4.2vw, 3.05rem); line-height: 1.2; font-weight: 800; }
-#instruction { flex-basis: 100%; color: var(--muted); font-size: .92rem; text-wrap: pretty; }
-.local-search-notice { flex-basis: 100%; padding: 7px 11px; border-inline-start: 3px solid var(--accent); background: var(--accent-pale); font-size: .85rem; }
+main { padding-block-end: 48px; }
+.game-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; margin-top: 12px; }
+#instruction { margin-top: 8px; color: var(--muted); font-size: .92rem; text-wrap: pretty; }
+.local-search-notice { margin-top: 8px; padding: 7px 11px; border-inline-start: 3px solid var(--accent); background: var(--accent-pale); font-size: .85rem; }
 .local-search-notice a { display: inline-block; margin-inline-start: .4em; font-weight: 750; }
 .theme-selection { min-width: 0; margin: 0; padding: 0; border: 0; }
 .theme-options { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -147,7 +126,7 @@ h1 { font-size: clamp(1.85rem, 4.2vw, 3.05rem); line-height: 1.2; font-weight: 8
 .hint-entry button { flex: none; }
 #hint-status:empty { display: none; }
 
-.panel { min-width: 0; padding: 19px 20px; border: 1px solid var(--rule); border-radius: 12px; background: var(--surface); }
+.panel { min-width: 0; padding: 19px 20px; border: 1px solid var(--rule); border-radius: var(--demo-panel-radius); background: var(--surface); }
 .panel h2 { font-size: 1.06rem; line-height: 1.4; }
 .panel p { font-size: .84rem; }
 .stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-block: 15px; }
@@ -171,7 +150,6 @@ h1 { font-size: clamp(1.85rem, 4.2vw, 3.05rem); line-height: 1.2; font-weight: 8
 .ranking { border-top: 1px solid var(--rule); padding-top: 11px; }
 .catalog-count { margin-bottom: 7px; }
 #ranking-note { margin-top: 5px; }
-.panel summary { cursor: pointer; font-size: .85rem; font-weight: 700; color: var(--accent-dark); }
 .ranking ol, .history ol { list-style: none; padding: 0; }
 .ranking ol { margin-top: 9px; }
 .ranking li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 8px; padding: 5px 0; font-size: .83rem; }
@@ -202,28 +180,22 @@ h1 { font-size: clamp(1.85rem, 4.2vw, 3.05rem); line-height: 1.2; font-weight: 8
 .connection-help pre { overflow: auto; padding: 7px 9px; border-radius: 6px; background: var(--page); font-size: .73rem; color: var(--ink); }
 
 .history { grid-area: history; }
-.history summary { font-size: .93rem; }
 .history summary span { margin-inline-start: .4em; font-size: .77rem; }
 .history[open] > p, .history ol:not(:empty) { margin-top: 8px; }
 .history li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 10px; align-items: baseline; padding-block: 8px; font-size: .87rem; }
 .history li + li { border-top: 1px solid var(--rule); }
 .history .row-number { min-width: 2ch; color: var(--muted); font-size: .78rem; font-variant-numeric: tabular-nums; }
 .history .row-hint { overflow-wrap: anywhere; }
-.history .row-answer { padding: 2px 8px; border-radius: 5px; background: var(--page); color: var(--muted); font-size: .75rem; font-weight: 700; }
-.history select.row-answer { border: 1px solid var(--rule); cursor: pointer; }
-.history .row-answer[data-answer="yes"] { color: var(--accent-dark); background: var(--accent-pale); }
+.history span.row-answer { padding: 2px 8px; border-radius: 5px; background: var(--page); color: var(--muted); font-size: .75rem; font-weight: 700; }
+.history .row-answer[data-answer="yes"] { color: var(--accent-dark); background-color: var(--accent-pale); }
 
 @media (max-width: 940px) {
-  .shell { width: min(100% - 40px, 760px); }
   .workbench { grid-template: "play" auto "analysis" auto "history" auto / minmax(0, 1fr); }
   .analysis-column { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); align-items: start; }
 }
 
 @media (max-width: 620px) {
-  .shell { width: calc(100% - 28px); }
-  main { padding-block: 21px 36px; }
-  .game-setup { margin-bottom: 15px; gap: 8px; }
-  #instruction { order: 1; }
+  main { padding-block-end: 36px; }
   .analysis-column { grid-template-columns: minmax(0, 1fr); }
   .question-card {
     grid-template: "status status" auto "art speech" auto "choices choices" auto / minmax(0, 1fr) minmax(0, 1.85fr);
@@ -241,8 +213,6 @@ h1 { font-size: clamp(1.85rem, 4.2vw, 3.05rem); line-height: 1.2; font-weight: 8
 }
 
 @media (max-width: 380px) {
-  .shell { width: calc(100% - 24px); }
-  .wordmark { margin-right: 0; }
   .theme-options span { min-width: 65px; padding-inline: 10px; }
   .answer-actions button { padding-inline: 4px; font-size: .88rem; }
 }

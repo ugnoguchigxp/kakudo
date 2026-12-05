@@ -1,0 +1,11 @@
+{
+  "note": "価格表インポートのサンプル形式。値は公式価格そのものではなく、形式確認用の合成値。実運用では AWS Price List Query API / Azure Retail Prices REST API の取得結果をこの形式に変換して読み込む。",
+  "entries": [
+    {"provider": "AWS", "service": "ECS on Fargate", "sku": "fargate-1-2", "region": "ap-northeast-1", "amount": 0.088, "unit": "USD/hour (1vCPU/2GB)", "source": "AWS Price List Query API（サンプル）", "checkedOn": "2026-12-05"},
+    {"provider": "AWS", "service": "EC2", "sku": "m7g.large", "region": "ap-northeast-1", "amount": 0.087, "unit": "USD/hour", "source": "AWS Price List Query API（サンプル）", "checkedOn": "2026-12-05"},
+    {"provider": "Azure", "service": "Container Apps", "sku": "ca-1-2", "region": "japaneast", "amount": 0.094, "unit": "USD/hour", "source": "Azure Retail Prices REST API（サンプル）", "checkedOn": "2026-12-05"}
+  ],
+  "sharedCosts": {
+    "egressPerGB": {"amount": 0.085, "source": "公式料金ページ（サンプル）", "checkedOn": "2026-12-05"}
+  }
+}

@@ -22,17 +22,76 @@ jobs:
       - run: uv sync --locked
       - run: uv run --locked pytest
       - run: uv run --locked kakudo --help
+
+  demos-and-distribution:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: "0.9.17"
+          python-version: "3.11"
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        if: matrix.python == '3.11'
         with:
           node-version: '24'
-      - if: matrix.python == '3.11'
+      - name: Verify demo calculations and generated settings
         run: |
+          uv sync --locked
           uv run --locked python examples/waste-collection/sync_ledger.py --check
-          node --test examples/waste-collection/*.test.cjs
           uv run --locked python examples/mountain-search/sync_ledger.py --check
-          node --test examples/mountain-search/*.test.cjs
-          npm test --prefix examples/fermi-estimation
-          npm test --prefix examples/answer-detective
-          uv run --locked --extra decisions-eval pytest benchmarks/ranking/test_evaluation.py
-          uv build
+          uv run --locked python examples/disaster-response/sync_ledger.py --check
+          uv run --locked python examples/quality-decomposition/sync_ledger.py --check
+          uv run --locked python examples/crowd-flow/sync_ledger.py --check
+          uv run --locked python examples/group-testing/sync_ledger.py --check
+          uv run --locked python examples/polymer-yield/sync_ledger.py --check
+          uv run --locked python examples/effort-estimation/sync_ledger.py --check
+          uv run --locked python examples/global-batch-scheduling/sync_ledger.py --check
+          uv run --locked python examples/incident-recovery/sync_ledger.py --check
+          npm ci --ignore-scripts --prefix examples/fermi-estimation
+          uv run --locked pytest tests/test_test_optimization_javascript.py
+          node --test examples/*/*.test.cjs
+          uv run --project examples/classroom-cooling --locked python -m unittest discover -s examples/classroom-cooling -v
+      - name: Verify recorded trial outputs
+        run: |
+          uv run --locked python benchmarks/review_order_shipping.py
+          uv run --locked python benchmarks/mapping_scale.py --compare --repeat 1
+          node benchmarks/demo_models.cjs > "$RUNNER_TEMP/demo-models.json"
+          node examples/effort-estimation/benchmark.cjs > "$RUNNER_TEMP/effort-benchmark.json"
+      - name: Replay ranking evaluations
+        run: uv run --locked --extra decisions-eval pytest benchmarks/ranking/test_evaluation.py
+      - name: Verify the installed distributions
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            uv run --locked python development/verify_release.py --tag "$GITHUB_REF_NAME"
+          else
+            uv run --locked python development/verify_release.py
+          fi
+
+  browser:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+      - run: npm ci --prefix tests/browser
+      - run: npm exec --prefix tests/browser -- playwright install --with-deps chromium
+      - run: npm test --prefix tests/browser
+      - run: node --test tests/browser/effort-estimation.test.cjs
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: "0.9.17"
+          python-version: "3.11"
+      - run: uv sync --locked
+      - run: npm ci --ignore-scripts --prefix examples/fermi-estimation
+      - run: node --test tests/browser/test-optimization.test.cjs
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: browser-failure
+          path: tests/browser/artifacts/
+          if-no-files-found: ignore

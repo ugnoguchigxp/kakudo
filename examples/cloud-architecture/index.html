@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Workload ProfileからAWS/Azureの構成候補・需要充足率・月額費用を概算するデモ（合成データ）">
+<title>クラウド構成サイジング | Kakudo</title>
+<link rel="stylesheet" href="../shared/demo-layout.css"><link rel="stylesheet" href="styles.css">
+<script defer src="../shared/demo-navigation.js"></script>
+<script defer src="../shared/calculation-help.js"></script>
+<script defer src="catalog-data.js"></script>
+<script defer src="profile-data.js"></script>
+<script defer src="engine.js"></script>
+<script defer src="app.js"></script>
+</head>
+<body>
+<header class="demo-header">
+  <div class="demo-shell demo-header-inner">
+    <span class="demo-brand">Kakudo</span>
+    <calculation-help>
+      <template>
+        <p id="help-summary">Workload Profile（前段のWorkload Analysisの出力）を入力に、AWS/Azureの代表SKUから構成候補を列挙し、モンテカルロ需要充足率と月額費用で比較します。候補集合はカタログの有限集合であり、大域的最適解ではありません。需要充足率はSLA・可用性ではありません。</p>
+        <div class="method-grid">
+          <section class="method"><h3>計算方法</h3><p>必要vCPU = ピークRPS×CPU秒/req ÷（目標利用率×性能係数）。各試行で CPU・メモリを同時に満たす割合が需要充足率です。相関はガウス・コピュラまたは提供された試行データで保持します。費用は価格が不明な項目を未算出とし、完全な月額として順位付けしません。</p></section>
+          <section class="method"><h3>価格について</h3><p>初期カタログの価格は合成値です。公式価格の取り込み手順は README の価格インポートを参照してください。初期リージョンは AWS東京 / Azure東日本です。</p></section>
+        </div>
+        <p class="scope"><a href="ledger.yaml">仮定台帳を開く（YAML）</a> / <a href="README.md">README</a></p>
+      </template>
+    </calculation-help>
+    <details class="demo-nav" data-demo="cloud-architecture"><summary>デモ一覧</summary><nav aria-label="デモ一覧"><p>デモ一覧を読み込めない場合は、ファイル一式を確認して開き直してください。</p></nav></details>
+  </div>
+</header>
+<main class="demo-shell">
+<div class="demo-intro"><h1 class="demo-title">確率的クラウド構成サイジング</h1>
+<p class="demo-description">Workload Profileを読み込み、サービス適合性、SKUと台数、需要充足率、月額費用を比較します。初期カタログは合成値です。価格とストレージの公開仕様を取り込めます。</p></div>
+
+<section class="analysis-panel"><h2>1. Workload Profile</h2>
+<div class="grid controls">
+<label>プロファイル（JSON/YAML）<input id="file" type="file" accept=".json,.yaml,.yml"></label>
+<label>目標CPU利用率 <input id="util" type="number" step="0.05" min="0.1" max="1" value="0.7"></label>
+<label>試行数 <input id="trials" type="number" step="1000" value="10000"></label>
+<label>シード <input id="seed" type="number" value="42"></label>
+<label>対象 <select id="provider"><option value="">AWS+Azure</option><option value="AWS">AWSのみ</option><option value="Azure">Azureのみ</option></select></label>
+<label>利用者倍率 <input id="userFactor" type="number" step="0.5" min="0.1" value="1"></label>
+<label>CPU時間倍率 <input id="cpuFactor" type="number" step="0.5" min="0.1" value="1"></label>
+<label>メモリ倍率（同時処理分のみ） <input id="memFactor" type="number" step="0.5" min="0.1" value="1"></label>
+<label>可用性目標 <select id="availTarget"><option value="">指定なし</option><option value="0.99">99%</option><option value="0.999">99.9%</option><option value="0.9995">99.95%</option><option value="0.9999">99.99%</option></select></label>
+<label>災害対策（DR） <select id="dr"><option value="single">単一AZ</option><option value="multiaz" selected>マルチAZ</option><option value="multiregion">マルチリージョン（待機系）</option></select></label>
+<label>カタログ補足JSON（価格・ストレージ性能）<input id="priceFile" type="file" accept=".json"></label>
+<button id="run" type="button">再計算</button>
+</div>
+<fieldset class="services"><legend>使うCloudサービス（切替）</legend><div id="serviceToggles" class="grid"></div><p id="priceStatus" class="note">価格・性能は一致したSKUに反映します。</p></fieldset>
+<textarea id="profileText" rows="10" aria-label="Workload Profile本文"></textarea>
+<p id="profileSummary" class="note"></p>
+</section>
+
+<section class="analysis-panel verdict-panel"><h2>最適解サマリー</h2>
+<div id="summaryCards" class="summary-grid"></div>
+<div class="chart-wrap"><canvas id="scatter" width="880" height="320" role="img" aria-label="費用と需要充足率の散布図"></canvas><p class="note">横軸: 月額費用（USD） / 縦軸: 需要充足率。色付きがパレートフロント、★が推奨構成です。右下ほど「安くて満たす」構成です。</p></div>
+</section>
+
+<section class="analysis-panel"><h2>2. クラウド構成比較</h2>
+<p id="scopeNote" class="note"></p>
+<div id="candidates" class="table-scroll" role="region" aria-label="構成候補一覧" tabindex="0"></div>
+</section>
+
+<section class="analysis-panel"><h2>3. 費用と規模の分析</h2>
+<div id="presetCards" class="cards"></div>
+<div id="pareto" class="table-scroll" role="region" aria-label="費用と需要充足率のパレートフロント" tabindex="0"></div>
+<p class="note">需要充足率の目標（最小50% / 推奨80% / 余裕90%）は比較用プリセットです。本番の目標は業務要件で別途設定してください。推奨構成がない場合は「推奨構成なし」と表示します。</p>
+</section>
+
+<section class="analysis-panel"><h2>4. サービス選定マップ</h2>
+<div class="grid controls"><label>マップ対象 <select id="mapProvider"><option value="">両者比較</option><option value="AWS">AWSのみ</option><option value="Azure">Azureのみ</option></select></label><button id="runMap" type="button">マップを再計算</button></div>
+<div id="heatmap" class="table-scroll" role="region" aria-label="サービス選定ヒートマップ" tabindex="0"></div>
+<p class="note">各セルは共通試行データを変換して再利用し、目標80%を満たす最小費用構成のサービス系統で色分けしています。</p>
+</section>
+</main>
+</body></html>

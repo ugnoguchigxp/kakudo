@@ -1,0 +1,110 @@
+entries:
+  - id: F-001
+    kind: fact
+    author: Kakudo
+    recorded_on: 2026-12-05
+    statement: 拠点、業務カレンダー、処理量、経路、Service需要と障害はプリセットに記録した合成条件を使う。
+    evidence:
+      - document: presets.js
+        location: 拠点一覧とプリセット定義
+  - id: F-002
+    kind: fact
+    author: Kakudo
+    recorded_on: 2026-12-05
+    statement: SKUの容量・単価・課金単位は既存クラウドカタログから取得する。標準カタログの価格は合成値。
+    evidence:
+      - document: ../cloud-architecture/catalog.json
+        location: entries と sharedCosts
+  - id: E-001
+    kind: estimate
+    author: Kakudo
+    recorded_on: 2026-12-05
+    statement: 基準プリセットのBatch処理時間を推定する。
+    basis: 合成の手計算ケースA。ケースごとに分布や実行履歴で置換する。
+    low: 120
+    typical: 120
+    high: 120
+    unit: 秒
+  - id: E-002
+    kind: estimate
+    author: Kakudo
+    recorded_on: 2026-12-05
+    statement: 基準となるVMの目標CPU使用率。
+    basis: 合成の比較条件
+    low: 0.6
+    typical: 0.7
+    high: 0.8
+    unit: 比率
+  - id: E-003
+    kind: estimate
+    author: Kakudo
+    recorded_on: 2026-12-05
+    statement: Batch実行環境の準備を含む起動時間を推定する。
+    basis: 合成のコールドスタート条件
+    low: 35
+    typical: 55
+    high: 80
+    unit: 秒
+  - id: E-004
+    kind: estimate
+    author: Kakudo
+    recorded_on: 2026-12-05
+    statement: 障害復旧後の共有システム処理能力を推定する。
+    basis: 合成の手計算ケースD
+    low: 2
+    typical: 3
+    high: 4
+    unit: 件/分
+  - id: C-001
+    kind: constraint
+    author: Kakudo
+    recorded_on: 2026-12-05
+    statement: 開始オフセットが変わっても、データ生成時刻と完了・鮮度期限は固定する。Skipは期限達成件数に数えない。
+    depends_on: [F-001]
+  - id: C-002
+    kind: constraint
+    author: Kakudo
+    recorded_on: 2026-12-05
+    statement: VMの配置変更後も同じキーの共有DB・API・ネットワーク容量を使用する。
+    depends_on: [F-001]
+  - id: C-003
+    kind: constraint
+    author: Kakudo
+    recorded_on: 2026-12-05
+    statement: 未確認の冪等性や許容されていない処理欠落を根拠に、自動リトライ・Skip・Mergeを採用しない。
+  - id: O-001
+    kind: objective
+    author: Kakudo
+    recorded_on: 2026-12-05
+    statement: 期限と容量を守る実行計画を選び、ピーク需要と同じ需要を満たす費用を比較する。
+    depends_on: [C-001, C-002]
+  - id: Q-001
+    kind: question
+    author: Kakudo
+    recorded_on: 2026-12-05
+    statement: 実処理を計画する前に、業務時間、締切り、需要と起動時間の実測値を確認する。
+    contact: 拠点の業務担当とService・Batch担当
+    question: 通常時・繁忙時・障害後のジョブ処理時間、負荷、データ鮮度の実測値はどれか。
+    fallback: 合成・入力・推定・実測の区分を保持し、結果を比較試算として扱う。
+  - id: Q-002
+    kind: question
+    author: Kakudo
+    recorded_on: 2026-12-05
+    statement: DB容量、APIの時間窓とバーストへの発行集中、通信遅延を確認する。
+    contact: DB・API・ネットワーク管理者
+    question: 計測された呼び出し時系列、許容接続数・読み書き能力、契約レート上限と冪等性はどれか。
+    fallback: 区間内の均等発行と入力されたバーストを評価し、容量未入力は判断保留とする。
+  - id: Q-003
+    kind: question
+    author: Kakudo
+    recorded_on: 2026-12-05
+    statement: 実費と可用性・レイテンシの評価条件を確認する。
+    contact: インフラ・運用担当
+    question: 適用リージョンの実単価、停止中の課金と運用費、応答時間と冗長化要件は何か。
+    fallback: 合成価格とリソース不足時間を代理指標として表示する。
+  - id: D-001
+    kind: decision
+    author: Kakudo
+    recorded_on: 2026-12-05
+    statement: 容量と期限をともに満たした構成についてSKU費用・固定費・停止中費用を比較する。構成ごとの採否は試算結果に記録する。
+    depends_on: [F-002, E-001, E-002, E-003, E-004, O-001, C-003, Q-001, Q-002, Q-003]

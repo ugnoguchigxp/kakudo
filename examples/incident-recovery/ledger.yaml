@@ -1,0 +1,153 @@
+entries:
+  - id: F-001
+    kind: fact
+    author: Kakudo
+    recorded_on: 2026-12-05
+    statement: デモの拠点・時刻・ログ・処理記録と障害は合成データ。診断には観測と構成を渡し、評価用の正解は別に保管する。
+    evidence:
+      - document: scenarios.js
+        location: 24拠点の構成と18件のシナリオ
+  - id: F-002
+    kind: fact
+    author: Kakudo
+    recorded_on: 2026-12-05
+    statement: 共有資源の障害構成比較にはグローバルバッチ計画とクラウド構成サイジングの合成単価を使う。
+    evidence:
+      - document: ../global-batch-scheduling/presets.js
+        location: outage
+      - document: ../cloud-architecture/catalog.json
+        location: entries
+  - id: E-001
+    kind: estimate
+    author: Kakudo
+    recorded_on: 2026-12-05
+    statement: Worker再起動と動作確認の所要時間。
+    basis: 合成の操作時間。実測履歴があれば置換する。
+    low: 2
+    typical: 4
+    high: 7
+    unit: 分
+  - id: E-002
+    kind: estimate
+    author: Kakudo
+    recorded_on: 2026-12-05
+    statement: VM再起動とService・Batch確認の所要時間。
+    basis: 合成の操作時間。
+    low: 10
+    typical: 15
+    high: 25
+    unit: 分
+  - id: E-003
+    kind: estimate
+    author: Kakudo
+    recorded_on: 2026-12-05
+    statement: 切替可能な待機系へ切り替えて確認するまでの時間。
+    basis: 到達性・余力・データ同期を確認済みとする合成条件。
+    low: 3
+    typical: 6
+    high: 12
+    unit: 分
+  - id: E-004
+    kind: estimate
+    author: Kakudo
+    recorded_on: 2026-12-05
+    statement: 連携先のコミットを1件照会する作業時間。
+    basis: 合成デモの照会時間。
+    low: 0.5
+    typical: 1
+    high: 2
+    unit: 分/件
+  - id: E-005
+    kind: estimate
+    author: Kakudo
+    recorded_on: 2026-12-05
+    statement: 構成比較に用いる操作一回当たりの費用。
+    basis: 合成の作業費。
+    low: 1
+    typical: 2
+    high: 5
+    unit: USD/回
+  - id: E-006
+    kind: estimate
+    author: Kakudo
+    recorded_on: 2026-12-05
+    statement: 構成比較に用いる一分当たりの復旧作業費。
+    basis: 合成の作業費。
+    low: 0.5
+    typical: 1
+    high: 3
+    unit: USD/分
+  - id: E-007
+    kind: estimate
+    author: Kakudo
+    recorded_on: 2026-12-05
+    statement: 再処理を確認するまでの1件当たり時間。
+    basis: 合成の同期処理。計画内で対象範囲に応じて積算する。
+    low: 0.04
+    typical: 0.07
+    high: 0.15
+    unit: 分/件
+  - id: E-008
+    kind: estimate
+    author: Kakudo
+    recorded_on: 2026-12-05
+    statement: 障害を検知するまでの時間。
+    basis: 合成デモの監視間隔と通知遅延。
+    low: 1
+    typical: 3
+    high: 10
+    unit: 分
+  - id: E-009
+    kind: estimate
+    author: Kakudo
+    recorded_on: 2026-12-05
+    statement: 原因を調査する作業時間。
+    basis: 合成デモの一次調査。照会と分担可能とする。
+    low: 3
+    typical: 8
+    high: 20
+    unit: 分
+  - id: C-001
+    kind: constraint
+    author: Kakudo
+    recorded_on: 2026-12-05
+    statement: 再処理には処理範囲、コミット結果、冪等性または排他、遅延する元処理の停止手段と不変条件の確認が必要。
+  - id: C-002
+    kind: constraint
+    author: Kakudo
+    recorded_on: 2026-12-05
+    statement: 確認済みの依存関係と代替先の到達性、容量、データ同期を用いて復旧計画を検証する。
+  - id: H-001
+    kind: hypothesis
+    author: Kakudo
+    recorded_on: 2026-12-05
+    statement: 観測が不足しているか、原因カタログに含まれない原因が存在する。
+    unknown_other: true
+  - id: Q-001
+    kind: question
+    author: Kakudo
+    recorded_on: 2026-12-05
+    statement: 監視経路の欠落および依存関係の未確認箇所を調べる。
+    contact: 対象コンポーネントと監視の担当
+    question: 影響範囲の正常確認に使える観測が揃っているか。
+    fallback: 未確認として表示し、観測候補を挙げる。
+  - id: Q-002
+    kind: question
+    author: Kakudo
+    recorded_on: 2026-12-05
+    statement: 操作の権限・承認・データ保全と、実測による所要時間を確認する。
+    contact: 運用・連携先・業務の担当者
+    question: 操作の前提条件と安全な業務状態への到達をどの証拠で確認できるか。
+    fallback: 条件付き計画として提示する。
+  - id: O-001
+    kind: objective
+    author: Kakudo
+    recorded_on: 2026-12-05
+    statement: データ整合性の必須条件のもとで、時間、追加影響、再処理件数、費用、残存リスクを比較する。
+    depends_on: [C-001, C-002]
+  - id: D-001
+    kind: decision
+    author: Kakudo
+    recorded_on: 2026-12-05
+    statement: 診断と計画に使った観測・仮説・調査・再処理判断・採否を構造化データの実行記録へ記録する。
+    depends_on: [F-001, F-002, H-001, O-001, Q-001, Q-002, E-001, E-002, E-003, E-004, E-005, E-006, E-007, E-008, E-009]

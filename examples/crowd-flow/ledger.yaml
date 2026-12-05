@@ -1,0 +1,299 @@
+# 川瀬市・蛍川河川敷の花火大会終了後 群集流動シミュレーションの仮定台帳
+# 本台帳の数値・地形は教育および数理モデル検討のための合成データ・引用値の組み合わせであり、
+# 実際のイベントにおける安全基準・群集誘導の安全保証には使用できません。
+entries:
+  - id: F-001
+    kind: fact
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 架空の川瀬市・蛍川河川敷ネットワークは、4つの花火観覧エリア（Z1 西、Z2 中央、Z3 東、Z4 北岸）、幅員の異なる3本の橋梁（西大橋 10m、中央桜橋 6m、東新橋 12m）、9つの歩行者交差点、3つの鉄道駅（S1 西川瀬、S2 川瀬中央、S3 東川瀬）、1つの南口バスターミナル（B1）、および打上保安区域・工事通行止区域で構成される。
+    evidence:
+      - document: network.js
+        location: ZONES, NODES, HUBS, LINKS, EXCLUSIONS
+
+  - id: F-002
+    kind: fact
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: Weidmann (1993) の歩行者流動基本図では、自由歩行速度 v0 = 1.34 m/s、閉塞密度 rho_max = 5.4 人/m²、形状係数 gamma = 1.913 m⁻² により、歩行速度 v(rho) = v0 * [1 - exp(-gamma * (1/rho - 1/rho_max))] が定まる。この標準値では臨界密度 rho_c ≒ 1.751 人/m²、最大比流量 q_max ≒ 1.225 人/(m·s) となる。
+    evidence:
+      - document: Weidmann (1993) Transporttechnik der Fußgänger, ETH Zürich IVT Schriftenreihe 90
+        location: Fundamental diagram parameters (v0, rho_max, gamma)
+
+  - id: F-003
+    kind: fact
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: Corbetta & Toschi (2023) の総説 "Physics of Human Crowds" (Annual Review of Condensed Matter Physics) は、実測の歩行者基本図には確率的なばらつきがあり、高密度域や交差流・ボトルネックでは単一方向のマクロ基本図のみでは捉えきれない限界があることを指摘している。
+    evidence:
+      - document: Corbetta & Toschi (2023), Annual Review of Condensed Matter Physics
+        location: doi:10.1146/annurev-conmatphys-031620-100450
+
+  - id: F-004
+    kind: fact
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: Cell Transmission Model (Daganzo 1994/1995) および歩行者多方向拡張 (Asano et al. 2007) に基づき、セル間の移動流量を送り出し可能量 S(rho) と受け入れ可能量 R(rho) の最小値で決定することで、人数保存・容量制約・渋滞波の上流伝播を離散時間で表現する。
+    evidence:
+      - document: Daganzo (1994) Transportation Research Part B; Asano et al. (2007)
+        location: Sending/Receiving flux and multi-directional equivalent density
+
+  - id: E-001
+    kind: estimate
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 大会全体の来場者数（帰宅対象観客数）。
+    basis: シナリオ条件に基づく合成値。既定では西13,000人・中央19,000人・東11,000人・北岸7,000人の計50,000人を想定する。
+    low: 15000
+    typical: 50000
+    high: 90000
+    unit: 人
+
+  - id: E-002
+    kind: estimate
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 平常時の自由歩行速度 v0。
+    basis: Weidmann (1993) の平坦地平均値 1.34 m/s を標準とし、高齢者や家族連れ・混雑時の慎重歩行や急ぎ足を考慮して範囲を置く。
+    low: 0.9
+    typical: 1.34
+    high: 1.75
+    unit: m/s
+
+  - id: E-003
+    kind: estimate
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 歩行が完全停止する閉塞密度 rho_max。
+    basis: Weidmann (1993) の標準値 5.4 人/m² を標準とし、体格や荷物・混雑時の圧縮許容度の違いを範囲に含める。
+    low: 4.5
+    typical: 5.4
+    high: 6.2
+    unit: 人/m²
+
+  - id: E-004
+    kind: estimate
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: Weidmann モデルの形状係数 gamma。
+    basis: Weidmann (1993) の校正値 1.913 m⁻² を標準とし、密度上昇に対する減速の急峻さの感度を表現するための範囲を設定する。
+    low: 1.5
+    typical: 1.913
+    high: 2.3
+    unit: m⁻²
+
+  - id: E-005
+    kind: estimate
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 過密領域における容量低下率 alpha_drop。
+    basis: 臨界密度 rho_c を超えた渋滞セルの送り出し流量が、閉塞密度に向けて最大流量から低下する割合の合成パラメータ。
+    low: 0
+    typical: 0.25
+    high: 0.45
+    unit: 比率
+
+  - id: E-006
+    kind: estimate
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 交差点における多方向交差摩擦係数 kappa_cross。
+    basis: Asano ら (2007) の多方向等価密度の考え方を簡略化し、複数方向の流量が混在する交差点で実効密度を増幅する合成係数。
+    low: 0
+    typical: 0.35
+    high: 0.7
+    unit: 比率
+
+  - id: E-007
+    kind: estimate
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 花火終了後の自然な帰宅開始時刻の平均遅れ。
+    basis: 終了直後の余韻・片付けや段階的な移動開始を表す合成値。自由帰宅および他施策のベースライン出発分布の中心として用いる。
+    low: 2
+    typical: 10
+    high: 30
+    unit: 分
+
+  - id: E-008
+    kind: estimate
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 観客の自然な帰宅開始時刻のばらつき（標準偏差）。
+    basis: 一斉帰宅から緩やかな分散出発までを表現する合成値。値が小さいほど終了直後に一斉集中が発生する。
+    low: 2
+    typical: 8
+    high: 25
+    unit: 分
+
+  - id: E-009
+    kind: estimate
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 誘導指示（時差退場・迂回・動的誘導）への観客従属率。
+    basis: 案内サイン、場内アナウンス、誘導員による指示に従う観客割合の合成値。残りの観客は自由帰宅の最短経路・通常出発を行う。
+    low: 10
+    typical: 75
+    high: 100
+    unit: '%'
+
+  - id: E-010
+    kind: estimate
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 誘導施策による目的地・交通手段変更への承諾率。
+    basis: 従属的な観客のうち、普段利用しない別駅や南口バスターミナルへの振替誘導に応じる割合の合成値。
+    low: 0
+    typical: 55
+    high: 100
+    unit: '%'
+
+  - id: E-011
+    kind: estimate
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 川瀬中央駅（S2）の基準発車間隔。
+    basis: 都市圏近郊の複線駅における花火終了後の増発前ダイヤを想定した合成値。1列車あたり定員1,400人を想定。
+    low: 3
+    typical: 6
+    high: 15
+    unit: 分
+
+  - id: E-012
+    kind: estimate
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 川瀬中央駅（S2）の構内収容能力（滞留上限）。
+    basis: 改札内コンコースとホームの合計収容上限を表す合成値。この上限に達すると駅入口での流入制限（入場規制）が発生し道路側へ渋滞が波及する。
+    low: 1000
+    typical: 3200
+    high: 7000
+    unit: 人
+
+  - id: E-013
+    kind: estimate
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 南口バスターミナル（B1）の基準輸送能力。
+    basis: シャトルバス発着による1時間あたりの輸送上限を表す合成値。河川の橋を渡らず南岸から直接輸送できる代替手段となる。
+    low: 2000
+    typical: 6400
+    high: 16000
+    unit: 人/時
+
+  - id: E-014
+    kind: estimate
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 中央桜橋の有効歩行幅員。
+    basis: 中央観覧エリアから川瀬中央駅へ最短で結ぶ主要橋梁の基準幅員（合成値）。幅員変更によるボトルネック移動の検証に用いる。
+    low: 3
+    typical: 6
+    high: 18
+    unit: m
+
+  - id: E-015
+    kind: estimate
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: モデル上の高密度状態指標の閾値（現実の安全基準ではない）。
+    basis: シミュレーション上で高密度継続時間を比較集計するための参考閾値。実際のイベント安全基準や雑踏警備基準を表すものではない。
+    low: 2.0
+    typical: 2.5
+    high: 3.5
+    unit: 人/m²
+
+  - id: E-016
+    kind: estimate
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 輸送能力増強施策における鉄道・バス増発倍率。
+    basis: 臨時列車の投入・発車間隔短縮およびシャトルバス増便による処理能力増加割合の合成値（100%で基準能力、135%で1.35倍輸送）。
+    low: 110
+    typical: 135
+    high: 180
+    unit: '%'
+
+  - id: Q-001
+    kind: question
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 実際の花火大会における案内放送・誘導サインへの実効的な従属率と目的地変更率。
+    contact: 雑踏警備・イベント運営担当
+    question: 観覧エリアごとの退場規制や別駅への迂回案内に対し、実際には何%の観客が指示通りに待機・迂回するか。
+    fallback: 合成値 75%（変更承諾 55%）を標準とし、10〜100%の範囲で感度分析を行う。
+
+  - id: Q-002
+    kind: question
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 家族連れやベビーカー・手荷物を含む祭事群集の実効歩行速度と基本図のばらつき。
+    contact: 交通工学・歩行者調査担当
+    question: Weidmann の平均速度 1.34 m/s に対し、夜間の河川敷イベント帰路ではどの程度低下し、個人差がどの程度広がるか。
+    fallback: 0.9〜1.75 m/s の範囲で自由歩行速度を変更・感度分析できるようにする。
+
+  - id: Q-003
+    kind: question
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 鉄道駅の改札通過速度とホーム・コンコース入場規制の実運用ルール。
+    contact: 鉄道運行・駅務担当
+    question: 構内滞留が何%に達した時点で駅員が入場規制を開始し、臨時列車の増発に何分のリードタイムが必要か。
+    fallback: コンコース収容上限（E-012）に達した瞬間に下流受入容量が制限されるモデルとして表現する。
+
+  - id: C-001
+    kind: constraint
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: シミュレーション全体で観客数（総人数）は厳密に保存され、いかなるセル・交差点・駅・時間帯でも負の人数、負の流量、閉塞密度 rho_max を超える過密、駅収容能力を超える滞留、または通行止め道路への流入を許可しない。
+    depends_on: [F-004, E-003, E-012]
+
+  - id: C-002
+    kind: constraint
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 6施策の比較は同一の来場者数、観覧エリア分布、道路網、輸送能力、基本出発分布、および乱数シードの下で公平に実行する。到達不能な目的地や時間内の未完了は隠蔽せず明示的に表示する。
+    depends_on: [F-001, E-001, E-007, E-008]
+
+  - id: C-003
+    kind: constraint
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 本デモは教育および数理的検討を目的とした合成シミュレーションであり、現実のイベント安全計画や雑踏事故防止の妥当性を保証するものではない。
+    depends_on: [F-003, E-015]
+
+  - id: O-001
+    kind: objective
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 帰宅完了時間、平均帰宅時間、95パーセンタイル帰宅時間、最大歩行者密度、高密度継続時間、最大滞留人数、追加歩行距離、誘導待機時間の8指標に基づく多目的評価とパレートトレードオフの比較を行う。
+    depends_on: [C-001, C-002, C-003]
+
+  - id: H-001
+    kind: hypothesis
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 自由帰宅では中央桜橋と川瀬中央駅への最短経路集中により局所的過密と駅入場規制が連鎖し、道路幅員の拡張のみでは下流（中央駅前通り・川瀬中央駅）へボトルネックが移動する可能性がある。
+    depends_on: [F-001, F-002, F-004, E-011, E-014]
+
+  - id: H-002
+    kind: hypothesis
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 時差退場・経路分散・混雑連動型誘導・輸送能力増強の複合施策は、単独施策では両立しにくい平均帰宅時間の短縮と最大歩行者密度の抑制を改善できる一方、追加歩行距離や待機時間とのトレードオフを伴う。
+    depends_on: [O-001, E-009, E-010, E-016]
+
+  - id: H-003
+    kind: hypothesis
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 未知・その他（降雨・照明不良・突発的な転倒や列車運休・群集の集団心理同調など、マクロCTMに含まれない要因によって実測の流動効率が大きく変動する可能性）。
+    unknown_other: true
+    depends_on: [F-003, Q-001, Q-002, Q-003]
+
+  - id: D-001
+    kind: decision
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 特定の施策が常に最善と仮定せず、同一条件・シードのCTM計算結果およびパレートフロントと感度分析から、優先指標とボトルネック構造に応じた合理的な誘導計画を導出する。
+    depends_on: [O-001, H-001, H-002, E-001, E-002, E-009, E-011, E-014]

@@ -3,6 +3,7 @@
 const { createServer } = require("node:http");
 const { createHmac, randomBytes, timingSafeEqual } = require("node:crypto");
 const { Readable } = require("node:stream");
+const { pipeline } = require("node:stream/promises");
 const { createDemoFiles } = require("../shared/serve-demo.cjs");
 const { logModelFailure, sdkState } = require("../shared/codex-status.cjs");
 const { WorkflowError } = require("./luna.cjs");
@@ -10,10 +11,15 @@ const { createPlanner } = require("./planner.cjs");
 const { createResearcher } = require("./research.cjs");
 const { createComparisonResearcher } = require("./comparison.cjs");
 const { limits } = require("./engine.js");
+const { createIntake } = require("../disaster-response/intake.cjs");
+const { INTERVIEW_PATH, createEffortInterview } = require("../effort-estimation/interview.cjs");
 const { createApp: createAnswerDetectiveApp } = require("../answer-detective/serve.cjs");
+const { createWorkloadRoutes } = require("../workload-analysis/routes.cjs");
+const { createTestOptimizationRoutes } = require("../test-optimization/routes.cjs");
 
 const DEFAULT_ORIGIN = "http://127.0.0.1:4178";
 const HOME = "/fermi-estimation/index.html";
+const INTAKE_PATH = "/api/disaster-response/intake";
 
 function json(value, status = 200) {
   return Response.json(value, { status, headers: { "Cache-Control": "no-store" } });
@@ -77,11 +83,18 @@ function createApp({
   readComparisonTable,
   sdk = () => sdkState(require.resolve),
   reportFailure = logModelFailure,
+  workload,
+  testOptimization,
+  effortInterview,
 } = {}) {
   const planQuestion = createPlanner(run);
   const researchPlan = createResearcher(run);
   const researchComparisons = createComparisonResearcher(run, readComparisonTable);
+  const askAboutAssumptions = createIntake(run);
+  const interviewEffort = createEffortInterview(run, effortInterview);
   const handleAnswerDetective = createAnswerDetectiveApp({ origin });
+  const handleWorkload = createWorkloadRoutes({ origin, readJson, run, ...workload });
+  const handleTestOptimization = createTestOptimizationRoutes({ origin, readJson, ...testOptimization });
   const reviewKey = randomBytes(32);
   const sign = (purpose, ...values) => createHmac("sha256", reviewKey).update(JSON.stringify([purpose, ...values])).digest();
   const matches = (token, digest) => typeof token === "string" && /^[a-f0-9]{64}$/.test(token)
@@ -91,11 +104,21 @@ function createApp({
     const url = new URL(request.url);
     if (url.origin !== origin) return json({ error: "ローカルのアプリURLを開いてください。" }, 403);
     try {
+      if (url.pathname.startsWith("/api/workload/")) return await handleWorkload(request, url.pathname);
+      if (url.pathname.startsWith("/api/test-optimization/")) return await handleTestOptimization(request, url.pathname);
       if (url.pathname.startsWith("/answer-detective/") || url.pathname.startsWith("/api/knowledge/")) {
         return await handleAnswerDetective(request);
       }
       if (url.pathname === "/api/status" && request.method === "GET") {
-        return json({ connected: true, sdk: sdk() });
+        return json({ connected: true, sdk: sdk(), capabilities: { disasterIntake: true, effortInterview: true, effortInterviewDetails: true } });
+      }
+      if (url.pathname === INTERVIEW_PATH && request.method === "POST") {
+        if (request.headers.get("origin") !== origin) return json({ error: "工数見積のデモ画面から実行してください。" }, 403);
+        return json(await interviewEffort(await readJson(request, 96000), request.signal));
+      }
+      if (url.pathname === INTAKE_PATH && request.method === "POST") {
+        if (request.headers.get("origin") !== origin) return json({ error: "災害対応のデモ画面から実行してください。" }, 403);
+        return json(await askAboutAssumptions(await readJson(request, 8192), request.signal));
       }
       if (request.method === "POST" && ["/api/plan", "/api/research", "/api/comparisons"].includes(url.pathname)) {
         if (request.headers.get("origin") !== origin) {
@@ -126,7 +149,8 @@ function createApp({
       return await staticFile(url.pathname, request.method);
     } catch (error) {
       if (error instanceof WorkflowError) {
-        if (error.code) reportFailure("fermi-estimation", url.pathname.split("/").at(-1), error.code);
+        if (error.code) reportFailure(url.pathname === INTERVIEW_PATH ? "effort-estimation" : "fermi-estimation",
+          url.pathname.split("/").at(-1), error.code);
         return json({ error: error.message, ...(error.code ? { code: error.code } : {}) }, error.status);
       }
       return json({ error: "ローカルアプリでエラーが発生しました。" }, 500);
@@ -153,10 +177,17 @@ function startServer() {
         options.duplex = "half";
       }
       const response = await handle(new Request(origin + incoming.url, options));
+      if (response.headers.get("content-type")?.startsWith("application/x-ndjson")) {
+        if (!outgoing.destroyed) {
+          outgoing.writeHead(response.status, Object.fromEntries(response.headers));
+          await pipeline(Readable.fromWeb(response.body), outgoing);
+        }
+        return;
+      }
       const body = Buffer.from(await response.arrayBuffer());
       if (!outgoing.destroyed) outgoing.writeHead(response.status, Object.fromEntries(response.headers)).end(body);
     } catch {
-      if (!outgoing.destroyed) outgoing.writeHead(400).end();
+      if (!outgoing.destroyed && !outgoing.headersSent) outgoing.writeHead(400).end();
     }
   });
   server.listen(port, "127.0.0.1", () => process.stdout.write(`Kakudo フェルミ推定 ${origin}${HOME}\n`));

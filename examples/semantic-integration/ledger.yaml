@@ -1,0 +1,155 @@
+# 異種システム間の意味的マッピング・IF連携設計最適化シミュレーション用の仮定台帳（すべて合成データ）
+entries:
+  - id: O-001
+    kind: objective
+    author: IF設計チーム
+    recorded_on: 2026-12-05
+    statement: ApexOrder ERP (System A) の確定受注から NovaWMS (System B) の出庫指示への連携を、意味的整合性と物理数量保存を保証して自動設計する。
+
+  - id: F-001
+    kind: fact
+    author: 仕様パーサー
+    recorded_on: 2026-12-05
+    statement: System A の受注明細数量 order_qty は BOX（箱）単位、System B の出庫指示数量 quantity_pcs は PCS（個）単位であり、直接対応は禁止される。
+    evidence:
+      - document: system-a-erp-v1.openapi.yaml
+        location: "#/components/schemas/ErpOrderLine/properties/order_qty"
+
+  - id: F-002
+    kind: fact
+    author: 仕様パーサー
+    recorded_on: 2026-12-05
+    statement: System A の日時は Asia/Tokyo (+09:00)、System B の日時は UTC で定義されている。
+    evidence:
+      - document: system-b-wms-v1.openapi.yaml
+        location: "#/components/schemas/WmsOutboundOrderRequest/properties/requested_ship_at"
+
+  - id: F-003
+    kind: fact
+    author: 仕様パーサー
+    recorded_on: 2026-12-05
+    statement: System B の partner_id と sku_id はそれぞれ取引先マスターAPI・SKUマスターAPIによるID照合が必要である。
+    evidence:
+      - document: system-b-wms-v1.openapi.yaml
+        location: "#/paths/~1wms~1v2~1partners"
+
+  - id: F-004
+    kind: fact
+    author: 仕様パーサー
+    recorded_on: 2026-12-05
+    statement: System A の顧客マスタ billing_addr は請求先住所であり、納品先住所 ship_to_address とは業務上の意味が異なる。
+    evidence:
+      - document: system-a-erp-v1.openapi.yaml
+        location: "#/components/schemas/ErpCustomer/properties/billing_addr"
+
+  - id: H-001
+    kind: hypothesis
+    author: IF設計チーム
+    recorded_on: 2026-12-05
+    statement: 取引先マスターの default_warehouse_id を出庫指示の既定倉庫IDとして流用できる可能性がある。
+    depends_on: [F-003]
+
+  - id: H-002
+    kind: hypothesis
+    author: IF設計チーム
+    recorded_on: 2026-12-05
+    statement: 未知・その他（仕様書未記載の例外条件や倉庫分割ルールが存在する可能性）。
+    unknown_other: true
+
+  - id: E-001
+    kind: estimate
+    author: IF設計チーム
+    recorded_on: 2026-12-05
+    statement: オンデマンドマスター参照型（案B）の1受注あたり総API処理時間。
+    basis: 受注取得(45ms)+単位換算(25ms)+取引先照合(25ms)+SKU照合(25ms)+出庫指示登録(70ms)の仕様見積もり。
+    depends_on: [F-001, F-003]
+    low: 150
+    typical: 190
+    high: 310
+    unit: ms/件
+
+  - id: E-002
+    kind: estimate
+    author: IF設計チーム
+    recorded_on: 2026-12-05
+    statement: キャッシュ利用型（案C）の1受注あたり総API処理時間。
+    basis: 取引先・SKU・単位換算のキャッシュヒット時の仕様見積もり。
+    depends_on: [F-001, F-003]
+    low: 95
+    typical: 127
+    high: 180
+    unit: ms/件
+
+  - id: Q-001
+    kind: question
+    author: IF設計チーム
+    recorded_on: 2026-12-05
+    statement: 出庫指示APIの必須項目 warehouse_id の決定ルールが受注仕様書に存在しない。
+    contact: 倉庫管理業務の仕様責任者
+    question: 出庫倉庫 (warehouse_id) はどのような条件（取引先既定倉庫・配送地域・温度帯・在庫引当拠点）で決定されるか。
+    fallback: 未確認の間は仮定案(Assumption Required)として扱い、本番連携設計を確定しない。
+    depends_on: [F-003, H-001]
+
+  - id: Q-002
+    kind: question
+    author: IF設計チーム
+    recorded_on: 2026-12-05
+    statement: 任意項目 aux_tag_code の業務上の意味が仕様書に記載されていない。
+    contact: WMSシステム仕様責任者
+    question: aux_tag_code の業務用途と許容値体系は何か。
+    fallback: 根拠なき固定値やLLM推定値は採用せず未接続のままとする。
+    depends_on: [F-003]
+
+  - id: M-001
+    kind: candidate
+    author: 連携設計エンジン
+    recorded_on: 2026-12-05
+    statement: 受注明細の箱数 order_qty に単位換算APIの pieces_per_box を乗算し、quantity_pcs (PCS) へ変換する。
+    input_fields: [system_a_erp.order_qty, system_a_erp.pieces_per_box]
+    output_fields: [system_b_wms.quantity_pcs]
+    depends_on: [F-001]
+
+  - id: M-002
+    kind: candidate
+    author: 連携設計エンジン
+    recorded_on: 2026-12-05
+    statement: 取引先マスター照合APIから default_warehouse_id を取得して warehouse_id に設定する（要業務確認）。
+    input_fields: [system_a_erp.cust_no]
+    output_fields: [system_b_wms.warehouse_id]
+    depends_on: [F-003, Q-001]
+
+  - id: C-001
+    kind: constraint
+    author: 仕様パーサー
+    recorded_on: 2026-12-05
+    statement: quantity_pcs には必須項目かつ物理数量保存制約（order_qty * pieces_per_box == quantity_pcs）を課す。
+    depends_on: [F-001]
+    rule:
+      type: required_output
+      output_field: system_b_wms.quantity_pcs
+
+  - id: C-002
+    kind: constraint
+    author: IF設計チーム
+    recorded_on: 2026-12-05
+    statement: Q-001 の確認完了まで warehouse_id の既定倉庫マッピングは仮定扱いとする。
+    depends_on: [Q-001]
+    rule:
+      type: accepted_assumption
+      question_id: Q-001
+
+  - id: T-001
+    kind: trial
+    author: Z3形式検証器
+    recorded_on: 2026-12-05
+    statement: BOX->PCS 単位変換・Enum閉包性・数値境界・状態遷移安全性を Z3 で検証した。
+    method: Z3 SMT solver formal verification
+    result: 単位保存・Enum閉包性・状態遷移安全性は PROVEN、picking_note 切り詰めは COUNTEREXAMPLE（情報欠落を検出）。
+    supports: [F-001, F-002]
+
+  - id: D-001
+    kind: decision
+    author: IF設計チーム
+    recorded_on: 2026-12-05
+    statement: 案B（オンデマンドマスター参照型）を基準連携設計として試作し、Q-001（warehouse_id決定ルール）の確認後に確定する。
+    depends_on: [M-001, M-002, E-001, Q-001, C-001, C-002]

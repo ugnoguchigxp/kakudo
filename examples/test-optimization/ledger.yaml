@@ -1,0 +1,27 @@
+entries:
+  - id: H-001
+    kind: hypothesis
+    author: Kakudo
+    recorded_on: 2026-12-05
+    statement: 直列の選定コストは1件ずつの所要時間の和で近似する。履歴があるテストは中央値を使い、履歴がないテストの初期値は5秒とする。ユーザーは所要時間を指定できる。
+  - id: H-002
+    kind: hypothesis
+    author: Kakudo
+    recorded_on: 2026-12-05
+    statement: 予測の各試行では過去の実行時間を再標本化する。未計測のテストには0.5、1、2を最小、最頻、最大とする共通係数を使う。
+  - id: H-003
+    kind: hypothesis
+    author: Kakudo
+    recorded_on: 2026-12-05
+    statement: 検証条件の重みは優先順位を表す。明示した条件が同じでも、実際に検出できる不具合の種類はテストのアサーションと入力に依存する。
+  - id: H-004
+    kind: hypothesis
+    author: Kakudo
+    recorded_on: 2026-12-05
+    statement: 組合せ強度の初期値は一般設定が2、APIと永続化が3、状態管理と重要業務が4とする。設計者が対象の処理に応じて変更する。
+  - id: H-099
+    kind: hypothesis
+    author: Kakudo
+    recorded_on: 2026-12-05
+    statement: 動的な依存、外部サービスのばらつきやリトライなど、計測と照合が必要な要因が残る。
+    unknown_other: true

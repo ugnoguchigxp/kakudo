@@ -7,16 +7,14 @@
 
   const template = document.createElement("template");
   template.innerHTML = `
-    <button class="help-trigger" type="button" aria-label="計算方法を開く" title="計算方法"
-      aria-haspopup="dialog" aria-controls="help-dialog" aria-expanded="false">
-      <span aria-hidden="true">?</span>
-    </button>
+    <button class="help-trigger" part="trigger" type="button"
+      aria-haspopup="dialog" aria-controls="help-dialog" aria-expanded="false">計算方法</button>
     <dialog id="help-dialog" aria-labelledby="help-title" aria-describedby="help-summary">
       <header class="help-header">
         <h2 id="help-title">計算方法</h2>
         <button class="help-close" type="button" aria-label="閉じる" autofocus><span aria-hidden="true">×</span></button>
       </header>
-      <div class="help-body" tabindex="0" role="region" aria-label="工程別の解説"></div>
+      <div class="help-body" tabindex="0" role="region" aria-label="計算の解説"></div>
     </dialog>`;
 
   class CalculationHelp extends HTMLElement {
@@ -39,11 +37,23 @@
       dialog.addEventListener("click", (event) => {
         if (backdropPressed && event.target === dialog) dialog.close();
         backdropPressed = false;
+        const link = event.target.closest('a[href^="#"]');
+        if (!link || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+        const target = this.ownerDocument.getElementById(link.hash.slice(1));
+        if (!(target instanceof HTMLDetailsElement)) return;
+        // Native fragment navigation can move focus away from the summary after the dialog closes.
+        event.preventDefault();
+        target.open = true;
+        if (location.hash !== link.hash) history.pushState(history.state, "", link.hash);
+        dialog.close();
+        target.scrollIntoView();
+        target.querySelector(":scope > summary")?.focus({ preventScroll: true });
       });
       dialog.addEventListener("close", () => {
         if (dialog.open) return;
         trigger.setAttribute("aria-expanded", "false");
-        trigger.focus({ preventScroll: true });
+        const { activeElement, body } = this.ownerDocument;
+        if (activeElement === this || activeElement === body) trigger.focus({ preventScroll: true });
       });
     }
 

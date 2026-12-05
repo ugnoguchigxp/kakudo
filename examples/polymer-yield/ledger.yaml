@@ -1,0 +1,423 @@
+# 樹脂製造における材料歩留まり・生産計画最適化シミュレーターの仮定台帳
+# 本台帳は教育・生産計画検討用の合成値・推定値・スライサー予測値・実測値の枠組みを示します。
+# 実製品の材料適合性・品質保証・機器安全基準を代替するものではありません。
+
+entries:
+  - id: F-001
+    kind: fact
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: PrusaSlicer の Purging Volumes 仕様では、色・材料の切り替え時のパージ量は移行元の色（特に濃色・黒）から移行先の色（特に淡色・白）への非対称な組み合わせに依存し、通常は移行元・移行先マトリクスとして非対称に指定する。
+    evidence:
+      - document: PrusaSlicer Documentation - Purging Volumes (MMU)
+        location: https://help.prusa3d.com/article/purging-volumes-mmu_125097
+
+  - id: F-002
+    kind: fact
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: PrusaSlicer の Wipe Tower 仕様では、パージタワーは全層にわたってノズル切替を伴う造形で一定面積・体積を消費するため、同一プレートに複数個の多色製品を同時配置すると1個あたりのタワー消費量が按分低減される。
+    evidence:
+      - document: PrusaSlicer Documentation - Wipe Tower
+        location: https://help.prusa3d.com/article/wipe-tower_125010
+
+  - id: F-003
+    kind: fact
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 3Dプリンター由来の廃棄PLAの機械的リサイクル研究は、粉砕・再溶融・フィラメント化に伴う分子量低下や衝撃強さ・伸度・流動性の変化が生じ、無限に閉ループ再利用できないことを報告している。
+    evidence:
+      - document: Mechanical Recycling of Waste PLA Generated From 3D Printing Activities (Macromolecular Materials and Engineering)
+        location: https://doi.org/10.1002/mame.202300276
+
+  - id: F-004
+    kind: fact
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 閉ループ再生シミュレーション研究では、再加工サイクルを重ねるカスケード劣化により機械的特性・溶融流動性（MFI）・色調が世代依存で変化し、新品樹脂との混合比率や用途別品質基準による制約が必要となる。
+    evidence:
+      - document: Cascadic degradation of selected polyolefin grades in a simulated closed-loop recycling process
+        location: https://doi.org/10.1007/s10098-024-02818-x
+
+  - id: F-005
+    kind: fact
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 付加製造における系列依存段取り時間（sequence-dependent setup times）および複数材料部品を含む単一バッチ処理機械スケジューリングは、バッチ構成と投入順序の同時決定が生産完了時間と廃棄に影響する組み合わせ最適化問題となる。
+    evidence:
+      - document: Single batch processing machine scheduling with sequence-dependent setup times and multi-material parts in additive manufacturing
+        location: https://doi.org/10.1016/j.cirpj.2022.02.007
+
+  - id: F-006
+    kind: fact
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 付加製造のライフサイクル終了管理におけるマテリアルフロー分析（MFA）は、造形品・サポート材・パージ屑・失敗造形品・設備残留・回収不能損失を区別して質量保存を追跡する枠組みを与える。
+    evidence:
+      - document: Material Flow Analysis and Occupational Exposure Assessment in Additive Manufacturing End-of-Life Material Management
+        location: https://pmc.ncbi.nlm.nih.gov/articles/PMC11462493/
+
+  - id: E-001
+    kind: estimate
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 基準製品の部品正味重量（合成値）。
+    basis: 合成値：初期バッチ比較シナリオ（製品30g・サポート5g・パージ60g・20個）の基準重量。
+    low: 10
+    typical: 30
+    high: 200
+    unit: g
+
+  - id: E-002
+    kind: estimate
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 基準製品の1個あたりサポート材重量（合成値）。
+    basis: 合成値：初期バッチ比較シナリオの標準サポート量 5g/個。形状・オーバーハングにより変動する。
+    low: 0
+    typical: 5
+    high: 60
+    unit: g
+
+  - id: E-003
+    kind: estimate
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 1バッチあたりのパージ材重量（スライサー予測値）。
+    basis: スライサー予測値：色切替・パージタワー初期化に伴うバッチ固定パージ量 60g/バッチ。実測秤量で更新対象となる。
+    low: 10
+    typical: 60
+    high: 200
+    unit: g
+
+  - id: E-004
+    kind: estimate
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: バッチ単位の基準造形失敗率（推定値）。
+    basis: 推定値：単体造形時の初期バッチ失敗確率 3.0%。定着不良やフィラメント詰まり等で実測値により校正される。
+    low: 0.5
+    typical: 3
+    high: 35
+    unit: '%'
+
+  - id: E-005
+    kind: estimate
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 基準製品1個あたりの造形所要時間（スライサー予測値）。
+    basis: スライサー予測値：PLA標準積層ピッチでの1個あたり予想造形時間 45分。実機ログとの差で係数校正する。
+    low: 10
+    typical: 45
+    high: 240
+    unit: 分
+
+  - id: E-006
+    kind: estimate
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 新品PLAフィラメントの材料単価（推定値）。
+    basis: 合成値：小規模工場の標準スプール調達価格 2,800円/kg。
+    low: 1800
+    typical: 2800
+    high: 8000
+    unit: 円/kg
+
+  - id: E-007
+    kind: estimate
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 再生樹脂の再加工費用（粉砕・乾燥・再ペレット・フィラメント化）（推定値）。
+    basis: 合成値：社内小型リサイクラー運用を想定した単位再加工費 950円/kg（保管費別）。
+    low: 400
+    typical: 950
+    high: 3000
+    unit: 円/kg
+
+  - id: E-008
+    kind: estimate
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 工場内廃棄樹脂の回収率（推定値）。
+    basis: 合成値：分別回収ボックスによるパージ屑・サポート・不良品の回収率 80%。微小飛散やノズル固着は回収不能とする。
+    low: 20
+    typical: 80
+    high: 95
+    unit: '%'
+
+  - id: E-009
+    kind: estimate
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 粉砕・選別工程での材料損失率（推定値）。
+    basis: 合成値：粉砕時の微粉・異物・金属混入疑い分の除去による損失率 8%。
+    low: 2
+    typical: 8
+    high: 25
+    unit: '%'
+
+  - id: E-010
+    kind: estimate
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: フィラメント再製造時の歩留まり（推定値）。
+    basis: 合成値：径公差外れ・立ち上げパージを除く再スプール歩留まり 88%。
+    low: 60
+    typical: 88
+    high: 98
+    unit: '%'
+
+  - id: E-011
+    kind: estimate
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 再生1世代あたりの衝撃強さ残存率（推定値）。
+    basis: 推定値：F-003/F-004 に基づくカスケード劣化の基準残存係数 78%/世代。実材料試験片で更新する。
+    low: 55
+    typical: 78
+    high: 95
+    unit: '%'
+
+  - id: E-012
+    kind: estimate
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 再生1世代あたりの引張強さ残存率（推定値）。
+    basis: 推定値：F-003 に基づく引張強さの世代別保持率 92%/世代。
+    low: 75
+    typical: 92
+    high: 99
+    unit: '%'
+
+  - id: E-013
+    kind: estimate
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 機器内部・ノズル・エクストルーダに残留する材料量（推定値）。
+    basis: 合成値：1バッチあたりの回収不能な機器残留 4g。光造形バット残留・射出シリンダ残留への拡張基礎値。
+    low: 1
+    typical: 4
+    high: 20
+    unit: g
+
+  - id: E-014
+    kind: estimate
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 濃色（黒）から淡色（白）への色切替パージ量（スライサー予測値）。
+    basis: F-001 に基づく非対称切替行列の代表値。黒→白は残留顔料洗浄のため 105g を要する想定。
+    low: 50
+    typical: 105
+    high: 180
+    unit: g
+
+  - id: E-015
+    kind: estimate
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 淡色（白）から濃色（黒）への色切替パージ量（スライサー予測値）。
+    basis: F-001 に基づく非対称切替行列の代表値。白→黒は暗色が上書きするため 18g で切替完了する想定。
+    low: 8
+    typical: 18
+    high: 45
+    unit: g
+
+  - id: E-016
+    kind: estimate
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 異種材質間（PLA↔PETG等）の切替パージ量（スライサー予測値）。
+    basis: 合成値：融点差と相溶不良による積層剥離を防ぐための洗浄パージ 135g。
+    low: 80
+    typical: 135
+    high: 220
+    unit: g
+
+  - id: E-017
+    kind: estimate
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 標準造形プレートの最大収容個数（推定値）。
+    basis: 合成値：250×250mm プレート上における基準部品の物理的配置上限 20個。
+    low: 1
+    typical: 20
+    high: 36
+    unit: 個
+
+  - id: E-018
+    kind: estimate
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 3Dプリンター設備稼働費（減価償却・保守込み）（推定値）。
+    basis: 合成値：1台1時間あたりの設備稼働費 420円/時間。
+    low: 150
+    typical: 420
+    high: 1500
+    unit: 円/時間
+
+  - id: E-019
+    kind: estimate
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 工場電力単価（推定値）。
+    basis: 合成値：産業用電力単価 32円/kWh（プリンター平均消費電力 0.18 kW）。
+    low: 15
+    typical: 32
+    high: 60
+    unit: 円/kWh
+
+  - id: E-020
+    kind: estimate
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 作業者労務費単価（段取り・スプール交換・後処理）（推定値）。
+    basis: 合成値：段取り・検品・サポート除去作業の労務単価 2,400円/時間。
+    low: 1200
+    typical: 2400
+    high: 5000
+    unit: 円/時間
+
+  - id: E-021
+    kind: estimate
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 再生樹脂の許可最大再利用世代数（推定値）。
+    basis: 推定値：F-003/F-004 に基づき、最大3世代（3回再加工）までとし無限再利用を禁止する。
+    low: 1
+    typical: 3
+    high: 5
+    unit: 回
+
+  - id: E-022
+    kind: estimate
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 一般筐体製品の衝撃強さ最低要件（推定値）。
+    basis: 合成値：構造用・一般筐体のCharpy衝撃強さ下限 12 kJ/m2（新品PLA基準 18 kJ/m2）。
+    low: 6
+    typical: 12
+    high: 25
+    unit: kJ/m2
+
+  - id: C-001
+    kind: constraint
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: システム境界全体で外部投入樹脂量（新品投入＋外部再生投入）は良品重量＋使用可能余剰在庫＋最終廃棄量の総和と厳密に一致し、内部循環材を新規投入として二重計上しない。
+    depends_on: [F-006]
+
+  - id: C-002
+    kind: constraint
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 異種樹脂（PLA、PETG、ABS等）のパージ混合や再生材混合は、安全性と層間接着が検証されない限り禁止する。
+    depends_on: [E-016]
+
+  - id: C-003
+    kind: constraint
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: パージ樹脂の有効活用は既存需要製品の充填領域への転用のみ新品削減として計上し、不要品造形による廃棄移転を削減効果として計上しない。
+    depends_on: [C-001]
+
+  - id: C-004
+    kind: constraint
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 途中交換不可のプリンターに対して、スプール残存重量を下回る造形ジョブを割り当ててはならない。
+
+  - id: C-005
+    kind: constraint
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 再生材使用不可と指定された製品（衛生・医療・高強度用途）の再生配合率は厳密に 0% とし、再生材使用可能製品も7材料特性すべての品質要件と最大再生世代数を満たす必要がある。
+    depends_on: [E-011, E-012, E-021, E-022]
+
+  - id: C-006
+    kind: constraint
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 多色造形の層別材料切替順序はスライサー出力のZ積層順序と設備制約を遵守し、物理的に実行不可能な順序を提案しない。
+    depends_on: [F-002, F-005]
+
+  - id: O-001
+    kind: objective
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 同一の需要数量・品質要件・納期制約のもとで、新品樹脂1kgあたりの良品生産数および総生産費用・生産完了時間・失敗リスクのパレート最適解を比較提示する。
+
+  - id: H-001
+    kind: hypothesis
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 大量同時造形はバッチ固定パージを按分し材料を削減するが、ベッド定着不良・長時間運転によるバッチ全体失敗リスクが高い環境では最適バッチサイズが中〜小規模へ移動する。
+    depends_on: [E-003, E-004, E-017]
+
+  - id: H-002
+    kind: hypothesis
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 再生材と新品の混合による物性変化は初期近似として線形混合で表せるが、結晶化度変化・相分離・吸湿劣化により実測値が非線形に低下し得るため実測区分線形モデルによる校正が必要である。
+    depends_on: [E-011, E-012, F-003, F-004]
+
+  - id: H-003
+    kind: hypothesis
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 未知・その他（環境温湿度変化、ノズル摩耗、スプールロット差、作業者の手戻り等）により、スライサー予測値と実測消費量・失敗率に系統的乖離が生じ得る。
+    unknown_other: true
+
+  - id: Q-001
+    kind: question
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 実機環境でのバッチサイズ増加に対する失敗確率関数（一定型、時間ハザード型、隣接干渉型、外周反り型のいずれが支配的か）を実測ログから同定する必要がある。
+    contact: 製造技術担当
+    question: 同時造形個数ごとの実績造形成功率ログ（停止時刻・全損/個別不良の区別を含む）を取得できるか。
+    fallback: 交換可能な4種の確率モデルを切り替えて感度分析を行い、仮定台帳に暫定値として記録する。
+
+  - id: Q-002
+    kind: question
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 再生フィラメント配合率ごとの実測機械特性曲線（特に衝撃強さと溶融流動性）が線形混合からどの程度乖離するか。
+    contact: 材料試験担当
+    question: 配合率 0%/25%/50%/75%/100% での実測試験片データはあるか。
+    fallback: 線形混合モデルと合成区分線形モデルを比較し、非線形劣化の保守側上限を採用する。
+
+  - id: T-001
+    kind: trial
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 初期合成シナリオにおけるバッチサイズ（1/5/10/20個）と非対称切替行列の理論検証。
+    method: 質量保存式・決定論バッチ式・Held-Karp動的計画法およびモンテカルロ試行（固定シード）による検証。
+    result: 成功時総消費量は1個=1,900g、5個=940g、10個=820g、20個=760gと一致し、黒→白と白→黒の非対称切替順序最適化によりパージ廃棄が有意に削減された。
+    supports: [H-001, O-001]
+
+  - id: D-001
+    kind: decision
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 標準条件における推奨バッチサイズの決定（パージ按分効果と造形失敗リスクの均衡点を選択）。
+    depends_on: [E-001, E-002, E-003, E-004, E-005, E-017, H-001]
+
+  - id: D-002
+    kind: decision
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 非対称色・材質切替行列および納期制約に基づくジョブ投入順序の決定。
+    depends_on: [E-014, E-015, E-016, F-001, F-005, C-002]
+
+  - id: D-003
+    kind: decision
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 回収・再加工歩留まりと製品品質制約を満たす再生材配合比率およびパージ転用割当の決定。
+    depends_on: [E-006, E-007, E-008, E-009, E-010, E-011, E-012, E-021, E-022, C-003, C-005, H-002]
+
+  - id: D-004
+    kind: decision
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 複数設備の総合生産計画（バッチ・順序・スプール・パージ転用・再生材配合の統合採用案）の確定。
+    depends_on: [D-001, D-002, D-003, E-013, E-018, E-019, E-020, C-001, C-004, C-006, H-003, O-001]

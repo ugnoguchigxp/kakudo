@@ -7,7 +7,7 @@ from decimal import Decimal
 from fractions import Fraction
 
 from .design import DesignRun, dependencies, typed_entry
-from .ledger import Estimate, Fact
+from .ledger import Estimate, Fact, LedgerEntry, latest_revision, replacement_index
 from .mapping.dsl import render_number
 
 SCENARIOS = ("low", "typical", "high")
@@ -38,11 +38,9 @@ def decimal_text(value: Fraction, scale: int) -> str:
     return rendered.rstrip("0").rstrip(".") if scale else rendered
 
 
-def _resolve_cost(run: DesignRun, successors: dict[str, str], category: str, estimate_id: str) -> CostLine | None:
+def _resolve_cost(run: DesignRun, successors: dict[str, LedgerEntry], category: str, estimate_id: str) -> CostLine | None:
     original = typed_entry(run.entries, estimate_id, Estimate)
-    entry = original
-    while entry.status == "replaced":
-        entry = run.entries[successors[entry.id]]
+    entry = latest_revision(original, successors)
     if entry.status != "active":
         return None
     if isinstance(entry, Estimate):
@@ -84,7 +82,7 @@ def collect_costs(run: DesignRun, report: dict) -> PlanCosts:
         if questions.keys().isdisjoint(entry.id for entry in basis):
             issues.append(f"{evidence.ledger_id or evidence.document} の未確認の根拠に、対応する確認事項がありません。")
 
-    successors = {previous: entry.id for entry in run.entries.values() for previous in entry.replaces}
+    successors = replacement_index(run.entries.values())
     lines: dict[str, CostLine] = {}
     for category, ids in refs.items():
         for id_ in sorted(ids):

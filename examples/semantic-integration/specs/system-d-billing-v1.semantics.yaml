@@ -1,0 +1,9 @@
+system_id: system_d_billing
+name: FinLedger BI & Billing (経理・請求・分析マート)
+version: "1.0.0"
+default_timezone: Asia/Tokyo
+default_currency: JPY
+apis:
+  fin_post_revenue_journal:
+    business_purpose: 受注情報(A)をもとに単位換算(BOX→PCS)・請求住所照合・勘定科目変換表・税区分変換表を用いて売上仕訳を起票する
+    related_apis: [fin_get_invoice_ledger, fin_get_account_master, fin_get_fx_rates]

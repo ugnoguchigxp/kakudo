@@ -1,0 +1,279 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="各拠点のBatch開始時刻を分散し、ServiceとBatchの必要容量・費用・完了期限を比較します。">
+  <title>グローバルバッチ計画 | Kakudo</title>
+  <link rel="stylesheet" href="../shared/demo-layout.css">
+  <link rel="stylesheet" href="styles.css">
+  <script defer src="../shared/demo-navigation.js"></script>
+  <script defer src="../shared/calculation-help.js"></script>
+  <script defer src="../shared/probability.js"></script>
+  <script defer src="../cloud-architecture/catalog-data.js"></script>
+  <script defer src="../cloud-architecture/engine.js"></script>
+  <script defer src="ledger-data.js"></script>
+  <script defer src="model.js"></script>
+  <script defer src="calendar.js"></script>
+  <script defer src="scheduler.js"></script>
+  <script defer src="loads.js"></script>
+  <script defer src="architecture.js"></script>
+  <script defer src="recovery.js"></script>
+  <script defer src="profiles.js"></script>
+  <script defer src="presets.js"></script>
+  <script defer src="analysis.js"></script>
+  <script defer src="charts.js"></script>
+  <script defer src="world-geography.js"></script>
+  <script defer src="site-map.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <header class="demo-header">
+    <div class="demo-shell demo-header-inner">
+      <span class="demo-brand">Kakudo</span>
+      <calculation-help>
+        <template>
+          <p id="help-summary">データ生成時刻と完了期限を固定し、開始オフセットを変えたときのピークを比較します。リソース負荷はUTCの実行区間と呼び出し時刻から集計します。</p>
+          <section><h3>成立性と時刻</h3><p>実行時刻、依存関係、最大同時実行数、共有資源を別の処理で検証します。表示する理論下限は、同じ周期・処理時間の平均負荷から求めた値です。</p></section>
+          <section><h3>配置と費用</h3><p>CPUの目標使用率、メモリ、Worker数をSKU容量に換算します。費用は既存のクラウドカタログを使用します。合成条件の比較では、リソース不足時間をService性能の代理指標にします。</p></section>
+          <p><a href="README.md">計算式・入力形式・CLI</a> · <a href="ledger.yaml">仮定台帳</a></p>
+        </template>
+      </calculation-help>
+      <details class="demo-nav" data-demo="global-batch-scheduling">
+        <summary>デモ一覧</summary><nav aria-label="デモ一覧"><p>ページを開き直すと一覧を読み込めます。</p></nav>
+      </details>
+    </div>
+  </header>
+
+  <main class="demo-shell batch-shell">
+    <div class="intro">
+      <h1 class="demo-title">グローバルバッチ計画</h1>
+      <p>拠点ごとの現地時間と締切を反映し、負荷が重なる時間帯を見つけます。</p>
+    </div>
+    <form id="parameters" class="parameters" aria-label="シミュレーション条件">
+      <label>シナリオ <select id="preset"></select></label>
+      <label id="evaluation-date-field" hidden>評価開始日（UTC） <input id="evaluation-date" type="date" required disabled></label>
+      <label>目標CPU使用率（%） <input id="utilization" type="number" min="1" max="100" step="0.1" required></label>
+      <label>試行数 <input id="trial-count" type="number" min="0" step="1" required></label>
+      <label>シード <input id="seed" type="number" min="0" max="4294967295" step="1" required></label>
+      <button class="primary" type="submit" id="calculate">試算する</button>
+    </form>
+    <div class="run-info">
+      <p id="scenario-description"></p>
+      <p id="run-status" role="status" aria-live="polite"></p>
+    </div>
+    <p id="run-error" role="alert" class="notice danger" hidden></p>
+    <div id="results" hidden>
+      <nav class="section-links" aria-label="試算結果">
+        <a href="#schedule">スケジュール</a><a href="#load">時間帯別の負荷</a>
+        <a href="#placement">配置と費用</a><a href="#decision-map">分離判断マップ</a><a href="#basis">根拠・出力</a>
+        <a href="#configuration">設定（JSON）</a>
+      </nav>
+      <section class="panel result-section" id="schedule" aria-labelledby="schedule-title">
+        <div class="section-heading">
+          <div><h2 id="schedule-title">拠点別の実行計画を比較</h2><p id="regional-counts"></p></div>
+          <div class="inline-controls compare-filters">
+            <label>表示地域 <select id="schedule-region"></select></label>
+            <label>時刻表示 <select id="time-basis"><option value="UTC">UTC</option><option value="Asia/Tokyo">JST</option><option value="local">拠点の現地時刻</option></select></label>
+            <label>表示区間（UTC） <select id="schedule-day"></select></label>
+          </div>
+        </div>
+        <section class="world-comparison" aria-labelledby="world-map-title">
+          <div class="world-map-layout">
+            <div class="world-map-panel">
+              <h3 id="world-map-title">世界地図から拠点を選ぶ</h3>
+              <div id="world-map-viewport" class="world-map-viewport">
+                <canvas id="world-map-base" aria-hidden="true"></canvas>
+                <span id="world-map-selection" class="world-map-selection" aria-hidden="true" hidden><span id="world-map-selected-label"></span></span>
+                <div id="world-map-pins" class="world-map-pins" role="group" aria-label="地図上の拠点"></div>
+              </div>
+              <div class="world-map-footer">
+                <p id="world-map-hint">数字のピンを開くと、近くに表示される拠点を選べます。</p>
+                <a href="https://www.naturalearthdata.com/downloads/110m-cultural-vectors/110m-admin-0-countries/">地図データ · Natural Earth</a>
+              </div>
+              <p id="world-map-missing" class="world-map-hint" hidden><span id="world-map-missing-count"></span><a href="#schedule-site">拠点一覧から選ぶ</a></p>
+              <div id="world-map-cluster" class="world-map-cluster" aria-labelledby="map-cluster-title" hidden>
+                <div class="cluster-heading">
+                  <h4 id="map-cluster-title">このピンの拠点</h4>
+                  <button id="map-cluster-close" class="demo-button" type="button">候補を閉じる</button>
+                </div>
+                <div id="map-cluster-choices" class="map-cluster-choices"></div>
+              </div>
+            </div>
+            <div class="world-local-panel" aria-labelledby="world-site-name">
+              <div aria-live="polite">
+                <h3 id="world-site-name"></h3>
+                <p id="world-site-zone" class="world-site-zone"></p>
+              </div>
+              <label id="world-run-field" hidden>比較するデータ生成回（現地時刻） <select id="world-run"></select></label>
+              <p id="world-local-label" class="world-local-label">現地の開始日時</p>
+              <dl class="world-time-pair" aria-labelledby="world-local-label" aria-live="polite">
+                <div class="before"><dt>Before <span>現行</span></dt><dd><time id="world-before-start"></time><span id="world-before-offset" class="world-start-offset"></span></dd></div>
+                <div class="after"><dt>After <span>調整後</span></dt><dd><time id="world-after-start"></time><span id="world-after-offset" class="world-start-offset"></span></dd></div>
+              </dl>
+              <p id="world-start-change" class="world-start-change"></p>
+              <a class="world-site-link" href="#site-inspector">選択拠点の時刻条件を見る</a>
+            </div>
+          </div>
+        </section>
+        <div class="compare-metrics" aria-label="全拠点・代表条件での比較">
+          <div class="compare-panel before">
+            <h3>Before <span>現行計画</span></h3>
+            <dl>
+              <div><dt>ピーク同時実行</dt><dd id="peak-before"></dd></div>
+              <div id="api-before-metric"><dt id="api-before-label">共有API</dt><dd id="api-before"></dd><span id="api-before-limit"></span></div>
+              <div><dt>期限内に完了</dt><dd id="deadlines-before"></dd></div>
+            </dl>
+          </div>
+          <div class="compare-panel after">
+            <h3>After <span>時差を考慮した計画</span></h3>
+            <dl>
+              <div><dt>ピーク同時実行</dt><dd id="peak-after"></dd></div>
+              <div id="api-after-metric"><dt id="api-after-label">共有API</dt><dd id="api-after"></dd><span id="api-after-limit"></span></div>
+              <div><dt>期限内に完了</dt><dd id="deadlines-after"></dd></div>
+            </dl>
+          </div>
+        </div>
+        <p class="comparison-basis" id="comparison-basis"></p>
+        <div class="schedule-caption">
+          <p id="schedule-range"></p>
+          <button id="focus-api-peak" type="button" class="demo-button" hidden>現行のAPIピークへ</button>
+        </div>
+        <ul class="chart-legend" aria-label="スケジュールの凡例">
+          <li><i class="swatch before-run"></i>現行の実行</li><li><i class="swatch batch"></i>調整後の実行</li>
+          <li><i class="swatch work"></i>現地営業時間</li>
+          <li><i class="swatch danger"></i>期限超過・未完了</li><li><i class="swatch conflict"></i>共有資源の超過</li>
+        </ul>
+        <div class="chart-scroll compare-chart" role="region" aria-label="現行・調整後を並べた拠点別ガントチャート" tabindex="0">
+          <canvas id="gantt" class="gantt" role="img" aria-label="地域ごとの拠点、当日のUTCオフセット、現行と調整後の実行時間帯"></canvas>
+        </div>
+        <p class="lower-bound" id="peak-explanation" hidden>均質ジョブの理論下限 <strong id="peak-floor"></strong><span id="peak-excess"></span></p>
+        <div class="site-inspector" id="site-inspector" aria-labelledby="site-detail-title">
+          <div class="section-heading">
+            <div><h3 id="site-detail-title">選択拠点の現地時刻</h3><p id="site-zone-details"></p></div>
+            <label>拠点 <select id="schedule-site"></select></label>
+          </div>
+          <dl id="site-times" class="site-times"></dl>
+          <details class="row-details" id="site-time-settings">
+            <summary>拠点の時刻条件を編集</summary>
+            <form id="site-time-form">
+              <div class="inline-controls">
+                <label>IANAタイムゾーン <input id="site-time-zone" type="text" list="time-zones" required spellcheck="false"></label>
+                <datalist id="time-zones"></datalist>
+                <label id="site-job-label">対象ジョブ <select id="site-job"></select></label>
+              </div>
+              <fieldset id="site-local-timing">
+                <legend>日次ジョブの開始条件</legend>
+                <div class="inline-controls">
+                  <label>現地のデータ生成時刻 <input id="local-release" required type="time" step="0.001"></label>
+                  <label>最早開始（経過分） <input id="site-earliest" required type="number" min="0" step="any"></label>
+                  <label>現行開始（経過分） <input id="site-current" required type="number" min="0" step="any"></label>
+                  <label>最遅開始（経過分） <input id="site-latest" required type="number" min="0" step="any"></label>
+                  <label>完了期限（経過分） <input id="site-deadline" required type="number" min="0.001" step="any"></label>
+                  <label>鮮度上限（経過分） <input id="site-freshness" required type="number" min="0.001" step="any"></label>
+                </div>
+              </fieldset>
+              <p id="site-edit-note"></p>
+              <p id="site-edit-error" class="notice danger" role="alert" hidden></p>
+              <button type="submit" id="apply-site-time" class="demo-button">時刻条件を反映して試算</button>
+            </form>
+          </details>
+        </div>
+        <details class="row-details" id="job-details">
+          <summary>選択拠点のジョブと依存関係</summary>
+          <p id="site-schedule-note"></p>
+          <div class="table-scroll" role="region" aria-label="拠点のジョブ実行時刻" tabindex="0" id="job-table"></div>
+        </details>
+        <details class="row-details">
+          <summary>開始オフセットの探索結果</summary>
+          <p id="search-summary"></p>
+          <div class="table-scroll" role="region" aria-label="スケジューリング方式の比較" tabindex="0" id="method-table"></div>
+        </details>
+      </section>
+
+      <section class="panel result-section" id="load" aria-labelledby="load-title">
+        <div class="section-heading">
+          <div><h2 id="load-title">時間帯別の負荷</h2><p>現行と最適化後のピークを同じ評価期間で比較します。</p></div>
+          <label>表示する負荷 <select id="load-metric"></select></label>
+        </div>
+        <ul class="chart-legend" id="load-legend" aria-label="負荷グラフの凡例"></ul>
+        <div class="chart-scroll" role="region" aria-label="負荷の時系列" tabindex="0">
+          <canvas id="load-chart" class="load-chart" role="img" aria-label="ServiceとBatchの負荷時系列"></canvas>
+        </div>
+        <div class="table-scroll" role="region" aria-label="平均とピーク、共有資源の制約" tabindex="0" id="resource-table"></div>
+      </section>
+
+      <section class="panel result-section" id="placement" aria-labelledby="placement-title">
+        <div class="section-heading"><div><h2 id="placement-title">実行環境と月額費用</h2><p id="placement-note"></p></div></div>
+        <div class="placement-summary">
+          <div class="recommendation">
+            <h3>推奨する実行環境</h3>
+            <strong id="recommendation"></strong>
+            <p id="recommendation-cost"></p>
+            <p id="recommendation-reason"></p>
+          </div>
+          <dl class="summary-bar" id="summary-bar"></dl>
+        </div>
+        <div class="table-scroll" role="region" aria-label="配置候補の比較" tabindex="0" id="placement-table"></div>
+        <div class="placement-detail" id="placement-detail"></div>
+        <details class="row-details">
+          <summary>Service優先・均等配分・Batch制限の比較</summary>
+          <div class="table-scroll" role="region" aria-label="容量が不足するときの実行ポリシー" tabindex="0" id="policy-table"></div>
+        </details>
+      </section>
+
+      <section class="panel result-section" id="uncertainty" aria-labelledby="uncertainty-title">
+        <div class="section-heading"><div><h2 id="uncertainty-title">需要と完了期限のばらつき</h2><p id="trial-summary"></p></div></div>
+        <div class="uncertainty-grid">
+          <div class="table-scroll" role="region" aria-label="需要・費用の分位点" tabindex="0" id="percentile-table"></div>
+          <div id="distribution"></div>
+        </div>
+      </section>
+
+      <section class="panel result-section" id="decision-map" aria-labelledby="map-title">
+        <div class="section-heading"><div><h2 id="map-title">Service・Batchの分離判断マップ</h2><p>ServiceとBatchのピークCPU需要を変えたときに、代表条件で成立する最小費用の構成を表示します。</p></div></div>
+        <div class="table-scroll" role="region" aria-label="CPU需要別の配置判断" tabindex="0" id="map-table"></div>
+        <p id="map-detail" role="status"></p>
+      </section>
+
+      <section class="panel result-section" id="recovery" aria-labelledby="recovery-title" hidden>
+        <div class="section-heading"><div><h2 id="recovery-title">障害復旧と滞留ジョブ</h2><p id="recovery-window"></p></div></div>
+        <dl class="summary-bar" id="recovery-summary"></dl>
+        <div class="table-scroll" role="region" aria-label="リトライと復旧方式の比較" tabindex="0" id="recovery-table"></div>
+      </section>
+
+      <section class="panel result-section" id="basis" aria-labelledby="basis-title">
+        <div class="section-heading"><div><h2 id="basis-title">根拠とプロファイル出力</h2><p id="provenance"></p></div></div>
+        <div class="exports inline-controls">
+          <button type="button" id="export-schedule" class="demo-button">Schedule Profile</button>
+          <button type="button" id="export-workload" class="demo-button">Workload Profile</button>
+          <button type="button" id="export-decision" class="demo-button">Architecture Decision</button>
+        </div>
+        <details class="row-details">
+          <summary>拠点一覧</summary>
+          <div class="table-scroll" role="region" aria-label="拠点一覧" tabindex="0" id="site-table"></div>
+        </details>
+        <details class="row-details">
+          <summary>仮定台帳と未確認事項</summary>
+          <ul id="assumptions"></ul>
+          <p><a href="ledger.yaml">仮定台帳（YAML）</a> · <a href="README.md">試算の前提と入力例</a></p>
+        </details>
+      </section>
+    </div>
+    <details class="input-settings panel" id="configuration">
+      <summary>拠点・ジョブ設定（JSON）</summary>
+      <p>拠点、期限、対象時刻、共有資源、費用を編集できます。Workload Profileは取込先を指定した設定に読み込めます。</p>
+      <div class="inline-controls">
+        <label>シナリオファイル <input type="file" accept=".json,application/json" id="scenario-file"></label>
+        <label>Workload Profile <input type="file" accept=".json,application/json" id="workload-file"></label>
+        <label>価格表 <input type="file" accept=".json,application/json" id="price-file"></label>
+      </div>
+      <textarea id="scenario-json" aria-label="拠点・ジョブ設定のJSON" rows="13" spellcheck="false"></textarea>
+      <div class="inline-controls">
+        <button id="apply-input" class="demo-button" type="button">設定を反映して試算</button>
+        <button id="save-input" class="demo-button" type="button">設定を保存</button>
+      </div>
+    </details>
+  </main>
+</body>
+</html>

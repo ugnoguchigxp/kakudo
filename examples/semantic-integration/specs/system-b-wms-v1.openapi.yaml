@@ -1,0 +1,908 @@
+openapi: 3.1.0
+info:
+  title: NovaWMS Logistics (System B - 倉庫・物流管理システム)
+  version: 2.0.0
+  description: 架空の物流ベンダーが独立して開発した倉庫・物流管理システム(WMS)の合成OpenAPI仕様。
+x-system-id: system_b_wms
+x-default-timezone: UTC
+x-default-currency: JPY
+paths:
+  /wms/v2/partners:
+    get:
+      operationId: wms_lookup_partner
+      summary: 取引先マスター照会
+      description: 外部顧客コード(external_code)からWMS内部の取引先ID(partner_id)を照会する。
+      x-entity: 取引先マスター
+      x-granularity: master
+      x-lifecycle: master
+      x-latency-ms: 25
+      x-lookup-keys: [external_code]
+      parameters:
+        - name: external_code
+          in: query
+          required: true
+          schema:
+            type: string
+            x-ja-definition: 外部販売システムの顧客コード
+            x-en-definition: External ERP Customer Code
+            x-key-role: fk
+      responses:
+        '200':
+          description: 取引先マスター情報
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WmsPartner'
+    post:
+      operationId: wms_upsert_partner
+      summary: 取引先マスター登録・更新
+      description: WMS側へ取引先マスターを同期登録する。
+      x-entity: 取引先マスター
+      x-granularity: master
+      x-lifecycle: master
+      x-idempotent: true
+      x-latency-ms: 45
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WmsPartnerUpsert'
+      responses:
+        '200':
+          description: 登録済み取引先
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WmsPartner'
+  /wms/v2/skus:
+    get:
+      operationId: wms_lookup_sku
+      summary: SKUマスター照会
+      description: ERP側の商品コード(erp_item_code)からWMS内部のSKU ID(sku_id)を取得する。
+      x-entity: SKUマスター
+      x-granularity: master
+      x-lifecycle: master
+      x-latency-ms: 25
+      x-lookup-keys: [erp_item_code]
+      parameters:
+        - name: erp_item_code
+          in: query
+          required: true
+          schema:
+            type: string
+            x-ja-definition: ERP側商品コード
+            x-en-definition: External ERP Item Code
+            x-key-role: fk
+      responses:
+        '200':
+          description: SKUマスター詳細
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WmsSku'
+    post:
+      operationId: wms_upsert_sku
+      summary: SKUマスター登録・更新
+      description: ERPの商品情報をWMS SKUマスターへ同期する。
+      x-entity: SKUマスター
+      x-granularity: master
+      x-lifecycle: master
+      x-idempotent: true
+      x-latency-ms: 45
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WmsSkuUpsert'
+      responses:
+        '200':
+          description: 同期済みSKU
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WmsSku'
+  /wms/v2/packaging-specs/{sku_id}:
+    get:
+      operationId: wms_get_packaging_spec
+      summary: 梱包仕様取得
+      description: SKUごとの外装梱包寸法・総重量(g)・ケース入数を取得する。
+      x-entity: 梱包仕様
+      x-granularity: master
+      x-lifecycle: master
+      x-latency-ms: 25
+      x-lookup-keys: [sku_id]
+      parameters:
+        - name: sku_id
+          in: path
+          required: true
+          schema:
+            type: string
+            x-ja-definition: WMS内部SKU ID
+      responses:
+        '200':
+          description: 梱包仕様
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [sku_id, gross_weight_g, case_pack_pcs]
+                properties:
+                  sku_id:
+                    type: string
+                    x-ja-definition: WMS内部SKU ID
+                  gross_weight_g:
+                    type: integer
+                    minimum: 1
+                    x-unit: g
+                    x-ja-definition: 1個あたりの梱包重量（グラム）
+                  case_pack_pcs:
+                    type: integer
+                    minimum: 1
+                    x-ja-definition: 標準外装ケース入数（個）
+  /wms/v2/warehouses/{warehouse_id}:
+    get:
+      operationId: wms_get_warehouse
+      summary: 倉庫マスター取得
+      description: 倉庫拠点の所在地・対応温度帯・稼働状況を取得する。
+      x-entity: 倉庫マスター
+      x-granularity: master
+      x-lifecycle: master
+      x-latency-ms: 20
+      x-lookup-keys: [warehouse_id]
+      parameters:
+        - name: warehouse_id
+          in: path
+          required: true
+          schema:
+            type: string
+            x-ja-definition: 出荷担当倉庫ID
+      responses:
+        '200':
+          description: 倉庫マスター詳細
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [warehouse_id, warehouse_name, supported_zones, active_flag]
+                properties:
+                  warehouse_id:
+                    type: string
+                    x-ja-definition: 倉庫ID
+                    x-key-role: pk
+                  warehouse_name:
+                    type: string
+                    x-ja-definition: 倉庫拠点名称
+                  supported_zones:
+                    type: string
+                    x-ja-definition: 対応温度帯一覧
+                  active_flag:
+                    type: boolean
+                    x-ja-definition: 稼働中フラグ
+  /wms/v2/outbound-orders:
+    post:
+      operationId: wms_create_outbound_order
+      summary: 出庫指示登録
+      description: 受注情報をもとに倉庫へのピッキング・出荷指示を登録する。
+      x-entity: 出庫指示
+      x-granularity: header
+      x-lifecycle: allocated
+      x-idempotent: true
+      x-idempotency-key-field: $.source_order_ref
+      x-preconditions: [partner_exists, sku_exists, warehouse_assigned]
+      x-state-effects: [create_outbound_order, reserve_wms_inventory]
+      x-required-permissions: [wms.outbound.write]
+      x-latency-ms: 70
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WmsOutboundOrderRequest'
+      responses:
+        '201':
+          description: 登録された出庫指示
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WmsOutboundOrderResponse'
+  /wms/v2/picking-tasks/{outbound_id}:
+    get:
+      operationId: wms_get_picking_tasks
+      summary: ピッキング指示照会
+      description: 出庫指示に対して発行されたピッキング作業指示と進捗を取得する。
+      x-entity: ピッキング指示
+      x-granularity: line
+      x-lifecycle: picking
+      x-latency-ms: 30
+      x-lookup-keys: [outbound_id]
+      parameters:
+        - name: outbound_id
+          in: path
+          required: true
+          schema:
+            type: string
+            x-ja-definition: 出庫指示ID
+      responses:
+        '200':
+          description: ピッキング指示一覧
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [outbound_id, tasks]
+                properties:
+                  outbound_id:
+                    type: string
+                    x-ja-definition: 出庫指示ID
+                  tasks:
+                    type: array
+                    items:
+                      type: object
+                      required: [task_id, sku_id, pick_qty_pcs, zone_code]
+                      properties:
+                        task_id:
+                          type: string
+                          x-ja-definition: ピッキング作業ID
+                        sku_id:
+                          type: string
+                          x-ja-definition: SKU ID
+                        pick_qty_pcs:
+                          type: integer
+                          minimum: 1
+                          x-unit: PCS
+                          x-ja-definition: ピッキング指示個数（PCS）
+                        zone_code:
+                          type: string
+                          x-ja-definition: 保管ゾーンコード
+  /wms/v2/shipments/{outbound_id}/confirm:
+    post:
+      operationId: wms_confirm_shipment
+      summary: 出荷確定処理
+      description: 検品完了後に実出荷個数と送り状番号を確定し、配送実績を確定させる。
+      x-entity: 出荷確定
+      x-granularity: header
+      x-lifecycle: shipped_confirmed
+      x-idempotent: true
+      x-preconditions: [outbound_picking_completed]
+      x-state-effects: [confirm_shipment, deduct_inventory]
+      x-latency-ms: 60
+      parameters:
+        - name: outbound_id
+          in: path
+          required: true
+          schema:
+            type: string
+            x-ja-definition: 出庫指示ID
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [waybill_no, confirmed_at_utc, shipped_lines]
+              properties:
+                waybill_no:
+                  type: string
+                  x-ja-definition: 運送業者送り状番号（追跡番号）
+                confirmed_at_utc:
+                  type: string
+                  format: date-time
+                  x-timezone: UTC
+                  x-ja-definition: 出荷確定日時（UTC）
+                shipped_lines:
+                  type: array
+                  minItems: 1
+                  items:
+                    type: object
+                    required: [line_seq, sku_id, confirmed_qty_pcs]
+                    properties:
+                      line_seq:
+                        type: integer
+                        minimum: 1
+                        x-ja-definition: 明細連番
+                      sku_id:
+                        type: string
+                        x-ja-definition: SKU ID
+                      confirmed_qty_pcs:
+                        type: integer
+                        minimum: 0
+                        x-unit: PCS
+                        x-ja-definition: 検品後出荷確定個数（PCS）
+      responses:
+        '200':
+          description: 出荷確定完了結果
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WmsShipmentConfirmed'
+  /wms/v2/shipments/{outbound_id}:
+    get:
+      operationId: wms_get_shipment_confirmation
+      summary: 出荷確定実績取得
+      description: 出荷検品完了後の確定出荷数量・総重量・温度帯・倉庫IDを取得する（双方向実績連携・TMS・経理向け）。
+      x-entity: 出荷確定実績
+      x-granularity: header
+      x-lifecycle: shipped_confirmed
+      x-latency-ms: 35
+      x-lookup-keys: [outbound_id]
+      parameters:
+        - name: outbound_id
+          in: path
+          required: true
+          schema:
+            type: string
+            x-ja-definition: 出庫指示ID
+            x-key-role: pk
+      responses:
+        '200':
+          description: 出荷確定実績詳細
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WmsShipmentConfirmed'
+  /wms/v2/deliveries/{outbound_id}:
+    get:
+      operationId: wms_get_delivery_result
+      summary: 配送実績取得
+      description: 出荷確定後の配送追跡状態・着荷完了日時を取得する。
+      x-entity: 配送実績
+      x-granularity: header
+      x-lifecycle: delivered
+      x-latency-ms: 35
+      x-lookup-keys: [outbound_id]
+      parameters:
+        - name: outbound_id
+          in: path
+          required: true
+          schema:
+            type: string
+            x-ja-definition: 出庫指示ID
+      responses:
+        '200':
+          description: 配送実績
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [outbound_id, waybill_no, delivery_status, delivered_at_utc]
+                properties:
+                  outbound_id:
+                    type: string
+                    x-ja-definition: 出庫指示ID
+                  waybill_no:
+                    type: string
+                    x-ja-definition: 送り状番号
+                  delivery_status:
+                    type: string
+                    enum: [IN_TRANSIT, DELIVERED, EXCEPTION]
+                    x-ja-definition: 配送状態
+                  delivered_at_utc:
+                    type: string
+                    format: date-time
+                    nullable: true
+                    x-timezone: UTC
+                    x-ja-definition: 配達完了日時（UTC）
+  /wms/v2/inventory/balances/{sku_id}:
+    get:
+      operationId: wms_get_inventory_balance
+      summary: WMS在庫管理照会
+      description: 倉庫・SKUごとの実在庫数、引当済数量、引当可能残数を取得する。
+      x-entity: 在庫
+      x-granularity: inventory
+      x-lifecycle: inventory
+      x-latency-ms: 25
+      x-lookup-keys: [sku_id]
+      parameters:
+        - name: sku_id
+          in: path
+          required: true
+          schema:
+            type: string
+            x-ja-definition: WMS内部SKU ID
+      responses:
+        '200':
+          description: 在庫残高
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [sku_id, on_hand_pcs, allocated_pcs, free_to_allocate_pcs]
+                properties:
+                  sku_id:
+                    type: string
+                    x-ja-definition: SKU ID
+                  on_hand_pcs:
+                    type: integer
+                    minimum: 0
+                    x-unit: PCS
+                    x-ja-definition: 倉庫実棚在庫数（PCS）
+                  allocated_pcs:
+                    type: integer
+                    minimum: 0
+                    x-unit: PCS
+                    x-ja-definition: 他出庫指示により引当済の個数（PCS）
+                  free_to_allocate_pcs:
+                    type: integer
+                    minimum: 0
+                    x-unit: PCS
+                    x-ja-definition: 新規引当可能な残個数（PCS）
+  /wms/v2/inventory/allocations:
+    post:
+      operationId: wms_allocate_inventory
+      summary: 在庫引当実行
+      description: 指定SKUの在庫を指定出庫指示向けに引当予約する（非冪等）。
+      x-entity: 在庫引当
+      x-granularity: event
+      x-lifecycle: allocated
+      x-idempotent: false
+      x-preconditions: [outbound_exists, stock_available]
+      x-state-effects: [increment_allocated_stock]
+      x-latency-ms: 40
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [outbound_id, sku_id, alloc_qty_pcs]
+              properties:
+                outbound_id:
+                  type: string
+                  x-ja-definition: 出庫指示ID
+                sku_id:
+                  type: string
+                  x-ja-definition: SKU ID
+                alloc_qty_pcs:
+                  type: integer
+                  minimum: 1
+                  x-unit: PCS
+                  x-ja-definition: 引当要求個数（PCS）
+      responses:
+        '201':
+          description: 引当完了
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [allocation_id, remaining_free_pcs]
+                properties:
+                  allocation_id:
+                    type: string
+                    x-ja-definition: 引当番号
+                  remaining_free_pcs:
+                    type: integer
+                    x-unit: PCS
+                    x-ja-definition: 引当後の残在庫数
+  /wms/v2/outbound-orders/{outbound_id}:
+    patch:
+      operationId: wms_patch_outbound_order
+      summary: 出庫指示変更
+      description: ピッキング開始前の出庫希望日時・優先度を変更する。
+      x-entity: 出庫指示
+      x-granularity: header
+      x-lifecycle: allocated
+      x-idempotent: true
+      x-preconditions: [outbound_not_picking]
+      x-state-effects: [update_outbound_order]
+      x-latency-ms: 45
+      parameters:
+        - name: outbound_id
+          in: path
+          required: true
+          schema:
+            type: string
+            x-ja-definition: 出庫指示ID
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [requested_ship_at]
+              properties:
+                requested_ship_at:
+                  type: string
+                  format: date-time
+                  x-timezone: UTC
+                  x-ja-definition: 変更後出荷希望日時（UTC）
+                priority_level:
+                  type: integer
+                  minimum: 1
+                  maximum: 3
+                  x-ja-definition: 変更後優先度（1最高/2通常/3低）
+      responses:
+        '200':
+          description: 更新完了
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [outbound_id, order_status]
+                properties:
+                  outbound_id:
+                    type: string
+                  order_status:
+                    type: string
+  /wms/v2/outbound-orders/{outbound_id}/cancel:
+    post:
+      operationId: wms_cancel_outbound_order
+      summary: 出庫取消
+      description: 出荷確定前の出庫指示をキャンセルし、引当済み在庫を解放する。
+      x-entity: 出庫指示
+      x-granularity: header
+      x-lifecycle: cancelled
+      x-idempotent: true
+      x-preconditions: [outbound_not_shipped]
+      x-state-effects: [cancel_outbound_order, release_allocated_stock]
+      x-latency-ms: 50
+      parameters:
+        - name: outbound_id
+          in: path
+          required: true
+          schema:
+            type: string
+            x-ja-definition: 取消対象の出庫指示ID
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason_code]
+              properties:
+                reason_code:
+                  type: string
+                  enum: [CUSTOMER_CANCEL, SHORTAGE, DATA_CORRECTION]
+                  x-ja-definition: 出庫取消理由コード
+      responses:
+        '200':
+          description: 出庫取消完了
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [outbound_id, order_status]
+                properties:
+                  outbound_id:
+                    type: string
+                  order_status:
+                    type: string
+components:
+  schemas:
+    WmsPartner:
+      type: object
+      required: [partner_id, external_code, partner_name, default_warehouse_id]
+      properties:
+        partner_id:
+          type: string
+          x-ja-definition: WMS内部取引先ID（PRT-プレフィックス）
+          x-en-definition: WMS Partner ID
+          x-key-role: pk
+        external_code:
+          type: string
+          x-ja-definition: 連携元ERPの顧客番号
+          x-en-definition: External ERP Customer Number
+          x-key-role: fk
+        partner_name:
+          type: string
+          x-ja-definition: 取引先正式名称
+        default_warehouse_id:
+          type: string
+          nullable: true
+          x-semantic-role: warehouse_assignment
+          x-ja-definition: 取引先に設定されたデフォルト出荷倉庫ID（未設定の場合あり）
+    WmsPartnerUpsert:
+      type: object
+      required: [external_code, partner_name, ship_to_postal_code, ship_to_address]
+      properties:
+        external_code:
+          type: string
+          x-ja-definition: ERP顧客番号
+        partner_name:
+          type: string
+          x-ja-definition: 取引先名称
+        ship_to_postal_code:
+          type: string
+          x-ja-definition: 既定配送先郵便番号
+        ship_to_address:
+          type: string
+          x-ja-definition: 既定配送先住所
+    WmsSku:
+      type: object
+      required: [sku_id, erp_item_code, sku_name, storage_zone, unit_weight_g]
+      properties:
+        sku_id:
+          type: string
+          x-ja-definition: WMS内部SKU識別子（SKU-プレフィックス）
+          x-en-definition: WMS Internal SKU ID
+          x-key-role: pk
+        erp_item_code:
+          type: string
+          x-ja-definition: ERP商品コード
+          x-en-definition: ERP Item Code
+          x-key-role: fk
+        sku_name:
+          type: string
+          x-ja-definition: SKU品名
+        storage_zone:
+          type: string
+          enum: [DRY, COOL, FROZEN]
+          x-code-system: WMS_STORAGE_ZONE
+          x-ja-definition: 倉庫保管温度帯（DRY常温/COOL冷蔵/FROZEN冷凍）
+        unit_weight_g:
+          type: integer
+          minimum: 1
+          x-unit: g
+          x-ja-definition: 1個あたりの正味重量（グラム）
+    WmsSkuUpsert:
+      type: object
+      required: [erp_item_code, sku_name, storage_zone, unit_weight_g]
+      properties:
+        erp_item_code:
+          type: string
+          x-ja-definition: ERP商品コード
+        sku_name:
+          type: string
+          x-ja-definition: SKU名称
+        storage_zone:
+          type: string
+          enum: [DRY, COOL, FROZEN]
+          x-ja-definition: 保管温度帯
+        unit_weight_g:
+          type: integer
+          minimum: 1
+          x-unit: g
+          x-ja-definition: 1個あたりの重量（グラム）
+    WmsOutboundLine:
+      type: object
+      required: [line_seq, sku_id, quantity_pcs, line_value_jpy]
+      properties:
+        line_seq:
+          type: integer
+          minimum: 1
+          maximum: 9999
+          x-semantic-role: line_sequence
+          x-ja-definition: 出庫指示明細連番（整数）
+          x-en-definition: Outbound Line Sequence Integer
+        sku_id:
+          type: string
+          x-ja-definition: WMS内部SKU ID（商品コードではなくSKUマスター照合が必要）
+          x-en-definition: WMS SKU Identifier
+          x-key-role: fk
+          x-semantic-role: item_identifier
+        quantity_pcs:
+          type: integer
+          minimum: 1
+          maximum: 1000000
+          x-unit: PCS
+          x-semantic-role: ordered_quantity
+          x-ja-definition: 出庫指示数量（個数単位・PCS）
+          x-en-definition: Outbound Quantity in Pieces
+        line_value_jpy:
+          type: number
+          multipleOf: 0.01
+          minimum: 0
+          x-unit: JPY
+          x-currency: JPY
+          x-semantic-role: line_amount
+          x-ja-definition: 明細金額（円）
+    WmsOutboundOrderRequest:
+      type: object
+      required:
+        - source_order_ref
+        - partner_id
+        - warehouse_id
+        - requested_ship_at
+        - order_status
+        - priority_level
+        - ship_to_postal_code
+        - ship_to_address
+        - recipient
+        - declared_value_jpy
+        - total_quantity_pcs
+        - lines
+      properties:
+        source_order_ref:
+          type: string
+          maxLength: 32
+          x-semantic-role: order_identifier
+          x-ja-definition: 連携元ERPの受注番号（冪等性キー）
+          x-en-definition: Source Sales Order Reference
+          x-key-role: pk
+        partner_id:
+          type: string
+          maxLength: 24
+          x-semantic-role: partner_identifier
+          x-ja-definition: WMS内部の取引先ID（PRT-形式・取引先マスター照会が必要）
+          x-en-definition: WMS Partner Identifier
+          x-key-role: fk
+        warehouse_id:
+          type: string
+          maxLength: 16
+          x-semantic-role: warehouse_assignment
+          x-ja-definition: 出荷を担当する倉庫拠点ID（受注仕様に決定ルールなし・要業務確認）
+          x-en-definition: Fulfillment Warehouse ID
+          x-key-role: fk
+        requested_ship_at:
+          type: string
+          format: date-time
+          x-timezone: UTC
+          x-semantic-role: requested_ship_timestamp
+          x-ja-definition: 出荷希望日時（UTC ISO-8601）
+          x-en-definition: Requested Ship Timestamp UTC
+        order_status:
+          type: string
+          enum: [DRAFT, RELEASED, SHIPPED, CANCELLED]
+          x-code-system: WMS_ORDER_STATUS
+          x-semantic-role: order_status
+          x-ja-definition: 出庫指示ステータス（DRAFT/RELEASED/SHIPPED/CANCELLED）
+          x-en-definition: Outbound Order Status
+        priority_level:
+          type: integer
+          minimum: 1
+          maximum: 3
+          x-code-system: WMS_PRIORITY
+          x-semantic-role: order_priority
+          x-ja-definition: 倉庫ピッキング優先度（1最優先/2通常/3低）
+          x-en-definition: Warehouse Priority Level
+        ship_to_postal_code:
+          type: string
+          maxLength: 10
+          x-semantic-role: shipping_postal_code
+          x-ja-definition: 納品先郵便番号
+        ship_to_address:
+          type: string
+          maxLength: 200
+          x-semantic-role: shipping_address
+          x-ja-definition: 納品先の完全住所文字列（都道府県＋市区町村＋番地・請求先ではない）
+          x-en-definition: Full Delivery Destination Address
+        recipient:
+          type: object
+          required: [contact]
+          properties:
+            contact:
+              type: object
+              required: [full_name]
+              properties:
+                full_name:
+                  type: string
+                  maxLength: 60
+                  x-semantic-role: contact_person_name
+                  x-ja-definition: 納品先受取担当者氏名
+                  x-en-definition: Recipient Contact Full Name
+        picking_note:
+          type: string
+          maxLength: 120
+          nullable: true
+          x-semantic-role: handling_note
+          x-ja-definition: 作業者向けピッキング連絡メモ（最大120文字）
+        declared_value_jpy:
+          type: number
+          multipleOf: 0.01
+          minimum: 0
+          x-unit: JPY
+          x-currency: JPY
+          x-semantic-role: total_amount
+          x-ja-definition: 伝票合計金額（円）
+        total_quantity_pcs:
+          type: integer
+          minimum: 1
+          x-unit: PCS
+          x-semantic-role: ordered_quantity
+          x-ja-definition: 全明細の出庫指示総個数（PCS合計）
+          x-en-definition: Total Outbound Pieces Count
+        cold_chain_logger_serial:
+          type: string
+          nullable: false
+          x-semantic-role: vendor_specific_serial
+          x-ja-definition: コールドチェーン温度ロガー個体番号（ERP側に存在しないWMS専用管理項目）
+          x-en-definition: Cold Chain Temperature Logger Serial Number
+        aux_tag_code:
+          type: string
+          nullable: true
+          x-ja-definition: 補助タグコード（仕様書に業務上の用途記載なし）
+          x-certainty: unconfirmed
+        lines:
+          type: array
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/WmsOutboundLine'
+    WmsOutboundOrderResponse:
+      type: object
+      required: [outbound_id, source_order_ref, order_status, created_at_utc]
+      properties:
+        outbound_id:
+          type: string
+          x-ja-definition: 採番されたWMS出庫指示ID
+          x-key-role: pk
+        source_order_ref:
+          type: string
+          x-ja-definition: 連携元受注番号
+        order_status:
+          type: string
+          enum: [DRAFT, RELEASED, SHIPPED, CANCELLED]
+          x-ja-definition: 出庫指示ステータス
+        created_at_utc:
+          type: string
+          format: date-time
+          x-timezone: UTC
+          x-ja-definition: 登録日時（UTC）
+    WmsShipmentConfirmed:
+      type: object
+      required: [outbound_id, source_order_ref, warehouse_id, waybill_no, confirmed_at_utc, total_shipped_pcs, total_gross_weight_g, temp_zone, shipped_lines]
+      properties:
+        outbound_id:
+          type: string
+          x-ja-definition: 出庫指示ID
+          x-key-role: pk
+          x-semantic-role: shipment_identifier
+        source_order_ref:
+          type: string
+          x-ja-definition: 連携元ERP受注番号
+          x-key-role: fk
+          x-semantic-role: order_identifier
+        warehouse_id:
+          type: string
+          x-ja-definition: 出荷実施倉庫ID
+          x-key-role: fk
+          x-semantic-role: warehouse_assignment
+        waybill_no:
+          type: string
+          x-ja-definition: 運送業者送り状番号（追跡番号）
+          x-semantic-role: waybill_identifier
+        confirmed_at_utc:
+          type: string
+          format: date-time
+          x-timezone: UTC
+          x-ja-definition: 出荷確定日時（UTC）
+          x-semantic-role: actual_ship_timestamp
+        total_shipped_pcs:
+          type: integer
+          minimum: 1
+          x-unit: PCS
+          x-lifecycle: shipped_confirmed
+          x-ja-definition: 実出荷合計個数（PCS）
+          x-semantic-role: shipped_quantity
+        total_gross_weight_g:
+          type: integer
+          minimum: 1
+          x-unit: g
+          x-lifecycle: shipped_confirmed
+          x-ja-definition: 総梱包重量（グラム）
+          x-semantic-role: gross_weight
+        package_count:
+          type: integer
+          minimum: 1
+          x-unit: PKG
+          x-ja-definition: 総梱包個口数
+          x-semantic-role: package_count
+        temp_zone:
+          type: string
+          enum: [DRY, COOL, FROZEN]
+          x-code-system: WMS_TEMP_ZONE
+          x-ja-definition: 保管・配送温度帯区分
+          x-semantic-role: temperature_zone
+        shipped_lines:
+          type: array
+          minItems: 1
+          items:
+            type: object
+            required: [line_seq, sku_id, confirmed_qty_pcs]
+            properties:
+              line_seq:
+                type: integer
+                x-ja-definition: 明細連番
+                x-semantic-role: line_sequence
+              sku_id:
+                type: string
+                x-ja-definition: SKU ID
+                x-key-role: fk
+                x-semantic-role: item_identifier
+              confirmed_qty_pcs:
+                type: integer
+                x-unit: PCS
+                x-ja-definition: 検品確定出荷個数（PCS）
+                x-lifecycle: shipped_confirmed
+                x-semantic-role: shipped_quantity

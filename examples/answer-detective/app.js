@@ -4,7 +4,7 @@
   const themes = window.DetectiveCatalog;
   const { answerLabels, evaluate, measureOf, questionFor, mergeCandidates, maxPlayerHintLength, cleanPlayerHint } = window.DetectiveEngine;
   const {
-    SEARCH_RESPONSE_TIMEOUT_MS, buildLookup, lookupKey, nextLookup, refinementPurpose, mergeQuestions, readKnowledge, saveKnowledge,
+    SEARCH_RESPONSE_TIMEOUT_MS, buildLookup, lookupKey, nextLookup, mergeQuestions, readKnowledge, saveKnowledge,
   } = window.DetectiveSession;
   const byId = (id) => document.getElementById(id);
   const answerButtons = [...document.querySelectorAll("[data-answer]")];
@@ -19,15 +19,12 @@
 
   let themeId = Object.keys(themes)[0];
   let actions = [];
-  let skipped = [];
   let shownTurn = null;
   let searchModel = null;
   let extendedClues = false;
   let adaptive = false;
   let pendingSearch = null;
-  let refinementTimer = null;
   let lastSearch = null;
-  let searchSettled = false;
   let searchPaused = false;
   let searchMessage = "";
 
@@ -51,10 +48,8 @@
   }
 
   function state() {
-    const searchContext = Boolean(searchModel);
-    const deferGuess = searchContext && !adaptive && !searchPaused && (!searchSettled || pendingSearch || isRejection(actions.at(-1)));
     return evaluate(attributes(), catalogs[themeId], actions, themes[themeId].measures, {
-      searchContext, deferGuess, adaptive, classify: themeId === "people", skipped, continueLocally: true,
+      searchContext: Boolean(searchModel), adaptive, classify: themeId === "people", continueLocally: true,
     });
   }
 
@@ -129,8 +124,12 @@
       step.textContent = "答え合わせ";
       title.textContent = `「${guess.candidate.name}」ですか？`;
       note.textContent = guess.identification ? "回答と出典から、この候補に絞れました。" :
-        adaptive ? `候補を区別する手掛かりを確認しました。回答との一致 ${guess.matches.length}件。` :
+        adaptive && !guess.candidate.builtIn ? `候補を区別する手掛かりを確認しました。回答との一致 ${guess.matches.length}件。` :
         `候補内の重み ${percent.format(guess.probability)}　回答との一致 ${guess.matches.length}件`;
+    } else if (pendingSearch) {
+      step.textContent = "検索中";
+      title.textContent = lastSearch.purpose === "questions" ? "次の質問を調べています。" : "候補を調べています。";
+      note.textContent = "結果が届いたら、推理を再開します。";
     } else if (question) {
       step.textContent = `質問 ${actions.filter(({ type }) => type === "answer").length + 1}`;
       title.textContent = question.text;
@@ -146,8 +145,8 @@
     }
     showResultFacts(confirmed ?? guess);
     byId("answer-actions").hidden = !question && !guess;
-    byId("hint-form").hidden = Boolean(cleared || guess || (question && !question.continuation && !lastSearch?.failedFor));
-    byId("undo").disabled = !actions.length;
+    byId("hint-form").hidden = Boolean(pendingSearch || cleared || guess || (question && !question.continuation && !lastSearch?.failedFor));
+    byId("undo").disabled = Boolean(pendingSearch) || !actions.length;
     byId("play-again").hidden = !cleared;
   }
 
@@ -211,6 +210,7 @@
           answer.append(option);
         }
         answer.value = action.answer;
+        answer.disabled = Boolean(pendingSearch);
       } else answer.textContent = answerLabels[action.answer];
       answer.dataset.answer = action.answer;
       item.append(number, element("span", question), answer);
@@ -224,16 +224,18 @@
     const retryInGame = retry && !question && !guess && !confirmed;
     byId("knowledge-status").textContent = searchModel ?
       `Codex SDK · ${searchModel}${count ? ` · 検索候補 ${count}件` : ""}` : "内蔵データでプレイ中";
-    byId("search").hidden = !searchModel || Boolean(confirmed || retryInGame);
-    byId("search").disabled = !pendingSearch && !query;
-    byId("search").textContent = pendingSearch ? "検索を中止" : retry ? "検索をやり直す" : searchPaused ? "検索を再開" :
+    byId("search").hidden = !searchModel || Boolean(pendingSearch || confirmed || retryInGame);
+    byId("search").disabled = !query;
+    byId("search").textContent = retry ? "検索をやり直す" : searchPaused ? "検索を再開" :
       query && !question ? "新しい質問を探す" : "今すぐ候補を検索";
-    byId("retry-search").hidden = !retryInGame;
-    byId("search-jump").hidden = !query || retryInGame || (compatible.length > 0 && question);
+    byId("in-game-search").hidden = !(pendingSearch || retryInGame);
+    byId("in-game-search").textContent = pendingSearch ? "検索を中止" : "検索をやり直す";
+    byId("search-jump").hidden = Boolean(pendingSearch || !query || retryInGame || (compatible.length > 0 && question));
     const idleMessage = searchPaused ? "自動検索を一時停止しました。" : themeId === "people" && adaptive ?
-      "活動時代・経歴・登場作品などの手掛かりがそろうと、Lunaが検索を始めます。" : "異なる手掛かりが2つそろうと、Lunaが検索を始めます。";
+      "活動時代・経歴・登場作品などの手掛かりがそろうと、Lunaが検索を始めます。" :
+      "手掛かりがそろい、候補の追加が必要になると、Lunaが検索を始めます。";
     const pendingMessage = lastSearch?.purpose === "widenBirth" ? "Lunaが生年の範囲を広げ、経歴から候補を検索中です。" :
-      lastSearch?.purpose === "questions" ? "Lunaがこれまでと異なる質問を探しています。" : "Lunaが候補を検索中です。質問にはそのまま答えられます。";
+      lastSearch?.purpose === "questions" ? "Lunaがこれまでと異なる質問を探しています。" : "Lunaが候補と出典を検索中です。";
     byId("search-status").textContent = pendingSearch ? pendingMessage : searchMessage ||
       (searchModel && !confirmed ? idleMessage : "");
     byId("connection-help").hidden = Boolean(searchModel);
@@ -251,29 +253,23 @@
     }
   }
 
-  function render({ focus = false, keepTurn = false } = {}) {
+  function render({ focus = false } = {}) {
     const snapshot = state();
-    if (snapshot.confirmed || snapshot.guess?.identification) stopSearch();
-    // Search results update the ranking without replacing the question the player is reading.
-    shownTurn = keepTurn && (shownTurn?.question || shownTurn?.guess) ?
-      { ...snapshot, question: shownTurn.question, guess: shownTurn.guess } : snapshot;
-    const query = searchQuery(snapshot);
+    const query = pendingSearch ? null : searchQuery(snapshot);
+    const action = searchPaused ? null : nextLookup(snapshot, query, lastSearch, searchedQueries);
+    if (action) {
+      void search(query, action);
+      return;
+    }
+    shownTurn = pendingSearch ? { ...snapshot, question: null, guess: null } : snapshot;
     showPrompt(shownTurn);
     showAnalysis(shownTurn);
     showHistory();
     showKnowledge(shownTurn, query);
-    const newQuestion = snapshot.question?.learned && snapshot.question.id !== shownTurn.question?.id;
-    byId("show-guess").hidden = !shownTurn.question || (!snapshot.guess && !newQuestion);
-    byId("show-guess").textContent = snapshot.guess ? "答え合わせへ" : "候補を絞る次の質問へ";
-    if (snapshot.guess?.identification && shownTurn.question) {
-      byId("prompt-note").textContent = "回答と出典で候補を特定しました。「答え合わせへ」で進めます。";
-    }
     if (focus) byId("prompt-title").focus({ preventScroll: true });
-    maybeSearch(snapshot, query);
   }
 
   function stopSearch() {
-    clearTimeout(refinementTimer);
     pendingSearch?.abort();
     pendingSearch = null;
   }
@@ -281,12 +277,10 @@
   function reset(focus) {
     stopSearch();
     lastSearch = null;
-    searchSettled = false;
     searchPaused = false;
     searchedQueries.clear();
     searchMessage = "";
     actions = [];
-    skipped = [];
     byId("hint-form").reset();
     byId("hint-status").textContent = "";
     byId("ranking").open = false;
@@ -294,7 +288,7 @@
   }
 
   function answerQuestion(answer) {
-    if (!Object.hasOwn(answerLabels, answer)) return;
+    if (pendingSearch || !Object.hasOwn(answerLabels, answer)) return;
     const { guess, question } = shownTurn;
     if (guess) actions.push({ type: "guess", candidateId: guess.candidate.id, answer });
     else if (question) actions.push({ type: "answer", questionId: question.id, answer });
@@ -307,28 +301,9 @@
     const rejected = new Set(actions.filter(isRejection).map(({ candidateId }) => candidateId));
     const rejectedNames = catalogs[themeId].filter(({ id }) => rejected.has(id)).map(({ name }) => name).slice(-32);
     const available = adaptive ? attributes() : themes[themeId].attributes;
-    const presented = [...actions.filter(({ type }) => type === "answer").map(({ questionId }) => questionId), ...skipped];
-    if (shownTurn?.question) presented.push(shownTurn.question.id);
-    const askedQuestions = presented.map(questionText);
+    const askedQuestions = actions.filter(({ type }) => type === "answer").map(({ questionId }) => questionText(questionId));
     const playerHints = actions.filter(({ type }) => type === "hint").map(({ text }) => text);
     return buildLookup(themeId, available, themes[themeId].measures, snapshot, rejectedNames, { adaptive, extendedClues, askedQuestions, playerHints });
-  }
-
-  function maybeSearch(snapshot, query) {
-    clearTimeout(refinementTimer);
-    if (searchPaused) return;
-    if (pendingSearch) {
-      const purpose = refinementPurpose(snapshot, query, lastSearch, searchedQueries);
-      if (!purpose) return;
-      // Collect nearby replies before replacing a search with one using more specific clues.
-      refinementTimer = setTimeout(() => {
-        stopSearch();
-        void search(query, purpose, { replacing: true });
-      }, 750);
-      return;
-    }
-    const action = nextLookup(snapshot, query, lastSearch, searchedQueries);
-    if (action) void search(query, action);
   }
 
   function showSearchFailure(query, message) {
@@ -336,19 +311,18 @@
     lastSearch.failedFor = lookupKey(query);
   }
 
-  async function search(query, action, { replacing = false } = {}) {
+  async function search(query, action) {
     if (!query || pendingSearch) return;
     const controller = new AbortController();
     pendingSearch = controller;
     const purpose = action === "expand" ? "search" : action;
     lastSearch = { ...query, purpose, received: false };
     searchedQueries.add(lookupKey(query, action));
-    const { canWidenBirth, canRefineEarly, focusLevel, questionOnly, askedLearned, ...payloadQuery } = query;
+    const { canWidenBirth, questionOnly, askedLearned, ...payloadQuery } = query;
     const request = { ...payloadQuery, purpose, ...(action === "expand" ? {
       knownNames: catalogs[query.themeId].filter(({ sources }) => sources).slice(-32).map(({ name }) => name),
     } : {}) };
-    if (!shownTurn.question && !shownTurn.guess) showPrompt(shownTurn);
-    showKnowledge(shownTurn, query);
+    render({ focus: true });
     try {
       const options = {
         method: "POST",
@@ -356,12 +330,7 @@
         body: JSON.stringify(request),
         signal: AbortSignal.any([controller.signal, AbortSignal.timeout(SEARCH_RESPONSE_TIMEOUT_MS)]),
       };
-      let response = await fetch("/api/knowledge/search", options);
-      if (response.status === 429 && replacing && pendingSearch === controller) {
-        await new Promise((resolve) => setTimeout(resolve, 350));
-        if (pendingSearch !== controller) return;
-        response = await fetch("/api/knowledge/search", options);
-      }
+      const response = await fetch("/api/knowledge/search", options);
       const payload = await response.json();
       if (pendingSearch !== controller) return;
       if (!response.ok) {
@@ -387,8 +356,7 @@
     } finally {
       if (pendingSearch === controller) {
         pendingSearch = null;
-        searchSettled = true;
-        render({ keepTurn: true });
+        render({ focus: true });
       }
     }
   }
@@ -407,7 +375,7 @@
     stopSearch();
     searchPaused = true;
     searchMessage = "";
-    render({ keepTurn: true });
+    render({ focus: true });
   }
 
   async function checkConnection() {
@@ -420,13 +388,14 @@
       extendedClues = status.extendedClues === true;
       adaptive = status.adaptiveQuestions === true;
     }
-    render({ keepTurn: actions.length > 0 });
+    render();
   }
 
   showThemeOptions();
   byId("hint-input").maxLength = maxPlayerHintLength;
   byId("hint-form").addEventListener("submit", (event) => {
     event.preventDefault();
+    if (pendingSearch) return;
     const input = byId("hint-input");
     const text = cleanPlayerHint(input.value);
     if (!text || actions.some((action) => action.type === "hint" && action.text === text)) {
@@ -436,7 +405,7 @@
     actions.push({ type: "hint", text });
     input.value = "";
     byId("hint-status").textContent = "手掛かりを追加しました。";
-    render({ keepTurn: true });
+    render({ focus: true });
   });
   byId("themes").addEventListener("change", (event) => {
     themeId = event.target.value;
@@ -444,17 +413,14 @@
   });
   for (const button of answerButtons) button.addEventListener("click", () => answerQuestion(button.dataset.answer));
   byId("undo").addEventListener("click", () => {
-    if (!actions.length) return;
+    if (pendingSearch || !actions.length) return;
     actions.pop();
     render({ focus: true });
   });
   byId("reset").addEventListener("click", () => reset(true));
   byId("play-again").addEventListener("click", () => reset(true));
-  byId("show-guess").addEventListener("click", () => {
-    if (shownTurn.question) skipped.push(shownTurn.question.id);
-    render({ focus: true });
-  });
   byId("history-list").addEventListener("change", (event) => {
+    if (pendingSearch) return;
     const index = Number(event.target.dataset.actionIndex);
     const selected = event.target.value;
     if (actions[index]?.type === "answer" && Object.hasOwn(answerLabels, selected)) {
@@ -463,7 +429,7 @@
     }
   });
   byId("search").addEventListener("click", toggleSearch);
-  byId("retry-search").addEventListener("click", toggleSearch);
+  byId("in-game-search").addEventListener("click", toggleSearch);
   render();
   void checkConnection();
 })();

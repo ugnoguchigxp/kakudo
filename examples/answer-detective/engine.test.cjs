@@ -30,6 +30,22 @@ test("全テーマの内蔵候補を6問以内で推定し、はいで正解を�
   }
 });
 
+test("Lunaが有効でも、内蔵のイエネコへ絞れていればその場で答え合わせに進む", () => {
+  const { attributes, candidates, measures } = themes.animals;
+  const actions = [["aquatic", "no"], ["flight", "no"], ["heavy", "no"], ["claws", "yes"]]
+    .map(([questionId, answer]) => ({ type: "answer", questionId, answer }));
+  const run = (history) => evaluate(attributes, candidates, history, measures, { searchContext: true, adaptive: true, classify: false });
+  const before = run(actions.slice(0, -1));
+  assert.equal(before.question.id, "claws");
+  assert.equal(before.guess, null);
+  const after = run(actions);
+  assert.deepEqual(after.compatible.map(({ candidate }) => candidate.id), ["cat"]);
+  assert.equal(after.question, null);
+  assert.equal(after.guess?.candidate.name, "イエネコ");
+  const confirmed = run([...actions, { type: "guess", candidateId: "cat", answer: "yes" }]);
+  assert.equal(confirmed.confirmed?.candidate.name, "イエネコ");
+});
+
 test("未回答の属性から期待情報利得が最大の質問を選び、はいで重みを更新する", () => {
   const attributes = [{ id: "skewed" }, { id: "balanced" }];
   const candidates = Array.from({ length: 4 }, (_, index) => ({

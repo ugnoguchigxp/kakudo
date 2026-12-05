@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="片方向連携・双方向連携・4システム＋中間DB＆変換表連携を統一エンジンで設計最適化・形式検証・仮想実行するIF連携シミュレーター。">
+  <title>異種システム間の意味的マッピング・IF連携設計最適化 | Kakudo</title>
+  <link rel="stylesheet" href="../shared/demo-layout.css">
+  <link rel="stylesheet" href="styles.css">
+  <script defer src="../shared/demo-navigation.js"></script>
+  <script defer src="../shared/calculation-help.js"></script>
+  <script defer src="ledger-data.js"></script>
+  <script defer src="simulation-data.js"></script>
+  <script defer src="views-mapping.js"></script>
+  <script defer src="views-flow.js"></script>
+  <script defer src="views-analysis.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <header class="demo-header">
+    <div class="demo-shell demo-header-inner">
+      <span class="demo-brand">Kakudo</span>
+      <calculation-help>
+        <template>
+          <p id="help-summary">大項目で連携スコープ（①片方向 A→B / ②双方向 A⇄B＋中間DB / ③4システム A→B・C・Dファンアウト＋中間DB・変換表）を切り替え、同一の汎用エンジンで仕様・マッピング・フロー・Z3検証・トポロジ最適化・変更影響を比較できます。</p>
+          <div class="method-grid">
+            <section class="method">
+              <h3>1. 意味検索 + 変換表自動選出 + CP-SAT最適化</h3>
+              <p>Ruri Embedding + BM25 + 語彙正規化(RRF) + Ruri Reranker で候補を絞り、型付き16演算DSLとOR-Tools CP-SATでAPI呼出と中間ミドルウェア変換テーブル・Staging DB採用を大域最適化します。</p>
+            </section>
+            <section class="method">
+              <h3>2. トポロジ最適化 + Z3形式検証 + SQLite仮想実行</h3>
+              <p>Point-to-Point vs 中間DB+Outboxを比較し、Z3 SMTによる物理数量保存・往復端数保存・エコーループ防止・Outbox二重計上禁止・最適性証明（PROVEN_OPTIMAL）を検証します。</p>
+            </section>
+          </div>
+          <p class="scope"><a href="#tab-ledger">仮定台帳（ledger.yaml）を確認</a> · <a href="README.md">数理モデル・詳細解説 (README)</a></p>
+        </template>
+      </calculation-help>
+      <details class="demo-nav" data-demo="semantic-integration">
+        <summary>デモ一覧</summary>
+        <nav aria-label="デモ一覧">
+          <p>デモ一覧を読み込めない場合は、ファイル一式を確認して開き直してください。</p>
+        </nav>
+      </details>
+    </div>
+  </header>
+
+  <main class="demo-shell">
+    <noscript><p>このデモを操作するには、JavaScriptを有効にしてください。</p></noscript>
+
+    <section class="demo-intro" aria-labelledby="page-title">
+      <h1 class="demo-title" id="page-title">異種システム間の意味的マッピング・IF連携設計最適化</h1>
+      <p class="demo-description">「① 片方向連携（ERP→WMS）」「② 双方向連携（ERP⇄WMS＋中間DB）」「③ 4システム連携（ERP→WMS・TMS・経理ファンアウト＋中間DB・変換表・Outbox）」を大項目として切り替え、システム仕様・意味的マッピング・IF連携フロー・Z3形式検証・設計比較・仮定台帳を一貫してシミュレーションします。</p>
+      <p class="demo-description demo-note">※ 本デモのAPI仕様・業務ルール・データ・検証結果はすべて架空の合成データです。Ruriスコアは実際のローカルモデル推論結果とリビジョンを記録しています。</p>
+    </section>
+
+    <section aria-label="連携シナリオ大項目">
+      <div class="scenario-nav" id="scenario-nav" role="tablist" aria-label="連携シナリオ選択"></div>
+    </section>
+
+    <section class="kpi-grid" aria-label="選択中シナリオの主要指標">
+      <article class="kpi-card highlight">
+        <span class="kpi-label">最適化・必須充足状態</span>
+        <strong class="kpi-value" id="kpi-opt-status">—</strong>
+        <span class="kpi-sub" id="kpi-opt-sub">—</span>
+      </article>
+      <article class="kpi-card">
+        <span class="kpi-label">Ruri 検索・再評価基盤</span>
+        <strong class="kpi-value" id="kpi-ruri-model">—</strong>
+        <span class="kpi-sub" id="kpi-ruri-sub">—</span>
+      </article>
+      <article class="kpi-card">
+        <span class="kpi-label">Z3 SMT 形式検証結果</span>
+        <strong class="kpi-value" id="kpi-z3-status">—</strong>
+        <span class="kpi-sub" id="kpi-z3-sub">—</span>
+      </article>
+      <article class="kpi-card">
+        <span class="kpi-label">仮想連携実行（正常系）</span>
+        <strong class="kpi-value" id="kpi-exec-status">—</strong>
+        <span class="kpi-sub" id="kpi-exec-sub">—</span>
+      </article>
+    </section>
+
+    <div class="view-tabs" role="tablist" aria-label="小項目ビュー切替">
+      <button type="button" role="tab" id="tab-btn-specs" aria-selected="false" data-subtab="specs">システム仕様・構成</button>
+      <button type="button" role="tab" id="tab-btn-mapping" aria-selected="true" data-subtab="mapping">マッピング・類似度</button>
+      <button type="button" role="tab" id="tab-btn-flow" aria-selected="false" data-subtab="flow">IF連携フロー・仮想実行</button>
+      <button type="button" role="tab" id="tab-btn-verify" aria-selected="false" data-subtab="verify">Z3検証・Fit &amp; Gap</button>
+      <button type="button" role="tab" id="tab-btn-plans" aria-selected="false" data-subtab="plans">設計案・トポロジ比較</button>
+      <button type="button" role="tab" id="tab-btn-evolution" aria-selected="false" data-subtab="evolution">仕様変更・仮定台帳・出力</button>
+    </div>
+
+    <section id="panel-specs" class="tab-panel" hidden></section>
+    <section id="panel-mapping" class="tab-panel"></section>
+    <section id="panel-flow" class="tab-panel" hidden></section>
+    <section id="panel-verify" class="tab-panel" hidden></section>
+    <section id="panel-plans" class="tab-panel" hidden></section>
+    <section id="panel-evolution" class="tab-panel" hidden></section>
+  </main>
+</body>
+</html>

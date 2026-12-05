@@ -1,0 +1,428 @@
+hub_id: middleware_hub
+name: Canonical Integration Middleware Hub (中間DB・変換テーブル・Outbox)
+version: "1.0.0"
+
+conversion_tables:
+  - table_id: mw_tbl_partner_crosswalk
+    name: 顧客・取引先IDクロスウォーク表
+    kind: id_crosswalk
+    availability: existing
+    description: ERP顧客コード(CUST-xxxx)とWMS取引先ID(PRT-xxxx)を双方向で変換する既存ミドルウェア変換表
+    key_names: [cust_no]
+    key_semantic_roles: [partner_identifier]
+    output_field_name: partner_id
+    output_semantic_role: partner_identifier
+    output_data_type: string
+    output_code_system: WMS_PARTNER_ID
+    bidirectional: true
+    latency_ms: 2
+    setup_cost_hours: 0.0
+    maintenance_cost_hours_per_month: 0.8
+    staleness_risk: 12.0
+    owner: 基盤・マスタ運用チーム
+    approved: true
+    key_domain: [CUST-0001, CUST-0002]
+    entries:
+      CUST-0001: PRT-9001
+      CUST-0002: PRT-9002
+
+  - table_id: mw_tbl_sku_crosswalk
+    name: 商品・SKU IDクロスウォーク表
+    kind: id_crosswalk
+    availability: existing
+    description: ERP商品コード(ITM-xxxx)とWMS内部SKU ID(SKU-xxxx)を変換する既存ミドルウェア変換表
+    key_names: [item_cd]
+    key_semantic_roles: [item_identifier]
+    output_field_name: sku_id
+    output_semantic_role: item_identifier
+    output_data_type: string
+    bidirectional: true
+    latency_ms: 2
+    setup_cost_hours: 0.0
+    maintenance_cost_hours_per_month: 1.0
+    staleness_risk: 15.0
+    owner: 基盤・マスタ運用チーム
+    approved: true
+    key_domain: [ITM-1001, ITM-1002]
+    entries:
+      ITM-1001: SKU-7001
+      ITM-1002: SKU-7002
+
+  - table_id: mw_tbl_uom_pack_cache
+    name: 商品入数（BOX→PCS）換算キャッシュ表
+    kind: unit_rate_table
+    availability: existing
+    description: ERP商品ごとの1箱あたり入数(pieces_per_box)を中間DBにキャッシュした換算テーブル
+    key_names: [item_cd]
+    key_semantic_roles: [item_identifier]
+    output_field_name: pieces_per_box
+    output_semantic_role: pack_conversion_factor
+    output_data_type: integer
+    bidirectional: false
+    latency_ms: 2
+    setup_cost_hours: 0.0
+    maintenance_cost_hours_per_month: 1.2
+    staleness_risk: 22.0
+    owner: 商品企画・ロジチーム
+    approved: true
+    key_domain: [ITM-1001, ITM-1002]
+    entries:
+      ITM-1001: 12
+      ITM-1002: 6
+
+  - table_id: mw_tbl_warehouse_routing
+    name: 出荷倉庫拠点ルーティング変換表（新設提案）
+    kind: routing_rule_table
+    availability: proposed_new
+    description: 納品先都道府県(ship_to_prefecture)と温度帯区分(temp_zone)の組合せから担当倉庫ID(warehouse_id)を導出する新規ルール変換表（WMSとTMSで共有利用）
+    key_names: [ship_to_prefecture, temp_zone]
+    key_semantic_roles: [shipping_address_part, temperature_zone]
+    output_field_name: warehouse_id
+    output_semantic_role: warehouse_assignment
+    output_data_type: string
+    bidirectional: false
+    latency_ms: 3
+    setup_cost_hours: 8.0
+    maintenance_cost_hours_per_month: 1.5
+    staleness_risk: 8.0
+    owner: 物流企画責任者
+    approved: false
+    key_domain:
+      - "東京都|AMBIENT"
+      - "東京都|CHILLED"
+      - "大阪府|AMBIENT"
+      - "大阪府|CHILLED"
+    entries:
+      "東京都|AMBIENT": WH-TOKYO-01
+      "東京都|CHILLED": WH-TOKYO-01
+      "大阪府|AMBIENT": WH-OSAKA-02
+      "大阪府|CHILLED": WH-OSAKA-02
+
+  - table_id: mw_tbl_carrier_service_map
+    name: 配送便サービスコード変換表（新設提案）
+    kind: routing_rule_table
+    availability: proposed_new
+    description: 納品先都道府県(ship_to_prefecture)と保管温度帯(temp_zone)からTMS配送サービスコード(carrier_service_code)を一意に決定する変換表
+    key_names: [ship_to_prefecture, temp_zone]
+    key_semantic_roles: [shipping_address_part, temperature_zone]
+    output_field_name: carrier_service_code
+    output_semantic_role: carrier_service_code
+    output_data_type: string
+    output_code_system: TMS_CARRIER_SERVICE
+    bidirectional: false
+    latency_ms: 3
+    setup_cost_hours: 6.0
+    maintenance_cost_hours_per_month: 1.0
+    staleness_risk: 6.0
+    owner: 配送運用責任者
+    approved: false
+    key_domain:
+      - "東京都|AMBIENT"
+      - "東京都|CHILLED"
+      - "大阪府|AMBIENT"
+      - "大阪府|CHILLED"
+    entries:
+      "東京都|AMBIENT": EXP-DRY-STD
+      "東京都|CHILLED": EXP-COOL-24H
+      "大阪府|AMBIENT": WEST-DRY-STD
+      "大阪府|CHILLED": WEST-COOL-24H
+
+  - table_id: mw_tbl_gl_account_map
+    name: 売上勘定科目変換表（新設提案）
+    kind: code_table
+    availability: proposed_new
+    description: 商品温度帯区分(temp_zone)から経理システム(FinLedger)の売上勘定科目コード(gl_account_code)を決定する変換表
+    key_names: [temp_zone]
+    key_semantic_roles: [temperature_zone]
+    output_field_name: gl_account_code
+    output_semantic_role: gl_account_code
+    output_data_type: string
+    output_code_system: FIN_GL_ACCOUNT
+    bidirectional: false
+    latency_ms: 2
+    setup_cost_hours: 5.0
+    maintenance_cost_hours_per_month: 0.5
+    staleness_risk: 5.0
+    owner: 経理統括責任者
+    approved: false
+    key_domain: [AMBIENT, CHILLED, FROZEN]
+    entries:
+      AMBIENT: 4110-STD
+      CHILLED: 4120-COLD
+      FROZEN: 4130-FRZ
+
+  - table_id: mw_tbl_tax_category_map
+    name: 消費税区分コード変換表
+    kind: code_table
+    availability: existing
+    description: 取引通貨コード(currency_cd)から経理システム消費税区分コードを導出する既存変換表
+    key_names: [currency_cd]
+    key_semantic_roles: [currency_code]
+    output_field_name: tax_category_code
+    output_semantic_role: tax_category_code
+    output_data_type: string
+    output_code_system: FIN_TAX_CATEGORY
+    bidirectional: false
+    latency_ms: 2
+    setup_cost_hours: 0.0
+    maintenance_cost_hours_per_month: 0.3
+    staleness_risk: 3.0
+    owner: 経理システム運用
+    approved: true
+    key_domain: [JPY, USD]
+    entries:
+      JPY: TAX-10
+      USD: TAX-EXEMPT
+
+staging_tables:
+  - table_id: canonical_orders
+    name: 正規化受注カノニカルテーブル（B/C/Dファンアウト元）
+    entity: CanonicalOrder
+    primary_key: order_no
+    write_latency_ms: 8
+    read_latency_ms: 4
+    setup_cost_hours: 14.0
+    columns:
+      - name: order_no
+        data_type: string
+        required: true
+        max_length: 32
+        key_role: pk
+        semantic_role: order_identifier
+        ja_definition: 正規化ERP受注番号
+      - name: cust_no
+        data_type: string
+        required: true
+        key_role: fk
+        semantic_role: partner_identifier
+        ja_definition: ERP顧客コード
+      - name: partner_id
+        data_type: string
+        required: true
+        max_length: 24
+        code_system: WMS_PARTNER_ID
+        key_role: fk
+        semantic_role: partner_identifier
+        ja_definition: WMS取引先ID（クロスウォーク変換済）
+      - name: customer_name
+        data_type: string
+        required: true
+        semantic_role: company_name
+        ja_definition: 請求対象取引先名
+      - name: billing_address
+        data_type: string
+        required: true
+        semantic_role: billing_address
+        ja_definition: 請求書送付先住所
+      - name: warehouse_id
+        data_type: string
+        required: true
+        max_length: 16
+        key_role: fk
+        semantic_role: warehouse_assignment
+        ja_definition: 担当出荷倉庫ID（ルーティング変換済）
+      - name: carrier_service_code
+        data_type: string
+        required: true
+        code_system: TMS_CARRIER_SERVICE
+        semantic_role: carrier_service_code
+        ja_definition: 配送便サービスコード（変換表変換済）
+      - name: gl_account_code
+        data_type: string
+        required: true
+        code_system: FIN_GL_ACCOUNT
+        semantic_role: gl_account_code
+        ja_definition: 売上勘定科目コード（変換表変換済）
+      - name: tax_category_code
+        data_type: string
+        required: true
+        code_system: FIN_TAX_CATEGORY
+        semantic_role: tax_category_code
+        ja_definition: 消費税区分コード（変換表変換済）
+      - name: requested_ship_at_utc
+        data_type: datetime
+        required: true
+        timezone: UTC
+        semantic_role: requested_ship_timestamp
+        ja_definition: 正規化希望出荷日時（UTC）
+      - name: order_status
+        data_type: enum
+        required: true
+        enum_values: [DRAFT, RELEASED, SHIPPED, CANCELLED]
+        code_system: WMS_ORDER_STATUS
+        semantic_role: order_status
+        ja_definition: 正規化出庫ステータス
+      - name: priority_level
+        data_type: integer
+        required: true
+        code_system: WMS_PRIORITY
+        semantic_role: order_priority
+        ja_definition: 正規化優先度ランク
+      - name: ship_to_postal_code
+        data_type: string
+        required: true
+        semantic_role: shipping_postal_code
+        ja_definition: 納品先郵便番号
+      - name: ship_to_address
+        data_type: string
+        required: true
+        semantic_role: shipping_address
+        ja_definition: 納品先完全住所（連結済）
+      - name: recipient_name
+        data_type: string
+        required: true
+        semantic_role: contact_person_name
+        ja_definition: 納品先担当者名
+      - name: picking_note
+        data_type: string
+        required: false
+        max_length: 120
+        semantic_role: handling_note
+        ja_definition: 連絡メモ（120文字正規化済）
+      - name: declared_value_jpy
+        data_type: decimal
+        required: true
+        unit: JPY
+        currency: JPY
+        semantic_role: total_amount
+        ja_definition: 正規化合計金額（JPY）
+      - name: currency_cd
+        data_type: enum
+        required: true
+        enum_values: [JPY]
+        code_system: ISO_CURRENCY
+        semantic_role: currency_code
+        ja_definition: 決済通貨コード
+      - name: total_quantity_pcs
+        data_type: integer
+        required: true
+        unit: PCS
+        semantic_role: ordered_quantity
+        ja_definition: 正規化総数量（PCS換算・集約済）
+      - name: estimated_weight_kg
+        data_type: decimal
+        required: true
+        unit: kg
+        semantic_role: box_gross_weight
+        ja_definition: 見積総重量（kg）
+      - name: temp_zone
+        data_type: enum
+        required: true
+        enum_values: [AMBIENT, CHILLED, FROZEN]
+        code_system: ERP_TEMP_ZONE
+        semantic_role: temperature_zone
+        ja_definition: 温度帯区分
+      - name: lines[*].line_seq
+        data_type: integer
+        required: true
+        parent_array_path: $.lines[*]
+        semantic_role: line_sequence
+        ja_definition: 正規化明細連番
+      - name: lines[*].sku_id
+        data_type: string
+        required: true
+        key_role: fk
+        parent_array_path: $.lines[*]
+        semantic_role: item_identifier
+        ja_definition: WMS SKU ID（クロスウォーク変換済）
+      - name: lines[*].quantity_pcs
+        data_type: integer
+        required: true
+        unit: PCS
+        parent_array_path: $.lines[*]
+        semantic_role: ordered_quantity
+        ja_definition: 明細個数（PCS換算済）
+      - name: lines[*].line_value_jpy
+        data_type: decimal
+        required: true
+        unit: JPY
+        currency: JPY
+        parent_array_path: $.lines[*]
+        semantic_role: line_amount
+        ja_definition: 明細金額（JPY）
+
+  - table_id: canonical_shipments
+    name: 正規化出荷確定実績テーブル（双方向B⇄A還元用）
+    entity: CanonicalShipment
+    primary_key: shipment_id
+    write_latency_ms: 8
+    read_latency_ms: 4
+    setup_cost_hours: 16.0
+    columns:
+      - name: shipment_id
+        data_type: string
+        required: true
+        key_role: pk
+        semantic_role: shipment_identifier
+        ja_definition: 正規化出荷確定ID
+      - name: order_no
+        data_type: string
+        required: true
+        key_role: fk
+        semantic_role: order_identifier
+        ja_definition: 元ERP受注番号
+      - name: waybill_no
+        data_type: string
+        required: true
+        semantic_role: waybill_identifier
+        ja_definition: 確定送り状番号
+      - name: confirmed_at_utc
+        data_type: datetime
+        required: true
+        timezone: UTC
+        semantic_role: actual_ship_timestamp
+        ja_definition: 出荷確定日時（UTC）
+      - name: shipped_total_pcs
+        data_type: integer
+        required: true
+        unit: PCS
+        lifecycle_stage: shipped_confirmed
+        semantic_role: shipped_quantity
+        ja_definition: 実出荷合計個数（PCS）
+      - name: remainder_pcs
+        data_type: integer
+        required: false
+        unit: PCS
+        lifecycle_stage: shipped_confirmed
+        semantic_role: remainder_quantity
+        ja_definition: 分納端数残数（PCS・中間DB算出項目）
+      - name: lines[*].line_seq
+        data_type: integer
+        required: true
+        parent_array_path: $.lines[*]
+        semantic_role: line_sequence
+        ja_definition: 明細連番
+      - name: lines[*].item_cd
+        data_type: string
+        required: true
+        key_role: fk
+        parent_array_path: $.lines[*]
+        semantic_role: item_identifier
+        ja_definition: ERP商品コード（逆クロスウォーク変換済）
+      - name: lines[*].shipped_qty
+        data_type: integer
+        required: true
+        unit: PCS
+        lifecycle_stage: shipped_confirmed
+        parent_array_path: $.lines[*]
+        semantic_role: shipped_quantity
+        ja_definition: 明細確定出荷個数（PCS）
+
+outbox_topics:
+  - topic_id: topic.order.normalized
+    source_table_id: canonical_orders
+    event_type: OrderNormalizedFanOut
+    subscribers: [system_b_wms, system_c_tms, system_d_billing]
+    idempotency_key: event_id
+    ordering_key: order_no
+    max_retries: 3
+    delivery_latency_ms: 20
+
+  - topic_id: topic.shipment.confirmed
+    source_table_id: canonical_shipments
+    event_type: ShipmentConfirmedReverseSync
+    subscribers: [system_a_erp]
+    idempotency_key: event_id
+    ordering_key: order_no
+    max_retries: 3
+    delivery_latency_ms: 25

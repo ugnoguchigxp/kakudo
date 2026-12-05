@@ -1,0 +1,761 @@
+openapi: 3.1.0
+info:
+  title: ApexOrder ERP (System A - 受注・販売管理システム)
+  version: 1.2.0
+  description: 架空のベンダーが開発した受注・販売管理システムの合成OpenAPI仕様。
+x-system-id: system_a_erp
+x-default-timezone: Asia/Tokyo
+x-default-currency: JPY
+paths:
+  /api/v1/customers/{cust_no}:
+    get:
+      operationId: erp_get_customer
+      summary: 顧客マスター取得
+      description: 顧客番号をキーに顧客マスターの基本情報と請求・デフォルト配送先を取得する。
+      x-entity: 顧客マスター
+      x-granularity: master
+      x-lifecycle: master
+      x-latency-ms: 35
+      x-lookup-keys: [cust_no]
+      parameters:
+        - name: cust_no
+          in: path
+          required: true
+          schema:
+            type: string
+            minLength: 3
+            maxLength: 20
+            x-ja-definition: 顧客番号（ERP採番ID）
+            x-en-definition: ERP Customer Number
+            x-key-role: pk
+      responses:
+        '200':
+          description: 顧客マスター詳細
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErpCustomer'
+  /api/v1/products/{item_cd}:
+    get:
+      operationId: erp_get_product
+      summary: 商品マスター取得
+      description: 商品コードをキーに品目属性、正味重量、保管温度帯を取得する。
+      x-entity: 商品マスター
+      x-granularity: master
+      x-lifecycle: master
+      x-latency-ms: 30
+      x-lookup-keys: [item_cd]
+      parameters:
+        - name: item_cd
+          in: path
+          required: true
+          schema:
+            type: string
+            minLength: 3
+            maxLength: 24
+            x-ja-definition: 商品コード（ERP品目識別子）
+            x-en-definition: ERP Item Code
+            x-key-role: pk
+      responses:
+        '200':
+          description: 商品マスター詳細
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErpProduct'
+  /api/v1/products/{item_cd}/uom-conversions:
+    get:
+      operationId: erp_get_uom_conversion
+      summary: 単位換算情報取得
+      description: 商品の受注単位（BOX等）と基本単位（PCS）の換算入数・梱包重量を取得する。
+      x-entity: 単位換算マスター
+      x-granularity: master
+      x-lifecycle: master
+      x-latency-ms: 25
+      x-lookup-keys: [item_cd]
+      parameters:
+        - name: item_cd
+          in: path
+          required: true
+          schema:
+            type: string
+            x-ja-definition: 単位換算対象の商品コード
+            x-en-definition: Item Code for UOM conversion
+            x-key-role: fk
+      responses:
+        '200':
+          description: 単位換算ルール
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErpUomConversion'
+  /api/v1/orders/{order_no}:
+    get:
+      operationId: erp_get_order
+      summary: 受注ヘッダー・明細取得
+      description: 受注番号から確定済みの受注ヘッダーおよび受注明細一覧を取得する。
+      x-entity: 受注
+      x-granularity: header
+      x-lifecycle: order_confirmed
+      x-latency-ms: 45
+      x-lookup-keys: [order_no]
+      parameters:
+        - name: order_no
+          in: path
+          required: true
+          schema:
+            type: string
+            x-ja-definition: 受注番号
+            x-en-definition: Sales Order Number
+            x-key-role: pk
+      responses:
+        '200':
+          description: 受注情報
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErpOrder'
+  /api/v1/orders/{order_no}/lines:
+    get:
+      operationId: erp_get_order_lines
+      summary: 受注明細一覧取得
+      description: 受注番号に紐づく受注明細をページネーション付きで取得する。
+      x-entity: 受注明細
+      x-granularity: line
+      x-lifecycle: order_confirmed
+      x-latency-ms: 35
+      x-pagination: cursor
+      x-lookup-keys: [order_no]
+      parameters:
+        - name: order_no
+          in: path
+          required: true
+          schema:
+            type: string
+            x-ja-definition: 親受注番号
+            x-en-definition: Parent Order Number
+            x-key-role: fk
+      responses:
+        '200':
+          description: 受注明細一覧
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [order_no, items]
+                properties:
+                  order_no:
+                    type: string
+                    x-ja-definition: 受注番号
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ErpOrderLine'
+  /api/v1/delivery-schedules/{order_no}:
+    get:
+      operationId: erp_get_delivery_schedule
+      summary: 納品予定取得
+      description: 受注に紐づく出荷希望日時・配送指定条件・着荷予定を取得する。
+      x-entity: 納品予定
+      x-granularity: header
+      x-lifecycle: planned_delivery
+      x-latency-ms: 35
+      x-lookup-keys: [order_no]
+      parameters:
+        - name: order_no
+          in: path
+          required: true
+          schema:
+            type: string
+            x-ja-definition: 受注番号
+            x-key-role: fk
+      responses:
+        '200':
+          description: 納品予定情報
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErpDeliverySchedule'
+  /api/v1/shipments/results:
+    post:
+      operationId: erp_post_shipment_result
+      summary: 出荷実績登録
+      description: 倉庫システムから返却された出荷確定実績をERPの受注に反映する。
+      x-entity: 出荷実績
+      x-granularity: header
+      x-lifecycle: shipped_confirmed
+      x-idempotent: true
+      x-idempotency-key-field: $.shipment_ref_no
+      x-preconditions: [order_confirmed]
+      x-state-effects: [mark_order_shipped]
+      x-latency-ms: 55
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ErpShipmentResultRequest'
+      responses:
+        '201':
+          description: 出荷実績登録完了
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [accepted, order_no, status_cd]
+                properties:
+                  accepted:
+                    type: boolean
+                    x-ja-definition: 登録受理フラグ
+                  order_no:
+                    type: string
+                    x-ja-definition: 対象受注番号
+                  status_cd:
+                    type: string
+                    enum: ['10', '20', '30', '90']
+                    x-ja-definition: 更新後の受注ステータスコード
+  /api/v1/inventory/{item_cd}:
+    get:
+      operationId: erp_get_inventory
+      summary: ERP在庫照会
+      description: ERPが保持する販売可能在庫数・引当済在庫数を照会する。
+      x-entity: 在庫
+      x-granularity: inventory
+      x-lifecycle: inventory
+      x-latency-ms: 30
+      x-lookup-keys: [item_cd]
+      parameters:
+        - name: item_cd
+          in: path
+          required: true
+          schema:
+            type: string
+            x-ja-definition: 商品コード
+      responses:
+        '200':
+          description: 在庫サマリー
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [item_cd, available_qty, reserved_qty, unit_cd]
+                properties:
+                  item_cd:
+                    type: string
+                    x-ja-definition: 商品コード
+                  available_qty:
+                    type: integer
+                    minimum: 0
+                    x-unit: PCS
+                    x-ja-definition: 販売可能在庫数（引当可能数）
+                  reserved_qty:
+                    type: integer
+                    minimum: 0
+                    x-unit: PCS
+                    x-ja-definition: 受注引当済数量
+                  unit_cd:
+                    type: string
+                    x-ja-definition: 在庫単位コード
+  /api/v1/invoices/{order_no}:
+    get:
+      operationId: erp_get_invoice
+      summary: 請求情報取得
+      description: 受注に対応する請求書ヘッダー・請求先住所・請求金額を取得する。
+      x-entity: 請求
+      x-granularity: header
+      x-lifecycle: billed
+      x-latency-ms: 40
+      x-lookup-keys: [order_no]
+      parameters:
+        - name: order_no
+          in: path
+          required: true
+          schema:
+            type: string
+            x-ja-definition: 受注番号
+      responses:
+        '200':
+          description: 請求情報
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [invoice_no, order_no, billing_address, billing_amount, currency_cd]
+                properties:
+                  invoice_no:
+                    type: string
+                    x-ja-definition: 請求番号
+                    x-key-role: pk
+                  order_no:
+                    type: string
+                    x-ja-definition: 受注番号
+                    x-key-role: fk
+                  billing_address:
+                    type: string
+                    x-ja-definition: 請求書送付先住所（納品先住所とは異なる）
+                    x-en-definition: Billing Address
+                  billing_amount:
+                    type: number
+                    multipleOf: 0.01
+                    minimum: 0
+                    x-unit: JPY
+                    x-currency: JPY
+                    x-ja-definition: 税込請求合計金額
+                  currency_cd:
+                    type: string
+                    enum: [JPY, USD]
+                    x-ja-definition: 請求通貨コード
+  /api/v1/orders/{order_no}/amend:
+    patch:
+      operationId: erp_patch_order
+      summary: 受注変更
+      description: 出荷確定前の受注の希望納期や数量を変更する。
+      x-entity: 受注
+      x-granularity: header
+      x-lifecycle: order_confirmed
+      x-idempotent: true
+      x-preconditions: [order_confirmed]
+      x-state-effects: [update_order]
+      x-latency-ms: 50
+      parameters:
+        - name: order_no
+          in: path
+          required: true
+          schema:
+            type: string
+            x-ja-definition: 変更対象の受注番号
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [requested_delivery_dt]
+              properties:
+                requested_delivery_dt:
+                  type: string
+                  format: date-time
+                  x-timezone: Asia/Tokyo
+                  x-ja-definition: 変更後の希望納品日時
+                order_memo:
+                  type: string
+                  maxLength: 500
+                  x-ja-definition: 変更時の受注連絡メモ
+      responses:
+        '200':
+          description: 変更反映結果
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [order_no, revision_no]
+                properties:
+                  order_no:
+                    type: string
+                    x-ja-definition: 受注番号
+                  revision_no:
+                    type: integer
+                    x-ja-definition: 改訂版番号
+  /api/v1/orders/{order_no}/cancel:
+    post:
+      operationId: erp_cancel_order
+      summary: 受注取消
+      description: 確定済み受注をキャンセル状態に遷移させる。
+      x-entity: 受注
+      x-granularity: header
+      x-lifecycle: cancelled
+      x-idempotent: true
+      x-preconditions: [order_confirmed]
+      x-state-effects: [cancel_order]
+      x-latency-ms: 45
+      parameters:
+        - name: order_no
+          in: path
+          required: true
+          schema:
+            type: string
+            x-ja-definition: 取消対象の受注番号
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [cancel_reason_cd]
+              properties:
+                cancel_reason_cd:
+                  type: string
+                  enum: [CUST_REQ, OUT_OF_STOCK, PRICE_ERR]
+                  x-ja-definition: 受注取消理由コード
+      responses:
+        '200':
+          description: 取消完了
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [order_no, status_cd]
+                properties:
+                  order_no:
+                    type: string
+                    x-ja-definition: 受注番号
+                  status_cd:
+                    type: string
+                    enum: ['90']
+                    x-ja-definition: 取消後ステータスコード
+  /api/v1/orders/create:
+    post:
+      operationId: erp_create_order
+      summary: 受注新規登録
+      description: 新規受注を登録する（非冪等・重複実行時新規受注採番）。
+      x-entity: 受注
+      x-granularity: header
+      x-lifecycle: order_confirmed
+      x-idempotent: false
+      x-latency-ms: 60
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [cust_no, lines]
+              properties:
+                cust_no:
+                  type: string
+                  x-ja-definition: 顧客番号
+                lines:
+                  type: array
+                  items:
+                    $ref: '#/components/schemas/ErpOrderLine'
+      responses:
+        '201':
+          description: 作成された受注
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErpOrder'
+components:
+  schemas:
+    ErpCustomer:
+      type: object
+      required: [cust_no, cust_name, billing_addr, default_ship_to_addr, postal_cd, tel_no, customer_rank]
+      properties:
+        cust_no:
+          type: string
+          x-ja-definition: 顧客番号（ERP採番ID）
+          x-en-definition: Customer Number
+          x-key-role: pk
+        cust_name:
+          type: string
+          maxLength: 100
+          x-semantic-role: company_name
+          x-ja-definition: 顧客正式名称
+          x-en-definition: Customer Legal Name
+        billing_addr:
+          type: string
+          x-semantic-role: billing_address
+          x-ja-definition: 請求先住所（経理請求書送付先・配送先とは別）
+          x-en-definition: Billing Address
+        default_ship_to_addr:
+          type: string
+          x-semantic-role: shipping_address
+          x-ja-definition: 顧客マスタ既定の配送先住所
+          x-en-definition: Default Shipping Address
+        postal_cd:
+          type: string
+          maxLength: 10
+          x-ja-definition: 顧客既定配送先の郵便番号
+          x-en-definition: Postal Code
+        tel_no:
+          type: string
+          x-ja-definition: 顧客代表電話番号
+          x-en-definition: Phone Number
+        customer_rank:
+          type: string
+          enum: [A, B, C]
+          x-code-system: ERP_RANK
+          x-ja-definition: 顧客取引ランク（A最優先/B標準/C一般）
+    ErpProduct:
+      type: object
+      required: [item_cd, item_name, net_weight_kg, temp_zone, base_unit_cd]
+      properties:
+        item_cd:
+          type: string
+          x-ja-definition: 商品コード（ERP品目番号）
+          x-en-definition: Item Code
+          x-key-role: pk
+        item_name:
+          type: string
+          maxLength: 120
+          x-ja-definition: 商品名
+          x-en-definition: Product Name
+        net_weight_kg:
+          type: number
+          multipleOf: 0.001
+          minimum: 0.001
+          maximum: 5000.0
+          x-unit: kg
+          x-ja-definition: 1個あたりの正味重量（キログラム）
+          x-en-definition: Net Weight per Piece in kg
+        temp_zone:
+          type: string
+          enum: [AMBIENT, CHILLED, FROZEN]
+          x-code-system: ERP_TEMP_ZONE
+          x-semantic-role: temperature_zone
+          x-ja-definition: 商品保管温度帯区分
+        base_unit_cd:
+          type: string
+          enum: [PCS]
+          x-ja-definition: 基本在庫単位コード
+    ErpUomConversion:
+      type: object
+      required: [item_cd, from_unit, to_unit, pieces_per_box, box_gross_weight_kg]
+      properties:
+        item_cd:
+          type: string
+          x-ja-definition: 商品コード
+          x-key-role: fk
+        from_unit:
+          type: string
+          enum: [BOX]
+          x-ja-definition: 換算元単位（箱）
+        to_unit:
+          type: string
+          enum: [PCS]
+          x-ja-definition: 換算先基本単位（個）
+        pieces_per_box:
+          type: integer
+          minimum: 1
+          maximum: 10000
+          x-ja-definition: 1箱あたりの入数（個数/箱）
+          x-en-definition: Pieces per Box
+        box_gross_weight_kg:
+          type: number
+          multipleOf: 0.001
+          minimum: 0.001
+          x-unit: kg
+          x-semantic-role: box_gross_weight
+          x-ja-definition: 1箱あたりの梱包込総重量（kg）
+    ErpOrderLine:
+      type: object
+      required: [line_no, item_cd, order_qty, qty_unit, unit_price, line_amount]
+      properties:
+        line_no:
+          type: string
+          minLength: 1
+          maxLength: 6
+          x-semantic-role: line_sequence
+          x-ja-definition: "受注明細行番号（ゼロ埋め文字列例: 0010）"
+          x-en-definition: Order Line Number String
+        item_cd:
+          type: string
+          x-ja-definition: 商品コード
+          x-en-definition: Item Code
+          x-key-role: fk
+          x-semantic-role: item_identifier
+        order_qty:
+          type: integer
+          minimum: 1
+          maximum: 10000
+          x-unit: BOX
+          x-semantic-role: ordered_quantity
+          x-ja-definition: 受注数量（箱単位・BOX）
+          x-en-definition: Ordered Quantity in Boxes
+        qty_unit:
+          type: string
+          enum: [BOX]
+          x-ja-definition: 受注数量単位
+        unit_price:
+          type: number
+          multipleOf: 0.01
+          minimum: 0
+          x-unit: JPY
+          x-currency: JPY
+          x-semantic-role: unit_price
+          x-ja-definition: 1箱あたり受注単価（円）
+        line_amount:
+          type: number
+          multipleOf: 0.01
+          minimum: 0
+          x-unit: JPY
+          x-currency: JPY
+          x-semantic-role: line_amount
+          x-ja-definition: 明細金額（円）
+    ErpOrder:
+      type: object
+      required:
+        - order_no
+        - cust_no
+        - order_dt
+        - requested_ship_dt
+        - status_cd
+        - priority_rank
+        - ship_to_prefecture
+        - ship_to_city
+        - ship_to_street
+        - ship_to_postal_cd
+        - ship_to_contact_name
+        - total_amount
+        - currency_cd
+        - lines
+      properties:
+        order_no:
+          type: string
+          maxLength: 32
+          x-semantic-role: order_identifier
+          x-ja-definition: 受注番号（ERP一意キー）
+          x-en-definition: Sales Order Number
+          x-key-role: pk
+        cust_no:
+          type: string
+          x-semantic-role: partner_identifier
+          x-ja-definition: 顧客番号
+          x-en-definition: Customer Number
+          x-key-role: fk
+        order_dt:
+          type: string
+          format: date-time
+          x-timezone: Asia/Tokyo
+          x-semantic-role: order_created_timestamp
+          x-ja-definition: 顧客からの注文受付日時（JST・出荷予定日ではない）
+          x-en-definition: Order Created Timestamp JST
+        requested_ship_dt:
+          type: string
+          format: date-time
+          x-timezone: Asia/Tokyo
+          x-semantic-role: requested_ship_timestamp
+          x-ja-definition: 顧客指定の出荷希望日時（JST）
+          x-en-definition: Requested Ship Datetime JST
+        status_cd:
+          type: string
+          enum: ['10', '20', '30', '90']
+          x-code-system: ERP_ORDER_STATUS
+          x-semantic-role: order_status
+          x-ja-definition: 受注状態コード（10:登録済, 20:確定済, 30:出荷完了, 90:取消）
+          x-en-definition: ERP Order Status Code
+        priority_rank:
+          type: string
+          enum: [A, B, C]
+          x-code-system: ERP_PRIORITY
+          x-semantic-role: order_priority
+          x-ja-definition: 出荷優先度ランク（A緊急/B通常/C低）
+        ship_to_prefecture:
+          type: string
+          maxLength: 20
+          x-semantic-role: shipping_address_part
+          x-ja-definition: 納品先都道府県
+        ship_to_city:
+          type: string
+          maxLength: 40
+          x-semantic-role: shipping_address_part
+          x-ja-definition: 納品先市区町村
+        ship_to_street:
+          type: string
+          maxLength: 100
+          x-semantic-role: shipping_address_part
+          x-ja-definition: 納品先番地・建物名
+        ship_to_postal_cd:
+          type: string
+          maxLength: 10
+          x-semantic-role: shipping_postal_code
+          x-ja-definition: 納品先郵便番号
+        ship_to_contact_name:
+          type: string
+          maxLength: 60
+          x-semantic-role: contact_person_name
+          x-ja-definition: 納品先受取担当者名
+        order_memo:
+          type: string
+          maxLength: 500
+          nullable: true
+          x-semantic-role: handling_note
+          x-ja-definition: 営業担当者が入力した受注特記事項メモ（最大500文字）
+        total_amount:
+          type: number
+          multipleOf: 0.01
+          minimum: 0
+          x-unit: JPY
+          x-currency: JPY
+          x-semantic-role: total_amount
+          x-ja-definition: 受注合計金額（税込・円）
+        currency_cd:
+          type: string
+          enum: [JPY]
+          x-code-system: ISO_CURRENCY
+          x-semantic-role: currency_code
+          x-ja-definition: 受注通貨コード
+        custom_attr_01:
+          type: string
+          nullable: true
+          x-ja-definition: 予備項目1
+          x-certainty: unconfirmed
+        lines:
+          type: array
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/ErpOrderLine'
+    ErpDeliverySchedule:
+      type: object
+      required: [order_no, scheduled_delivery_dt, carrier_preference]
+      properties:
+        order_no:
+          type: string
+          x-ja-definition: 受注番号
+          x-key-role: fk
+        scheduled_delivery_dt:
+          type: string
+          format: date-time
+          x-timezone: Asia/Tokyo
+          x-ja-definition: 納品予定日時（JST）
+        carrier_preference:
+          type: string
+          x-semantic-role: customer_carrier_preference
+          x-ja-definition: 指定運送会社コード
+    ErpShipmentResultRequest:
+      type: object
+      required: [shipment_ref_no, order_no, shipped_at, tracking_no, lines]
+      properties:
+        shipment_ref_no:
+          type: string
+          x-ja-definition: 倉庫出荷実績参照番号（冪等性キー）
+          x-key-role: pk
+          x-semantic-role: shipment_identifier
+        order_no:
+          type: string
+          x-ja-definition: 対象受注番号
+          x-key-role: fk
+          x-semantic-role: order_identifier
+        shipped_at:
+          type: string
+          format: date-time
+          x-timezone: Asia/Tokyo
+          x-ja-definition: 出荷確定日時（JST）
+          x-semantic-role: actual_ship_timestamp
+        tracking_no:
+          type: string
+          x-ja-definition: 配送伝票番号（送り状番号）
+          x-semantic-role: waybill_identifier
+        lines:
+          type: array
+          minItems: 1
+          items:
+            type: object
+            required: [line_no, item_cd, shipped_qty]
+            properties:
+              line_no:
+                type: string
+                x-ja-definition: 受注明細行番号
+                x-semantic-role: line_sequence
+              item_cd:
+                type: string
+                x-ja-definition: 商品コード
+                x-key-role: fk
+                x-semantic-role: item_identifier
+              shipped_qty:
+                type: integer
+                minimum: 0
+                x-unit: PCS
+                x-ja-definition: 出荷確定処理が完了した実出荷個数（PCS・受注数量ではない）
+                x-lifecycle: shipped_confirmed
+                x-semantic-role: shipped_quantity

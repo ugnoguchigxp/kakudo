@@ -1,0 +1,41 @@
+system_id: system_a_erp
+name: ApexOrder ERP (受注・販売管理システム)
+version: "1.2.0"
+default_timezone: Asia/Tokyo
+default_currency: JPY
+enum_mappings:
+  ERP_ORDER_STATUS_TO_WMS:
+    "10": DRAFT
+    "20": RELEASED
+    "30": SHIPPED
+    "90": CANCELLED
+  ERP_PRIORITY_TO_WMS:
+    A: "1"
+    B: "2"
+    C: "3"
+  ERP_TEMP_ZONE_TO_WMS:
+    AMBIENT: DRY
+    CHILLED: COOL
+    FROZEN: FROZEN
+apis:
+  erp_get_order:
+    business_purpose: 確定済み受注のヘッダーおよび明細（箱数単位・JST日時）を取得する
+    related_apis: [erp_get_customer, erp_get_product, erp_get_uom_conversion, erp_get_delivery_schedule]
+    fields:
+      $.order_no:
+        related_fields: [cust_no, requested_ship_dt, status_cd]
+        sample_values: ["ORD-2026-0001"]
+      $.cust_no:
+        fk_target: erp_get_customer.cust_no
+        related_fields: [order_no]
+        sample_values: ["CUST-0001"]
+      $.lines[*].order_qty:
+        related_fields: [item_cd, qty_unit, pieces_per_box]
+        constraints: ["1 <= order_qty <= 10000", "単位はBOX（箱数）でありPCSへは単位換算APIの入数が必要"]
+        sample_values: [3, 5]
+      $.custom_attr_01:
+        certainty: unconfirmed
+        ja_definition: "予備項目1（用途・業務上の意味は仕様書に記載なし）"
+  erp_post_shipment_result:
+    business_purpose: WMSで出荷確定した実績（送り状番号・確定出荷個数・出荷確定日時）を受注システムへ反映する
+    related_apis: [erp_get_order]

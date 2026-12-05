@@ -1,0 +1,587 @@
+# 「少ない検査で不良品を見つける」シミュレーターの仮定台帳
+entries:
+
+- id: F-001
+  kind: fact
+  author: デモ設計
+  recorded_on: '2026-12-05'
+  statement: 理想の集団検査は、プールに不良品が1個以上含まれるときに陽性を返す。固定した不良数 K の全候補を二値結果で区別するには、最悪時に少なくとも ceil(log2 C(N,K)) 回が必要。
+  evidence:
+  - document: 'Aldridge, Johnson & Scarlett, Group Testing: An Information Theory Perspective'
+    location: §1.1, §1.4 · https://arxiv.org/abs/1902.06002
+
+- id: F-002
+  kind: fact
+  author: デモ設計
+  recorded_on: '2026-12-05'
+  statement: COMP と DD の標準的な復元規則は、誤りのない検査結果を前提とする。
+  evidence:
+  - document: 'Aldridge, Baldassini & Johnson, Group testing algorithms: bounds and simulations'
+    location: §3.1–3.2 · https://arxiv.org/abs/1306.6438
+
+- id: F-003
+  kind: fact
+  author: デモ設計
+  recorded_on: '2026-12-05'
+  statement: 混合検査の感度はプールサイズとプール内の対象数に依存し得る。
+  evidence:
+  - document: Group Testing with Consideration of the Dilution Effect
+    location: §2 · https://doi.org/10.3390/math10030497
+  - document: Cheng, Jaggi & Zhou, Generalized Group Testing
+    location: §1–2 · https://proceedings.mlr.press/v151/cheng22a.html
+
+- id: F-004
+  kind: fact
+  author: デモ設計
+  recorded_on: '2026-12-05'
+  statement: HwangのGeneralized Binary Splittingは、理想検査で残る製品数と不良品数を使って検査するプールを選び、陽性なら不良品を1個特定して次の組を選ぶ。
+  evidence:
+  - document: Hwang, A Method for Detecting All Defective Members in a Population by Group Testing
+    location: https://doi.org/10.1080/01621459.1972.10481257
+
+- id: E-001
+  kind: estimate
+  author: デモ設計
+  recorded_on: '2026-12-05'
+  statement: 日産製品数
+  basis: デモ用の合成値。1日分の検査計画。全品の生産完了後に採取を開始する。
+  low: 1
+  typical: 10000
+  high: 10000
+  unit: 個
+
+- id: E-002
+  kind: estimate
+  author: デモ設計
+  recorded_on: '2026-12-05'
+  statement: 基準不良率
+  basis: デモ用の合成値。通常時は0.1〜1%を想定。端の値は境界条件の確認用。
+  low: 0
+  typical: 0.4
+  high: 100
+  unit: '%'
+
+- id: E-003
+  kind: estimate
+  author: デモ設計
+  recorded_on: '2026-12-05'
+  statement: 設備に許す最大プールサイズ
+  basis: デモ用の合成値。標準設備の容量。高速設備の容量は別の比率で定める。
+  low: 1
+  typical: 24
+  high: 64
+  unit: 個
+
+- id: E-004
+  kind: estimate
+  author: デモ設計
+  recorded_on: '2026-12-05'
+  statement: 比較するプールサイズ
+  basis: デモ用の合成値。設備容量以下で初期の振り分けを設定する。行列の場合は1辺の上限。
+  low: 1
+  typical: 16
+  high: 64
+  unit: 個
+
+- id: E-005
+  kind: estimate
+  author: デモ設計
+  recorded_on: '2026-12-05'
+  statement: 検査設備の台数
+  basis: デモ用の合成値。標準設備と、容量を抑えた高速設備に分ける。標準設備を1台以上置く。
+  low: 1
+  typical: 12
+  high: 32
+  unit: 台
+
+- id: E-006
+  kind: estimate
+  author: デモ設計
+  recorded_on: '2026-12-05'
+  statement: 個別検査の装置時間
+  basis: デモ用の合成値。標準設備でサンプル準備を除いた時間。
+  low: 0.1
+  typical: 2
+  high: 240
+  unit: 分/回
+
+- id: E-007
+  kind: estimate
+  author: デモ設計
+  recorded_on: '2026-12-05'
+  statement: 混合検査の装置時間
+  basis: デモ用の合成値。標準設備でサンプル準備を除いた時間。
+  low: 0.1
+  typical: 3.5
+  high: 240
+  unit: 分/回
+
+- id: E-008
+  kind: estimate
+  author: デモ設計
+  recorded_on: '2026-12-05'
+  statement: 個別検査の装置費用
+  basis: デモ用の合成値。標準設備で作業者の工賃を除いた費用。
+  low: 0
+  typical: 280
+  high: 50000
+  unit: 円/回
+
+- id: E-009
+  kind: estimate
+  author: デモ設計
+  recorded_on: '2026-12-05'
+  statement: 混合検査の装置費用
+  basis: デモ用の合成値。標準設備で作業者の工賃を除いた費用。
+  low: 0
+  typical: 470
+  high: 50000
+  unit: 円/回
+
+- id: E-010
+  kind: estimate
+  author: デモ設計
+  recorded_on: '2026-12-05'
+  statement: 個別検査の感度
+  basis: デモ用の合成値。不良品を陽性とする確率。
+  low: 0
+  typical: 99.5
+  high: 100
+  unit: '%'
+
+- id: E-011
+  kind: estimate
+  author: デモ設計
+  recorded_on: '2026-12-05'
+  statement: 個別検査の特異度
+  basis: デモ用の合成値。良品を陰性とする確率。
+  low: 0
+  typical: 99.8
+  high: 100
+  unit: '%'
+
+- id: E-012
+  kind: estimate
+  author: デモ設計
+  recorded_on: '2026-12-05'
+  statement: 混合検査の基準感度
+  basis: デモ用の合成値。希釈がないときに不良品を含むプールを陽性とする確率。
+  low: 0
+  typical: 99.5
+  high: 100
+  unit: '%'
+
+- id: E-013
+  kind: estimate
+  author: デモ設計
+  recorded_on: '2026-12-05'
+  statement: 混合検査の特異度
+  basis: デモ用の合成値。不良品を含まないプールを陰性とする確率。
+  low: 0
+  typical: 99.5
+  high: 100
+  unit: '%'
+
+- id: E-014
+  kind: estimate
+  author: デモ設計
+  recorded_on: '2026-12-05'
+  statement: 希釈係数
+  basis: デモ用の合成値。交換可能な感度モデルの強さ。製品の実測値に基づく係数ではない。
+  low: 0
+  typical: 0.18
+  high: 3
+  unit: 比率
+
+- id: E-015
+  kind: estimate
+  author: デモ設計
+  recorded_on: '2026-12-05'
+  statement: 予算上限
+  basis: デモ用の合成値。予算を有効にしたときだけ、採取・検査・作業費の合計を制限する。
+  low: 0
+  typical: 4500000
+  high: 1000000000
+  unit: 円/日
+
+- id: E-016
+  kind: estimate
+  author: デモ設計
+  recorded_on: '2026-12-05'
+  statement: 1日あたりの見逃しリスク上限
+  basis: デモ用の合成値。不良品を1個以上陰性判定する日が発生する確率に設定する上限。
+  low: 0
+  typical: 15
+  high: 100
+  unit: '%'
+
+- id: E-017
+  kind: estimate
+  author: デモ設計
+  recorded_on: '2026-12-05'
+  statement: 最大許容の未確定割合
+  basis: デモ用の合成値。シミュレーション内での1日ごとの未確定割合の最大値に適用する。
+  low: 0
+  typical: 0
+  high: 100
+  unit: '%'
+
+- id: E-018
+  kind: estimate
+  author: デモ設計
+  recorded_on: '2026-12-05'
+  statement: モンテカルロ試行数
+  basis: デモ用の合成値。同じ運用条件で乱数シードの異なる日を比較する。
+  low: 8
+  typical: 32
+  high: 192
+  unit: 日
+
+- id: E-019
+  kind: estimate
+  author: デモ設計
+  recorded_on: '2026-12-05'
+  statement: 再現用の乱数シード
+  basis: デモ用の合成値。製造と検査結果を再現する起点。
+  low: 0
+  typical: 1205
+  high: 4294967295
+  unit: 整数
+
+- id: E-020
+  kind: estimate
+  author: デモ設計
+  recorded_on: '2026-12-05'
+  statement: 製造ライン数
+  basis: デモ用の合成値。製品をラインにできるだけ均等に配分する。
+  low: 1
+  typical: 4
+  high: 6
+  unit: 本
+
+- id: E-021
+  kind: estimate
+  author: デモ設計
+  recorded_on: '2026-12-05'
+  statement: ラインあたりのロット数
+  basis: デモ用の合成値。ライン内で製品をロットにできるだけ均等に配分する。
+  low: 1
+  typical: 5
+  high: 8
+  unit: 個
+
+- id: E-022
+  kind: estimate
+  author: デモ設計
+  recorded_on: '2026-12-05'
+  statement: ライン集中の不良率倍率
+  basis: デモ用の合成値。試行ごとに選ぶ1ラインの基準不良率に掛ける。
+  low: 1
+  typical: 5
+  high: 20
+  unit: 倍
+
+- id: E-023
+  kind: estimate
+  author: デモ設計
+  recorded_on: '2026-12-05'
+  statement: ロット集中の不良率倍率
+  basis: デモ用の合成値。試行ごとに選ぶ1ロットの基準不良率に掛ける。
+  low: 1
+  typical: 12
+  high: 30
+  unit: 倍
+
+- id: E-024
+  kind: estimate
+  author: デモ設計
+  recorded_on: '2026-12-05'
+  statement: 設備異常時の不良率倍率
+  basis: デモ用の合成値。異常日に選ぶ1ロットの基準不良率に掛ける。
+  low: 1
+  typical: 45
+  high: 100
+  unit: 倍
+
+- id: E-025
+  kind: estimate
+  author: デモ設計
+  recorded_on: '2026-12-05'
+  statement: 設備異常の発生確率
+  basis: デモ用の合成値。設備異常モデルで1日に異常が起きる確率。
+  low: 0
+  typical: 75
+  high: 100
+  unit: '%'
+
+- id: E-026
+  kind: estimate
+  author: デモ設計
+  recorded_on: '2026-12-05'
+  statement: 製品別事前確率の倍率幅
+  basis: デモ用の合成値。ラインごとの線形な倍率と、個体ごとの一様な倍率に使う中心1からの幅。倍率を掛けて0〜1に収める。
+  low: 0
+  typical: 0.55
+  high: 0.95
+  unit: 比率
+
+- id: E-027
+  kind: estimate
+  author: デモ設計
+  recorded_on: '2026-12-05'
+  statement: 高速設備の台数割合
+  basis: デモ用の合成値。全台数に掛けて切り捨てる。
+  low: 0
+  typical: 0.5
+  high: 0.9
+  unit: 比率
+
+- id: E-028
+  kind: estimate
+  author: デモ設計
+  recorded_on: '2026-12-05'
+  statement: 高速設備の容量倍率
+  basis: デモ用の合成値。標準設備の容量に掛けて切り捨てる。下限は1個。
+  low: 0.1
+  typical: 0.5
+  high: 1
+  unit: 比率
+
+- id: E-029
+  kind: estimate
+  author: デモ設計
+  recorded_on: '2026-12-05'
+  statement: 高速設備の時間倍率
+  basis: デモ用の合成値。装置時間に掛ける。
+  low: 0.1
+  typical: 0.55
+  high: 1
+  unit: 倍
+
+- id: E-030
+  kind: estimate
+  author: デモ設計
+  recorded_on: '2026-12-05'
+  statement: 高速設備の費用倍率
+  basis: デモ用の合成値。装置費用に掛ける。
+  low: 1
+  typical: 1.2
+  high: 5
+  unit: 倍
+
+- id: E-031
+  kind: estimate
+  author: デモ設計
+  recorded_on: '2026-12-05'
+  statement: 採取と保管の工数
+  basis: デモ用の合成値。検査室で1製品から混合用と再検査用の分取液を確保する。
+  low: 0
+  typical: 0.12
+  high: 1
+  unit: 人分/製品
+
+- id: E-032
+  kind: estimate
+  author: デモ設計
+  recorded_on: '2026-12-05'
+  statement: 混合準備の工数
+  basis: デモ用の合成値。混合する分取液ごとの計量・投入工数。
+  low: 0
+  typical: 0.035
+  high: 1
+  unit: 人分/分取
+
+- id: E-033
+  kind: estimate
+  author: デモ設計
+  recorded_on: '2026-12-05'
+  statement: 再分取の工数
+  basis: デモ用の合成値。検査結果後に保管試料を出して再分取する工数。同一プールの反復測定にも加算する。
+  low: 0
+  typical: 0.06
+  high: 1
+  unit: 人分/分取
+
+- id: E-034
+  kind: estimate
+  author: デモ設計
+  recorded_on: '2026-12-05'
+  statement: 工賃
+  basis: デモ用の合成値。採取・混合・再分取の工数に共通で適用する。
+  low: 0
+  typical: 45
+  high: 500
+  unit: 円/人分
+
+- id: E-035
+  kind: estimate
+  author: デモ設計
+  recorded_on: '2026-12-05'
+  statement: 採取班の人数
+  basis: デモ用の合成値。採取工数を均等分担すると仮定する。測定に付随する作業は各装置が占有される時間に含める。
+  low: 1
+  typical: 8
+  high: 32
+  unit: 人
+
+- id: E-036
+  kind: estimate
+  author: デモ設計
+  recorded_on: '2026-12-05'
+  statement: ランダム行列の割り当て回数
+  basis: デモ用の合成値。製品を並べ替えて分割する操作の回数。各回で各製品が1群に入る。
+  low: 1
+  typical: 3
+  high: 5
+  unit: 回/製品
+
+- id: E-037
+  kind: estimate
+  author: デモ設計
+  recorded_on: '2026-12-05'
+  statement: リスク上限の片側信頼水準
+  basis: デモ用の合成値。二項分布を反転して、方式ごとの推定上限を求める。
+  low: 90
+  typical: 95
+  high: 99
+  unit: '%'
+
+- id: E-038
+  kind: estimate
+  author: デモ設計
+  recorded_on: '2026-12-05'
+  statement: 設備異常プリセットの比較プール
+  basis: デモ用の合成値。異常日モデルで比較するプールサイズ。
+  low: 1
+  typical: 12
+  high: 64
+  unit: 個
+
+- id: E-039
+  kind: estimate
+  author: デモ設計
+  recorded_on: '2026-12-05'
+  statement: 希釈プリセットの係数
+  basis: デモ用の合成値。大きなプールの感度低下が目立つ仮想条件。
+  low: 0
+  typical: 0.8
+  high: 3
+  unit: 比率
+
+- id: E-040
+  kind: estimate
+  author: デモ設計
+  recorded_on: '2026-12-05'
+  statement: 希釈プリセットの比較プール
+  basis: デモ用の合成値。大きなプールで希釈を観察する。
+  low: 1
+  typical: 24
+  high: 64
+  unit: 個
+
+- id: E-041
+  kind: estimate
+  author: デモ設計
+  recorded_on: '2026-12-05'
+  statement: 高速検査プリセットの設備台数
+  basis: デモ用の合成値。検査設備を増設した仮想条件。
+  low: 1
+  typical: 28
+  high: 32
+  unit: 台
+
+- id: E-042
+  kind: estimate
+  author: デモ設計
+  recorded_on: '2026-12-05'
+  statement: 高速検査プリセットの個別装置時間
+  basis: デモ用の合成値。標準設備の個別検査が速い条件で待ち時間を比べる。
+  low: 0.1
+  typical: 0.8
+  high: 240
+  unit: 分/回
+
+- id: E-043
+  kind: estimate
+  author: デモ設計
+  recorded_on: '2026-12-05'
+  statement: 品質重視プリセットの見逃し上限
+  basis: デモ用の合成値。厳しい見逃し制約の例。実際の品質基準には対応しない。
+  low: 0
+  typical: 6
+  high: 100
+  unit: '%'
+
+- id: E-044
+  kind: estimate
+  author: デモ設計
+  recorded_on: '2026-12-05'
+  statement: 品質重視プリセットの希釈係数
+  basis: デモ用の合成値。混合の影響が残る仮定。
+  low: 0
+  typical: 0.35
+  high: 3
+  unit: 比率
+
+- id: E-045
+  kind: estimate
+  author: デモ設計
+  recorded_on: '2026-12-05'
+  statement: 品質重視プリセットの試行数
+  basis: デモ用の合成値。少ないゼロ観測で結論を出さないよう試行数を増やす。
+  low: 8
+  typical: 96
+  high: 192
+  unit: 日
+
+- id: E-046
+  kind: estimate
+  author: デモ設計
+  recorded_on: '2026-12-05'
+  statement: 品質重視プリセットの反復測定数
+  basis: デモ用の合成値。過半数で判定する奇数回の測定。理想検査は常に1回。
+  low: 1
+  typical: 3
+  high: 5
+  unit: 回/判定
+
+- id: Q-001
+  kind: question
+  author: デモ設計
+  recorded_on: '2026-12-05'
+  statement: 対象物質の混合時の応答と試料間の誤差相関は未確認。
+  contact: 実際の工程を設計する場合の検査法開発担当
+  question: 試料のサイズ、濃度、交差反応、反復測定間の誤差依存性はどうなるか。
+  fallback: 架空の信号応答と条件付き独立の測定を使い、教育用に比較する。
+
+- id: Q-002
+  kind: question
+  author: デモ設計
+  recorded_on: '2026-12-05'
+  statement: 試料の採取偏り、ロット内相関、試料保管中の劣化は未確認。
+  contact: 実際の工程を設計する場合の製造・品質担当
+  question: 採取位置、保管時間、設備ロット間の変動は測定結果にどう影響するか。
+  fallback: 条件付き独立の不良発生と、保管した試料の再利用が可能と仮定する。
+
+- id: D-001
+  kind: decision
+  author: デモ設計
+  recorded_on: '2026-12-05'
+  statement: 検査案は見逃しリスクの片側推定上限・未確定割合・予算を満たす候補から、平均費用または平均時間で選ぶ。
+  depends_on:
+  - E-015
+  - E-016
+  - E-017
+  - E-037
+  - Q-001
+  - Q-002
+
+- id: D-002
+  kind: decision
+  author: デモ設計
+  recorded_on: '2026-12-05'
+  statement: 既知数の比較では入力した個数を全方式の合成日で固定し、Hwang法の既知数版の判定に使う。未知数版は基準不良率で大きさを選び、判定には理想検査の結果を使う。
+  depends_on:
+  - F-004
+  - E-002
+  - E-003

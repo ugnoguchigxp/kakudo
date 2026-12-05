@@ -1,0 +1,235 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="100秒間の疑似閲覧を再生し、HyperLogLogの推定誤差と集計データ量を比べるデモ。">
+  <title>閲覧数の推定演算 | Kakudo</title>
+  <link rel="stylesheet" href="../shared/demo-layout.css">
+  <link rel="stylesheet" href="styles.css">
+  <script defer src="../shared/demo-navigation.js"></script>
+  <script defer src="../shared/calculation-help.js"></script>
+  <script defer src="engine.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <header class="demo-header">
+    <div class="demo-shell demo-header-inner">
+      <span class="demo-brand">Kakudo</span>
+      <calculation-help>
+        <template>
+          <p id="help-summary">HyperLogLogは、ハッシュから得たランクの最大値を1,024個のレジスタに記録し、ユニーク数を推定します。レジスタは1バイトずつの記録欄です。</p>
+          <div class="method-grid">
+            <section class="method">
+              <h3>ハッシュから行き先とランクを決める</h3>
+              <dl>
+                <dt>行き先</dt>
+                <dd>SHA-256の先頭64ビットを使います。最初の10ビットを整数として読み、0〜1,023番のレジスタを1つ選びます。</dd>
+                <dt>ランク</dt>
+                <dd>続く54ビットの先頭に0が何個並ぶかを数え、1を足します。</dd>
+                <dt>ID 0の例</dt>
+                <dd><code>0011011101</code> は221番を指します。その後ろは <code>0001…</code> で始まるので、0が3個、ランクは4です。</dd>
+              </dl>
+            </section>
+            <section class="method">
+              <h3>各レジスタに最大値を保存する</h3>
+              <p>再閲覧のたびに同じIDは同じ場所に同じランクを渡します。たとえば221番に4が入っているとき、もう一度4を受け取っても、更新式は <code>max(4, 4) = 4</code> です。これで再閲覧の重複を吸収します。別IDも221番を選ぶことがあり、ランク6が届けば <code>max(4, 6) = 6</code> になります。</p>
+            </section>
+            <section class="method">
+              <h3>長い0の並びからユニーク数を推定する</h3>
+              <dl>
+                <dt>確率</dt>
+                <dd>ハッシュのビットが均等に出るとすると、先頭の0が2個以上続く確率は1/4、3個以上の確率は1/8です。異なるIDが増えるほど、まれな長い並びが見つかりやすくなります。</dd>
+                <dt>集約</dt>
+                <dd>1,024個の最大ランクをそれぞれ2のべき乗に変換し、調和平均にレジスタ数と補正係数を掛けます。調和平均を使うと、一つの極端に大きな値の影響を抑えられます。</dd>
+                <dt>少数件</dt>
+                <dd>推定値が小さく空のレジスタが残っている間は、空きの数を使って推定します。同じ欄に複数のIDが入る確率も計算に含めます。</dd>
+              </dl>
+            </section>
+            <section class="method">
+              <h3>時間と再閲覧</h3>
+              <p>毎秒2,999件の疑似閲覧を増やし、1つのIDにつき5回ずつ割り当てます。「同じIDで100回」で最初のIDの閲覧を100回加えます。介入がまだの場合は50秒で自動実行し、介入分を含めて100秒で30万PVに達します。</p>
+            </section>
+            <section class="method">
+              <h3>正確なユニーク数</h3>
+              <p>閲覧ごとにIDを集合へ入れ、重複を取り除いたIDの数を数えます。保存するIDは1つ16バイトで計算します。</p>
+            </section>
+            <section class="method">
+              <h3>相対誤差とデータ量</h3>
+              <p>相対誤差は推定値と正確値の差の絶対値を正確値で割った割合です。保存するIDの合計バイト数と、1レジスタ1バイトの配列を比べます。</p>
+            </section>
+          </div>
+          <p class="scope"><a href="https://algo.inria.fr/flajolet/Publications/FlFuGaMe07.pdf">HyperLogLogの原論文</a></p>
+        </template>
+      </calculation-help>
+      <details class="demo-nav" data-demo="hyperloglog">
+        <summary>デモ一覧</summary>
+        <nav aria-label="デモ一覧">
+          <p>デモ一覧を読み込めない場合は、ファイル一式を確認して開き直してください。</p>
+        </nav>
+      </details>
+    </div>
+  </header>
+
+  <main class="demo-shell dashboard">
+    <header class="demo-intro">
+      <h1 class="demo-title">閲覧数の推定演算</h1>
+      <p class="demo-description">ユニーク閲覧数の集計デモ</p>
+    </header>
+
+    <div class="playback-controls">
+      <div class="actions" role="group" aria-label="疑似閲覧の再生操作">
+        <button type="button" id="play" class="primary-action">再生</button>
+        <button type="button" id="repeat" disabled>同じIDで100回</button>
+        <button type="button" id="reset" class="reset-action">リセット</button>
+      </div>
+      <p class="elapsed" role="timer" aria-live="off"><span>経過時間</span> <strong id="elapsed">0.0</strong> / 100 秒</p>
+    </div>
+    <p id="error" class="notice" role="alert" hidden></p>
+    <p id="status" class="sr-only" role="status"></p>
+    <noscript><p class="notice">再生するにはJavaScriptを有効にしてください。</p></noscript>
+
+    <dl class="metrics" aria-label="閲覧数と推定誤差">
+      <div class="metric">
+        <dt>総閲覧数（PV）</dt>
+        <dd id="page-views">0</dd>
+      </div>
+      <div class="metric">
+        <dt>正確なユニーク数</dt>
+        <dd id="exact-unique">0</dd>
+      </div>
+      <div class="metric">
+        <dt>推定ユニーク数</dt>
+        <dd id="estimated-unique">0</dd>
+      </div>
+      <div class="metric">
+        <dt>相対誤差</dt>
+        <dd id="relative-error">—</dd>
+        <dd id="difference" class="metric-detail">正確値との差 —</dd>
+      </div>
+    </dl>
+
+    <section class="register-monitor" aria-labelledby="register-monitor-title">
+      <header class="timeline-heading">
+        <h2 id="register-monitor-title">レジスタの更新</h2>
+        <p id="register-activity" class="register-activity">直近の集計　新規ID 0件・更新 0個</p>
+      </header>
+      <div id="register-map" class="register-map" role="img"
+        aria-label="32×32のレジスタ。左上の0番から右下の1,023番まで、行ごとに並びます。"></div>
+      <ul class="register-legend" aria-label="レジスタの凡例">
+        <li class="register-key-empty">空き</li>
+        <li class="register-key-rank">ランク 低 → 高</li>
+        <li class="register-key-updated">直近の更新</li>
+        <li class="register-key-example">表示中の例</li>
+      </ul>
+      <p id="register-ready" class="register-ready">再生すると、レジスタの値を上げたIDと推定値の前後を表示します。</p>
+      <div id="register-example" class="register-example" hidden>
+        <header class="example-heading">
+          <h3>更新例</h3>
+          <span id="register-example-time"></span>
+        </header>
+        <p id="register-example-id" class="register-example-id"></p>
+        <dl class="register-calculation">
+          <div>
+            <dt>最大ランクの更新</dt>
+            <dd><code id="register-example-max"></code></dd>
+          </div>
+          <div>
+            <dt id="register-estimator-label">推定に使う値</dt>
+            <dd id="register-estimator-input"></dd>
+          </div>
+          <div>
+            <dt>推定ユニーク数（小数表示）</dt>
+            <dd id="register-example-estimate"></dd>
+          </div>
+        </dl>
+        <p id="register-estimator-rule" class="register-estimator-rule"></p>
+      </div>
+    </section>
+
+    <section class="timeline" aria-labelledby="timeline-title">
+      <header class="timeline-heading">
+        <h2 id="timeline-title">閲覧数の推移</h2>
+        <p id="intervention-note" class="intervention-note">50秒で自動介入</p>
+      </header>
+      <ul class="chart-key" aria-label="凡例">
+        <li class="key-pv">総閲覧数（PV）</li>
+        <li class="key-exact">正確なユニーク数</li>
+        <li class="key-estimated">推定ユニーク数</li>
+      </ul>
+      <div class="plot">
+        <div class="plot-y" aria-hidden="true"><span>300,000</span><span>150,000</span><span>0</span></div>
+        <svg id="timeline-chart" class="plot-chart" viewBox="0 0 1000 240" preserveAspectRatio="none"
+          role="img" aria-labelledby="chart-title chart-description">
+          <title id="chart-title">閲覧数とユニーク数の時系列</title>
+          <desc id="chart-description">横軸は0秒から100秒、縦軸は0件から30万件。縦の破線は100回の再閲覧を追加した時点です。</desc>
+          <path class="plot-grid" vector-effect="non-scaling-stroke" d="M0 0H1000 M0 120H1000 M0 240H1000 M0 0V240 M250 0V240 M500 0V240 M750 0V240 M1000 0V240"/>
+          <polyline id="series-pv" class="series-pv" vector-effect="non-scaling-stroke"/>
+          <polyline id="series-exact" class="series-exact" vector-effect="non-scaling-stroke"/>
+          <polyline id="series-estimated" class="series-estimated" vector-effect="non-scaling-stroke"/>
+          <line id="intervention-line" class="intervention-line" x1="0" x2="0" y1="0" y2="240"
+            vector-effect="non-scaling-stroke" visibility="hidden"/>
+        </svg>
+        <div class="plot-x" aria-hidden="true"><span>0秒</span><span>25秒</span><span>50秒</span><span>75秒</span><span>100秒</span></div>
+      </div>
+      <section class="register-explanation" aria-labelledby="register-title">
+        <h3 id="register-title">同じIDを100回追加すると</h3>
+        <p>ハッシュの先頭10ビットでレジスタを選び、後続ビットの先頭に並ぶ0の個数＋1をランクとします。同じIDは毎回同じランクを同じ場所に渡し、各レジスタには最大値が残ります。</p>
+        <dl id="register-trace" class="register-trace" aria-label="介入時のレジスタと推定値" hidden>
+          <div>
+            <dt id="trace-id"></dt>
+            <dd><code id="trace-address"></code> <span id="trace-register"></span></dd>
+          </div>
+          <div>
+            <dt>後続ビットの先頭とランク</dt>
+            <dd><code id="trace-prefix"></code> <span id="trace-rank"></span></dd>
+          </div>
+          <div>
+            <dt>レジスタに保存する最大値</dt>
+            <dd><code id="trace-update"></code></dd>
+          </div>
+          <div>
+            <dt>介入時の推定ユニーク数</dt>
+            <dd id="trace-estimate"></dd>
+          </div>
+        </dl>
+      </section>
+    </section>
+
+    <section class="comparison" aria-labelledby="comparison-title">
+      <h2 id="comparison-title">集計データ量</h2>
+      <div class="comparison-grid">
+        <dl class="methods">
+          <div class="method">
+            <dt>HyperLogLogなし</dt>
+            <dd>
+              <div>
+                <strong id="exact-bytes">0 B</strong>
+                <span id="exact-breakdown"></span>
+              </div>
+              <div class="bar-track" aria-hidden="true"><div id="exact-bar" class="bar"></div></div>
+            </dd>
+          </div>
+          <div class="method">
+            <dt>HyperLogLogあり</dt>
+            <dd>
+              <div>
+                <strong id="hll-bytes">—</strong>
+                <span id="hll-breakdown"></span>
+              </div>
+              <div class="bar-track" aria-hidden="true"><div id="hll-bar" class="bar hll-bar"></div></div>
+            </dd>
+          </div>
+        </dl>
+        <dl class="byte-change">
+          <div>
+            <dt id="byte-change-label">削減率</dt>
+            <dd id="byte-change">—</dd>
+          </div>
+        </dl>
+      </div>
+      <p class="comparison-note">保存するIDとレジスタのバイト数を比較</p>
+    </section>
+  </main>
+</body>
+</html>

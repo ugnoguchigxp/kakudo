@@ -1,0 +1,9 @@
+system_id: system_c_tms
+name: CarrierDispatch TMS (配送・運送管理システム)
+version: "1.0.0"
+default_timezone: UTC
+default_currency: JPY
+apis:
+  tms_create_dispatch:
+    business_purpose: 受注情報(A)と配送サービス変換ルールから配送予約を登録し、送り状番号と概算運賃を発行する
+    related_apis: [tms_get_tracking, tms_list_carriers, tms_get_freight_quote]

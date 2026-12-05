@@ -1,0 +1,384 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="工場と製品の構成が全社不良率をどう動かすかを分解し、移管や改善投資を試算するKakudoのデモ。">
+  <title>製造品質のKPI分析 | Kakudo</title>
+  <link rel="stylesheet" href="../shared/demo-layout.css">
+  <link rel="stylesheet" href="styles.css">
+  <script defer src="../shared/demo-navigation.js"></script>
+  <script defer src="../shared/calculation-help.js"></script>
+  <script defer src="ledger-data.js"></script>
+  <script defer src="data.js"></script>
+  <script defer src="analysis.js"></script>
+  <script defer src="causal.js"></script>
+  <script defer src="planning.js"></script>
+  <script defer src="../disaster-response/highs-runtime.js"></script>
+  <script defer src="optimizer.js"></script>
+  <script defer src="charts.js"></script>
+  <script defer src="view.js"></script>
+  <script defer src="dashboard.js"></script>
+  <script defer src="decision-view.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <header class="demo-header">
+    <div class="demo-shell demo-header-inner">
+      <span class="demo-brand">Kakudo</span>
+      <calculation-help>
+        <template>
+          <p id="help-summary">合成の生産実績から、不良率が変わった理由と、改善施策を実施した場合の結果を調べます。</p>
+          <div class="method-grid">
+            <section class="method">
+              <h3>不良率と生産構成の分解</h3>
+              <p>工場と製品ごとの不良率を生産数量で重み付けします。構成をそろえた不良率を比較し、Kitagawa分解で実績の変化を区分内の率と生産構成の寄与に分けます。</p>
+            </section>
+            <section class="method">
+              <h3>生産配分と施策の効果</h3>
+              <p>需要、工場の能力、品質目標、予算を満たす生産配分を求めます。施策評価では因果の関係を仮定した合成データを使い、単純比較と調整後の効果を比べます。</p>
+            </section>
+          </div>
+          <p class="scope"><a href="ledger.yaml">仮定台帳を開く（YAML）</a></p>
+        </template>
+      </calculation-help>
+      <details class="demo-nav" data-demo="quality-decomposition">
+        <summary>デモ一覧</summary>
+        <nav aria-label="デモ一覧">
+          <p>デモ一覧を読み込めない場合は、ファイル一式を確認して開き直してください。</p>
+        </nav>
+      </details>
+    </div>
+  </header>
+
+  <main class="demo-shell">
+    <header class="demo-intro intro">
+      <div>
+        <h1 class="demo-title">製造品質のKPI分析</h1>
+        <p class="demo-description">全社不良率を動かした要因を調べ、生産移管と品質改善の組み合わせを比べます。</p>
+      </div>
+      <p class="data-basis"><span>架空の生産実績</span><strong id="dataset-label"></strong></p>
+    </header>
+    <noscript><p class="notice">このデモの計算にはJavaScriptが必要です。</p></noscript>
+    <nav class="sections" aria-label="このデモの項目">
+      <a href="#analysis">実績と要因</a>
+      <a href="#planning">施策と配分</a>
+      <a href="#causal">因果推論</a>
+      <a href="#assumptions">仮定台帳</a>
+    </nav>
+    <section class="panel configuration" aria-label="分析条件">
+      <label>プリセット <select id="preset"></select></label>
+      <label>生産モデル <select id="model"></select></label>
+      <label>比較する期間 <select id="period"></select></label>
+      <p id="preset-description" class="configuration-note"></p>
+    </section>
+
+    <section id="analysis" class="section" aria-labelledby="analysis-title">
+      <div class="section-heading">
+        <h2 id="analysis-title">実績と変動要因</h2>
+        <span class="period-label" id="period-label"></span>
+      </div>
+      <div class="metrics">
+        <article class="metric actual">
+          <h3 id="observed-title">全社の実績不良率</h3>
+          <p class="metric-values"><span id="observed-before"></span><span class="arrow" aria-hidden="true">→</span><strong id="observed-after"></strong></p>
+          <p class="metric-caption"><span id="observed-delta" class="pill"></span><span id="observed-count"></span></p>
+        </article>
+        <article class="metric adjusted">
+          <h3>生産構成をそろえた不良率</h3>
+          <p class="metric-values"><span id="standard-before"></span><span class="arrow" aria-hidden="true">→</span><strong id="standard-after"></strong></p>
+          <p class="metric-caption"><span id="standard-delta" class="pill"></span><span id="standard-caption"></span></p>
+        </article>
+      </div>
+      <div class="finding" id="finding">
+        <div class="finding-copy" role="status">
+          <div class="finding-heading"><h3 id="finding-title"></h3><span class="pill" id="reversal-label"></span></div>
+          <p id="reversal-text"></p>
+          <p id="mix-evidence"></p>
+        </div>
+        <div class="finding-links">
+          <a class="small" href="#group-title">集計の内訳を見る</a>
+          <a class="primary decision-link" href="#planning-title">費用と品質を比べる</a>
+        </div>
+      </div>
+
+      <div class="panel scope-bar">
+        <div aria-label="分析の対象" id="scope-path"></div>
+        <label>集計階層・分解軸 <select id="group-axis">
+          <option value="factory">工場</option>
+          <option value="product">製品</option>
+          <option value="line">製造ライン</option>
+          <option value="joint">工場 × 製品</option>
+        </select></label>
+      </div>
+
+      <div class="two-columns">
+        <article class="panel chart-card">
+          <div class="panel-heading trend-heading">
+            <h3>24か月の生産実績</h3>
+            <label>表示指標 <select id="trend-metric">
+              <option value="rate">不良率</option>
+              <option value="volume">生産数量</option>
+            </select></label>
+          </div>
+          <p id="trend-summary" class="muted small"></p>
+          <canvas id="trend-chart" class="chart" role="img" aria-label="月ごとの実績不良率"></canvas>
+          <details class="subdetails">
+            <summary>月別の生産数量と不良数</summary>
+            <div class="scroll-table" tabindex="0" role="region" aria-label="月別の生産数量と不良数">
+              <table>
+                <thead><tr><th scope="col">月</th><th scope="col">生産数量</th><th scope="col">不良数</th><th scope="col">不良率</th></tr></thead>
+                <tbody id="trend-rows"></tbody>
+              </table>
+            </div>
+          </details>
+        </article>
+        <article class="panel chart-card">
+          <h3>不良率を動かした要因</h3>
+          <p id="waterfall-summary" class="muted small"></p>
+          <canvas id="waterfall-chart" class="chart" role="img" aria-label="Kitagawa分解のウォーターフォール"></canvas>
+          <p id="decomposition-note" class="muted small"></p>
+        </article>
+      </div>
+
+      <article class="panel section-panel" aria-labelledby="group-title">
+        <div class="panel-heading">
+          <div><h3 id="group-title" tabindex="-1">集計別の不良率と生産構成</h3><p id="group-caption" class="muted small"></p></div>
+          <p class="legend small"><span class="key before"></span>比較前 <span class="key after"></span>比較後</p>
+        </div>
+        <div class="scroll-table group-table" tabindex="0" role="region" aria-labelledby="group-title">
+          <table>
+            <thead><tr><th scope="col">集計グループ</th><th scope="col">不良率（前 → 後）</th><th scope="col">生産数量（前 → 後）</th><th scope="col">生産構成比</th><th scope="col">率の寄与</th><th scope="col">構成の寄与</th></tr></thead>
+            <tbody id="group-rows"></tbody>
+          </table>
+        </div>
+        <p id="quality-note" class="muted small table-note"></p>
+        <details class="subdetails">
+          <summary>別の集計階層での逆転を見る</summary>
+          <ul id="scan-results"></ul>
+        </details>
+      </article>
+
+      <div class="two-columns standards-layout">
+        <article class="panel section-panel" aria-labelledby="standard-title">
+          <h3 id="standard-title">生産構成をそろえて比較</h3>
+          <div class="standard-controls">
+            <label>基準構成 <select id="reference">
+              <option value="before">比較前の構成</option>
+              <option value="after">比較後の構成</option>
+              <option value="pooled">両期間を合算した構成</option>
+            </select></label>
+            <label class="check"><input type="checkbox" id="common-only">両期間に実績がある区分だけを使う</label>
+          </div>
+          <p id="standard-warning" class="notice small" role="status" hidden></p>
+          <div class="scroll-table" tabindex="0" role="region" aria-labelledby="standard-title">
+            <table>
+              <thead><tr><th scope="col">基準構成</th><th scope="col">比較前</th><th scope="col">比較後</th><th scope="col">差</th></tr></thead>
+              <tbody id="standard-rows"></tbody>
+            </table>
+          </div>
+        </article>
+        <article class="panel section-panel" id="ranking-panel" aria-labelledby="ranking-title" hidden>
+          <h3 id="ranking-title">同じ製品構成で工場を比較</h3>
+          <p id="ranking-note" class="muted small"></p>
+          <div class="scroll-table" tabindex="0" role="region" aria-labelledby="ranking-title">
+            <table>
+              <thead><tr><th scope="col">比較後</th><th scope="col">名古屋</th><th scope="col">バクニン</th></tr></thead>
+              <tbody id="ranking-rows"></tbody>
+            </table>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <section id="planning" class="section" aria-labelledby="planning-title">
+      <div class="section-heading">
+        <div><h2 id="planning-title" tabindex="-1">費用と品質で施策を選ぶ</h2><p id="plan-basis" class="muted small"></p></div>
+        <a class="small" href="#assumptions">品質目標と予算を変更</a>
+      </div>
+      <article class="panel section-panel">
+        <div class="panel-heading">
+          <div><h3 id="actions-title">同じ需要で4案を比較</h3><p id="action-basis" class="muted small"></p></div>
+          <div class="panel-links small">
+            <a href="#scenario-controls">移管・改善の条件を変える</a>
+            <a href="#optimizer-title">全社の生産配分を見直す</a>
+          </div>
+        </div>
+        <p id="plan-recommendation" class="decision-line small" role="status"></p>
+        <div class="scroll-table action-table" tabindex="0" role="region" aria-labelledby="actions-title">
+          <table>
+            <thead><tr><th scope="col">検討する施策</th><th scope="col">月間総費用</th><th scope="col">不良率</th><th scope="col">期待不良数</th></tr></thead>
+            <tbody id="action-rows"></tbody>
+          </table>
+        </div>
+        <div class="selected-action small" role="status">
+          <p id="chosen-action"></p>
+          <p id="chosen-costs" class="muted" hidden></p>
+        </div>
+      </article>
+      <div class="planning-layout">
+        <article class="panel section-panel">
+          <h3 id="scenario-controls" tabindex="-1">移管・品質改善・需要を調整</h3>
+          <div class="route-controls">
+            <label>移管する製品 <select id="plan-product"></select></label>
+            <div class="route-pair">
+              <label>移管元 <select id="plan-source"></select></label>
+              <label>移管先 <select id="plan-destination"></select></label>
+            </div>
+            <label class="range-label"><span>移管元の生産に対する移管割合</span><output for="transfer" id="transfer-output"></output>
+              <input type="range" id="transfer" min="0" max="100" step="1" value="25" aria-describedby="transfer-guidance"></label>
+            <label class="range-label"><span>移管先全体の不良リスク低減率</span><output for="improvement" id="improvement-output"></output>
+              <input type="range" id="improvement" min="0" max="100" step="1"></label>
+            <label class="range-label"><span>精密製品の需要構成の変化</span><output for="demand-change" id="demand-output"></output>
+              <input type="range" id="demand-change" min="-40" max="60" step="1" value="0"></label>
+          </div>
+          <div id="action-result" class="notice small" role="status">
+            <p>入力した条件で移管と品質改善を行う場合の期待不良率 <strong id="forecast-rate"></strong></p>
+            <p id="action-outcome"></p>
+          </div>
+          <p id="transfer-guidance" class="muted small"></p>
+          <button type="button" id="fit-transfer" class="secondary" hidden>条件内の移管割合に合わせる</button>
+        </article>
+        <article class="panel chart-card">
+          <h3>移管量と全社の不良率</h3>
+          <p id="boundary-summary" class="muted small"></p>
+          <canvas id="transfer-chart" class="chart" role="img" aria-label="移管割合と全社の期待不良率"></canvas>
+          <p id="quality-needed" class="decision-line small"></p>
+        </article>
+      </div>
+
+      <div class="two-columns">
+        <article class="panel section-panel">
+          <h3 id="destinations-title">移管先ごとの許容範囲</h3>
+          <p class="muted small">選んだ製品と移管元を固定した場合。割合は移管元の対象製品の生産数に対する値です。</p>
+          <div class="scroll-table" tabindex="0" role="region" aria-labelledby="destinations-title">
+            <table>
+              <thead><tr><th scope="col">移管先</th><th scope="col">設備・数量</th><th scope="col">元の計画以下</th><th scope="col">品質目標内</th></tr></thead>
+              <tbody id="destination-rows"></tbody>
+            </table>
+          </div>
+        </article>
+        <article class="panel chart-card">
+          <h3>許容できる需要構成</h3>
+          <p id="demand-boundary-note" class="muted small"></p>
+          <canvas id="demand-chart" class="chart compact" role="img" aria-label="精密製品の需要比と全社の期待不良率"></canvas>
+        </article>
+      </div>
+
+      <article class="panel section-panel">
+        <h3>不良品を多く減らせる改善対象</h3>
+        <p class="muted small">選択中の配分で、対象の不良リスクをさらに10%下げた場合の月間効果です。</p>
+        <div id="priorities" class="two-columns priorities"></div>
+      </article>
+
+      <article class="panel section-panel" aria-labelledby="optimizer-title">
+        <div class="panel-heading">
+          <div><h3 id="optimizer-title" tabindex="-1">全社の生産配分を見直す</h3><p id="optimizer-basis" class="muted small"></p></div>
+          <button type="button" id="optimize" class="primary">配分案を計算</button>
+        </div>
+        <p class="muted small">同じ需要に対して、全工場から移管先・移管量・改善を行う工場を選び直します。改善効果は台帳の値を使います。</p>
+        <p id="optimization-status" class="muted small" role="status"></p>
+        <div id="optimization-results" hidden>
+          <p id="optimization-reference" class="muted small table-note"></p>
+          <div class="scroll-table" tabindex="0" role="region" aria-labelledby="optimizer-title">
+            <table>
+              <thead><tr><th scope="col">配分案</th><th scope="col">月間総費用</th><th scope="col">期待不良率</th><th scope="col">月間の期待不良数</th><th scope="col">移管数量</th><th scope="col">改善投資</th><th scope="col">求解状態</th></tr></thead>
+              <tbody id="optimization-rows"></tbody>
+            </table>
+          </div>
+          <p id="trade-off" class="decision-line small"></p>
+          <label class="allocation-label">詳しく見る配分案 <select id="allocation"></select></label>
+          <p id="allocation-summary" class="small muted" role="status"></p>
+          <details class="subdetails">
+            <summary>工場・製品別の配分を見る</summary>
+            <div class="scroll-table" tabindex="0" role="region" aria-label="配分案の工場別生産能力">
+              <table>
+                <thead><tr><th scope="col">工場</th><th scope="col">計画数量</th><th scope="col">生産能力</th><th scope="col">改善投資</th></tr></thead>
+                <tbody id="allocation-factories"></tbody>
+              </table>
+            </div>
+            <div class="scroll-table" tabindex="0" role="region" aria-label="配分案の工場・製品別生産数量">
+              <table>
+                <thead><tr><th scope="col">工場</th><th scope="col">製品</th><th scope="col">需要変更後</th><th scope="col">最適化後</th><th scope="col">差</th></tr></thead>
+                <tbody id="allocation-rows"></tbody>
+              </table>
+            </div>
+          </details>
+        </div>
+      </article>
+    </section>
+
+    <section id="causal" class="section" aria-labelledby="causal-title">
+      <div class="section-heading">
+        <div><h2 id="causal-title">品質改善施策の因果効果</h2><p class="muted small">比較後の生産構成を使った合成研究。矢印と施策の採用条件を先に定めています。</p></div>
+      </div>
+      <div class="two-columns causal-layout">
+        <article class="panel chart-card">
+          <h3>合成研究の因果DAG</h3>
+          <div class="dag-area scroll-table" tabindex="0" role="region" aria-label="因果DAG">
+            <canvas id="dag-chart" class="chart dag" role="img" aria-label="工場・製品難易度・設備・生産負荷と、施策・工程不安定・重点検査・不良の関係"></canvas>
+          </div>
+          <details class="subdetails">
+            <summary>変数間の矢印を読む</summary>
+            <ul id="dag-edges"></ul>
+          </details>
+        </article>
+        <article class="panel section-panel">
+          <h3 id="effect-title">全対象に施策を採用した場合の効果</h3>
+          <p id="causal-basis" class="muted small"></p>
+          <div class="scroll-table" tabindex="0" role="region" aria-labelledby="effect-title">
+            <table>
+              <thead><tr><th scope="col">比較方法</th><th scope="col">採用あり − なし</th><th scope="col">比較できた比率</th></tr></thead>
+              <tbody id="causal-rows"></tbody>
+            </table>
+          </div>
+        </article>
+      </div>
+      <dl class="panel causal-definitions">
+        <div><dt>交絡因子</dt><dd>難しい製品ほど施策を採用しやすく、不良も生じやすいため、単純に比較すると採用の効果が隠れます。</dd></div>
+        <div><dt>媒介変数</dt><dd>施策は工程を安定させます。不安定さをそろえると、工程の安定を介した効果が比較から外れます。</dd></div>
+        <div><dt>コライダー</dt><dd>施策と工程異常はどちらも重点検査を増やします。重点検査された品目だけを選ぶと、施策と工程異常が見かけ上関連します。</dd></div>
+      </dl>
+    </section>
+
+    <section id="assumptions" class="section" aria-labelledby="assumptions-title">
+      <div class="section-heading">
+        <div><h2 id="assumptions-title">仮定台帳</h2><p class="muted small">台帳を起点に、この画面の値を変更して再計算できます。</p></div>
+        <div class="source-links small"><a href="ledger.yaml">台帳の原本</a><a href="README.md">計算式と適用限界</a></div>
+      </div>
+      <div class="panel section-panel">
+        <form id="assumption-form">
+          <div class="form-actions">
+            <label>乱数シード <input id="seed" type="number" min="0" max="4294967295" step="1" required></label>
+            <button type="submit" class="primary">仮定を反映</button>
+            <button type="button" id="reset-assumptions" class="secondary">台帳の値に戻す</button>
+          </div>
+          <p id="assumption-status" class="small muted" role="status"></p>
+          <div id="assumption-fields" class="assumption-fields"></div>
+        </form>
+        <details class="subdetails">
+          <summary>選択中の工場・製品の前提</summary>
+          <p class="muted small table-note">工場の基準リスクは、製品難易度、設備、過去の改善を掛ける前の値です。月産能力と費用は台帳の係数を反映しています。</p>
+          <div class="scroll-table" tabindex="0" role="region" aria-label="工場別の仮定">
+            <table>
+              <thead><tr><th scope="col">工場</th><th scope="col">基準リスク</th><th scope="col">月産能力</th><th scope="col">基準原価</th><th scope="col">改善投資額</th></tr></thead>
+              <tbody id="catalog-factories"></tbody>
+            </table>
+          </div>
+          <div class="scroll-table" tabindex="0" role="region" aria-label="製品別の仮定">
+            <table>
+              <thead><tr><th scope="col">製品</th><th scope="col">不良リスクへの難易度倍率</th><th scope="col">投入時期</th><th scope="col">製造できる工場</th></tr></thead>
+              <tbody id="catalog-products"></tbody>
+            </table>
+          </div>
+        </details>
+        <details class="subdetails">
+          <summary>モデルの制約と判断の根拠</summary>
+          <dl class="assumption-rules" id="assumption-rules"></dl>
+        </details>
+        <p class="muted small table-note">この企業の生産実績、費用、プロジェクト効果は合成値です。実データでの判断には、不良定義と製品仕様の揃ったデータ、能力の実測、移管時の立ち上がりリスクの確認が必要です。</p>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, replace
 from decimal import Decimal
 from pathlib import Path
@@ -69,6 +70,18 @@ class DesignFile(Contract):
 
 
 @dataclass(frozen=True)
+class SchemaVersion:
+    fact_id: str
+    document: str
+    expected: str
+    actual: str
+
+    @property
+    def changed(self) -> bool:
+        return self.expected != self.actual
+
+
+@dataclass(frozen=True)
 class DesignRun:
     design: DesignFile
     case_id: str
@@ -77,6 +90,7 @@ class DesignRun:
     problem: Problem
     constraint_plan: ConstraintPlan
     solution: Solution
+    schema_versions: tuple[SchemaVersion, ...] = ()
 
 
 def dependencies(entries: dict[str, LedgerEntry], entry_ids: list[str] | tuple[str, ...]) -> list[LedgerEntry]:
@@ -166,6 +180,20 @@ def load_design(path: Path) -> DesignFile:
     return design
 
 
+def _schema_versions(root: Path, entries: dict[str, LedgerEntry], versions: dict[Path, str]) -> tuple[SchemaVersion, ...]:
+    checks = []
+    for entry in sorted(entries.values(), key=lambda item: item.id):
+        if not isinstance(entry, Fact) or entry.status != "active":
+            continue
+        for record in entry.evidence:
+            if record.version is None or not re.fullmatch(r"sha256:[0-9a-f]{64}", record.version):
+                continue
+            actual = versions.get((root / record.document).resolve())
+            if actual is not None:
+                checks.append(SchemaVersion(entry.id, record.document, record.version, actual))
+    return tuple(checks)
+
+
 def run_design(path: Path, case_id: str | None = None) -> DesignRun:
     design = load_design(path)
     case_id = design.default_case if case_id is None else case_id
@@ -179,7 +207,14 @@ def run_design(path: Path, case_id: str | None = None) -> DesignRun:
     entries = {entry.id: entry for entry in load_ledger(path.parent / design.ledger).entries}
     for condition in design.conditions:
         dependencies(entries, condition.ledger_ids)
-    spec = normalized_pair(design.id, _read_schema(path.parent, source, entries), _read_schema(path.parent, design.target, entries))
+    source_schema = _read_schema(path.parent, source, entries)
+    target_schema = _read_schema(path.parent, design.target, entries)
+    schema_versions = _schema_versions(path.parent, entries, {
+        (path.parent / descriptor.file).resolve(): schema.file_version
+        for descriptor, schema in ((source, source_schema), (design.target, target_schema))
+        if schema.file_version is not None
+    })
+    spec = normalized_pair(design.id, source_schema, target_schema)
     spec = SpecPair.model_validate({
         **spec.model_dump(exclude_unset=True),
         "templates": _templates(design, case, entries),
@@ -191,4 +226,4 @@ def run_design(path: Path, case_id: str | None = None) -> DesignRun:
     constraint_plan = prepare_constraints(spec, rules, case.search_ms, case.verify_ms)
     problem = build_problem(spec, constraint_plan.experiment,
                             unavailable_prerequisites=constraint_plan.unavailable_prerequisites)
-    return DesignRun(design, case_id, case, entries, problem, constraint_plan, solve(problem))
+    return DesignRun(design, case_id, case, entries, problem, constraint_plan, solve(problem), schema_versions)

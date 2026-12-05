@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="地形と収集量から、ごみ収集車のルートと積載リスクを試算する Kakudo のデモ。">
   <title>ごみ収集ルート | Kakudo</title>
+  <link rel="stylesheet" href="../shared/demo-layout.css">
   <link rel="stylesheet" href="styles.css">
-  <link rel="stylesheet" href="../shared/demo-navigation.css">
   <script defer src="../shared/demo-navigation.js"></script>
   <script defer src="ledger-settings.js"></script>
   <script defer src="town.js"></script>
@@ -16,100 +16,92 @@
   <script defer src="app.js"></script>
 </head>
 <body>
-  <header class="masthead">
-    <div class="page-width masthead-inner demo-header">
-      <div class="demo-header-group">
-        <div class="brand"><span class="brand-mark" aria-hidden="true"></span>Kakudo</div>
-        <details class="demo-nav">
-          <summary aria-label="画面切り替え（現在はごみ収集）">ごみ収集</summary>
-          <nav aria-label="画面切り替え">
-            <span aria-current="page">ごみ収集</span>
-            <a href="../container-shipping/index.html">コンテナ最適化</a>
-            <a href="../fermi-estimation/index.html">フェルミ推定</a>
-            <a href="../classroom-cooling/index.html">教室の冷房</a>
-          </nav>
-        </details>
-      </div>
-      <div class="header-actions demo-header-controls">
-        <span class="dataset-label">架空の町・合成データ</span>
-        <button class="reset-button" id="reset" type="button">初期条件に戻す</button>
-      </div>
+  <header class="demo-header">
+    <div class="demo-shell demo-header-inner">
+      <span class="demo-brand">Kakudo</span>
+      <calculation-help>
+        <template>
+          <p id="help-summary">地形から通れる道路を決め、世帯数から収集量を見積もります。その結果を使って巡回順と便の分け方を作り、日ごとのごみ量の変動を踏まえて案を選びます。</p>
+          <div class="method-grid">
+            <section class="method">
+              <p class="stage">地形・収集量</p>
+              <h3>勾配判定と収集量のフェルミ推定</h3>
+              <dl>
+                <dt>入力</dt>
+                <dd>丘の高さと位置、池と保全区域、車両の最大勾配、世帯数の倍率、日量、収集間隔。</dd>
+                <dt>計算</dt>
+                <dd>道路区間の最大勾配を丘の標高モデルから求めます。池や保全区域に触れる道路、勾配上限を超える道路は通行不可にします。池や保全区域に重なる住宅も収集の対象から外します。</dd>
+                <dt>結果</dt>
+                <dd>各道路に対応する集積スポットの世帯を数え、世帯数 × 1世帯あたりの日量 × 収集間隔で標準収集量を見積もります。</dd>
+              </dl>
+            </section>
+            <section class="method">
+              <p class="stage">道路経路</p>
+              <h3>ダイクストラ法</h3>
+              <dl>
+                <dt>入力</dt>
+                <dd>通れる道路と、道路ごとの距離・走行時間。幹線は24 km/h、生活道路は16 km/hで、上り1 mにつき1.5秒を加えます。</dd>
+                <dt>計算</dt>
+                <dd>交差点を点、道路を点どうしのつながりとして扱い、各出発地点から最短の所要時間または距離を求めます。</dd>
+                <dt>結果</dt>
+                <dd>集積場から各スポットへ、またスポット同士を結ぶ経路を巡回案の計算に渡します。通行条件で到達できないスポットは未収集として表示します。</dd>
+              </dl>
+            </section>
+            <section class="method">
+              <p class="stage">巡回順・便の分割</p>
+              <h3>最近傍法と動的計画法</h3>
+              <dl>
+                <dt>入力</dt>
+                <dd>到達できる集積スポット間の経路、世帯ごとの標準収集量、車両の積載上限、最大往復回数。</dd>
+                <dt>計算</dt>
+                <dd>次に近いスポットへ進む順や、集積場から見た角度順などを候補にします。各巡回順で、どの地点までを何便で回るかを記録し、標準量が上限に収まる区切りを動的計画法で探します。</dd>
+                <dt>結果</dt>
+                <dd>各便は集積場に戻って荷下ろしします。立ち寄り1回35秒、1世帯分4秒、荷下ろし1回4分を所要時間に加えます。</dd>
+              </dl>
+            </section>
+            <section class="method">
+              <p class="stage">追加往復リスク</p>
+              <h3>モンテカルロ法</h3>
+              <dl>
+                <dt>入力</dt>
+                <dd>標準収集量、日ごとの増減幅、各便で担当する地区と世帯数、積載上限。</dd>
+                <dt>計算</dt>
+                <dd>町全体の変動と地区ごとの変動を75%対25%で混ぜます。固定した乱数シードで2,048日分を作り、各日の便ごとの積載量を試算します。</dd>
+                <dt>結果</dt>
+                <dd>1便でも上限を超えた日数 ÷ 2,048を追加往復リスクとして表示します。同じ条件では同じ乱数を使って候補を比較します。</dd>
+              </dl>
+            </section>
+          </div>
+          <section class="priority">
+            <h3>収集案の選び方</h3>
+            <p>標準量と便数の上限を満たす案のうち、許容リスク以内で所要時間または走行距離が最小の案を選びます。許容リスク内に候補がない場合は、比較した中でリスクが最も低い案を参考表示します。</p>
+          </section>
+          <p class="scope">巡回順は複数の候補から選びます。地形とごみ量は合成データです。設定値の根拠は仮定台帳で確認できます。<a href="ledger.yaml">仮定台帳を開く（YAML）</a></p>
+        </template>
+      </calculation-help>
+      <details class="demo-nav" data-demo="waste-collection">
+        <summary>デモ一覧</summary>
+        <nav aria-label="デモ一覧">
+          <p>デモ一覧を読み込めない場合は、ファイル一式を確認して開き直してください。</p>
+        </nav>
+      </details>
     </div>
   </header>
 
-  <main class="page-width">
-    <div class="page-intro">
+  <main class="demo-shell">
+    <div class="demo-intro page-intro">
       <div>
-        <div class="headline-title">
-          <h1>ごみ収集ルートシミュレーター</h1>
-          <calculation-help>
-            <template>
-              <p id="help-summary">地形から通れる道路を決め、世帯数から収集量を見積もります。その結果を使って巡回順と便の分け方を作り、日ごとのごみ量の変動を踏まえて案を選びます。</p>
-              <div class="method-grid">
-                <section class="method">
-                  <p class="stage">地形・収集量</p>
-                  <h3>勾配判定と収集量のフェルミ推定</h3>
-                  <dl>
-                    <dt>入力</dt>
-                    <dd>丘の高さと位置、池と保全区域、車両の最大勾配、世帯数の倍率、日量、収集間隔。</dd>
-                    <dt>計算</dt>
-                    <dd>道路区間の最大勾配を丘の標高モデルから求めます。池や保全区域に触れる道路、勾配上限を超える道路は通行不可にします。池や保全区域に重なる住宅も収集の対象から外します。</dd>
-                    <dt>結果</dt>
-                    <dd>各道路に対応する集積スポットの世帯を数え、世帯数 × 1世帯あたりの日量 × 収集間隔で標準収集量を見積もります。</dd>
-                  </dl>
-                </section>
-                <section class="method">
-                  <p class="stage">道路経路</p>
-                  <h3>ダイクストラ法</h3>
-                  <dl>
-                    <dt>入力</dt>
-                    <dd>通れる道路と、道路ごとの距離・走行時間。幹線は24 km/h、生活道路は16 km/hで、上り1 mにつき1.5秒を加えます。</dd>
-                    <dt>計算</dt>
-                    <dd>交差点を点、道路を点どうしのつながりとして扱い、各出発地点から最短の所要時間または距離を求めます。</dd>
-                    <dt>結果</dt>
-                    <dd>集積場から各スポットへ、またスポット同士を結ぶ経路を巡回案の計算に渡します。通行条件で到達できないスポットは未収集として表示します。</dd>
-                  </dl>
-                </section>
-                <section class="method">
-                  <p class="stage">巡回順・便の分割</p>
-                  <h3>最近傍法と動的計画法</h3>
-                  <dl>
-                    <dt>入力</dt>
-                    <dd>到達できる集積スポット間の経路、世帯ごとの標準収集量、車両の積載上限、最大往復回数。</dd>
-                    <dt>計算</dt>
-                    <dd>次に近いスポットへ進む順や、集積場から見た角度順などを候補にします。各巡回順で、どの地点までを何便で回るかを記録し、標準量が上限に収まる区切りを動的計画法で探します。</dd>
-                    <dt>結果</dt>
-                    <dd>各便は集積場に戻って荷下ろしします。立ち寄り1回35秒、1世帯分4秒、荷下ろし1回4分を所要時間に加えます。</dd>
-                  </dl>
-                </section>
-                <section class="method">
-                  <p class="stage">追加往復リスク</p>
-                  <h3>モンテカルロ法</h3>
-                  <dl>
-                    <dt>入力</dt>
-                    <dd>標準収集量、日ごとの増減幅、各便で担当する地区と世帯数、積載上限。</dd>
-                    <dt>計算</dt>
-                    <dd>町全体の変動と地区ごとの変動を75%対25%で混ぜます。固定した乱数シードで2,048日分を作り、各日の便ごとの積載量を試算します。</dd>
-                    <dt>結果</dt>
-                    <dd>1便でも上限を超えた日数 ÷ 2,048を追加往復リスクとして表示します。同じ条件では同じ乱数を使って候補を比較します。</dd>
-                  </dl>
-                </section>
-              </div>
-              <section class="priority">
-                <h3>収集案の選び方</h3>
-                <p>標準量と便数の上限を満たす案のうち、許容リスク以内で所要時間または走行距離が最小の案を選びます。許容リスク内に候補がない場合は、比較した中でリスクが最も低い案を参考表示します。</p>
-              </section>
-              <p class="scope">巡回順は複数の候補から選びます。地形とごみ量は合成データです。設定値の根拠は仮定台帳で確認できます。<a href="ledger.yaml">仮定台帳を開く（YAML）</a></p>
-            </template>
-          </calculation-help>
-        </div>
-        <p>地域の集積スポットを回り、車両の積載上限に合わせてごみ集積場に戻ります。</p>
+        <h1 class="demo-title">ごみ収集ルートシミュレーター</h1>
+        <p class="demo-description">架空の町の集積スポットを回り、車両の積載上限に合わせてごみ集積場に戻ります。</p>
       </div>
-      <div class="presets" role="group" aria-label="条件のプリセット">
-        <button type="button" data-preset="standard" aria-pressed="true">標準</button>
-        <button type="button" data-preset="hill" aria-pressed="false">高い丘</button>
-        <button type="button" data-preset="pond" aria-pressed="false">大きな池</button>
-        <button type="button" data-preset="demand" aria-pressed="false">ごみ量増加</button>
+      <div class="preset-actions">
+        <div class="presets" role="group" aria-label="条件のプリセット">
+          <button type="button" data-preset="standard" aria-pressed="true">標準</button>
+          <button type="button" data-preset="hill" aria-pressed="false">高い丘</button>
+          <button type="button" data-preset="pond" aria-pressed="false">大きな池</button>
+          <button type="button" data-preset="demand" aria-pressed="false">ごみ量増加</button>
+        </div>
+        <button class="demo-button" id="reset" type="button">初期条件に戻す</button>
       </div>
     </div>
 

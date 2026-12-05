@@ -1,0 +1,45 @@
+# クラウド構成サイジングの仮定台帳（合成データ）
+entries:
+  - id: F-001
+    kind: fact
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 入力はWorkload AnalysisドメインのWorkload Profile（profile.json形式）であり、ソースコードは再解析しない。既存KakudoにWorkload Profileスキーマは無かったため、本ドメインで入力契約を定義した。
+    evidence:
+      - document: profile.json
+        location: 全体
+  - id: H-001
+    kind: hypothesis
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: カタログの価格・性能係数は合成値であり公式価格ではない。性能係数1は同等性能の仮定で、CPU世代・アーキテクチャの厳密比較ではない。
+  - id: H-002
+    kind: hypothesis
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 必要vCPU = ピークRPS×CPU秒/req ÷（目標利用率×性能係数）。目標利用率の初期値は0.7でユーザーが変更できる。バースト型はvcpuSustainedを上限とする。
+  - id: H-003
+    kind: hypothesis
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 需要充足率はCPU・メモリを同時に満たした試行の割合であり、SLA・可用性・応答時間ではない。相関はガウス・コピュラ、または提供された試行データで保持する。
+  - id: Q-001
+    kind: question
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: DBの必要IOPSとクエリ複雑さは未確認であり、DB候補はUNKNOWN（要計測）として扱う。QPSだけでDBのCPU・IOPSは確定しない。
+    contact: Workload Analysis担当
+    question: 対象DBの必要IOPSと代表クエリの複雑さはいくつか。
+    fallback: DB候補はUNKNOWNとして表示し、確定扱いにしない。
+  - id: H-099
+    kind: hypothesis
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 未知・その他。実案件で見つかった別の要因を追記する。
+    unknown_other: true
+  - id: H-004
+    kind: hypothesis
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 可用性は種類別の単体可用性仮定・並列化・AZ共通障害上限による概算であり実SLAではない。DR係数（マルチAZでDB2倍、マルチリージョン待機系でコンピュート1.3倍・DB2.5倍）とK8sノード予約15%・HA3ノードも仮定である。
+    depends_on: [F-001]

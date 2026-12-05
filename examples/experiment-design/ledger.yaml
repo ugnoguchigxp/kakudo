@@ -1,0 +1,155 @@
+# 「少ない実験で品質を満たす製造条件を見つける」シミュレーターの仮定台帳
+# 合成値・推定値・実測値を区別する。実機の推奨設定ではない。
+
+entries:
+  - id: F-001
+    kind: fact
+    author: デモ設計
+    recorded_on: '2026-12-05'
+    statement: 6因子・各3水準の全組み合わせは3の6乗で729通りである。
+    evidence:
+      - document: NIST Engineering Statistics Handbook, Design of Experiments
+        location: https://www.itl.nist.gov/div898/handbook/pri/section3/pri3.htm
+  - id: F-002
+    kind: fact
+    author: デモ設計
+    recorded_on: '2026-12-05'
+    statement: L27直交表は27回で3水準因子の主効果を水準均衡に配置できるが、全交互作用の推定には交絡が生じ推定不能な効果がある。
+    evidence:
+      - document: NIST, Three-level, mixed-level and fractional factorial designs
+        location: https://www.itl.nist.gov/div898/handbook/pri/section3/pri33a.htm
+  - id: F-003
+    kind: fact
+    author: デモ設計
+    recorded_on: '2026-12-05'
+    statement: 応答曲面法は主効果・二次項・交互作用項を含む二次モデルを局所近似として用い、計画行列のランク不足時は係数を一意に推定できない。
+    evidence:
+      - document: NIST, Response surface designs
+        location: https://www.itl.nist.gov/div898/handbook/pri/section3/pri336.htm
+  - id: F-004
+    kind: fact
+    author: デモ設計
+    recorded_on: '2026-12-05'
+    statement: ベイズ最適化はガウス過程の予測平均と不確実性から獲得関数で次点選ぶ逐次手法であり、観測ノイズ下ではノイズなしEIの解釈に注意が要る。
+    evidence:
+      - document: Peter I. Frazier, A Tutorial on Bayesian Optimization
+        location: https://arxiv.org/abs/1807.02811
+  - id: C-001
+    kind: constraint
+    author: デモ設計
+    recorded_on: '2026-12-05'
+    statement: 提案条件はユーザーが設定した因子許容範囲と水準内のみとし、範囲外を提案しない。実機ではメーカー仕様内でのみ適用する。
+  - id: C-002
+    kind: constraint
+    author: デモ設計
+    recorded_on: '2026-12-05'
+    statement: 探索アルゴリズムは真の期待値・真の最適条件・未実験の測定結果を参照しない。正解は結果生成と事後評価専用とする。
+  - id: O-001
+    kind: objective
+    author: デモ設計
+    recorded_on: '2026-12-05'
+    statement: 品質制約を満たす条件の中で材料・時間・費用を抑えつつ、限られた実験予算で良好な製造条件を発見する。
+  - id: E-001
+    kind: estimate
+    author: デモ設計
+    recorded_on: '2026-12-05'
+    statement: 標準実験予算（合成値）
+    basis: 合成値：初期27回・追加15回・確認6回の合計48回を標準とする。最適発見を保証しない。
+    low: 9
+    typical: 48
+    high: 729
+    unit: 回
+  - id: E-002
+    kind: estimate
+    author: デモ設計
+    recorded_on: '2026-12-05'
+    statement: 寸法誤差の品質上限（合成値）
+    basis: 合成値：教育用シナリオの制約例。実製品の規格ではない。
+    low: 0.05
+    typical: 0.2
+    high: 0.5
+    unit: mm
+  - id: E-003
+    kind: estimate
+    author: デモ設計
+    recorded_on: '2026-12-05'
+    statement: 積層方向強度の下限（合成値）
+    basis: 合成値：教育用シナリオの制約例。
+    low: 20
+    typical: 32
+    high: 50
+    unit: MPa
+  - id: E-004
+    kind: estimate
+    author: デモ設計
+    recorded_on: '2026-12-05'
+    statement: 表面品質の下限（合成値）
+    basis: 合成値：0-100の合成スコアの下限例。
+    low: 40
+    typical: 65
+    high: 90
+    unit: 点
+  - id: E-005
+    kind: estimate
+    author: デモ設計
+    recorded_on: '2026-12-05'
+    statement: 1実験あたり樹脂消費の目安（合成値）
+    basis: 合成値：試験片1個の造形を想定した目安。形状で変動する。
+    low: 5
+    typical: 18
+    high: 60
+    unit: g/回
+  - id: E-006
+    kind: estimate
+    author: デモ設計
+    recorded_on: '2026-12-05'
+    statement: 1実験あたり費用の目安（合成値）
+    basis: 合成値：材料・電力・人件費を含む概算例。
+    low: 50
+    typical: 220
+    high: 1000
+    unit: 円/回
+  - id: E-007
+    kind: estimate
+    author: デモ設計
+    recorded_on: '2026-12-05'
+    statement: 測定誤差の標準偏差の目安（合成値）
+    basis: 合成値：品質スコア換算の観測ノイズ目安。実測の反復で校正する。
+    low: 0.5
+    typical: 2.5
+    high: 8
+    unit: 点
+  - id: E-008
+    kind: estimate
+    author: デモ設計
+    recorded_on: '2026-12-05'
+    statement: 製造ばらつきの標準偏差の目安（合成値）
+    basis: 合成値：同一条件の反復で観測される工程ばらつきの目安。
+    low: 0.5
+    typical: 2
+    high: 8
+    unit: 点
+  - id: H-001
+    kind: hypothesis
+    author: デモ設計
+    recorded_on: '2026-12-05'
+    statement: 合成関数の主効果・交互作用・非線形・失敗境界が実工程の傾向を部分的に表すという仮説。物理モデルではない。
+    unknown_other: true
+  - id: Q-001
+    kind: question
+    author: デモ設計
+    recorded_on: '2026-12-05'
+    statement: 樹脂ロット・機器・環境が変わった際の再評価条件は未確認。
+    contact: 実際の製造・品質担当
+    question: ロット変更、ノズル交換、季節変動のどこでモデルを再校正すべきか。
+    fallback: 変更時は過去データを別ブロックとして扱い、確認実験を優先する。
+  - id: D-001
+    kind: decision
+    author: デモ設計
+    recorded_on: '2026-12-05'
+    statement: 初期完成範囲は729通りの合成問題、ランダム、OFAT、L27、応答曲面法、ガウス過程による逐次探索とし、推奨条件は必ず確認実験で検証する。
+    depends_on:
+      - E-001
+      - C-001
+      - C-002
+      - Q-001

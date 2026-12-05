@@ -31,9 +31,13 @@ for (const arch of E.ARCHITECTURES) {
 // 鮮度要件: 30秒要求は日次バッチでは満たせず、CDCでは満たす
 assert.equal(E.chooseSync(30, 1).sync.id, "cdc");
 assert.ok(E.freshnessDelaySec(E.SYNC_OPTIONS.find((s) => s.id === "daily")) > 30);
+// 鮮度を満たせない配置は行わず Live に残し、要確認の警告とする（構成全体は落とさない）
 const freshEval = E.evaluate(get("D"), "D", { syncId: "daily" });
-assert.ok(freshEval.violations.some((v) => v.includes("Q2")) && !freshEval.feasible);
-assert.ok(E.evaluate(get("D"), "D").feasible);
+assert.equal(freshEval.queryPlans.find((x) => x.id === "Q2").to, "live");
+assert.ok(freshEval.warnings.some((v) => v.includes("Q2")));
+assert.ok(!freshEval.feasible && freshEval.violations.some((v) => v.includes("処理能力"))); // 分離できない分析が Live に残り容量超過で落ちる
+assert.ok(freshEval.freshnessAchievement < 1); // 鮮度未達は達成率に反映される
+assert.ok(E.evaluate(get("D"), "D").feasible && E.evaluate(get("D"), "D").freshnessAchievement === 1);
 
 // Hot/Cold 容量
 assert.deepEqual(E.hotColdVolume({ dailyGrowthGB: 1, retentionDays: 365, liveRetentionDays: 90 }), { hotGB: 90, coldGB: 275, liveDays: 90 });
@@ -80,9 +84,15 @@ const rank = E.rankPurposes(get("D"), all);
 assert.ok(rank.costMin === null || all.find((r) => r.archId === rank.costMin).feasible);
 assert.ok(E.evaluate(get("A"), "A").feasible); // 小規模は Live のみが成立し得る
 
+// 貪欲法（候補13件で全探索の上限を超える）
+const manyMarts = Array.from({ length: 13 }, (_, i) => ({ id: `X${i}`, queries: [`q${i}`], storageGB: 1, refreshPerDay: 1, refreshCpuSec: 10, dailyCost: 10, queryCosts: { [`q${i}`]: { savedPerDay: 100 - i } } }));
+const greedy = E.selectMarts(manyMarts, {});
+assert.equal(greedy.method, "貪欲法"); assert.ok(greedy.set.length >= 1 && greedy.net > 0);
+
 // 分離後の Workload Profile 生成と保持期間比較
 const split = E.splitWorkloads(get("B"), after, mc1);
 assert.ok(split.some((w) => w.component === "warehouse") && split.every((w) => w.role != null));
+assert.ok(split.filter((w) => w.syncIntervalSec != null).every((w) => w.component === "sync")); // 同期間隔は同期コンポーネントだけに付く
 const ret = E.retentionComparison(get("B"), "C");
 assert.ok(ret.find((r) => r.days === 7).liveStorageGB <= ret.find((r) => r.days === "全期間").liveStorageGB);
 

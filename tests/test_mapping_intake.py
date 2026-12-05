@@ -114,3 +114,10 @@ def test_json_schema_does_not_fetch_external_references(tmp_path):
     schema.write_text('{"$ref": "https://example.org/schema.json"}', encoding="utf-8")
     with pytest.raises(ValueError, match="only local JSON Pointer references are supported"):
         intake(schema, "json-schema")
+
+
+def test_intake_reports_the_location_and_preparation_for_unsupported_composition(tmp_path):
+    schema = tmp_path / "union.json"
+    schema.write_text('{"oneOf":[{"type":"object"},{"type":"object"}]}', encoding="utf-8")
+    with pytest.raises(ValueError, match=r"union\.json#/oneOf: .*prepare a schema for each confirmed"):
+        intake(schema, "json-schema")

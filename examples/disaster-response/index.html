@@ -1,0 +1,240 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="地震後に搬入される200人を医療スタッフ20人で受け入れる訓練。応急処置、安定化、手術、観察を配分し、120分後を比較します。">
+  <title>災害時の救急トリアージ | Kakudo</title>
+  <link rel="stylesheet" href="../shared/demo-layout.css">
+  <link rel="stylesheet" href="styles.css">
+  <script defer src="../shared/demo-navigation.js"></script>
+  <script defer src="../shared/calculation-help.js"></script>
+  <script defer src="ledger-data.js"></script>
+  <script defer src="scenarios.js"></script>
+  <script defer src="highs-runtime.js"></script>
+  <script defer src="joint-solver.js"></script>
+  <script defer src="simulation.js"></script>
+  <script defer src="../shared/local-connection.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <header class="demo-header">
+    <div class="demo-shell demo-header-inner">
+      <span class="demo-brand">Kakudo</span>
+      <calculation-help>
+        <template>
+          <p id="help-summary">同じ合成症例を使って、使える資源の範囲で処置の順番と120分後の期待生存数を比べます。</p>
+          <div class="method-grid">
+            <section class="method">
+              <h3>搬入から処置まで</h3>
+              <p>受付は2列で行い、応急処置と安定化の終了時に再評価します。手術は終了時から続けて術後監視ができる枠と一緒に配分します。安定化・術後監視・経過観察は共用モニターを使います。</p>
+            </section>
+            <section class="method">
+              <h3>期待生存数と同時配分</h3>
+              <p>処置なしの基準値は、各症例の処置前の合成生存値を合計した値です。同時配分は搬入と合成反応を見通し、5分刻みで候補を列挙します。120分後の状態を集計し、資源の上限内で期待生存数を最大化します。</p>
+            </section>
+          </div>
+          <p class="scope"><a href="#model">台帳と試算結果を確認・保存</a></p>
+        </template>
+      </calculation-help>
+      <details class="demo-nav" data-demo="disaster-response">
+        <summary>デモ一覧</summary>
+        <nav aria-label="デモ一覧">
+          <p>デモ一覧を読み込めない場合は、ファイル一式を確認して開き直してください。</p>
+        </nav>
+      </details>
+    </div>
+  </header>
+
+  <main class="demo-shell">
+    <section class="demo-intro scenario" aria-labelledby="page-heading">
+      <div>
+        <h1 class="demo-title" id="page-heading">200人が救急外来に殺到したら</h1>
+        <p class="setting">大規模地震 · 総合病院の救急外来</p>
+        <p class="demo-description">近隣の救急外来が被災し、90分で計200人が搬入されます。医療スタッフ20人で応急処置・安定化・手術・観察をどう配分するか比べます。</p>
+      </div>
+      <dl class="scenario-counts">
+        <div><dt>90分後の累計搬入</dt><dd><strong id="arrivals">200</strong>人</dd><dd id="population-basis" class="capacity-basis"></dd></div>
+        <div><dt>医療スタッフ</dt><dd><strong id="staff-total">20</strong>人</dd><dd class="capacity-basis">医師7・看護師12・薬剤師1</dd></div>
+      </dl>
+    </section>
+    <p class="scope">架空の訓練用データです。医療的な妥当性は検証していません。実際の診療・トリアージには使用できません。</p>
+
+    <section class="conditions panel" aria-labelledby="conditions-heading">
+      <h2 id="conditions-heading">訓練条件</h2>
+      <form id="conditions" novalidate>
+        <div class="condition">
+          <label for="initialCapacity">応急処置用ベッド</label>
+          <div class="input-unit"><input id="initialCapacity" type="number" required inputmode="numeric"><span>床</span></div>
+        </div>
+        <div class="condition">
+          <label for="capacity">基準の救急ベッド</label>
+          <div class="input-unit"><input id="capacity" type="number" required inputmode="numeric"><span>床</span></div>
+        </div>
+        <div class="condition">
+          <label for="arrivalDelay">搬入前の追加遅れ</label>
+          <div class="input-unit"><input id="arrivalDelay" type="number" required inputmode="numeric"><span>分</span></div>
+        </div>
+        <div class="condition">
+          <label for="criticalShare">重体割合（想定）</label>
+          <div class="input-unit"><input id="criticalShare" type="number" required inputmode="numeric"><span>%</span></div>
+        </div>
+        <div class="condition">
+          <label for="bloodStock">備蓄血液</label>
+          <div class="input-unit"><input id="bloodStock" type="number" required inputmode="numeric"><span>訓練単位</span></div>
+        </div>
+        <div class="condition">
+          <label for="operability">救急ベッド稼働率</label>
+          <div class="input-unit"><input id="operability" type="number" required inputmode="numeric"><span>%</span></div>
+        </div>
+        <div class="condition">
+          <label for="monitors">共用モニター</label>
+          <div class="input-unit"><input id="monitors" type="number" required inputmode="numeric"><span>台</span></div>
+        </div>
+        <div class="condition">
+          <label for="surgeryRooms">手術室</label>
+          <div class="input-unit"><input id="surgeryRooms" type="number" required inputmode="numeric"><span>室</span></div>
+        </div>
+        <div class="condition">
+          <label for="recoveryBeds">術後監視ベッド</label>
+          <div class="input-unit"><input id="recoveryBeds" type="number" required inputmode="numeric"><span>床</span></div>
+        </div>
+        <div class="condition">
+          <label for="surgeryMinutes">手術室の占有時間</label>
+          <div class="input-unit"><input id="surgeryMinutes" type="number" required inputmode="numeric"><span>分</span></div>
+        </div>
+        <button id="reset" type="button" class="quiet">初期値に戻す</button>
+        <p id="condition-error" class="error" role="alert" hidden></p>
+      </form>
+    </section>
+
+    <section class="panel staffing-panel" aria-labelledby="staffing-heading">
+      <div class="section-head">
+        <h2 id="staffing-heading">20人の担当</h2>
+        <p id="resource-summary" class="small muted"></p>
+      </div>
+      <div id="staffing-list" class="staffing-list"></div>
+    </section>
+
+    <div class="dashboard">
+      <section class="panel sorting" aria-labelledby="sorting-heading">
+        <div class="section-head">
+          <h2 id="sorting-heading">時間ごとの搬入と振り分け</h2>
+          <span class="small muted">1マス = 1人</span>
+        </div>
+        <div id="arrival-map" class="arrival-map" role="list" aria-label="時間帯ごとの新規搬入と累計"></div>
+        <div id="groups" class="group-list"></div>
+        <a id="show-patients" class="case-link" href="#patient-cases">200人の症例を見る</a>
+      </section>
+
+      <section class="panel result" aria-labelledby="outcome-heading">
+        <div class="section-head">
+          <h2 id="outcome-heading">120分後の期待生存数</h2>
+          <span class="small muted">合成人数</span>
+        </div>
+        <div class="result-highlight" aria-live="polite">
+          <div>
+            <span id="optimal-label" class="small">全工程の同時最適化</span>
+            <p class="large-value"><strong id="best-value"></strong><span>人</span></p>
+          </div>
+          <p class="difference" id="difference"></p>
+        </div>
+        <p id="startup-status" class="small muted" role="status">計算ファイルを読み込んでいます。表示が進まない場合は、ファイル一式を確認するか<a href="http://127.0.0.1:4178/disaster-response/index.html">ローカル版</a>で開き直してください。</p>
+        <p id="optimization-status" class="small muted" role="status"></p>
+        <p id="comparison-hint" class="small muted">選んだ方法の処置計画を下に表示します。</p>
+        <div id="policies" class="policies" role="group" aria-label="処置方法の比較" aria-describedby="comparison-hint"></div>
+      </section>
+    </div>
+
+    <section id="survival-breakdown" class="panel outcome-breakdown" aria-labelledby="breakdown-heading" hidden>
+      <div class="section-head">
+        <h2 id="breakdown-heading">期待生存数の内訳</h2>
+        <span id="breakdown-seed" class="small muted"></span>
+      </div>
+      <div class="scroll-table" role="region" aria-labelledby="breakdown-heading" tabindex="0">
+        <table aria-describedby="breakdown-note">
+          <thead><tr><th scope="col">基準・工程</th><th scope="col">受付順</th><th scope="col">段階別</th><th scope="col">同時配分</th><th scope="col">差（同時配分 − 受付順）</th></tr></thead>
+          <tbody id="breakdown-rows"></tbody>
+          <tfoot id="breakdown-total"></tfoot>
+        </table>
+      </div>
+      <p id="breakdown-note" class="small muted">工程ごとの上乗せを処置なしの基準値に足します。術後監視は手術に必要な条件です。</p>
+    </section>
+
+    <section class="panel time-panel" aria-labelledby="time-heading">
+      <div class="section-head">
+        <div>
+          <h2 id="time-heading">工程ごとの待ちと資源</h2>
+          <p id="timeline-summary" class="small muted"></p>
+          <p id="treatment-summary" class="small muted"></p>
+        </div>
+        <span id="timeline-method" class="method-name"></span>
+      </div>
+      <div id="timeline" class="timeline" role="group" aria-label="到着後の時間帯"></div>
+      <div class="wave-details">
+        <h3 id="wave-heading"></h3>
+        <p id="wave-blood" class="small muted"></p>
+        <div class="scroll-table phase-table" role="region" aria-label="時間帯ごとの開始人数、待ち時間、資源" tabindex="0">
+          <table>
+            <thead><tr><th scope="col">工程</th><th scope="col">開始人数</th><th scope="col">終了直前の待機</th><th scope="col">開始者の平均待ち</th><th scope="col">待ちの間に不足した資源</th></tr></thead>
+            <tbody id="wave-rows"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <details id="patient-cases" class="panel patient-cases">
+      <summary>患者別の合成症例（200人）</summary>
+      <p class="small muted">所見と負荷は合成値です。分類で内科急変や再評価後に変化した症例を絞れます。再生成すると3案を同じ新しい症例で計算し直します。</p>
+      <div class="case-controls">
+        <form id="patient-seed-form" class="seed-form" novalidate>
+          <button id="regenerate-patients" class="primary" type="button">症例を再生成</button>
+          <label for="patient-seed">症例シード</label>
+          <input id="patient-seed" type="number" inputmode="numeric" required>
+          <button class="quiet" type="submit">シードで再現</button>
+        </form>
+        <div class="case-filter">
+          <label for="patient-filter">分類</label>
+          <select id="patient-filter"><option value="all">すべて</option></select>
+        </div>
+        <p id="patient-error" class="error" role="alert" hidden></p>
+      </div>
+      <p id="case-results" class="case-results small" role="status"></p>
+      <p id="patient-count" class="small muted" role="status"></p>
+      <div class="scroll-table patient-table" role="region" aria-label="受付順に並べた合成症例" tabindex="0">
+        <table>
+          <thead><tr><th scope="col">症例ID</th><th scope="col">合成所見・症状</th><th scope="col">搬入・受付</th><th scope="col">応急処置</th><th scope="col">受付時 → 再評価後</th><th scope="col">投薬・安定化</th><th scope="col">緊急手術</th><th scope="col">術後監視・経過観察</th></tr></thead>
+          <tbody id="patient-rows"></tbody>
+        </table>
+      </div>
+    </details>
+
+    <details id="model" class="panel model">
+      <summary>台帳と試算結果</summary>
+      <div class="model-actions">
+        <a href="ledger.yaml">初期条件の台帳（YAML）</a>
+        <button id="save-ledger" type="button" class="quiet">今回の台帳を保存</button>
+        <button id="save-outcome" type="button" class="quiet">試算結果を保存</button>
+        <button id="start-intake" type="button" class="quiet" hidden>AIと運用条件を確認</button>
+      </div>
+    </details>
+    <noscript><p class="scope">このデモの計算にはJavaScriptが必要です。</p></noscript>
+  </main>
+
+  <dialog id="intake" aria-labelledby="intake-heading">
+    <div class="section-head">
+      <h2 id="intake-heading">訓練の運用条件を確認</h2>
+      <button id="close-intake" type="button" class="quiet">閉じる</button>
+    </div>
+    <p id="intake-status" class="small muted" role="status"></p>
+    <form id="intake-form" novalidate hidden>
+      <p id="intake-question" class="question" tabindex="-1"></p>
+      <p id="intake-hint" class="small muted"></p>
+      <label id="intake-label" for="intake-value"></label>
+      <input id="intake-value" type="number" step="1" required>
+      <p id="intake-error" class="error" role="alert" hidden></p>
+      <button class="primary" type="submit">この値で回答</button>
+    </form>
+  </dialog>
+</body>
+</html>

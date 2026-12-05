@@ -1,0 +1,25 @@
+{
+  "question": "2020年の日本の一般世帯は何世帯だったか",
+  "population": {
+    "value": 123163000,
+    "unit": "人",
+    "geography": "日本全国",
+    "period": "2020年",
+    "source_title": "第72回 日本統計年鑑 表2-13",
+    "source_url": "https://www.stat.go.jp/data/nenkan/72nenkan/zenbun/jp72/book/pageindices/index100.html",
+    "source_row": "2020年 一般世帯人員 123,163千人（公表表の千人単位）"
+  },
+  "prior_household_size": {
+    "value": 2.33,
+    "low": 2.15,
+    "high": 2.45,
+    "source_url": "https://www.stat.go.jp/data/kokusei/2015/final/pdf/01-01.pdf#page=72",
+    "note": "2015年の国勢調査の値を中心に置いた仮定。幅は試算上の設定。"
+  },
+  "held_out": {
+    "value": 55704949,
+    "unit": "世帯",
+    "source_url": "https://www.stat.go.jp/data/kokusei/2020/kekka/pdf/outline_01.pdf#page=20",
+    "source_row": "表Ⅰ－5－1 全国の2020年一般世帯数"
+  }
+}

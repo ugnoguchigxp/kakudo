@@ -143,3 +143,27 @@ def test_cli_reports_an_invalid_yaml_date_without_a_traceback(tmp_path):
     assert "entries.0.objective.recorded_on" in result.stderr
     assert "expected a valid ISO calendar date" in result.stderr
     assert "Traceback" not in result.stderr
+
+
+
+def test_reassess_reports_direct_and_indirect_dependents_of_replaced_facts(tmp_path):
+    common = {"author": "検証", "recorded_on": "2026-12-05"}
+    evidence = [{"document": "合成仕様", "location": "対象範囲"}]
+    entries = [
+        {**common, "id": "F-001", "kind": "fact", "statement": "旧条件。", "evidence": evidence, "status": "replaced"},
+        {**common, "id": "F-002", "kind": "fact", "statement": "新条件。", "evidence": evidence, "replaces": ["F-001"]},
+        {**common, "id": "F-003", "kind": "fact", "statement": "旧条件に基づく記録。", "evidence": evidence,
+         "depends_on": ["F-001"]},
+        {**common, "id": "D-001", "kind": "decision", "statement": "直接の判断。", "depends_on": ["F-001"]},
+        {**common, "id": "D-002", "kind": "decision", "statement": "間接の判断。", "depends_on": ["F-003"]},
+    ]
+    path = tmp_path / "ledger.yaml"
+    path.write_text(yaml.safe_dump({"entries": entries}, allow_unicode=True), encoding="utf-8")
+    response = run_cli("ledger", "reassess", path, "--format", "json")
+    assert response.returncode == 0, response.stderr
+    rows = json.loads(response.stdout)["reassessments"]
+    assert [(row["decision_id"], row["reasons"]) for row in rows] == [
+        ("D-001", [{"fact_id": "F-001", "replacement_id": "F-002", "dependency_path": ["D-001", "F-001"]}]),
+        ("D-002", [{"fact_id": "F-001", "replacement_id": "F-002", "dependency_path": ["D-002", "F-003", "F-001"]}]),
+    ]
+    assert "D-002 → F-003 → F-001。F-001 は F-002 で置換済み" in run_cli("ledger", "reassess", path).stdout

@@ -122,7 +122,13 @@ def build_report(run: DesignRun) -> dict:
     audit_incomplete = any(item["status"] == "missing_ledger_basis" for item in audit["model"]) or any(
         item["status"] == "not_applied" for item in audit["ledger"]
     )
-    stale_ids = sorted({entry.id for entry in rule_dependencies if entry.status != "active"}
+    design_dependencies = dependencies(run.entries, [run.design.basis])
+    selected_basis_ids = {id_ for row in selected for id_ in row["ledger_ids"]}
+    decision_basis_ids = selected_basis_ids | {entry.id for entry in (*design_dependencies, *rule_dependencies)}
+    changed_ids = {item.fact_id for item in run.schema_versions if item.changed}
+    stale_design_ids = {entry.id for entry in design_dependencies if entry.status != "active"}
+    stale_versions = changed_ids & decision_basis_ids
+    stale_ids = sorted(stale_design_ids | stale_versions | {entry.id for entry in rule_dependencies if entry.status != "active"}
                        | {id_ for row in selected for id_ in row["stale_basis_ids"]})
     samples = [
         {"input": SAMPLE_INPUT.dump_python(sample, mode="json"),
@@ -131,7 +137,7 @@ def build_report(run: DesignRun) -> dict:
     ] if solution.selection is not None else []
     if solution.selection is None:
         adoption = "no_plan"
-    elif any("error" in sample["result"] for sample in samples):
+    elif stale_design_ids or stale_versions or any("error" in sample["result"] for sample in samples):
         adoption = "review_required"
     elif selected_question_ids or solution.partial:
         adoption = "partial"
@@ -189,6 +195,11 @@ def build_report(run: DesignRun) -> dict:
         "change_conditions": [entry.model_dump(mode="json") for entry in run.design.conditions],
         "constraint_audit": audit,
         "stale_basis_ids": stale_ids,
+        **({"schema_versions": [
+            {"fact_id": item.fact_id, "document": item.document, "expected": item.expected, "actual": item.actual,
+             "status": "changed" if item.changed else "current"}
+            for item in run.schema_versions
+        ]} if run.schema_versions else {}),
         "basis": [entry.model_dump(mode="json", include={"id", "statement", "evidence", "status"}) for entry in facts],
         "diagnostics": [item.model_dump(mode="json") for item in problem.diagnostics],
         "samples": samples,

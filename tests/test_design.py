@@ -6,6 +6,7 @@ import sys
 from pathlib import Path
 
 import pytest
+import yaml
 
 from kakudo.design import run_design
 from kakudo.design_markdown import render_markdown
@@ -219,3 +220,77 @@ def test_cli_prepares_a_new_draft_without_guessing_mappings_or_overwriting(tmp_p
 
     repeated = subprocess.run(command, capture_output=True)
     assert repeated.returncode == 1 and path.read_bytes() == original
+
+
+
+@pytest.mark.parametrize("through_fact", [False, True])
+def test_stale_design_basis_holds_adoption_even_when_candidates_are_confirmed(example_copy, through_fact):
+    ledger_path = example_copy.with_name("ledger.yaml")
+    ledger = yaml.safe_load(ledger_path.read_text(encoding="utf-8"))
+    common = {"kind": "fact", "author": "検証", "recorded_on": "2026-12-05",
+              "evidence": [{"document": "合成の設計条件", "location": "対象範囲"}]}
+    old = {**common, "id": "F-091", "statement": "旧版の対象範囲。"}
+    extra = [{"id": "F-092", "statement": "旧版の対象範囲に基づく確認。", "depends_on": ["F-091"], **common}]
+    replacement = {**common, "id": "F-093", "statement": "新版の対象範囲。", "replaces": ["F-091"]}
+    ledger["entries"] += [old, *extra]
+    design = load_json(example_copy)
+    design["basis"] = "F-092" if through_fact else "F-091"
+    save_json(example_copy, design)
+    ledger_path.write_text(yaml.safe_dump(ledger, allow_unicode=True), encoding="utf-8")
+    assert build_report(run_design(example_copy))["adoption"] == "adoptable"
+
+    old["status"] = "replaced"
+    ledger["entries"].append(replacement)
+    ledger_path.write_text(yaml.safe_dump(ledger, allow_unicode=True), encoding="utf-8")
+    report = build_report(run_design(example_copy))
+    assert report["solve"]["status"] == "optimal"
+    assert report["selected_candidate_ids"] == ["M-001", "M-003"]
+    assert report["adoption"] == "review_required"
+    assert report["stale_basis_ids"] == ["F-091"]
+    assert "F-091" in render_markdown(report)
+
+    design["basis"] = "F-093"
+    save_json(example_copy, design)
+    assert build_report(run_design(example_copy))["adoption"] == "adoptable"
+
+
+def test_cli_initializes_openapi_and_holds_adoption_when_a_reviewed_file_changes(tmp_path):
+    source = tmp_path / "orders.openapi.yaml"
+    shutil.copyfile(EXAMPLE / source.name, source)
+    directory = tmp_path / "draft"
+    created = subprocess.run([sys.executable, "-m", "kakudo", "init", str(directory),
+                              "--source", str(source), "--source-operation", "GET", "/orders/with-address",
+                              "response", "--source-status", "200",
+                              "--target", str(EXAMPLE / "shipment.schema.json")], capture_output=True, text=True)
+    assert created.returncode == 0, created.stderr
+
+    design_path = directory / "design.json"
+    design = load_json(design_path)
+    ledger_path = directory / "ledger.yaml"
+    ledger = yaml.safe_load(ledger_path.read_text(encoding="utf-8"))
+    assert design["sources"]["input"]["operation"]["status"] == "200"
+    assert ledger["entries"][0]["evidence"][0]["location"].startswith("#/paths/")
+    assert ledger["entries"][0]["evidence"][0]["version"] == "sha256:" + hashlib.sha256(source.read_bytes()).hexdigest()
+
+    candidate = {"id": "M-001", "kind": "candidate", "author": "検証", "recorded_on": "2026-12-05",
+                 "statement": "受注の配送先を渡す。", "depends_on": ["F-001", "F-002"],
+                 "input_fields": ["order.shipping_address"], "output_fields": ["shipment.destination"]}
+    ledger["entries"].append(candidate)
+    ledger_path.write_text(yaml.safe_dump(ledger, allow_unicode=True), encoding="utf-8")
+    design["candidates"]["M-001"] = {"basis": "F-001", "outputs": {
+        "shipment.destination": {"op": "ref", "field": "order.shipping_address"},
+    }}
+    design["cases"]["initial"]["candidates"] = ["M-001"]
+    save_json(design_path, design)
+    report = build_report(run_design(design_path))
+    assert report["adoption"] == "adoptable"
+    assert [item["status"] for item in report["schema_versions"]] == ["current", "current"]
+
+    with source.open("a", encoding="utf-8") as stream:
+        stream.write("\n# 合成仕様の新版\n")
+    report = build_report(run_design(design_path))
+    assert report["solve"]["status"] == "optimal"
+    assert report["adoption"] == "review_required"
+    assert report["stale_basis_ids"] == ["F-001"]
+    assert report["schema_versions"][0]["status"] == "changed"
+    assert "仕様ファイルが更新されています" in render_markdown(report)

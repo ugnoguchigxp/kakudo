@@ -1,0 +1,18 @@
+# 公差解析デモの仮定台帳（合成データ）
+entries:
+  - id: F-001
+    kind: fact
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: モデルAの隙間はケース内寸30.15±0.05mmから部品A/B/C各10.00±0.10mmの合計を引いた値で、完成品規格は0.00〜0.30mm。最悪値は-0.20〜0.50mm。
+    evidence:
+      - document: engine.js
+        location: worstCase, engine.test.cjs
+  - id: A-001
+    kind: assumption
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 設計公差と実製造標準偏差は独立パラメータ。原価最適化でのみ公差=±3σと明示して換算する。
+    evidence:
+      - document: engine.js
+        location: optimizeTolerances

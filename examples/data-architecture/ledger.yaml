@@ -48,6 +48,11 @@ entries:
     author: デモ設計
     recorded_on: 2026-12-05
     statement: モンテカルロの鮮度達成率・同時充足率は要件に対する試行割合であり、実際のサービス可用性やSLAではない。共通する確率変数（利用者数など）は同じ試行を全構成に共有し、各コンポーネントのP90を加算して総P90にはしない。
+  - id: H-005
+    kind: hypothesis
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: Read Replica の複製遅延は2秒、Cache は書込み透過（即時）で容量は Live 容量の2%とする仮定であり、実測で置き換える対象である。鮮度要求を満たせない配置は行わず Live に残して要確認の警告とし、適合判定（feasible）は同期方式自体が選定不能な場合と Live 処理能力の超過でのみ落とす。
   - id: C-001
     kind: constraint
     author: デモ設計

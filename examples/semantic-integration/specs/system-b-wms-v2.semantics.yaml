@@ -1,0 +1,11 @@
+system_id: system_b_wms_v2
+name: NovaWMS Logistics v2.1
+version: "2.1.0"
+default_timezone: UTC
+default_currency: JPY
+apis:
+  wms_create_outbound_order:
+    business_purpose: v2.1仕様に基づく出庫指示登録（10種のAPI仕様変更を含む）
+    fields:
+      $.warehouse_id:
+        certainty: unconfirmed

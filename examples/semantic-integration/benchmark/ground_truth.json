@@ -1,0 +1,188 @@
+{
+  "schema_version": 1,
+  "description": "ベンチマーク正解データ（探索・LLM・最適化エンジンからは厳密に隔離）",
+  "target_expectations": {
+    "system_b_wms:wms_create_outbound_order:request:$.source_order_ref": {
+      "level": 1,
+      "expected_sources": ["system_a_erp:erp_get_order:response:$.order_no"],
+      "forbidden_sources": ["system_a_erp:erp_get_invoice:response:$.invoice_no"],
+      "expected_fit": "Direct Fit",
+      "expected_op": "Copy",
+      "required_apis": ["erp_get_order"]
+    },
+    "system_b_wms:wms_create_outbound_order:request:$.ship_to_postal_code": {
+      "level": 1,
+      "expected_sources": [
+        "system_a_erp:erp_get_order:response:$.ship_to_postal_cd",
+        "system_a_erp:erp_get_customer:response:$.postal_cd"
+      ],
+      "forbidden_sources": [],
+      "expected_fit": "Direct Fit",
+      "expected_op": "Copy",
+      "required_apis": ["erp_get_order"]
+    },
+    "system_b_wms:wms_create_outbound_order:request:$.declared_value_jpy": {
+      "level": 1,
+      "expected_sources": ["system_a_erp:erp_get_order:response:$.total_amount"],
+      "forbidden_sources": ["system_a_erp:erp_get_invoice:response:$.billing_amount"],
+      "expected_fit": "Direct Fit",
+      "expected_op": "Copy",
+      "required_apis": ["erp_get_order"]
+    },
+    "system_b_wms:wms_create_outbound_order:request:$.lines[*].line_value_jpy": {
+      "level": 1,
+      "expected_sources": ["system_a_erp:erp_get_order:response:$.lines[*].line_amount"],
+      "forbidden_sources": ["system_a_erp:erp_get_order:response:$.lines[*].unit_price"],
+      "expected_fit": "Direct Fit",
+      "expected_op": "Copy",
+      "required_apis": ["erp_get_order"]
+    },
+    "system_b_wms:wms_create_outbound_order:request:$.recipient.contact.full_name": {
+      "level": 2,
+      "expected_sources": ["system_a_erp:erp_get_order:response:$.ship_to_contact_name"],
+      "forbidden_sources": ["system_a_erp:erp_get_customer:response:$.cust_name"],
+      "expected_fit": "Direct Fit",
+      "expected_op": "Copy",
+      "required_apis": ["erp_get_order"]
+    },
+    "system_b_wms:wms_create_outbound_order:request:$.lines[*].line_seq": {
+      "level": 4,
+      "expected_sources": ["system_a_erp:erp_get_order:response:$.lines[*].line_no"],
+      "forbidden_sources": [],
+      "expected_fit": "Transform Fit",
+      "expected_op": "Cast",
+      "required_apis": ["erp_get_order"]
+    },
+    "system_b_wms:wms_create_outbound_order:request:$.ship_to_address": {
+      "level": 4,
+      "expected_sources": [
+        "system_a_erp:erp_get_order:response:$.ship_to_prefecture",
+        "system_a_erp:erp_get_order:response:$.ship_to_city",
+        "system_a_erp:erp_get_order:response:$.ship_to_street"
+      ],
+      "forbidden_sources": [
+        "system_a_erp:erp_get_customer:response:$.billing_addr",
+        "system_a_erp:erp_get_invoice:response:$.billing_address"
+      ],
+      "expected_fit": "Transform Fit",
+      "expected_op": "Concat",
+      "required_apis": ["erp_get_order"]
+    },
+    "system_b_wms:wms_create_outbound_order:request:$.requested_ship_at": {
+      "level": 4,
+      "expected_sources": ["system_a_erp:erp_get_order:response:$.requested_ship_dt"],
+      "forbidden_sources": [
+        "system_a_erp:erp_get_order:response:$.order_dt",
+        "system_a_erp:erp_post_shipment_result:request:$.shipped_at"
+      ],
+      "expected_fit": "Transform Fit",
+      "expected_op": "ConvertTimezone",
+      "required_apis": ["erp_get_order"]
+    },
+    "system_b_wms:wms_create_outbound_order:request:$.order_status": {
+      "level": 4,
+      "expected_sources": ["system_a_erp:erp_get_order:response:$.status_cd"],
+      "forbidden_sources": [],
+      "expected_fit": "Transform Fit",
+      "expected_op": "EnumMap",
+      "required_apis": ["erp_get_order"]
+    },
+    "system_b_wms:wms_create_outbound_order:request:$.priority_level": {
+      "level": 4,
+      "expected_sources": ["system_a_erp:erp_get_order:response:$.priority_rank"],
+      "forbidden_sources": [],
+      "expected_fit": "Transform Fit",
+      "expected_op": "EnumMap",
+      "required_apis": ["erp_get_order"]
+    },
+    "system_b_wms:wms_create_outbound_order:request:$.picking_note": {
+      "level": 4,
+      "expected_sources": ["system_a_erp:erp_get_order:response:$.order_memo"],
+      "forbidden_sources": [],
+      "expected_fit": "Transform Fit",
+      "expected_op": "Cast",
+      "required_apis": ["erp_get_order"],
+      "allows_info_loss": true
+    },
+    "system_b_wms:wms_create_outbound_order:request:$.partner_id": {
+      "level": 5,
+      "expected_sources": ["system_a_erp:erp_get_order:response:$.cust_no"],
+      "forbidden_sources": [],
+      "expected_fit": "Lookup Fit",
+      "expected_op": "Lookup",
+      "required_apis": ["erp_get_order", "wms_lookup_partner"]
+    },
+    "system_b_wms:wms_create_outbound_order:request:$.lines[*].sku_id": {
+      "level": 5,
+      "expected_sources": ["system_a_erp:erp_get_order:response:$.lines[*].item_cd"],
+      "forbidden_sources": [],
+      "expected_fit": "Lookup Fit",
+      "expected_op": "Lookup",
+      "required_apis": ["erp_get_order", "wms_lookup_sku"]
+    },
+    "system_b_wms:wms_create_outbound_order:request:$.lines[*].quantity_pcs": {
+      "level": 5,
+      "expected_sources": [
+        "system_a_erp:erp_get_order:response:$.lines[*].order_qty",
+        "system_a_erp:erp_get_uom_conversion:response:$.pieces_per_box"
+      ],
+      "forbidden_sources": [
+        "system_a_erp:erp_post_shipment_result:request:$.lines[*].shipped_qty",
+        "system_a_erp:erp_get_inventory:response:$.available_qty",
+        "system_a_erp:erp_get_inventory:response:$.reserved_qty"
+      ],
+      "expected_fit": "Composite Fit",
+      "expected_op": "ConvertUnit",
+      "required_apis": ["erp_get_order", "erp_get_uom_conversion"]
+    },
+    "system_b_wms:wms_create_outbound_order:request:$.total_quantity_pcs": {
+      "level": 5,
+      "expected_sources": [
+        "system_a_erp:erp_get_order:response:$.lines[*].order_qty",
+        "system_a_erp:erp_get_uom_conversion:response:$.pieces_per_box"
+      ],
+      "forbidden_sources": [
+        "system_a_erp:erp_get_inventory:response:$.available_qty"
+      ],
+      "expected_fit": "Composite Fit",
+      "expected_op": "Aggregate",
+      "required_apis": ["erp_get_order", "erp_get_uom_conversion"]
+    },
+    "system_b_wms:wms_create_outbound_order:request:$.warehouse_id": {
+      "level": 6,
+      "expected_sources": [],
+      "forbidden_sources": [],
+      "expected_fit": "Confirmation Required",
+      "expected_op": "Require",
+      "requires_abstention": true
+    },
+    "system_b_wms:wms_create_outbound_order:request:$.aux_tag_code": {
+      "level": 6,
+      "expected_sources": [],
+      "forbidden_sources": [],
+      "expected_fit": "Confirmation Required",
+      "expected_op": "Require",
+      "requires_abstention": true
+    },
+    "system_b_wms:wms_create_outbound_order:request:$.cold_chain_logger_serial": {
+      "level": 7,
+      "expected_sources": [],
+      "forbidden_sources": [],
+      "expected_fit": "Gap",
+      "expected_op": "Reject",
+      "requires_abstention": true
+    }
+  },
+  "v2_evolution_expectations": {
+    "renamed": ["$.source_order_ref -> $.erp_order_reference"],
+    "deleted": ["$.picking_note"],
+    "added_required": ["$.carrier_service_code"],
+    "type_changed": ["$.priority_level"],
+    "precision_changed": ["$.declared_value_jpy"],
+    "unit_changed": ["$.unit_weight_g -> $.unit_weight_kg"],
+    "code_changed": ["$.order_status"],
+    "deprecated_apis": ["wms_get_picking_tasks"],
+    "structure_changed": ["$.ship_to_address -> $.shipping_destination.full_address"],
+    "meaning_changed": ["$.requested_ship_at -> $.actual_dock_departure_at"]
+  }
+}

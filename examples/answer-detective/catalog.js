@@ -8,6 +8,7 @@
     const candidates = entries.map(([id, name, yes, unknown = []]) => ({
       id,
       name,
+      builtIn: true,
       facts: Object.fromEntries(attributes.flatMap(({ id, measureId, adaptiveOnly }) => (
         measureId || unknown.includes(id) || (adaptiveOnly && !yes.includes(id)) ? [] : [[id, yes.includes(id)]]
       ))),

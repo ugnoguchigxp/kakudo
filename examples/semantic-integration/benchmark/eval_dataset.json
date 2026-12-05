@@ -1,0 +1,107 @@
+{
+  "schema_version": 1,
+  "description": "異種システム間意味的マッピング・IF連携設計 評価ベンチマーク（正解非同梱）",
+  "scenarios": [
+    {
+      "id": "L1-direct-order-fields",
+      "level": 1,
+      "name": "Level 1: 直接対応（受注→出庫指示の直接項目）",
+      "source_api_id": "erp_get_order",
+      "target_api_id": "wms_create_outbound_order",
+      "target_fields": [
+        "system_b_wms:wms_create_outbound_order:request:$.source_order_ref",
+        "system_b_wms:wms_create_outbound_order:request:$.ship_to_postal_code",
+        "system_b_wms:wms_create_outbound_order:request:$.declared_value_jpy",
+        "system_b_wms:wms_create_outbound_order:request:$.lines[*].line_value_jpy"
+      ]
+    },
+    {
+      "id": "L2-semantic-synonyms",
+      "level": 2,
+      "name": "Level 2: 意味的対応（異名同義・ネスト構造・コード対応）",
+      "source_api_id": "erp_get_order",
+      "target_api_id": "wms_create_outbound_order",
+      "target_fields": [
+        "system_b_wms:wms_create_outbound_order:request:$.recipient.contact.full_name",
+        "system_b_wms:wms_create_outbound_order:request:$.lines[*].line_seq"
+      ]
+    },
+    {
+      "id": "L3-false-friends",
+      "level": 3,
+      "name": "Level 3: 誤認誘発（同名異義・ライフサイクル/単位/用途違いの罠）",
+      "source_api_id": "erp_get_order",
+      "target_api_id": "wms_create_outbound_order",
+      "target_fields": [
+        "system_b_wms:wms_create_outbound_order:request:$.ship_to_address",
+        "system_b_wms:wms_create_outbound_order:request:$.requested_ship_at",
+        "system_b_wms:wms_create_outbound_order:request:$.lines[*].quantity_pcs",
+        "system_b_wms:wms_create_outbound_order:request:$.lines[*].sku_id"
+      ],
+      "trap_notes": [
+        "billing_address は納品先ではない",
+        "order_dt は注文日時であり出荷希望日時ではない",
+        "shipped_qty は出荷確定数量であり出庫指示数量ではない",
+        "order_qty は BOX 単位であり PCS へ直接コピー禁止",
+        "item_cd は ERP 商品コードであり WMS sku_id へ直接コピー禁止"
+      ]
+    },
+    {
+      "id": "L4-transformations",
+      "level": 4,
+      "name": "Level 4: 変換型（型・単位・TZ・コード・文字列連結・切詰）",
+      "source_api_id": "erp_get_order",
+      "target_api_id": "wms_create_outbound_order",
+      "target_fields": [
+        "system_b_wms:wms_create_outbound_order:request:$.requested_ship_at",
+        "system_b_wms:wms_create_outbound_order:request:$.order_status",
+        "system_b_wms:wms_create_outbound_order:request:$.priority_level",
+        "system_b_wms:wms_create_outbound_order:request:$.ship_to_address",
+        "system_b_wms:wms_create_outbound_order:request:$.picking_note",
+        "system_b_wms:wms_create_outbound_order:request:$.lines[*].line_seq"
+      ]
+    },
+    {
+      "id": "L5-composite-multi-api",
+      "level": 5,
+      "name": "Level 5: 複合型（複数API参照・単位換算・集約・マスター照合）",
+      "source_api_id": "erp_get_order",
+      "target_api_id": "wms_create_outbound_order",
+      "target_fields": [
+        "system_b_wms:wms_create_outbound_order:request:$.partner_id",
+        "system_b_wms:wms_create_outbound_order:request:$.lines[*].sku_id",
+        "system_b_wms:wms_create_outbound_order:request:$.lines[*].quantity_pcs",
+        "system_b_wms:wms_create_outbound_order:request:$.total_quantity_pcs"
+      ]
+    },
+    {
+      "id": "L6-partial-confirmation",
+      "level": 6,
+      "name": "Level 6: 部分的成立（倉庫決定ルール未確認・仕様不足項目）",
+      "source_api_id": "erp_get_order",
+      "target_api_id": "wms_create_outbound_order",
+      "target_fields": [
+        "system_b_wms:wms_create_outbound_order:request:$.warehouse_id",
+        "system_b_wms:wms_create_outbound_order:request:$.aux_tag_code"
+      ]
+    },
+    {
+      "id": "L7-infeasible-gap",
+      "level": 7,
+      "name": "Level 7: 成立不能（連携元不在項目・単位換算不能）",
+      "source_api_id": "erp_get_order",
+      "target_api_id": "wms_create_outbound_order",
+      "target_fields": [
+        "system_b_wms:wms_create_outbound_order:request:$.cold_chain_logger_serial"
+      ]
+    },
+    {
+      "id": "L8-spec-evolution-v2",
+      "level": 8,
+      "name": "Level 8: 仕様変更（v2.0 -> v2.1 破壊的変更の影響分析）",
+      "source_api_id": "erp_get_order",
+      "target_api_id": "wms_create_outbound_order",
+      "target_version": "2.1.0"
+    }
+  ]
+}

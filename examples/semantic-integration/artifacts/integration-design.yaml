@@ -1,0 +1,5262 @@
+schema_version: 1
+title: ApexOrder ERP (System A) -> NovaWMS (System B) IF連携設計レポート
+source_system_id: system_a_erp
+target_system_id: system_b_wms
+source_api_id: erp_get_order
+target_api_id: wms_create_outbound_order
+api_correspondence:
+- role: 連携元主API
+  system_id: system_a_erp
+  api_id: erp_get_order
+  method: GET
+  path: /api/v1/orders/{order_no}
+  purpose: 確定済み受注のヘッダーおよび明細（箱数単位・JST日時）を取得する
+- role: 補助単位換算API
+  system_id: system_a_erp
+  api_id: erp_get_uom_conversion
+  method: GET
+  path: /api/v1/products/{item_cd}/uom-conversions
+  purpose: BOX->PCS入数取得
+- role: 補助取引先照合API
+  system_id: system_b_wms
+  api_id: wms_lookup_partner
+  method: GET
+  path: /wms/v2/partners
+  purpose: cust_no -> partner_id 照合
+- role: 補助SKU照合API
+  system_id: system_b_wms
+  api_id: wms_lookup_sku
+  method: GET
+  path: /wms/v2/skus
+  purpose: item_cd -> sku_id 照合
+- role: 連携先書込API
+  system_id: system_b_wms
+  api_id: wms_create_outbound_order
+  method: POST
+  path: /wms/v2/outbound-orders
+  purpose: 確定済み受注を倉庫の出庫指示として登録する
+optimization:
+  status: NEEDS_CONFIRMATION
+  solver_status: OPTIMAL
+  optimality_proof: PROVEN_OPTIMAL
+  objective_value: 110480
+  selected_candidate_ids:
+  - agg:total_quantity_pcs:ad98bef4
+  - assume:warehouse_id:fe7d7d7e
+  - cast:lines_line_seq:cd487f06
+  - cast:picking_note:c468ffa1
+  - concat:ship_to_address:236838a2
+  - copy:declared_value_jpy:11446ddc
+  - copy:lines_line_value_jpy:383bdef7
+  - copy:recipient.contact.full_name:f3f73262
+  - copy:ship_to_postal_code:5586df51
+  - copy:source_order_ref:830607a6
+  - enum:order_status:1d103f35
+  - enum:priority_level:2f24fbd1
+  - lkp:lines_sku_id:10280086
+  - lkp:partner_id:278c006e
+  - tz:requested_ship_at:87f0c58a
+  - uom:lines_quantity_pcs:961f141e
+  selected_mappings:
+    system_b_wms:wms_create_outbound_order:request:$.total_quantity_pcs:
+      candidate_id: agg:total_quantity_pcs:ad98bef4
+      target_field_id: system_b_wms:wms_create_outbound_order:request:$.total_quantity_pcs
+      source_field_ids:
+      - system_a_erp:erp_get_order:response:$.lines[*].order_qty
+      - system_a_erp:erp_get_order:response:$.lines[*].item_cd
+      - system_a_erp:erp_get_uom_conversion:response:$.pieces_per_box
+      pattern: aggregate
+      dsl:
+        op: Aggregate
+        args:
+        - op: ConvertUnit
+          args:
+          - op: Copy
+            args: []
+            field_id: system_a_erp:erp_get_order:response:$.lines[*].order_qty
+            value: null
+            target_type: null
+            max_length: null
+            separator: null
+            index: null
+            arith_op: null
+            scale: null
+            rounding: exact
+            from_unit: null
+            to_unit: null
+            factor: null
+            from_tz: null
+            to_tz: null
+            mapping: null
+            on_unknown: reject
+            lookup_source: api
+            lookup_api_id: null
+            lookup_key: null
+            lookup_result_field: null
+            agg_op: null
+            array_path: null
+            grounded_evidence: null
+            reason: null
+          - op: Lookup
+            args:
+            - op: Copy
+              args: []
+              field_id: system_a_erp:erp_get_order:response:$.lines[*].item_cd
+              value: null
+              target_type: null
+              max_length: null
+              separator: null
+              index: null
+              arith_op: null
+              scale: null
+              rounding: exact
+              from_unit: null
+              to_unit: null
+              factor: null
+              from_tz: null
+              to_tz: null
+              mapping: null
+              on_unknown: reject
+              lookup_source: api
+              lookup_api_id: null
+              lookup_key: null
+              lookup_result_field: null
+              agg_op: null
+              array_path: null
+              grounded_evidence: null
+              reason: null
+            field_id: null
+            value: null
+            target_type: integer
+            max_length: null
+            separator: null
+            index: null
+            arith_op: null
+            scale: null
+            rounding: exact
+            from_unit: null
+            to_unit: null
+            factor: null
+            from_tz: null
+            to_tz: null
+            mapping: null
+            on_unknown: reject
+            lookup_source: api
+            lookup_api_id: erp_get_uom_conversion
+            lookup_key: item_cd
+            lookup_result_field: pieces_per_box
+            agg_op: null
+            array_path: null
+            grounded_evidence: null
+            reason: null
+          field_id: null
+          value: null
+          target_type: integer
+          max_length: null
+          separator: null
+          index: null
+          arith_op: null
+          scale: null
+          rounding: exact
+          from_unit: BOX
+          to_unit: PCS
+          factor: null
+          from_tz: null
+          to_tz: null
+          mapping: null
+          on_unknown: reject
+          lookup_source: api
+          lookup_api_id: null
+          lookup_key: null
+          lookup_result_field: null
+          agg_op: null
+          array_path: null
+          grounded_evidence: null
+          reason: null
+        field_id: null
+        value: null
+        target_type: integer
+        max_length: null
+        separator: null
+        index: null
+        arith_op: null
+        scale: null
+        rounding: exact
+        from_unit: null
+        to_unit: PCS
+        factor: null
+        from_tz: null
+        to_tz: null
+        mapping: null
+        on_unknown: reject
+        lookup_source: api
+        lookup_api_id: null
+        lookup_key: null
+        lookup_result_field: null
+        agg_op: sum
+        array_path: $.lines[*]
+        grounded_evidence: null
+        reason: null
+      required_apis:
+      - erp_get_order
+      - erp_get_uom_conversion
+      semantic_score: 9300
+      complexity: 3
+      info_loss: 1
+      external_master_dep: 1
+      requires_confirmation: false
+      question_text: null
+      question_contact: null
+      question_impact: null
+      fallback_policy: null
+      certainty: spec_fact
+      hard_valid: true
+      rejection_reason: null
+      rationale: 明細 order_qty × 単位換算API(erp_get_uom_conversion.pieces_per_box) を全明細で合算して
+        total_quantity_pcs を算出
+      cache_dependent: 0
+      schema_fragility: 0
+      proposed_by: synthesizer
+    system_b_wms:wms_create_outbound_order:request:$.warehouse_id:
+      candidate_id: assume:warehouse_id:fe7d7d7e
+      target_field_id: system_b_wms:wms_create_outbound_order:request:$.warehouse_id
+      source_field_ids:
+      - system_a_erp:erp_get_order:response:$.cust_no
+      pattern: master_lookup
+      dsl:
+        op: Lookup
+        args:
+        - op: Copy
+          args: []
+          field_id: system_a_erp:erp_get_order:response:$.cust_no
+          value: null
+          target_type: null
+          max_length: null
+          separator: null
+          index: null
+          arith_op: null
+          scale: null
+          rounding: exact
+          from_unit: null
+          to_unit: null
+          factor: null
+          from_tz: null
+          to_tz: null
+          mapping: null
+          on_unknown: reject
+          lookup_source: api
+          lookup_api_id: null
+          lookup_key: null
+          lookup_result_field: null
+          agg_op: null
+          array_path: null
+          grounded_evidence: null
+          reason: null
+        field_id: null
+        value: null
+        target_type: string
+        max_length: null
+        separator: null
+        index: null
+        arith_op: null
+        scale: null
+        rounding: exact
+        from_unit: null
+        to_unit: null
+        factor: null
+        from_tz: null
+        to_tz: null
+        mapping: null
+        on_unknown: reject
+        lookup_source: api
+        lookup_api_id: wms_lookup_partner
+        lookup_key: external_code
+        lookup_result_field: default_warehouse_id
+        agg_op: null
+        array_path: null
+        grounded_evidence: null
+        reason: null
+      required_apis:
+      - erp_get_order
+      - wms_lookup_partner
+      semantic_score: 4200
+      complexity: 1
+      info_loss: 0
+      external_master_dep: 1
+      requires_confirmation: true
+      question_text: wms_lookup_partner の default_warehouse_id を warehouse_id の決定ルールとして常に使用してよいか。
+      question_contact: 業務仕様責任者
+      question_impact: warehouse_id 決定条件（未設定時や複数拠点分割時の例外あり）
+      fallback_policy: 未確認の間は仮定案(Assumption Required)として扱い本番確定しない
+      certainty: unconfirmed
+      hard_valid: true
+      rejection_reason: null
+      rationale: 補助API (wms_lookup_partner) の default_warehouse_id を使う仮定候補（本番採用には業務確認が必要）
+      cache_dependent: 0
+      schema_fragility: 0
+      proposed_by: synthesizer
+    system_b_wms:wms_create_outbound_order:request:$.lines[*].line_seq:
+      candidate_id: cast:lines_line_seq:cd487f06
+      target_field_id: system_b_wms:wms_create_outbound_order:request:$.lines[*].line_seq
+      source_field_ids:
+      - system_a_erp:erp_get_order_lines:response:$.items[*].line_no
+      pattern: type_conversion
+      dsl:
+        op: Cast
+        args:
+        - op: Copy
+          args: []
+          field_id: system_a_erp:erp_get_order_lines:response:$.items[*].line_no
+          value: null
+          target_type: null
+          max_length: null
+          separator: null
+          index: null
+          arith_op: null
+          scale: null
+          rounding: exact
+          from_unit: null
+          to_unit: null
+          factor: null
+          from_tz: null
+          to_tz: null
+          mapping: null
+          on_unknown: reject
+          lookup_source: api
+          lookup_api_id: null
+          lookup_key: null
+          lookup_result_field: null
+          agg_op: null
+          array_path: null
+          grounded_evidence: null
+          reason: null
+        field_id: null
+        value: null
+        target_type: integer
+        max_length: null
+        separator: null
+        index: null
+        arith_op: null
+        scale: null
+        rounding: exact
+        from_unit: null
+        to_unit: null
+        factor: null
+        from_tz: null
+        to_tz: null
+        mapping: null
+        on_unknown: reject
+        lookup_source: api
+        lookup_api_id: null
+        lookup_key: null
+        lookup_result_field: null
+        agg_op: null
+        array_path: null
+        grounded_evidence: null
+        reason: null
+      required_apis:
+      - erp_get_order
+      - erp_get_order_lines
+      semantic_score: 4791
+      complexity: 1
+      info_loss: 0
+      external_master_dep: 0
+      requires_confirmation: false
+      question_text: null
+      question_contact: null
+      question_impact: null
+      fallback_policy: null
+      certainty: spec_fact
+      hard_valid: true
+      rejection_reason: null
+      rationale: 型変換 (string -> integer)
+      cache_dependent: 0
+      schema_fragility: 0
+      proposed_by: synthesizer
+    system_b_wms:wms_create_outbound_order:request:$.picking_note:
+      candidate_id: cast:picking_note:c468ffa1
+      target_field_id: system_b_wms:wms_create_outbound_order:request:$.picking_note
+      source_field_ids:
+      - system_a_erp:erp_get_order:response:$.order_memo
+      pattern: type_conversion
+      dsl:
+        op: Cast
+        args:
+        - op: Copy
+          args: []
+          field_id: system_a_erp:erp_get_order:response:$.order_memo
+          value: null
+          target_type: null
+          max_length: null
+          separator: null
+          index: null
+          arith_op: null
+          scale: null
+          rounding: exact
+          from_unit: null
+          to_unit: null
+          factor: null
+          from_tz: null
+          to_tz: null
+          mapping: null
+          on_unknown: reject
+          lookup_source: api
+          lookup_api_id: null
+          lookup_key: null
+          lookup_result_field: null
+          agg_op: null
+          array_path: null
+          grounded_evidence: nullable_optional
+          reason: null
+        field_id: null
+        value: null
+        target_type: string
+        max_length: 120
+        separator: null
+        index: null
+        arith_op: null
+        scale: null
+        rounding: half_even
+        from_unit: null
+        to_unit: null
+        factor: null
+        from_tz: null
+        to_tz: null
+        mapping: null
+        on_unknown: reject
+        lookup_source: api
+        lookup_api_id: null
+        lookup_key: null
+        lookup_result_field: null
+        agg_op: null
+        array_path: null
+        grounded_evidence: null
+        reason: null
+      required_apis:
+      - erp_get_order
+      semantic_score: 6016
+      complexity: 1
+      info_loss: 2
+      external_master_dep: 0
+      requires_confirmation: false
+      question_text: null
+      question_contact: null
+      question_impact: null
+      fallback_policy: null
+      certainty: spec_fact
+      hard_valid: true
+      rejection_reason: null
+      rationale: 最大長 120 文字への切り詰め（情報欠落あり）
+      cache_dependent: 0
+      schema_fragility: 0
+      proposed_by: synthesizer
+    system_b_wms:wms_create_outbound_order:request:$.ship_to_address:
+      candidate_id: concat:ship_to_address:236838a2
+      target_field_id: system_b_wms:wms_create_outbound_order:request:$.ship_to_address
+      source_field_ids:
+      - system_a_erp:erp_get_order:response:$.ship_to_prefecture
+      - system_a_erp:erp_get_order:response:$.ship_to_city
+      - system_a_erp:erp_get_order:response:$.ship_to_street
+      pattern: N:1
+      dsl:
+        op: Concat
+        args:
+        - op: Copy
+          args: []
+          field_id: system_a_erp:erp_get_order:response:$.ship_to_prefecture
+          value: null
+          target_type: null
+          max_length: null
+          separator: null
+          index: null
+          arith_op: null
+          scale: null
+          rounding: exact
+          from_unit: null
+          to_unit: null
+          factor: null
+          from_tz: null
+          to_tz: null
+          mapping: null
+          on_unknown: reject
+          lookup_source: api
+          lookup_api_id: null
+          lookup_key: null
+          lookup_result_field: null
+          agg_op: null
+          array_path: null
+          grounded_evidence: null
+          reason: null
+        - op: Copy
+          args: []
+          field_id: system_a_erp:erp_get_order:response:$.ship_to_city
+          value: null
+          target_type: null
+          max_length: null
+          separator: null
+          index: null
+          arith_op: null
+          scale: null
+          rounding: exact
+          from_unit: null
+          to_unit: null
+          factor: null
+          from_tz: null
+          to_tz: null
+          mapping: null
+          on_unknown: reject
+          lookup_source: api
+          lookup_api_id: null
+          lookup_key: null
+          lookup_result_field: null
+          agg_op: null
+          array_path: null
+          grounded_evidence: null
+          reason: null
+        - op: Copy
+          args: []
+          field_id: system_a_erp:erp_get_order:response:$.ship_to_street
+          value: null
+          target_type: null
+          max_length: null
+          separator: null
+          index: null
+          arith_op: null
+          scale: null
+          rounding: exact
+          from_unit: null
+          to_unit: null
+          factor: null
+          from_tz: null
+          to_tz: null
+          mapping: null
+          on_unknown: reject
+          lookup_source: api
+          lookup_api_id: null
+          lookup_key: null
+          lookup_result_field: null
+          agg_op: null
+          array_path: null
+          grounded_evidence: null
+          reason: null
+        field_id: null
+        value: null
+        target_type: null
+        max_length: 200
+        separator: ''
+        index: null
+        arith_op: null
+        scale: null
+        rounding: exact
+        from_unit: null
+        to_unit: null
+        factor: null
+        from_tz: null
+        to_tz: null
+        mapping: null
+        on_unknown: reject
+        lookup_source: api
+        lookup_api_id: null
+        lookup_key: null
+        lookup_result_field: null
+        agg_op: null
+        array_path: null
+        grounded_evidence: null
+        reason: null
+      required_apis:
+      - erp_get_order
+      semantic_score: 9400
+      complexity: 1
+      info_loss: 1
+      external_master_dep: 0
+      requires_confirmation: false
+      question_text: null
+      question_contact: null
+      question_impact: null
+      fallback_policy: null
+      certainty: spec_fact
+      hard_valid: true
+      rejection_reason: null
+      rationale: 分割項目群 (ship_to_prefecture, ship_to_city, ship_to_street) を連結して ship_to_address
+        を生成
+      cache_dependent: 0
+      schema_fragility: 0
+      proposed_by: synthesizer
+    system_b_wms:wms_create_outbound_order:request:$.declared_value_jpy:
+      candidate_id: copy:declared_value_jpy:11446ddc
+      target_field_id: system_b_wms:wms_create_outbound_order:request:$.declared_value_jpy
+      source_field_ids:
+      - system_a_erp:erp_get_order:response:$.total_amount
+      pattern: '1:1'
+      dsl:
+        op: Copy
+        args: []
+        field_id: system_a_erp:erp_get_order:response:$.total_amount
+        value: null
+        target_type: null
+        max_length: null
+        separator: null
+        index: null
+        arith_op: null
+        scale: null
+        rounding: exact
+        from_unit: null
+        to_unit: null
+        factor: null
+        from_tz: null
+        to_tz: null
+        mapping: null
+        on_unknown: reject
+        lookup_source: api
+        lookup_api_id: null
+        lookup_key: null
+        lookup_result_field: null
+        agg_op: null
+        array_path: null
+        grounded_evidence: null
+        reason: null
+      required_apis:
+      - erp_get_order
+      semantic_score: 5784
+      complexity: 0
+      info_loss: 0
+      external_master_dep: 0
+      requires_confirmation: false
+      question_text: null
+      question_contact: null
+      question_impact: null
+      fallback_policy: null
+      certainty: spec_fact
+      hard_valid: true
+      rejection_reason: null
+      rationale: 直接対応 (total_amount -> declared_value_jpy)
+      cache_dependent: 0
+      schema_fragility: 0
+      proposed_by: synthesizer
+    system_b_wms:wms_create_outbound_order:request:$.lines[*].line_value_jpy:
+      candidate_id: copy:lines_line_value_jpy:383bdef7
+      target_field_id: system_b_wms:wms_create_outbound_order:request:$.lines[*].line_value_jpy
+      source_field_ids:
+      - system_a_erp:erp_get_order:response:$.lines[*].line_amount
+      pattern: '1:1'
+      dsl:
+        op: Copy
+        args: []
+        field_id: system_a_erp:erp_get_order:response:$.lines[*].line_amount
+        value: null
+        target_type: null
+        max_length: null
+        separator: null
+        index: null
+        arith_op: null
+        scale: null
+        rounding: exact
+        from_unit: null
+        to_unit: null
+        factor: null
+        from_tz: null
+        to_tz: null
+        mapping: null
+        on_unknown: reject
+        lookup_source: api
+        lookup_api_id: null
+        lookup_key: null
+        lookup_result_field: null
+        agg_op: null
+        array_path: null
+        grounded_evidence: null
+        reason: null
+      required_apis:
+      - erp_get_order
+      semantic_score: 9039
+      complexity: 0
+      info_loss: 0
+      external_master_dep: 0
+      requires_confirmation: false
+      question_text: null
+      question_contact: null
+      question_impact: null
+      fallback_policy: null
+      certainty: spec_fact
+      hard_valid: true
+      rejection_reason: null
+      rationale: 直接対応 (line_amount -> line_value_jpy)
+      cache_dependent: 0
+      schema_fragility: 0
+      proposed_by: synthesizer
+    system_b_wms:wms_create_outbound_order:request:$.recipient.contact.full_name:
+      candidate_id: copy:recipient.contact.full_name:f3f73262
+      target_field_id: system_b_wms:wms_create_outbound_order:request:$.recipient.contact.full_name
+      source_field_ids:
+      - system_a_erp:erp_get_order:response:$.ship_to_contact_name
+      pattern: '1:1'
+      dsl:
+        op: Copy
+        args: []
+        field_id: system_a_erp:erp_get_order:response:$.ship_to_contact_name
+        value: null
+        target_type: null
+        max_length: null
+        separator: null
+        index: null
+        arith_op: null
+        scale: null
+        rounding: exact
+        from_unit: null
+        to_unit: null
+        factor: null
+        from_tz: null
+        to_tz: null
+        mapping: null
+        on_unknown: reject
+        lookup_source: api
+        lookup_api_id: null
+        lookup_key: null
+        lookup_result_field: null
+        agg_op: null
+        array_path: null
+        grounded_evidence: null
+        reason: null
+      required_apis:
+      - erp_get_order
+      semantic_score: 7641
+      complexity: 0
+      info_loss: 0
+      external_master_dep: 0
+      requires_confirmation: false
+      question_text: null
+      question_contact: null
+      question_impact: null
+      fallback_policy: null
+      certainty: spec_fact
+      hard_valid: true
+      rejection_reason: null
+      rationale: 直接対応 (ship_to_contact_name -> full_name)
+      cache_dependent: 0
+      schema_fragility: 0
+      proposed_by: synthesizer
+    system_b_wms:wms_create_outbound_order:request:$.ship_to_postal_code:
+      candidate_id: copy:ship_to_postal_code:5586df51
+      target_field_id: system_b_wms:wms_create_outbound_order:request:$.ship_to_postal_code
+      source_field_ids:
+      - system_a_erp:erp_get_order:response:$.ship_to_postal_cd
+      pattern: '1:1'
+      dsl:
+        op: Copy
+        args: []
+        field_id: system_a_erp:erp_get_order:response:$.ship_to_postal_cd
+        value: null
+        target_type: null
+        max_length: null
+        separator: null
+        index: null
+        arith_op: null
+        scale: null
+        rounding: exact
+        from_unit: null
+        to_unit: null
+        factor: null
+        from_tz: null
+        to_tz: null
+        mapping: null
+        on_unknown: reject
+        lookup_source: api
+        lookup_api_id: null
+        lookup_key: null
+        lookup_result_field: null
+        agg_op: null
+        array_path: null
+        grounded_evidence: null
+        reason: null
+      required_apis:
+      - erp_get_order
+      semantic_score: 10000
+      complexity: 0
+      info_loss: 0
+      external_master_dep: 0
+      requires_confirmation: false
+      question_text: null
+      question_contact: null
+      question_impact: null
+      fallback_policy: null
+      certainty: spec_fact
+      hard_valid: true
+      rejection_reason: null
+      rationale: 直接対応 (ship_to_postal_cd -> ship_to_postal_code)
+      cache_dependent: 0
+      schema_fragility: 0
+      proposed_by: synthesizer
+    system_b_wms:wms_create_outbound_order:request:$.source_order_ref:
+      candidate_id: copy:source_order_ref:830607a6
+      target_field_id: system_b_wms:wms_create_outbound_order:request:$.source_order_ref
+      source_field_ids:
+      - system_a_erp:erp_get_order:response:$.order_no
+      pattern: '1:1'
+      dsl:
+        op: Copy
+        args: []
+        field_id: system_a_erp:erp_get_order:response:$.order_no
+        value: null
+        target_type: null
+        max_length: null
+        separator: null
+        index: null
+        arith_op: null
+        scale: null
+        rounding: exact
+        from_unit: null
+        to_unit: null
+        factor: null
+        from_tz: null
+        to_tz: null
+        mapping: null
+        on_unknown: reject
+        lookup_source: api
+        lookup_api_id: null
+        lookup_key: null
+        lookup_result_field: null
+        agg_op: null
+        array_path: null
+        grounded_evidence: null
+        reason: null
+      required_apis:
+      - erp_get_order
+      semantic_score: 6950
+      complexity: 0
+      info_loss: 0
+      external_master_dep: 0
+      requires_confirmation: false
+      question_text: null
+      question_contact: null
+      question_impact: null
+      fallback_policy: null
+      certainty: spec_fact
+      hard_valid: true
+      rejection_reason: null
+      rationale: 直接対応 (order_no -> source_order_ref)
+      cache_dependent: 0
+      schema_fragility: 0
+      proposed_by: synthesizer
+    system_b_wms:wms_create_outbound_order:request:$.order_status:
+      candidate_id: enum:order_status:1d103f35
+      target_field_id: system_b_wms:wms_create_outbound_order:request:$.order_status
+      source_field_ids:
+      - system_a_erp:erp_get_order:response:$.status_cd
+      pattern: code_conversion
+      dsl:
+        op: EnumMap
+        args:
+        - op: Copy
+          args: []
+          field_id: system_a_erp:erp_get_order:response:$.status_cd
+          value: null
+          target_type: null
+          max_length: null
+          separator: null
+          index: null
+          arith_op: null
+          scale: null
+          rounding: exact
+          from_unit: null
+          to_unit: null
+          factor: null
+          from_tz: null
+          to_tz: null
+          mapping: null
+          on_unknown: reject
+          lookup_source: api
+          lookup_api_id: null
+          lookup_key: null
+          lookup_result_field: null
+          agg_op: null
+          array_path: null
+          grounded_evidence: null
+          reason: null
+        field_id: null
+        value: null
+        target_type: enum
+        max_length: null
+        separator: null
+        index: null
+        arith_op: null
+        scale: null
+        rounding: exact
+        from_unit: null
+        to_unit: null
+        factor: null
+        from_tz: null
+        to_tz: null
+        mapping:
+          '10': DRAFT
+          '20': RELEASED
+          '30': SHIPPED
+          '90': CANCELLED
+        on_unknown: reject
+        lookup_source: api
+        lookup_api_id: null
+        lookup_key: null
+        lookup_result_field: null
+        agg_op: null
+        array_path: null
+        grounded_evidence: null
+        reason: null
+      required_apis:
+      - erp_get_order
+      semantic_score: 7421
+      complexity: 1
+      info_loss: 0
+      external_master_dep: 0
+      requires_confirmation: false
+      question_text: null
+      question_contact: null
+      question_impact: null
+      fallback_policy: null
+      certainty: spec_fact
+      hard_valid: true
+      rejection_reason: null
+      rationale: コード体系変換 (ERP_ORDER_STATUS -> WMS_ORDER_STATUS)
+      cache_dependent: 0
+      schema_fragility: 0
+      proposed_by: synthesizer
+    system_b_wms:wms_create_outbound_order:request:$.priority_level:
+      candidate_id: enum:priority_level:2f24fbd1
+      target_field_id: system_b_wms:wms_create_outbound_order:request:$.priority_level
+      source_field_ids:
+      - system_a_erp:erp_get_order:response:$.priority_rank
+      pattern: code_conversion
+      dsl:
+        op: EnumMap
+        args:
+        - op: Copy
+          args: []
+          field_id: system_a_erp:erp_get_order:response:$.priority_rank
+          value: null
+          target_type: null
+          max_length: null
+          separator: null
+          index: null
+          arith_op: null
+          scale: null
+          rounding: exact
+          from_unit: null
+          to_unit: null
+          factor: null
+          from_tz: null
+          to_tz: null
+          mapping: null
+          on_unknown: reject
+          lookup_source: api
+          lookup_api_id: null
+          lookup_key: null
+          lookup_result_field: null
+          agg_op: null
+          array_path: null
+          grounded_evidence: null
+          reason: null
+        field_id: null
+        value: null
+        target_type: integer
+        max_length: null
+        separator: null
+        index: null
+        arith_op: null
+        scale: null
+        rounding: exact
+        from_unit: null
+        to_unit: null
+        factor: null
+        from_tz: null
+        to_tz: null
+        mapping:
+          A: 1
+          B: 2
+          C: 3
+        on_unknown: reject
+        lookup_source: api
+        lookup_api_id: null
+        lookup_key: null
+        lookup_result_field: null
+        agg_op: null
+        array_path: null
+        grounded_evidence: null
+        reason: null
+      required_apis:
+      - erp_get_order
+      semantic_score: 6138
+      complexity: 1
+      info_loss: 0
+      external_master_dep: 0
+      requires_confirmation: false
+      question_text: null
+      question_contact: null
+      question_impact: null
+      fallback_policy: null
+      certainty: spec_fact
+      hard_valid: true
+      rejection_reason: null
+      rationale: コード体系変換 (ERP_PRIORITY -> WMS_PRIORITY)
+      cache_dependent: 0
+      schema_fragility: 0
+      proposed_by: synthesizer
+    system_b_wms:wms_create_outbound_order:request:$.lines[*].sku_id:
+      candidate_id: lkp:lines_sku_id:10280086
+      target_field_id: system_b_wms:wms_create_outbound_order:request:$.lines[*].sku_id
+      source_field_ids:
+      - system_a_erp:erp_get_order:response:$.lines[*].item_cd
+      pattern: master_lookup
+      dsl:
+        op: Lookup
+        args:
+        - op: Copy
+          args: []
+          field_id: system_a_erp:erp_get_order:response:$.lines[*].item_cd
+          value: null
+          target_type: null
+          max_length: null
+          separator: null
+          index: null
+          arith_op: null
+          scale: null
+          rounding: exact
+          from_unit: null
+          to_unit: null
+          factor: null
+          from_tz: null
+          to_tz: null
+          mapping: null
+          on_unknown: reject
+          lookup_source: api
+          lookup_api_id: null
+          lookup_key: null
+          lookup_result_field: null
+          agg_op: null
+          array_path: null
+          grounded_evidence: null
+          reason: null
+        field_id: null
+        value: null
+        target_type: string
+        max_length: null
+        separator: null
+        index: null
+        arith_op: null
+        scale: null
+        rounding: exact
+        from_unit: null
+        to_unit: null
+        factor: null
+        from_tz: null
+        to_tz: null
+        mapping: null
+        on_unknown: reject
+        lookup_source: api
+        lookup_api_id: wms_lookup_sku
+        lookup_key: erp_item_code
+        lookup_result_field: sku_id
+        agg_op: null
+        array_path: null
+        grounded_evidence: null
+        reason: null
+      required_apis:
+      - erp_get_order
+      - wms_lookup_sku
+      semantic_score: 7014
+      complexity: 1
+      info_loss: 0
+      external_master_dep: 1
+      requires_confirmation: false
+      question_text: null
+      question_contact: null
+      question_impact: null
+      fallback_policy: null
+      certainty: spec_fact
+      hard_valid: true
+      rejection_reason: null
+      rationale: '異なるID体系間の照合: item_cd を wms_lookup_sku 経由で sku_id に変換'
+      cache_dependent: 1
+      schema_fragility: 0
+      proposed_by: synthesizer
+    system_b_wms:wms_create_outbound_order:request:$.partner_id:
+      candidate_id: lkp:partner_id:278c006e
+      target_field_id: system_b_wms:wms_create_outbound_order:request:$.partner_id
+      source_field_ids:
+      - system_a_erp:erp_get_order:response:$.cust_no
+      pattern: master_lookup
+      dsl:
+        op: Lookup
+        args:
+        - op: Copy
+          args: []
+          field_id: system_a_erp:erp_get_order:response:$.cust_no
+          value: null
+          target_type: null
+          max_length: null
+          separator: null
+          index: null
+          arith_op: null
+          scale: null
+          rounding: exact
+          from_unit: null
+          to_unit: null
+          factor: null
+          from_tz: null
+          to_tz: null
+          mapping: null
+          on_unknown: reject
+          lookup_source: api
+          lookup_api_id: null
+          lookup_key: null
+          lookup_result_field: null
+          agg_op: null
+          array_path: null
+          grounded_evidence: null
+          reason: null
+        field_id: null
+        value: null
+        target_type: string
+        max_length: null
+        separator: null
+        index: null
+        arith_op: null
+        scale: null
+        rounding: exact
+        from_unit: null
+        to_unit: null
+        factor: null
+        from_tz: null
+        to_tz: null
+        mapping: null
+        on_unknown: reject
+        lookup_source: api
+        lookup_api_id: wms_lookup_partner
+        lookup_key: external_code
+        lookup_result_field: partner_id
+        agg_op: null
+        array_path: null
+        grounded_evidence: null
+        reason: null
+      required_apis:
+      - erp_get_order
+      - wms_lookup_partner
+      semantic_score: 5456
+      complexity: 1
+      info_loss: 0
+      external_master_dep: 1
+      requires_confirmation: false
+      question_text: null
+      question_contact: null
+      question_impact: null
+      fallback_policy: null
+      certainty: spec_fact
+      hard_valid: true
+      rejection_reason: null
+      rationale: '異なるID体系間の照合: cust_no を wms_lookup_partner 経由で partner_id に変換'
+      cache_dependent: 1
+      schema_fragility: 0
+      proposed_by: synthesizer
+    system_b_wms:wms_create_outbound_order:request:$.requested_ship_at:
+      candidate_id: tz:requested_ship_at:87f0c58a
+      target_field_id: system_b_wms:wms_create_outbound_order:request:$.requested_ship_at
+      source_field_ids:
+      - system_a_erp:erp_get_order:response:$.requested_ship_dt
+      pattern: type_conversion
+      dsl:
+        op: ConvertTimezone
+        args:
+        - op: Copy
+          args: []
+          field_id: system_a_erp:erp_get_order:response:$.requested_ship_dt
+          value: null
+          target_type: null
+          max_length: null
+          separator: null
+          index: null
+          arith_op: null
+          scale: null
+          rounding: exact
+          from_unit: null
+          to_unit: null
+          factor: null
+          from_tz: null
+          to_tz: null
+          mapping: null
+          on_unknown: reject
+          lookup_source: api
+          lookup_api_id: null
+          lookup_key: null
+          lookup_result_field: null
+          agg_op: null
+          array_path: null
+          grounded_evidence: null
+          reason: null
+        field_id: null
+        value: null
+        target_type: null
+        max_length: null
+        separator: null
+        index: null
+        arith_op: null
+        scale: null
+        rounding: exact
+        from_unit: null
+        to_unit: null
+        factor: null
+        from_tz: Asia/Tokyo
+        to_tz: UTC
+        mapping: null
+        on_unknown: reject
+        lookup_source: api
+        lookup_api_id: null
+        lookup_key: null
+        lookup_result_field: null
+        agg_op: null
+        array_path: null
+        grounded_evidence: null
+        reason: null
+      required_apis:
+      - erp_get_order
+      semantic_score: 9244
+      complexity: 1
+      info_loss: 0
+      external_master_dep: 0
+      requires_confirmation: false
+      question_text: null
+      question_contact: null
+      question_impact: null
+      fallback_policy: null
+      certainty: spec_fact
+      hard_valid: true
+      rejection_reason: null
+      rationale: タイムゾーン変換 (Asia/Tokyo -> UTC)
+      cache_dependent: 0
+      schema_fragility: 0
+      proposed_by: synthesizer
+    system_b_wms:wms_create_outbound_order:request:$.lines[*].quantity_pcs:
+      candidate_id: uom:lines_quantity_pcs:961f141e
+      target_field_id: system_b_wms:wms_create_outbound_order:request:$.lines[*].quantity_pcs
+      source_field_ids:
+      - system_a_erp:erp_get_order:response:$.lines[*].order_qty
+      - system_a_erp:erp_get_order:response:$.lines[*].item_cd
+      - system_a_erp:erp_get_uom_conversion:response:$.pieces_per_box
+      pattern: unit_conversion
+      dsl:
+        op: ConvertUnit
+        args:
+        - op: Copy
+          args: []
+          field_id: system_a_erp:erp_get_order:response:$.lines[*].order_qty
+          value: null
+          target_type: null
+          max_length: null
+          separator: null
+          index: null
+          arith_op: null
+          scale: null
+          rounding: exact
+          from_unit: null
+          to_unit: null
+          factor: null
+          from_tz: null
+          to_tz: null
+          mapping: null
+          on_unknown: reject
+          lookup_source: api
+          lookup_api_id: null
+          lookup_key: null
+          lookup_result_field: null
+          agg_op: null
+          array_path: null
+          grounded_evidence: null
+          reason: null
+        - op: Lookup
+          args:
+          - op: Copy
+            args: []
+            field_id: system_a_erp:erp_get_order:response:$.lines[*].item_cd
+            value: null
+            target_type: null
+            max_length: null
+            separator: null
+            index: null
+            arith_op: null
+            scale: null
+            rounding: exact
+            from_unit: null
+            to_unit: null
+            factor: null
+            from_tz: null
+            to_tz: null
+            mapping: null
+            on_unknown: reject
+            lookup_source: api
+            lookup_api_id: null
+            lookup_key: null
+            lookup_result_field: null
+            agg_op: null
+            array_path: null
+            grounded_evidence: null
+            reason: null
+          field_id: null
+          value: null
+          target_type: integer
+          max_length: null
+          separator: null
+          index: null
+          arith_op: null
+          scale: null
+          rounding: exact
+          from_unit: null
+          to_unit: null
+          factor: null
+          from_tz: null
+          to_tz: null
+          mapping: null
+          on_unknown: reject
+          lookup_source: api
+          lookup_api_id: erp_get_uom_conversion
+          lookup_key: item_cd
+          lookup_result_field: pieces_per_box
+          agg_op: null
+          array_path: null
+          grounded_evidence: null
+          reason: null
+        field_id: null
+        value: null
+        target_type: integer
+        max_length: null
+        separator: null
+        index: null
+        arith_op: null
+        scale: null
+        rounding: exact
+        from_unit: BOX
+        to_unit: PCS
+        factor: null
+        from_tz: null
+        to_tz: null
+        mapping: null
+        on_unknown: reject
+        lookup_source: api
+        lookup_api_id: null
+        lookup_key: null
+        lookup_result_field: null
+        agg_op: null
+        array_path: null
+        grounded_evidence: null
+        reason: null
+      required_apis:
+      - erp_get_order
+      - erp_get_uom_conversion
+      semantic_score: 8114
+      complexity: 2
+      info_loss: 0
+      external_master_dep: 1
+      requires_confirmation: false
+      question_text: null
+      question_contact: null
+      question_impact: null
+      fallback_policy: null
+      certainty: spec_fact
+      hard_valid: true
+      rejection_reason: null
+      rationale: 単位換算API(erp_get_uom_conversion)から入数(pieces_per_box)を取得し BOX->PCS
+        変換
+      cache_dependent: 1
+      schema_fragility: 0
+      proposed_by: synthesizer
+  used_apis:
+  - erp_get_order
+  - erp_get_order_lines
+  - erp_get_uom_conversion
+  - wms_lookup_partner
+  - wms_lookup_sku
+  missing_required_fields: []
+  confirmation_required_fields:
+  - system_b_wms:wms_create_outbound_order:request:$.warehouse_id
+  rejected_candidates:
+  - candidate_id: badid:lines_sku_id:0a81a22e
+    target_field_id: system_b_wms:wms_create_outbound_order:request:$.lines[*].sku_id
+    reason: 'ID体系不整合: item_cd はWMS内部ID (sku_id) と体系が異なるためマスター照合必須'
+  - candidate_id: badid:lines_sku_id:a4fd3254
+    target_field_id: system_b_wms:wms_create_outbound_order:request:$.lines[*].sku_id
+    reason: 'ID体系不整合: item_cd はWMS内部ID (sku_id) と体系が異なるためマスター照合必須'
+  - candidate_id: badid:partner_id:3c72b3bd
+    target_field_id: system_b_wms:wms_create_outbound_order:request:$.partner_id
+    reason: 'ID体系不整合: cust_no はWMS内部ID (partner_id) と体系が異なるためマスター照合必須'
+  - candidate_id: cast:lines_quantity_pcs:91cd364a
+    target_field_id: system_b_wms:wms_create_outbound_order:request:$.lines[*].quantity_pcs
+    reason: '粒度・状態不整合: 在庫残高項目を取引数量へ転記不可'
+  - candidate_id: cast:partner_id:f8afbae3
+    target_field_id: system_b_wms:wms_create_outbound_order:request:$.partner_id
+    reason: '意味的役割不整合: order_identifier -> partner_identifier'
+  - candidate_id: cast:recipient.contact.full_name:49dfa632
+    target_field_id: system_b_wms:wms_create_outbound_order:request:$.recipient.contact.full_name
+    reason: '意味的役割不整合: company_name -> contact_person_name'
+  - candidate_id: cast:ship_to_address:2c0ba000
+    target_field_id: system_b_wms:wms_create_outbound_order:request:$.ship_to_address
+    reason: '業務状態不整合: 請求段階の項目を出庫/受注段階へ転記不可'
+  - candidate_id: cast:ship_to_address:acc0af83
+    target_field_id: system_b_wms:wms_create_outbound_order:request:$.ship_to_address
+    reason: '意味的役割不整合: billing_address -> shipping_address'
+  - candidate_id: cast:ship_to_postal_code:2c381b9a
+    target_field_id: system_b_wms:wms_create_outbound_order:request:$.ship_to_postal_code
+    reason: '意味的役割不整合: contact_person_name -> shipping_postal_code'
+  - candidate_id: cast:ship_to_postal_code:2f66e587
+    target_field_id: system_b_wms:wms_create_outbound_order:request:$.ship_to_postal_code
+    reason: '意味的役割不整合: shipping_address_part -> shipping_postal_code'
+  - candidate_id: cast:ship_to_postal_code:4c241bf3
+    target_field_id: system_b_wms:wms_create_outbound_order:request:$.ship_to_postal_code
+    reason: '意味的役割不整合: shipping_address_part -> shipping_postal_code'
+  - candidate_id: cast:ship_to_postal_code:a7da40eb
+    target_field_id: system_b_wms:wms_create_outbound_order:request:$.ship_to_postal_code
+    reason: '意味的役割不整合: shipping_address_part -> shipping_postal_code'
+  - candidate_id: cast:ship_to_postal_code:f96a7c3a
+    target_field_id: system_b_wms:wms_create_outbound_order:request:$.ship_to_postal_code
+    reason: '意味的役割不整合: shipping_address -> shipping_postal_code'
+  - candidate_id: cast:source_order_ref:01e5be97
+    target_field_id: system_b_wms:wms_create_outbound_order:request:$.source_order_ref
+    reason: '意味的役割不整合: ordered_quantity -> order_identifier'
+  - candidate_id: cast:source_order_ref:83ce3d83
+    target_field_id: system_b_wms:wms_create_outbound_order:request:$.source_order_ref
+    reason: '意味的役割不整合: handling_note -> order_identifier'
+  - candidate_id: cast:source_order_ref:f63ea4d6
+    target_field_id: system_b_wms:wms_create_outbound_order:request:$.source_order_ref
+    reason: '意味的役割不整合: ordered_quantity -> order_identifier'
+  - candidate_id: copy:declared_value_jpy:58ac4ff3
+    target_field_id: system_b_wms:wms_create_outbound_order:request:$.declared_value_jpy
+    reason: '意味的役割不整合: line_amount -> total_amount'
+  - candidate_id: copy:declared_value_jpy:710640b0
+    target_field_id: system_b_wms:wms_create_outbound_order:request:$.declared_value_jpy
+    reason: '業務状態不整合: 請求段階の項目を出庫/受注段階へ転記不可'
+  - candidate_id: copy:declared_value_jpy:9248ca1a
+    target_field_id: system_b_wms:wms_create_outbound_order:request:$.declared_value_jpy
+    reason: '意味的役割不整合: line_amount -> total_amount'
+  - candidate_id: copy:declared_value_jpy:d59d2cf9
+    target_field_id: system_b_wms:wms_create_outbound_order:request:$.declared_value_jpy
+    reason: '意味的役割不整合: unit_price -> total_amount'
+  - candidate_id: copy:declared_value_jpy:e55353a0
+    target_field_id: system_b_wms:wms_create_outbound_order:request:$.declared_value_jpy
+    reason: '意味的役割不整合: unit_price -> total_amount'
+  - candidate_id: copy:lines_line_value_jpy:471d29ac
+    target_field_id: system_b_wms:wms_create_outbound_order:request:$.lines[*].line_value_jpy
+    reason: '意味的役割不整合: unit_price -> line_amount'
+  - candidate_id: copy:lines_line_value_jpy:8be08ab9
+    target_field_id: system_b_wms:wms_create_outbound_order:request:$.lines[*].line_value_jpy
+    reason: '業務状態不整合: 請求段階の項目を出庫/受注段階へ転記不可'
+  - candidate_id: copy:lines_line_value_jpy:bcfd68af
+    target_field_id: system_b_wms:wms_create_outbound_order:request:$.lines[*].line_value_jpy
+    reason: '意味的役割不整合: unit_price -> line_amount'
+  - candidate_id: copy:lines_line_value_jpy:fdde645c
+    target_field_id: system_b_wms:wms_create_outbound_order:request:$.lines[*].line_value_jpy
+    reason: '意味的役割不整合: total_amount -> line_amount'
+  - candidate_id: copy:lines_quantity_pcs:94c83bf1
+    target_field_id: system_b_wms:wms_create_outbound_order:request:$.lines[*].quantity_pcs
+    reason: '粒度・状態不整合: 在庫残高項目を取引数量へ転記不可'
+  - candidate_id: copy:lines_quantity_pcs:a55f5bec
+    target_field_id: system_b_wms:wms_create_outbound_order:request:$.lines[*].quantity_pcs
+    reason: '粒度・状態不整合: 在庫残高項目を取引数量へ転記不可'
+  - candidate_id: copy:lines_sku_id:a0e7d5a6
+    target_field_id: system_b_wms:wms_create_outbound_order:request:$.lines[*].sku_id
+    reason: '識別子不整合: 非キー項目 item_name をキー項目 sku_id へ直接転記不可'
+  - candidate_id: copy:ship_to_address:08216ef3
+    target_field_id: system_b_wms:wms_create_outbound_order:request:$.ship_to_address
+    reason: '意味的役割不整合: contact_person_name -> shipping_address'
+  - candidate_id: copy:ship_to_address:2992a3b8
+    target_field_id: system_b_wms:wms_create_outbound_order:request:$.ship_to_address
+    reason: '意味的役割不整合: shipping_postal_code -> shipping_address'
+  - candidate_id: copy:ship_to_address:62a52b6b
+    target_field_id: system_b_wms:wms_create_outbound_order:request:$.ship_to_address
+    reason: '複合要素不整合: 分割要素 ship_to_city を単独転記不可'
+  - candidate_id: copy:ship_to_address:76f82ce5
+    target_field_id: system_b_wms:wms_create_outbound_order:request:$.ship_to_address
+    reason: '複合要素不整合: 分割要素 ship_to_prefecture を単独転記不可'
+  - candidate_id: copy:ship_to_address:7d9661e5
+    target_field_id: system_b_wms:wms_create_outbound_order:request:$.ship_to_address
+    reason: '複合要素不整合: 分割要素 ship_to_street を単独転記不可'
+  - candidate_id: copy:total_quantity_pcs:12b62328
+    target_field_id: system_b_wms:wms_create_outbound_order:request:$.total_quantity_pcs
+    reason: '粒度・状態不整合: 在庫残高項目を取引数量へ転記不可'
+  - candidate_id: copy:total_quantity_pcs:4b48c871
+    target_field_id: system_b_wms:wms_create_outbound_order:request:$.total_quantity_pcs
+    reason: '粒度・状態不整合: 在庫残高項目を取引数量へ転記不可'
+  - candidate_id: rawunit:lines_quantity_pcs:4efc4f39
+    target_field_id: system_b_wms:wms_create_outbound_order:request:$.lines[*].quantity_pcs
+    reason: '単位不整合: BOX != PCS'
+  - candidate_id: rawunit:lines_quantity_pcs:80e78f84
+    target_field_id: system_b_wms:wms_create_outbound_order:request:$.lines[*].quantity_pcs
+    reason: '意味的役割不整合: unit_price -> ordered_quantity'
+  - candidate_id: rawunit:lines_quantity_pcs:d7d4513c
+    target_field_id: system_b_wms:wms_create_outbound_order:request:$.lines[*].quantity_pcs
+    reason: '意味的役割不整合: unit_price -> ordered_quantity'
+  - candidate_id: rawunit:lines_quantity_pcs:e7641397
+    target_field_id: system_b_wms:wms_create_outbound_order:request:$.lines[*].quantity_pcs
+    reason: '単位不整合: None != PCS'
+  - candidate_id: rawunit:lines_quantity_pcs:fffe9de7
+    target_field_id: system_b_wms:wms_create_outbound_order:request:$.lines[*].quantity_pcs
+    reason: '単位不整合: BOX != PCS'
+  - candidate_id: rawunit:total_quantity_pcs:ca4d884a
+    target_field_id: system_b_wms:wms_create_outbound_order:request:$.total_quantity_pcs
+    reason: '単位不整合: BOX != PCS'
+  - candidate_id: rawunit:total_quantity_pcs:d6bce4cc
+    target_field_id: system_b_wms:wms_create_outbound_order:request:$.total_quantity_pcs
+    reason: '単位不整合: BOX != PCS'
+  - candidate_id: uom:total_quantity_pcs:ad98bef4
+    target_field_id: system_b_wms:wms_create_outbound_order:request:$.total_quantity_pcs
+    reason: 'データ粒度不整合: 明細項目を集約なしでヘッダーへ転記不可'
+  - candidate_id: uom:total_quantity_pcs:bc3c29d6
+    target_field_id: system_b_wms:wms_create_outbound_order:request:$.total_quantity_pcs
+    reason: 'データ粒度不整合: 明細項目を集約なしでヘッダーへ転記不可'
+  solve_time_ms: 2.717
+  notes: []
+fit_gap:
+  items:
+  - target_field_id: system_b_wms:wms_create_outbound_order:request:$.source_order_ref
+    field_name: source_order_ref
+    required: true
+    category: Direct Fit
+    candidate_id: copy:source_order_ref:830607a6
+    source_field_ids:
+    - system_a_erp:erp_get_order:response:$.order_no
+    required_apis:
+    - erp_get_order
+    missing_info: []
+    required_actions: []
+    rationale: 直接対応 (order_no -> source_order_ref)
+  - target_field_id: system_b_wms:wms_create_outbound_order:request:$.partner_id
+    field_name: partner_id
+    required: true
+    category: Lookup Fit
+    candidate_id: lkp:partner_id:278c006e
+    source_field_ids:
+    - system_a_erp:erp_get_order:response:$.cust_no
+    required_apis:
+    - erp_get_order
+    - wms_lookup_partner
+    missing_info: []
+    required_actions: []
+    rationale: '異なるID体系間の照合: cust_no を wms_lookup_partner 経由で partner_id に変換'
+  - target_field_id: system_b_wms:wms_create_outbound_order:request:$.warehouse_id
+    field_name: warehouse_id
+    required: true
+    category: Assumption Required
+    candidate_id: assume:warehouse_id:fe7d7d7e
+    source_field_ids:
+    - system_a_erp:erp_get_order:response:$.cust_no
+    required_apis:
+    - erp_get_order
+    - wms_lookup_partner
+    missing_info:
+    - wms_lookup_partner の default_warehouse_id を warehouse_id の決定ルールとして常に使用してよいか。
+    required_actions:
+    - 業務仕様責任者 へ確認し仮定台帳を更新
+    rationale: 補助API (wms_lookup_partner) の default_warehouse_id を使う仮定候補（本番採用には業務確認が必要）
+  - target_field_id: system_b_wms:wms_create_outbound_order:request:$.requested_ship_at
+    field_name: requested_ship_at
+    required: true
+    category: Transform Fit
+    candidate_id: tz:requested_ship_at:87f0c58a
+    source_field_ids:
+    - system_a_erp:erp_get_order:response:$.requested_ship_dt
+    required_apis:
+    - erp_get_order
+    missing_info: []
+    required_actions: []
+    rationale: タイムゾーン変換 (Asia/Tokyo -> UTC)
+  - target_field_id: system_b_wms:wms_create_outbound_order:request:$.order_status
+    field_name: order_status
+    required: true
+    category: Transform Fit
+    candidate_id: enum:order_status:1d103f35
+    source_field_ids:
+    - system_a_erp:erp_get_order:response:$.status_cd
+    required_apis:
+    - erp_get_order
+    missing_info: []
+    required_actions: []
+    rationale: コード体系変換 (ERP_ORDER_STATUS -> WMS_ORDER_STATUS)
+  - target_field_id: system_b_wms:wms_create_outbound_order:request:$.priority_level
+    field_name: priority_level
+    required: true
+    category: Transform Fit
+    candidate_id: enum:priority_level:2f24fbd1
+    source_field_ids:
+    - system_a_erp:erp_get_order:response:$.priority_rank
+    required_apis:
+    - erp_get_order
+    missing_info: []
+    required_actions: []
+    rationale: コード体系変換 (ERP_PRIORITY -> WMS_PRIORITY)
+  - target_field_id: system_b_wms:wms_create_outbound_order:request:$.ship_to_postal_code
+    field_name: ship_to_postal_code
+    required: true
+    category: Direct Fit
+    candidate_id: copy:ship_to_postal_code:5586df51
+    source_field_ids:
+    - system_a_erp:erp_get_order:response:$.ship_to_postal_cd
+    required_apis:
+    - erp_get_order
+    missing_info: []
+    required_actions: []
+    rationale: 直接対応 (ship_to_postal_cd -> ship_to_postal_code)
+  - target_field_id: system_b_wms:wms_create_outbound_order:request:$.ship_to_address
+    field_name: ship_to_address
+    required: true
+    category: Transform Fit
+    candidate_id: concat:ship_to_address:236838a2
+    source_field_ids:
+    - system_a_erp:erp_get_order:response:$.ship_to_prefecture
+    - system_a_erp:erp_get_order:response:$.ship_to_city
+    - system_a_erp:erp_get_order:response:$.ship_to_street
+    required_apis:
+    - erp_get_order
+    missing_info: []
+    required_actions: []
+    rationale: 分割項目群 (ship_to_prefecture, ship_to_city, ship_to_street) を連結して ship_to_address
+      を生成
+  - target_field_id: system_b_wms:wms_create_outbound_order:request:$.recipient.contact.full_name
+    field_name: full_name
+    required: true
+    category: Direct Fit
+    candidate_id: copy:recipient.contact.full_name:f3f73262
+    source_field_ids:
+    - system_a_erp:erp_get_order:response:$.ship_to_contact_name
+    required_apis:
+    - erp_get_order
+    missing_info: []
+    required_actions: []
+    rationale: 直接対応 (ship_to_contact_name -> full_name)
+  - target_field_id: system_b_wms:wms_create_outbound_order:request:$.picking_note
+    field_name: picking_note
+    required: false
+    category: Transform Fit
+    candidate_id: cast:picking_note:c468ffa1
+    source_field_ids:
+    - system_a_erp:erp_get_order:response:$.order_memo
+    required_apis:
+    - erp_get_order
+    missing_info: []
+    required_actions: []
+    rationale: 最大長 120 文字への切り詰め（情報欠落あり）
+  - target_field_id: system_b_wms:wms_create_outbound_order:request:$.declared_value_jpy
+    field_name: declared_value_jpy
+    required: true
+    category: Direct Fit
+    candidate_id: copy:declared_value_jpy:11446ddc
+    source_field_ids:
+    - system_a_erp:erp_get_order:response:$.total_amount
+    required_apis:
+    - erp_get_order
+    missing_info: []
+    required_actions: []
+    rationale: 直接対応 (total_amount -> declared_value_jpy)
+  - target_field_id: system_b_wms:wms_create_outbound_order:request:$.total_quantity_pcs
+    field_name: total_quantity_pcs
+    required: true
+    category: Composite Fit
+    candidate_id: agg:total_quantity_pcs:ad98bef4
+    source_field_ids:
+    - system_a_erp:erp_get_order:response:$.lines[*].order_qty
+    - system_a_erp:erp_get_order:response:$.lines[*].item_cd
+    - system_a_erp:erp_get_uom_conversion:response:$.pieces_per_box
+    required_apis:
+    - erp_get_order
+    - erp_get_uom_conversion
+    missing_info: []
+    required_actions: []
+    rationale: 明細 order_qty × 単位換算API(erp_get_uom_conversion.pieces_per_box) を全明細で合算して
+      total_quantity_pcs を算出
+  - target_field_id: system_b_wms:wms_create_outbound_order:request:$.cold_chain_logger_serial
+    field_name: cold_chain_logger_serial
+    required: false
+    category: Gap
+    candidate_id: null
+    source_field_ids: []
+    required_apis: []
+    missing_info:
+    - コールドチェーン温度ロガー個体番号（ERP側に存在しないWMS専用管理項目） を生成する連携元フィールドまたは業務ルール
+    required_actions:
+    - 連携元システムへの項目追加、または連携仕様からの除外協議
+    rationale: 連携元システムに cold_chain_logger_serial に対応する情報がなく、根拠なき固定値設定も行いません。
+  - target_field_id: system_b_wms:wms_create_outbound_order:request:$.aux_tag_code
+    field_name: aux_tag_code
+    required: false
+    category: Confirmation Required
+    candidate_id: null
+    source_field_ids: []
+    required_apis: []
+    missing_info:
+    - 補助タグコード（仕様書に業務上の用途・許容値記載なし） の業務仕様・決定条件
+    required_actions:
+    - 業務仕様責任者への確認（根拠なしでの固定値設定は行わない）
+    rationale: 仕様書に aux_tag_code の業務上の意味・利用条件の記載がなく確認が必要です。
+  - target_field_id: system_b_wms:wms_create_outbound_order:request:$.lines[*].line_seq
+    field_name: line_seq
+    required: true
+    category: Transform Fit
+    candidate_id: cast:lines_line_seq:cd487f06
+    source_field_ids:
+    - system_a_erp:erp_get_order_lines:response:$.items[*].line_no
+    required_apis:
+    - erp_get_order
+    - erp_get_order_lines
+    missing_info: []
+    required_actions: []
+    rationale: 型変換 (string -> integer)
+  - target_field_id: system_b_wms:wms_create_outbound_order:request:$.lines[*].sku_id
+    field_name: sku_id
+    required: true
+    category: Lookup Fit
+    candidate_id: lkp:lines_sku_id:10280086
+    source_field_ids:
+    - system_a_erp:erp_get_order:response:$.lines[*].item_cd
+    required_apis:
+    - erp_get_order
+    - wms_lookup_sku
+    missing_info: []
+    required_actions: []
+    rationale: '異なるID体系間の照合: item_cd を wms_lookup_sku 経由で sku_id に変換'
+  - target_field_id: system_b_wms:wms_create_outbound_order:request:$.lines[*].quantity_pcs
+    field_name: quantity_pcs
+    required: true
+    category: Composite Fit
+    candidate_id: uom:lines_quantity_pcs:961f141e
+    source_field_ids:
+    - system_a_erp:erp_get_order:response:$.lines[*].order_qty
+    - system_a_erp:erp_get_order:response:$.lines[*].item_cd
+    - system_a_erp:erp_get_uom_conversion:response:$.pieces_per_box
+    required_apis:
+    - erp_get_order
+    - erp_get_uom_conversion
+    missing_info: []
+    required_actions: []
+    rationale: 単位換算API(erp_get_uom_conversion)から入数(pieces_per_box)を取得し BOX->PCS 変換
+  - target_field_id: system_b_wms:wms_create_outbound_order:request:$.lines[*].line_value_jpy
+    field_name: line_value_jpy
+    required: true
+    category: Direct Fit
+    candidate_id: copy:lines_line_value_jpy:383bdef7
+    source_field_ids:
+    - system_a_erp:erp_get_order:response:$.lines[*].line_amount
+    required_apis:
+    - erp_get_order
+    missing_info: []
+    required_actions: []
+    rationale: 直接対応 (line_amount -> line_value_jpy)
+  counts:
+    Direct Fit: 5
+    Transform Fit: 6
+    Lookup Fit: 2
+    Composite Fit: 2
+    Conditional Fit: 0
+    Assumption Required: 1
+    Confirmation Required: 1
+    Gap: 1
+    Conflict: 0
+  total_fields: 18
+  adoptable_ready: false
+flow:
+  flow_id: flow_master_lookup
+  architecture: master_lookup
+  title: 案B：マスター参照型（オンデマンド）
+  steps:
+  - step_id: step_source_read
+    api_id: erp_get_order
+    system_id: system_a_erp
+    method: GET
+    path: /api/v1/orders/{order_no}
+    access_mode: read
+    idempotent: true
+    purpose: '連携元データ取得: 確定済み受注のヘッダーおよび明細（箱数単位・JST日時）を取得する'
+    depends_on: []
+    input_bindings: []
+    output_bindings:
+    - order_no
+    - cust_no
+    - order_dt
+    - requested_ship_dt
+    - status_cd
+    - priority_rank
+    - ship_to_prefecture
+    - ship_to_city
+    - ship_to_street
+    - ship_to_postal_cd
+    - ship_to_contact_name
+    - order_memo
+    - total_amount
+    - currency_cd
+    - custom_attr_01
+    - line_no
+    - item_cd
+    - order_qty
+    - qty_unit
+    - unit_price
+    - line_amount
+    estimated_latency_ms: 45
+    cache_ttl_sec: null
+    step_kind: source_read
+  - step_id: step_lookup_1
+    api_id: erp_get_order_lines
+    system_id: system_a_erp
+    method: GET
+    path: /api/v1/orders/{order_no}/lines
+    access_mode: read
+    idempotent: true
+    purpose: '補助API参照: 受注番号に紐づく受注明細をページネーション付きで取得する。'
+    depends_on:
+    - step_source_read
+    input_bindings:
+    - order_no
+    output_bindings:
+    - order_no
+    - line_no
+    - item_cd
+    - order_qty
+    - qty_unit
+    - unit_price
+    - line_amount
+    estimated_latency_ms: 35
+    cache_ttl_sec: null
+    step_kind: aux_lookup
+  - step_id: step_lookup_2
+    api_id: erp_get_uom_conversion
+    system_id: system_a_erp
+    method: GET
+    path: /api/v1/products/{item_cd}/uom-conversions
+    access_mode: read
+    idempotent: true
+    purpose: '補助API参照: 商品の受注単位（BOX等）と基本単位（PCS）の換算入数・梱包重量を取得する。'
+    depends_on:
+    - step_source_read
+    input_bindings:
+    - item_cd
+    output_bindings:
+    - item_cd
+    - from_unit
+    - to_unit
+    - pieces_per_box
+    - box_gross_weight_kg
+    estimated_latency_ms: 25
+    cache_ttl_sec: null
+    step_kind: aux_lookup
+  - step_id: step_lookup_3
+    api_id: wms_lookup_partner
+    system_id: system_b_wms
+    method: GET
+    path: /wms/v2/partners
+    access_mode: read
+    idempotent: true
+    purpose: '補助API参照: 外部顧客コードからWMS取引先IDを照会する'
+    depends_on:
+    - step_source_read
+    input_bindings:
+    - external_code
+    output_bindings:
+    - partner_id
+    - external_code
+    - partner_name
+    - default_warehouse_id
+    estimated_latency_ms: 25
+    cache_ttl_sec: null
+    step_kind: aux_lookup
+  - step_id: step_lookup_4
+    api_id: wms_lookup_sku
+    system_id: system_b_wms
+    method: GET
+    path: /wms/v2/skus
+    access_mode: read
+    idempotent: true
+    purpose: '補助API参照: 外部商品コードからWMS内部SKU IDを照会する'
+    depends_on:
+    - step_source_read
+    input_bindings:
+    - erp_item_code
+    output_bindings:
+    - sku_id
+    - erp_item_code
+    - sku_name
+    - storage_zone
+    - unit_weight_g
+    estimated_latency_ms: 25
+    cache_ttl_sec: null
+    step_kind: aux_lookup
+  - step_id: step_target_write
+    api_id: wms_create_outbound_order
+    system_id: system_b_wms
+    method: POST
+    path: /wms/v2/outbound-orders
+    access_mode: write
+    idempotent: true
+    purpose: '連携先登録実行: 確定済み受注を倉庫の出庫指示として登録する'
+    depends_on:
+    - step_source_read
+    - step_lookup_1
+    - step_lookup_2
+    - step_lookup_3
+    - step_lookup_4
+    input_bindings:
+    - source_order_ref
+    - partner_id
+    - warehouse_id
+    - requested_ship_at
+    - order_status
+    - priority_level
+    - ship_to_postal_code
+    - ship_to_address
+    - full_name
+    - declared_value_jpy
+    - total_quantity_pcs
+    - line_seq
+    - sku_id
+    - quantity_pcs
+    - line_value_jpy
+    output_bindings:
+    - outbound_id
+    - source_order_ref
+    - order_status
+    - created_at_utc
+    estimated_latency_ms: 70
+    cache_ttl_sec: null
+    step_kind: target_write
+  edges:
+  - - step_source_read
+    - step_lookup_1
+  - - step_source_read
+    - step_lookup_2
+  - - step_source_read
+    - step_lookup_3
+  - - step_source_read
+    - step_lookup_4
+  - - step_source_read
+    - step_target_write
+  - - step_lookup_1
+    - step_target_write
+  - - step_lookup_2
+    - step_target_write
+  - - step_lookup_3
+    - step_target_write
+  - - step_lookup_4
+    - step_target_write
+  missing_permissions: []
+  unmet_preconditions: []
+  executable: true
+  planner_algorithm: A*+TopologicalSort
+verification:
+  proofs:
+  - property_name: required_field_presence
+    target_field_id: system_b_wms:wms_create_outbound_order:request:$.source_order_ref
+    status: PROVEN
+    scope: 必須項目非欠損 (source_order_ref)
+    assumptions:
+    - 連携元API仕様の required / nullable 契約およびマスター存在前提
+    counterexample: null
+    violation_detail: null
+    solver_time_ms: 0.495
+  - property_name: required_field_presence
+    target_field_id: system_b_wms:wms_create_outbound_order:request:$.partner_id
+    status: PROVEN
+    scope: 必須項目非欠損 (partner_id)
+    assumptions:
+    - 連携元API仕様の required / nullable 契約およびマスター存在前提
+    counterexample: null
+    violation_detail: null
+    solver_time_ms: 0.483
+  - property_name: required_field_presence
+    target_field_id: system_b_wms:wms_create_outbound_order:request:$.warehouse_id
+    status: PROVEN
+    scope: 必須項目非欠損 (warehouse_id)
+    assumptions:
+    - 連携元API仕様の required / nullable 契約およびマスター存在前提
+    counterexample: null
+    violation_detail: null
+    solver_time_ms: 0.437
+  - property_name: required_field_presence
+    target_field_id: system_b_wms:wms_create_outbound_order:request:$.requested_ship_at
+    status: PROVEN
+    scope: 必須項目非欠損 (requested_ship_at)
+    assumptions:
+    - 連携元API仕様の required / nullable 契約およびマスター存在前提
+    counterexample: null
+    violation_detail: null
+    solver_time_ms: 0.458
+  - property_name: required_field_presence
+    target_field_id: system_b_wms:wms_create_outbound_order:request:$.order_status
+    status: PROVEN
+    scope: 必須項目非欠損 (order_status)
+    assumptions:
+    - 連携元API仕様の required / nullable 契約およびマスター存在前提
+    counterexample: null
+    violation_detail: null
+    solver_time_ms: 0.36
+  - property_name: enum_closure
+    target_field_id: system_b_wms:wms_create_outbound_order:request:$.order_status
+    status: PROVEN
+    scope: Enum閉包性 (status_cd -> order_status)
+    assumptions:
+    - 入力Enumはスキーマ列挙値に限定される
+    counterexample: null
+    violation_detail: null
+    solver_time_ms: 0.248
+  - property_name: required_field_presence
+    target_field_id: system_b_wms:wms_create_outbound_order:request:$.priority_level
+    status: PROVEN
+    scope: 必須項目非欠損 (priority_level)
+    assumptions:
+    - 連携元API仕様の required / nullable 契約およびマスター存在前提
+    counterexample: null
+    violation_detail: null
+    solver_time_ms: 0.44
+  - property_name: enum_closure
+    target_field_id: system_b_wms:wms_create_outbound_order:request:$.priority_level
+    status: PROVEN
+    scope: Enum閉包性 (priority_rank -> priority_level)
+    assumptions:
+    - 入力Enumはスキーマ列挙値に限定される
+    counterexample: null
+    violation_detail: null
+    solver_time_ms: 0.257
+  - property_name: required_field_presence
+    target_field_id: system_b_wms:wms_create_outbound_order:request:$.ship_to_postal_code
+    status: PROVEN
+    scope: 必須項目非欠損 (ship_to_postal_code)
+    assumptions:
+    - 連携元API仕様の required / nullable 契約およびマスター存在前提
+    counterexample: null
+    violation_detail: null
+    solver_time_ms: 0.342
+  - property_name: required_field_presence
+    target_field_id: system_b_wms:wms_create_outbound_order:request:$.ship_to_address
+    status: PROVEN
+    scope: 必須項目非欠損 (ship_to_address)
+    assumptions:
+    - 連携元API仕様の required / nullable 契約およびマスター存在前提
+    counterexample: null
+    violation_detail: null
+    solver_time_ms: 0.478
+  - property_name: required_field_presence
+    target_field_id: system_b_wms:wms_create_outbound_order:request:$.recipient.contact.full_name
+    status: PROVEN
+    scope: 必須項目非欠損 (full_name)
+    assumptions:
+    - 連携元API仕様の required / nullable 契約およびマスター存在前提
+    counterexample: null
+    violation_detail: null
+    solver_time_ms: 0.362
+  - property_name: reversibility_no_loss
+    target_field_id: system_b_wms:wms_create_outbound_order:request:$.picking_note
+    status: COUNTEREXAMPLE
+    scope: 可逆性・情報保存 (order_memo -> picking_note)
+    assumptions:
+    - maxLength 500 -> 120 の切り詰め
+    counterexample:
+      len_x1: '377'
+      len_x2: '120'
+    violation_detail: 120文字超過時に切り詰めによる情報欠落が発生します
+    solver_time_ms: 2.258
+  - property_name: required_field_presence
+    target_field_id: system_b_wms:wms_create_outbound_order:request:$.declared_value_jpy
+    status: PROVEN
+    scope: 必須項目非欠損 (declared_value_jpy)
+    assumptions:
+    - 連携元API仕様の required / nullable 契約およびマスター存在前提
+    counterexample: null
+    violation_detail: null
+    solver_time_ms: 0.364
+  - property_name: numeric_bounds
+    target_field_id: system_b_wms:wms_create_outbound_order:request:$.declared_value_jpy
+    status: PROVEN
+    scope: 数値境界検証 (total_amount * 1 in [0, None])
+    assumptions:
+    - 入力値はOpenAPIスキーマの minimum/maximum を満たす
+    counterexample: null
+    violation_detail: null
+    solver_time_ms: 0.825
+  - property_name: monetary_conservation
+    target_field_id: system_b_wms:wms_create_outbound_order:request:$.declared_value_jpy
+    status: PROVEN
+    scope: 金額丸め誤差検証 (scale=2, fx=1/1, tol=1 tick)
+    assumptions:
+    - 金額は非負かつ固定小数点スケール内で表現される
+    counterexample: null
+    violation_detail: null
+    solver_time_ms: 0.902
+  - property_name: required_field_presence
+    target_field_id: system_b_wms:wms_create_outbound_order:request:$.total_quantity_pcs
+    status: PROVEN
+    scope: 必須項目非欠損 (total_quantity_pcs)
+    assumptions:
+    - 連携元API仕様の required / nullable 契約およびマスター存在前提
+    counterexample: null
+    violation_detail: null
+    solver_time_ms: 3.386
+  - property_name: aggregate_unit_conservation
+    target_field_id: system_b_wms:wms_create_outbound_order:request:$.total_quantity_pcs
+    status: PROVEN
+    scope: DSL AST 集約数量保存 (1..3行合計 -> total_quantity_pcs)
+    assumptions:
+    - 各明細数量 [1, 10000], 入数 1..100
+    counterexample: null
+    violation_detail: null
+    solver_time_ms: 15.736
+  - property_name: required_field_presence
+    target_field_id: system_b_wms:wms_create_outbound_order:request:$.lines[*].line_seq
+    status: PROVEN
+    scope: 必須項目非欠損 (line_seq)
+    assumptions:
+    - 連携元API仕様の required / nullable 契約およびマスター存在前提
+    counterexample: null
+    violation_detail: null
+    solver_time_ms: 0.479
+  - property_name: reversibility_no_loss
+    target_field_id: system_b_wms:wms_create_outbound_order:request:$.lines[*].line_seq
+    status: PROVEN
+    scope: 可逆性 (line_no -> line_seq)
+    assumptions:
+    - 1対1写像・単射変換範囲内
+    counterexample: null
+    violation_detail: null
+    solver_time_ms: 0.002
+  - property_name: required_field_presence
+    target_field_id: system_b_wms:wms_create_outbound_order:request:$.lines[*].sku_id
+    status: PROVEN
+    scope: 必須項目非欠損 (sku_id)
+    assumptions:
+    - 連携元API仕様の required / nullable 契約およびマスター存在前提
+    counterexample: null
+    violation_detail: null
+    solver_time_ms: 0.455
+  - property_name: required_field_presence
+    target_field_id: system_b_wms:wms_create_outbound_order:request:$.lines[*].quantity_pcs
+    status: PROVEN
+    scope: 必須項目非欠損 (quantity_pcs)
+    assumptions:
+    - 連携元API仕様の required / nullable 契約およびマスター存在前提
+    counterexample: null
+    violation_detail: null
+    solver_time_ms: 0.461
+  - property_name: unit_conservation
+    target_field_id: system_b_wms:wms_create_outbound_order:request:$.lines[*].quantity_pcs
+    status: PROVEN
+    scope: order_qty (BOX) -> quantity_pcs (PCS)
+    assumptions:
+    - 入数範囲 1..100
+    - 単位換算APIの入数は正整数である
+    counterexample: null
+    violation_detail: null
+    solver_time_ms: 6.628
+  - property_name: required_field_presence
+    target_field_id: system_b_wms:wms_create_outbound_order:request:$.lines[*].line_value_jpy
+    status: PROVEN
+    scope: 必須項目非欠損 (line_value_jpy)
+    assumptions:
+    - 連携元API仕様の required / nullable 契約およびマスター存在前提
+    counterexample: null
+    violation_detail: null
+    solver_time_ms: 0.357
+  - property_name: numeric_bounds
+    target_field_id: system_b_wms:wms_create_outbound_order:request:$.lines[*].line_value_jpy
+    status: PROVEN
+    scope: 数値境界検証 (line_amount * 1 in [0, None])
+    assumptions:
+    - 入力値はOpenAPIスキーマの minimum/maximum を満たす
+    counterexample: null
+    violation_detail: null
+    solver_time_ms: 0.913
+  - property_name: monetary_conservation
+    target_field_id: system_b_wms:wms_create_outbound_order:request:$.lines[*].line_value_jpy
+    status: PROVEN
+    scope: 金額丸め誤差検証 (scale=2, fx=1/1, tol=1 tick)
+    assumptions:
+    - 金額は非負かつ固定小数点スケール内で表現される
+    counterexample: null
+    violation_detail: null
+    solver_time_ms: 0.898
+  - property_name: state_transition_safety
+    target_field_id: null
+    status: PROVEN
+    scope: 業務状態遷移安全性 (CANCELLED -> SHIPPED 禁止)
+    assumptions:
+    - API前処理条件ガードが状態遷移モデルどおり実装される
+    counterexample: null
+    violation_detail: null
+    solver_time_ms: 0.869
+  - property_name: external_api_runtime_behavior
+    target_field_id: null
+    status: NOT_MODELED
+    scope: 外部ベンダーAPIの実際のランタイム挙動・業務ルールの妥当性
+    assumptions:
+    - OpenAPI仕様書および仮定台帳の宣言範囲のみを形式モデル化
+    counterexample: null
+    violation_detail: null
+    solver_time_ms: 0.0
+  counts:
+    PROVEN: 25
+    COUNTEREXAMPLE: 1
+    UNKNOWN: 0
+    NOT_MODELED: 1
+  all_modeled_proven: false
+execution:
+  scenario: none
+  success: true
+  order_no: ORD-2026-0001
+  outbound_id: OUT-2026-0001
+  steps:
+  - step_id: step_source_read
+    api_id: erp_get_order
+    method: GET
+    path: /api/v1/orders/ORD-2026-0001
+    status_code: 200
+    attempts: 1
+    latency_ms: 45
+    idempotent: true
+    duplicate_hazard: false
+    request_payload: {}
+    response_payload:
+      order_no: ORD-2026-0001
+      line_count: 2
+    error: null
+  - step_id: lookup_wms_lookup_partner_CUST-0001
+    api_id: wms_lookup_partner
+    method: GET
+    path: /wms/v2/partners?external_code=CUST-0001
+    status_code: 200
+    attempts: 1
+    latency_ms: 25
+    idempotent: true
+    duplicate_hazard: false
+    request_payload:
+      external_code: CUST-0001
+    response_payload:
+      partner_id: PRT-9001
+      external_code: CUST-0001
+      partner_name: 東都テック株式会社
+      default_warehouse_id: WH-TOKYO-01
+    error: null
+  - step_id: lookup_erp_get_uom_conversion_ITM-1001
+    api_id: erp_get_uom_conversion
+    method: GET
+    path: /api/v1/products/ITM-1001/uom-conversions
+    status_code: 200
+    attempts: 1
+    latency_ms: 25
+    idempotent: true
+    duplicate_hazard: false
+    request_payload:
+      item_cd: ITM-1001
+    response_payload:
+      item_cd: ITM-1001
+      from_unit: BOX
+      to_unit: PCS
+      pieces_per_box: 12
+      box_gross_weight_kg: '3.200'
+    error: null
+  - step_id: lookup_erp_get_uom_conversion_ITM-1002
+    api_id: erp_get_uom_conversion
+    method: GET
+    path: /api/v1/products/ITM-1002/uom-conversions
+    status_code: 200
+    attempts: 1
+    latency_ms: 25
+    idempotent: true
+    duplicate_hazard: false
+    request_payload:
+      item_cd: ITM-1002
+    response_payload:
+      item_cd: ITM-1002
+      from_unit: BOX
+      to_unit: PCS
+      pieces_per_box: 6
+      box_gross_weight_kg: '7.600'
+    error: null
+  - step_id: lookup_wms_lookup_partner_CUST-0001
+    api_id: wms_lookup_partner
+    method: GET
+    path: /wms/v2/partners?external_code=CUST-0001
+    status_code: 200
+    attempts: 1
+    latency_ms: 25
+    idempotent: true
+    duplicate_hazard: false
+    request_payload:
+      external_code: CUST-0001
+    response_payload:
+      partner_id: PRT-9001
+      external_code: CUST-0001
+      partner_name: 東都テック株式会社
+      default_warehouse_id: WH-TOKYO-01
+    error: null
+  - step_id: lookup_wms_lookup_sku_ITM-1001
+    api_id: wms_lookup_sku
+    method: GET
+    path: /wms/v2/skus?erp_item_code=ITM-1001
+    status_code: 200
+    attempts: 1
+    latency_ms: 25
+    idempotent: true
+    duplicate_hazard: false
+    request_payload:
+      erp_item_code: ITM-1001
+    response_payload:
+      sku_id: SKU-7001
+      erp_item_code: ITM-1001
+      sku_name: 高密度光学センサーユニット
+      storage_zone: DRY
+      unit_weight_g: 250
+    error: null
+  - step_id: lookup_wms_lookup_sku_ITM-1002
+    api_id: wms_lookup_sku
+    method: GET
+    path: /wms/v2/skus?erp_item_code=ITM-1002
+    status_code: 200
+    attempts: 1
+    latency_ms: 25
+    idempotent: true
+    duplicate_hazard: false
+    request_payload:
+      erp_item_code: ITM-1002
+    response_payload:
+      sku_id: SKU-7002
+      erp_item_code: ITM-1002
+      sku_name: 産業用冷却モジュール
+      storage_zone: COOL
+      unit_weight_g: 1200
+    error: null
+  - step_id: step_target_write
+    api_id: wms_create_outbound_order
+    method: POST
+    path: /wms/v2/outbound-orders
+    status_code: 201
+    attempts: 1
+    latency_ms: 70
+    idempotent: true
+    duplicate_hazard: false
+    request_payload:
+      declared_value_jpy: '84000.00'
+      order_status: RELEASED
+      partner_id: PRT-9001
+      picking_note: 午前中納品希望・精密機器につき天地無用取扱
+      priority_level: 1
+      recipient:
+        contact:
+          full_name: 佐藤 健太
+      requested_ship_at: '2026-12-06T06:00:00Z'
+      ship_to_address: 東京都江東区有明3-5-7 第2配送ドック
+      ship_to_postal_code: 135-0063
+      source_order_ref: ORD-2026-0001
+      total_quantity_pcs: 48
+      warehouse_id: WH-TOKYO-01
+      lines:
+      - line_seq: 10
+        line_value_jpy: '54000.00'
+        quantity_pcs: 36
+        sku_id: SKU-7001
+      - line_seq: 20
+        line_value_jpy: '30000.00'
+        quantity_pcs: 12
+        sku_id: SKU-7002
+    response_payload:
+      outbound_id: OUT-2026-0001
+      source_order_ref: ORD-2026-0001
+      order_status: RELEASED
+      created_at_utc: '2026-12-05T07:00:00Z'
+    error: null
+  transformed_payload:
+    declared_value_jpy: '84000.00'
+    order_status: RELEASED
+    partner_id: PRT-9001
+    picking_note: 午前中納品希望・精密機器につき天地無用取扱
+    priority_level: 1
+    recipient:
+      contact:
+        full_name: 佐藤 健太
+    requested_ship_at: '2026-12-06T06:00:00Z'
+    ship_to_address: 東京都江東区有明3-5-7 第2配送ドック
+    ship_to_postal_code: 135-0063
+    source_order_ref: ORD-2026-0001
+    total_quantity_pcs: 48
+    warehouse_id: WH-TOKYO-01
+    lines:
+    - line_seq: 10
+      line_value_jpy: '54000.00'
+      quantity_pcs: 36
+      sku_id: SKU-7001
+    - line_seq: 20
+      line_value_jpy: '30000.00'
+      quantity_pcs: 12
+      sku_id: SKU-7002
+  state_assertions:
+  - name: 物理数量保存 (BOX * 入数 == total_quantity_pcs)
+    passed: true
+    expected: 48 PCS
+    actual: 48 PCS
+  - name: 明細行の正味個数合計一致
+    passed: true
+    expected: 48 PCS
+    actual: 48 PCS
+  - name: WMS在庫引当反映
+    passed: true
+    expected: allocated_pcs >= outbound line qty
+    actual: '{''SKU-7001'': 36, ''SKU-7002'': 12}'
+  error: null
+architecture_plans:
+- flow:
+    flow_id: flow_direct
+    architecture: direct
+    title: 案A：直接連携型
+    steps:
+    - step_id: step_source_read
+      api_id: erp_get_order
+      system_id: system_a_erp
+      method: GET
+      path: /api/v1/orders/{order_no}
+      access_mode: read
+      idempotent: true
+      purpose: '連携元データ取得: 確定済み受注のヘッダーおよび明細（箱数単位・JST日時）を取得する'
+      depends_on: []
+      input_bindings: []
+      output_bindings:
+      - order_no
+      - cust_no
+      - order_dt
+      - requested_ship_dt
+      - status_cd
+      - priority_rank
+      - ship_to_prefecture
+      - ship_to_city
+      - ship_to_street
+      - ship_to_postal_cd
+      - ship_to_contact_name
+      - order_memo
+      - total_amount
+      - currency_cd
+      - custom_attr_01
+      - line_no
+      - item_cd
+      - order_qty
+      - qty_unit
+      - unit_price
+      - line_amount
+      estimated_latency_ms: 45
+      cache_ttl_sec: null
+      step_kind: source_read
+    - step_id: step_target_write
+      api_id: wms_create_outbound_order
+      system_id: system_b_wms
+      method: POST
+      path: /wms/v2/outbound-orders
+      access_mode: write
+      idempotent: true
+      purpose: '連携先登録実行: 確定済み受注を倉庫の出庫指示として登録する'
+      depends_on:
+      - step_source_read
+      input_bindings:
+      - source_order_ref
+      - partner_id
+      - warehouse_id
+      - requested_ship_at
+      - order_status
+      - priority_level
+      - ship_to_postal_code
+      - ship_to_address
+      - full_name
+      - declared_value_jpy
+      - total_quantity_pcs
+      - line_seq
+      - sku_id
+      - quantity_pcs
+      - line_value_jpy
+      output_bindings:
+      - outbound_id
+      - source_order_ref
+      - order_status
+      - created_at_utc
+      estimated_latency_ms: 70
+      cache_ttl_sec: null
+      step_kind: target_write
+    edges:
+    - - step_source_read
+      - step_target_write
+    missing_permissions: []
+    unmet_preconditions: []
+    executable: true
+    planner_algorithm: A*+TopologicalSort
+  metrics:
+    architecture: direct
+    label: 案A：直接連携型
+    business_fit: 66.7
+    completeness: 61.1
+    transform_complexity: 6
+    api_call_count: 2
+    estimated_latency_ms: 115
+    extra_infra: 不要（直接Point-to-Point）
+    cache_staleness_risk: 0.0
+    failure_blast_radius: 33.3
+    change_resilience: 0.0
+    impl_maintenance_cost_hours: 13.5
+    pareto_optimal: true
+    tradeoff_note: API呼出最小・低遅延だが、補助マスター照合や単位換算APIを呼ばないため必須項目に欠落が生じる。
+  optimization_summary:
+    required_fields_total: 15
+    mapped_fields: 11
+    aux_apis: 0
+- flow:
+    flow_id: flow_master_lookup
+    architecture: master_lookup
+    title: 案B：マスター参照型（オンデマンド）
+    steps:
+    - step_id: step_source_read
+      api_id: erp_get_order
+      system_id: system_a_erp
+      method: GET
+      path: /api/v1/orders/{order_no}
+      access_mode: read
+      idempotent: true
+      purpose: '連携元データ取得: 確定済み受注のヘッダーおよび明細（箱数単位・JST日時）を取得する'
+      depends_on: []
+      input_bindings: []
+      output_bindings:
+      - order_no
+      - cust_no
+      - order_dt
+      - requested_ship_dt
+      - status_cd
+      - priority_rank
+      - ship_to_prefecture
+      - ship_to_city
+      - ship_to_street
+      - ship_to_postal_cd
+      - ship_to_contact_name
+      - order_memo
+      - total_amount
+      - currency_cd
+      - custom_attr_01
+      - line_no
+      - item_cd
+      - order_qty
+      - qty_unit
+      - unit_price
+      - line_amount
+      estimated_latency_ms: 45
+      cache_ttl_sec: null
+      step_kind: source_read
+    - step_id: step_lookup_1
+      api_id: erp_get_order_lines
+      system_id: system_a_erp
+      method: GET
+      path: /api/v1/orders/{order_no}/lines
+      access_mode: read
+      idempotent: true
+      purpose: '補助API参照: 受注番号に紐づく受注明細をページネーション付きで取得する。'
+      depends_on:
+      - step_source_read
+      input_bindings:
+      - order_no
+      output_bindings:
+      - order_no
+      - line_no
+      - item_cd
+      - order_qty
+      - qty_unit
+      - unit_price
+      - line_amount
+      estimated_latency_ms: 35
+      cache_ttl_sec: null
+      step_kind: aux_lookup
+    - step_id: step_lookup_2
+      api_id: erp_get_uom_conversion
+      system_id: system_a_erp
+      method: GET
+      path: /api/v1/products/{item_cd}/uom-conversions
+      access_mode: read
+      idempotent: true
+      purpose: '補助API参照: 商品の受注単位（BOX等）と基本単位（PCS）の換算入数・梱包重量を取得する。'
+      depends_on:
+      - step_source_read
+      input_bindings:
+      - item_cd
+      output_bindings:
+      - item_cd
+      - from_unit
+      - to_unit
+      - pieces_per_box
+      - box_gross_weight_kg
+      estimated_latency_ms: 25
+      cache_ttl_sec: null
+      step_kind: aux_lookup
+    - step_id: step_lookup_3
+      api_id: wms_lookup_partner
+      system_id: system_b_wms
+      method: GET
+      path: /wms/v2/partners
+      access_mode: read
+      idempotent: true
+      purpose: '補助API参照: 外部顧客コードからWMS取引先IDを照会する'
+      depends_on:
+      - step_source_read
+      input_bindings:
+      - external_code
+      output_bindings:
+      - partner_id
+      - external_code
+      - partner_name
+      - default_warehouse_id
+      estimated_latency_ms: 25
+      cache_ttl_sec: null
+      step_kind: aux_lookup
+    - step_id: step_lookup_4
+      api_id: wms_lookup_sku
+      system_id: system_b_wms
+      method: GET
+      path: /wms/v2/skus
+      access_mode: read
+      idempotent: true
+      purpose: '補助API参照: 外部商品コードからWMS内部SKU IDを照会する'
+      depends_on:
+      - step_source_read
+      input_bindings:
+      - erp_item_code
+      output_bindings:
+      - sku_id
+      - erp_item_code
+      - sku_name
+      - storage_zone
+      - unit_weight_g
+      estimated_latency_ms: 25
+      cache_ttl_sec: null
+      step_kind: aux_lookup
+    - step_id: step_target_write
+      api_id: wms_create_outbound_order
+      system_id: system_b_wms
+      method: POST
+      path: /wms/v2/outbound-orders
+      access_mode: write
+      idempotent: true
+      purpose: '連携先登録実行: 確定済み受注を倉庫の出庫指示として登録する'
+      depends_on:
+      - step_source_read
+      - step_lookup_1
+      - step_lookup_2
+      - step_lookup_3
+      - step_lookup_4
+      input_bindings:
+      - source_order_ref
+      - partner_id
+      - warehouse_id
+      - requested_ship_at
+      - order_status
+      - priority_level
+      - ship_to_postal_code
+      - ship_to_address
+      - full_name
+      - declared_value_jpy
+      - total_quantity_pcs
+      - line_seq
+      - sku_id
+      - quantity_pcs
+      - line_value_jpy
+      output_bindings:
+      - outbound_id
+      - source_order_ref
+      - order_status
+      - created_at_utc
+      estimated_latency_ms: 70
+      cache_ttl_sec: null
+      step_kind: target_write
+    edges:
+    - - step_source_read
+      - step_lookup_1
+    - - step_source_read
+      - step_lookup_2
+    - - step_source_read
+      - step_lookup_3
+    - - step_source_read
+      - step_lookup_4
+    - - step_source_read
+      - step_target_write
+    - - step_lookup_1
+      - step_target_write
+    - - step_lookup_2
+      - step_target_write
+    - - step_lookup_3
+      - step_target_write
+    - - step_lookup_4
+      - step_target_write
+    missing_permissions: []
+    unmet_preconditions: []
+    executable: true
+    planner_algorithm: A*+TopologicalSort
+  metrics:
+    architecture: master_lookup
+    label: 案B：マスター参照型（オンデマンド）
+    business_fit: 100.0
+    completeness: 88.9
+    transform_complexity: 14
+    api_call_count: 6
+    estimated_latency_ms: 225
+    extra_infra: 不要（ステートレスIFアダプター）
+    cache_staleness_risk: 0.0
+    failure_blast_radius: 63.0
+    change_resilience: 11.1
+    impl_maintenance_cost_hours: 31.6
+    pareto_optimal: true
+    tradeoff_note: 常に最新マスター・入数を参照でき鮮度リスクはゼロだが、同期API呼出回数とレイテンシが増える。
+  optimization_summary:
+    required_fields_total: 15
+    mapped_fields: 16
+    aux_apis: 4
+- flow:
+    flow_id: flow_cached_master
+    architecture: cached_master
+    title: 案C：キャッシュ利用型
+    steps:
+    - step_id: step_source_read
+      api_id: erp_get_order
+      system_id: system_a_erp
+      method: GET
+      path: /api/v1/orders/{order_no}
+      access_mode: read
+      idempotent: true
+      purpose: '連携元データ取得: 確定済み受注のヘッダーおよび明細（箱数単位・JST日時）を取得する'
+      depends_on: []
+      input_bindings: []
+      output_bindings:
+      - order_no
+      - cust_no
+      - order_dt
+      - requested_ship_dt
+      - status_cd
+      - priority_rank
+      - ship_to_prefecture
+      - ship_to_city
+      - ship_to_street
+      - ship_to_postal_cd
+      - ship_to_contact_name
+      - order_memo
+      - total_amount
+      - currency_cd
+      - custom_attr_01
+      - line_no
+      - item_cd
+      - order_qty
+      - qty_unit
+      - unit_price
+      - line_amount
+      estimated_latency_ms: 45
+      cache_ttl_sec: null
+      step_kind: source_read
+    - step_id: step_lookup_1
+      api_id: erp_get_order_lines
+      system_id: system_a_erp
+      method: GET
+      path: /api/v1/orders/{order_no}/lines
+      access_mode: read
+      idempotent: true
+      purpose: キャッシュ参照 (erp_get_order_lines, TTL=3600s)
+      depends_on:
+      - step_source_read
+      input_bindings:
+      - order_no
+      output_bindings:
+      - order_no
+      - line_no
+      - item_cd
+      - order_qty
+      - qty_unit
+      - unit_price
+      - line_amount
+      estimated_latency_ms: 4
+      cache_ttl_sec: 3600
+      step_kind: aux_lookup
+    - step_id: step_lookup_2
+      api_id: erp_get_uom_conversion
+      system_id: system_a_erp
+      method: GET
+      path: /api/v1/products/{item_cd}/uom-conversions
+      access_mode: read
+      idempotent: true
+      purpose: キャッシュ参照 (erp_get_uom_conversion, TTL=3600s)
+      depends_on:
+      - step_source_read
+      input_bindings:
+      - item_cd
+      output_bindings:
+      - item_cd
+      - from_unit
+      - to_unit
+      - pieces_per_box
+      - box_gross_weight_kg
+      estimated_latency_ms: 4
+      cache_ttl_sec: 3600
+      step_kind: aux_lookup
+    - step_id: step_lookup_3
+      api_id: wms_lookup_partner
+      system_id: system_b_wms
+      method: GET
+      path: /wms/v2/partners
+      access_mode: read
+      idempotent: true
+      purpose: キャッシュ参照 (wms_lookup_partner, TTL=3600s)
+      depends_on:
+      - step_source_read
+      input_bindings:
+      - external_code
+      output_bindings:
+      - partner_id
+      - external_code
+      - partner_name
+      - default_warehouse_id
+      estimated_latency_ms: 4
+      cache_ttl_sec: 3600
+      step_kind: aux_lookup
+    - step_id: step_lookup_4
+      api_id: wms_lookup_sku
+      system_id: system_b_wms
+      method: GET
+      path: /wms/v2/skus
+      access_mode: read
+      idempotent: true
+      purpose: キャッシュ参照 (wms_lookup_sku, TTL=3600s)
+      depends_on:
+      - step_source_read
+      input_bindings:
+      - erp_item_code
+      output_bindings:
+      - sku_id
+      - erp_item_code
+      - sku_name
+      - storage_zone
+      - unit_weight_g
+      estimated_latency_ms: 4
+      cache_ttl_sec: 3600
+      step_kind: aux_lookup
+    - step_id: step_target_write
+      api_id: wms_create_outbound_order
+      system_id: system_b_wms
+      method: POST
+      path: /wms/v2/outbound-orders
+      access_mode: write
+      idempotent: true
+      purpose: '連携先登録実行: 確定済み受注を倉庫の出庫指示として登録する'
+      depends_on:
+      - step_source_read
+      - step_lookup_1
+      - step_lookup_2
+      - step_lookup_3
+      - step_lookup_4
+      input_bindings:
+      - source_order_ref
+      - partner_id
+      - warehouse_id
+      - requested_ship_at
+      - order_status
+      - priority_level
+      - ship_to_postal_code
+      - ship_to_address
+      - full_name
+      - declared_value_jpy
+      - total_quantity_pcs
+      - line_seq
+      - sku_id
+      - quantity_pcs
+      - line_value_jpy
+      output_bindings:
+      - outbound_id
+      - source_order_ref
+      - order_status
+      - created_at_utc
+      estimated_latency_ms: 70
+      cache_ttl_sec: null
+      step_kind: target_write
+    edges:
+    - - step_source_read
+      - step_lookup_1
+    - - step_source_read
+      - step_lookup_2
+    - - step_source_read
+      - step_lookup_3
+    - - step_source_read
+      - step_lookup_4
+    - - step_source_read
+      - step_target_write
+    - - step_lookup_1
+      - step_target_write
+    - - step_lookup_2
+      - step_target_write
+    - - step_lookup_3
+      - step_target_write
+    - - step_lookup_4
+      - step_target_write
+    missing_permissions: []
+    unmet_preconditions: []
+    executable: true
+    planner_algorithm: A*+TopologicalSort
+  metrics:
+    architecture: cached_master
+    label: 案C：キャッシュ利用型
+    business_fit: 96.0
+    completeness: 88.9
+    transform_complexity: 18
+    api_call_count: 2
+    estimated_latency_ms: 131
+    extra_infra: Redis / ローカルキャッシュ基盤 + TTL管理
+    cache_staleness_risk: 60.0
+    failure_blast_radius: 48.0
+    change_resilience: 14.1
+    impl_maintenance_cost_hours: 39.6
+    pareto_optimal: true
+    tradeoff_note: キャッシュヒット時は低遅延を達成するが、TTL間のマスター更新遅延リスクを伴う。
+  optimization_summary:
+    required_fields_total: 15
+    mapped_fields: 16
+    aux_apis: 4
+- flow:
+    flow_id: flow_pre_sync
+    architecture: pre_sync
+    title: 案D：事前マスター同期型
+    steps:
+    - step_id: sync_1
+      api_id: wms_upsert_partner
+      system_id: system_b_wms
+      method: POST
+      path: /wms/v2/partners
+      access_mode: write
+      idempotent: true
+      purpose: '事前マスター同期: WMS側へ取引先マスターを同期登録する。'
+      depends_on: []
+      input_bindings: []
+      output_bindings: []
+      estimated_latency_ms: 45
+      cache_ttl_sec: null
+      step_kind: pre_sync
+    - step_id: sync_2
+      api_id: wms_upsert_sku
+      system_id: system_b_wms
+      method: POST
+      path: /wms/v2/skus
+      access_mode: write
+      idempotent: true
+      purpose: '事前マスター同期: ERPの商品情報をWMS SKUマスターへ同期する。'
+      depends_on: []
+      input_bindings: []
+      output_bindings: []
+      estimated_latency_ms: 45
+      cache_ttl_sec: null
+      step_kind: pre_sync
+    - step_id: step_source_read
+      api_id: erp_get_order
+      system_id: system_a_erp
+      method: GET
+      path: /api/v1/orders/{order_no}
+      access_mode: read
+      idempotent: true
+      purpose: '連携元データ取得: 確定済み受注のヘッダーおよび明細（箱数単位・JST日時）を取得する'
+      depends_on:
+      - sync_1
+      - sync_2
+      input_bindings: []
+      output_bindings:
+      - order_no
+      - cust_no
+      - order_dt
+      - requested_ship_dt
+      - status_cd
+      - priority_rank
+      - ship_to_prefecture
+      - ship_to_city
+      - ship_to_street
+      - ship_to_postal_cd
+      - ship_to_contact_name
+      - order_memo
+      - total_amount
+      - currency_cd
+      - custom_attr_01
+      - line_no
+      - item_cd
+      - order_qty
+      - qty_unit
+      - unit_price
+      - line_amount
+      estimated_latency_ms: 45
+      cache_ttl_sec: null
+      step_kind: source_read
+    - step_id: step_lookup_1
+      api_id: erp_get_order_lines
+      system_id: system_a_erp
+      method: GET
+      path: /api/v1/orders/{order_no}/lines
+      access_mode: read
+      idempotent: true
+      purpose: '補助API参照: 受注番号に紐づく受注明細をページネーション付きで取得する。'
+      depends_on:
+      - step_source_read
+      input_bindings:
+      - order_no
+      output_bindings:
+      - order_no
+      - line_no
+      - item_cd
+      - order_qty
+      - qty_unit
+      - unit_price
+      - line_amount
+      estimated_latency_ms: 35
+      cache_ttl_sec: null
+      step_kind: aux_lookup
+    - step_id: step_lookup_2
+      api_id: erp_get_uom_conversion
+      system_id: system_a_erp
+      method: GET
+      path: /api/v1/products/{item_cd}/uom-conversions
+      access_mode: read
+      idempotent: true
+      purpose: '補助API参照: 商品の受注単位（BOX等）と基本単位（PCS）の換算入数・梱包重量を取得する。'
+      depends_on:
+      - step_source_read
+      input_bindings:
+      - item_cd
+      output_bindings:
+      - item_cd
+      - from_unit
+      - to_unit
+      - pieces_per_box
+      - box_gross_weight_kg
+      estimated_latency_ms: 25
+      cache_ttl_sec: null
+      step_kind: aux_lookup
+    - step_id: step_lookup_3
+      api_id: wms_lookup_partner
+      system_id: system_b_wms
+      method: GET
+      path: /wms/v2/partners
+      access_mode: read
+      idempotent: true
+      purpose: '補助API参照: 外部顧客コードからWMS取引先IDを照会する'
+      depends_on:
+      - step_source_read
+      input_bindings:
+      - external_code
+      output_bindings:
+      - partner_id
+      - external_code
+      - partner_name
+      - default_warehouse_id
+      estimated_latency_ms: 25
+      cache_ttl_sec: null
+      step_kind: aux_lookup
+    - step_id: step_lookup_4
+      api_id: wms_lookup_sku
+      system_id: system_b_wms
+      method: GET
+      path: /wms/v2/skus
+      access_mode: read
+      idempotent: true
+      purpose: '補助API参照: 外部商品コードからWMS内部SKU IDを照会する'
+      depends_on:
+      - step_source_read
+      input_bindings:
+      - erp_item_code
+      output_bindings:
+      - sku_id
+      - erp_item_code
+      - sku_name
+      - storage_zone
+      - unit_weight_g
+      estimated_latency_ms: 25
+      cache_ttl_sec: null
+      step_kind: aux_lookup
+    - step_id: step_target_write
+      api_id: wms_create_outbound_order
+      system_id: system_b_wms
+      method: POST
+      path: /wms/v2/outbound-orders
+      access_mode: write
+      idempotent: true
+      purpose: '連携先登録実行: 確定済み受注を倉庫の出庫指示として登録する'
+      depends_on:
+      - step_source_read
+      - step_lookup_1
+      - step_lookup_2
+      - step_lookup_3
+      - step_lookup_4
+      input_bindings:
+      - source_order_ref
+      - partner_id
+      - warehouse_id
+      - requested_ship_at
+      - order_status
+      - priority_level
+      - ship_to_postal_code
+      - ship_to_address
+      - full_name
+      - declared_value_jpy
+      - total_quantity_pcs
+      - line_seq
+      - sku_id
+      - quantity_pcs
+      - line_value_jpy
+      output_bindings:
+      - outbound_id
+      - source_order_ref
+      - order_status
+      - created_at_utc
+      estimated_latency_ms: 70
+      cache_ttl_sec: null
+      step_kind: target_write
+    edges:
+    - - sync_1
+      - step_source_read
+    - - sync_2
+      - step_source_read
+    - - step_source_read
+      - step_lookup_1
+    - - step_source_read
+      - step_lookup_2
+    - - step_source_read
+      - step_lookup_3
+    - - step_source_read
+      - step_lookup_4
+    - - step_source_read
+      - step_target_write
+    - - step_lookup_1
+      - step_target_write
+    - - step_lookup_2
+      - step_target_write
+    - - step_lookup_3
+      - step_target_write
+    - - step_lookup_4
+      - step_target_write
+    missing_permissions: []
+    unmet_preconditions: []
+    executable: true
+    planner_algorithm: A*+TopologicalSort
+  metrics:
+    architecture: pre_sync
+    label: 案D：事前マスター同期型
+    business_fit: 98.0
+    completeness: 88.9
+    transform_complexity: 16
+    api_call_count: 6
+    estimated_latency_ms: 225
+    extra_infra: 定期バッチ/CDC同期ジョブ + 同期エラー監視
+    cache_staleness_risk: 32.0
+    failure_blast_radius: 52.0
+    change_resilience: 19.1
+    impl_maintenance_cost_hours: 47.6
+    pareto_optimal: true
+    tradeoff_note: 受注連携時のレイテンシは小さいが、事前同期パイプラインの初期構築・運用監視工数が高い。
+  optimization_summary:
+    required_fields_total: 15
+    mapped_fields: 16
+    aux_apis: 4
+- flow:
+    flow_id: flow_canonical_model
+    architecture: canonical_model
+    title: 案E：中間データモデル型（共通セマンティックモデル）
+    steps:
+    - step_id: step_source_read
+      api_id: erp_get_order
+      system_id: system_a_erp
+      method: GET
+      path: /api/v1/orders/{order_no}
+      access_mode: read
+      idempotent: true
+      purpose: '連携元データ取得: 確定済み受注のヘッダーおよび明細（箱数単位・JST日時）を取得する'
+      depends_on: []
+      input_bindings: []
+      output_bindings:
+      - order_no
+      - cust_no
+      - order_dt
+      - requested_ship_dt
+      - status_cd
+      - priority_rank
+      - ship_to_prefecture
+      - ship_to_city
+      - ship_to_street
+      - ship_to_postal_cd
+      - ship_to_contact_name
+      - order_memo
+      - total_amount
+      - currency_cd
+      - custom_attr_01
+      - line_no
+      - item_cd
+      - order_qty
+      - qty_unit
+      - unit_price
+      - line_amount
+      estimated_latency_ms: 45
+      cache_ttl_sec: null
+      step_kind: source_read
+    - step_id: step_lookup_1
+      api_id: erp_get_order_lines
+      system_id: system_a_erp
+      method: GET
+      path: /api/v1/orders/{order_no}/lines
+      access_mode: read
+      idempotent: true
+      purpose: '補助API参照: 受注番号に紐づく受注明細をページネーション付きで取得する。'
+      depends_on:
+      - step_source_read
+      input_bindings:
+      - order_no
+      output_bindings:
+      - order_no
+      - line_no
+      - item_cd
+      - order_qty
+      - qty_unit
+      - unit_price
+      - line_amount
+      estimated_latency_ms: 35
+      cache_ttl_sec: null
+      step_kind: aux_lookup
+    - step_id: step_lookup_2
+      api_id: erp_get_uom_conversion
+      system_id: system_a_erp
+      method: GET
+      path: /api/v1/products/{item_cd}/uom-conversions
+      access_mode: read
+      idempotent: true
+      purpose: '補助API参照: 商品の受注単位（BOX等）と基本単位（PCS）の換算入数・梱包重量を取得する。'
+      depends_on:
+      - step_source_read
+      input_bindings:
+      - item_cd
+      output_bindings:
+      - item_cd
+      - from_unit
+      - to_unit
+      - pieces_per_box
+      - box_gross_weight_kg
+      estimated_latency_ms: 25
+      cache_ttl_sec: null
+      step_kind: aux_lookup
+    - step_id: step_lookup_3
+      api_id: wms_lookup_partner
+      system_id: system_b_wms
+      method: GET
+      path: /wms/v2/partners
+      access_mode: read
+      idempotent: true
+      purpose: '補助API参照: 外部顧客コードからWMS取引先IDを照会する'
+      depends_on:
+      - step_source_read
+      input_bindings:
+      - external_code
+      output_bindings:
+      - partner_id
+      - external_code
+      - partner_name
+      - default_warehouse_id
+      estimated_latency_ms: 25
+      cache_ttl_sec: null
+      step_kind: aux_lookup
+    - step_id: step_lookup_4
+      api_id: wms_lookup_sku
+      system_id: system_b_wms
+      method: GET
+      path: /wms/v2/skus
+      access_mode: read
+      idempotent: true
+      purpose: '補助API参照: 外部商品コードからWMS内部SKU IDを照会する'
+      depends_on:
+      - step_source_read
+      input_bindings:
+      - erp_item_code
+      output_bindings:
+      - sku_id
+      - erp_item_code
+      - sku_name
+      - storage_zone
+      - unit_weight_g
+      estimated_latency_ms: 25
+      cache_ttl_sec: null
+      step_kind: aux_lookup
+    - step_id: step_canonical_map
+      api_id: canonical_semantic_model
+      system_id: kakudo_mediator
+      method: TRANSFORM
+      path: /canonical/v1/outbound-instruction
+      access_mode: read
+      idempotent: true
+      purpose: 共通セマンティックモデルへ正規化変換（System A -> Canonical -> System B）
+      depends_on:
+      - step_source_read
+      - step_lookup_1
+      - step_lookup_2
+      - step_lookup_3
+      - step_lookup_4
+      input_bindings: []
+      output_bindings: []
+      estimated_latency_ms: 8
+      cache_ttl_sec: null
+      step_kind: canonical
+    - step_id: step_target_write
+      api_id: wms_create_outbound_order
+      system_id: system_b_wms
+      method: POST
+      path: /wms/v2/outbound-orders
+      access_mode: write
+      idempotent: true
+      purpose: '連携先登録実行: 確定済み受注を倉庫の出庫指示として登録する'
+      depends_on:
+      - step_canonical_map
+      input_bindings:
+      - source_order_ref
+      - partner_id
+      - warehouse_id
+      - requested_ship_at
+      - order_status
+      - priority_level
+      - ship_to_postal_code
+      - ship_to_address
+      - full_name
+      - declared_value_jpy
+      - total_quantity_pcs
+      - line_seq
+      - sku_id
+      - quantity_pcs
+      - line_value_jpy
+      output_bindings:
+      - outbound_id
+      - source_order_ref
+      - order_status
+      - created_at_utc
+      estimated_latency_ms: 70
+      cache_ttl_sec: null
+      step_kind: target_write
+    edges:
+    - - step_source_read
+      - step_lookup_1
+    - - step_source_read
+      - step_lookup_2
+    - - step_source_read
+      - step_lookup_3
+    - - step_source_read
+      - step_lookup_4
+    - - step_source_read
+      - step_canonical_map
+    - - step_lookup_1
+      - step_canonical_map
+    - - step_lookup_2
+      - step_canonical_map
+    - - step_lookup_3
+      - step_canonical_map
+    - - step_lookup_4
+      - step_canonical_map
+    - - step_canonical_map
+      - step_target_write
+    missing_permissions: []
+    unmet_preconditions: []
+    executable: true
+    planner_algorithm: A*+TopologicalSort
+  metrics:
+    architecture: canonical_model
+    label: 案E：中間データモデル型（共通セマンティックモデル）
+    business_fit: 100.0
+    completeness: 88.9
+    transform_complexity: 20
+    api_call_count: 6
+    estimated_latency_ms: 233
+    extra_infra: 共通セマンティックモデル定義レジストリ
+    cache_staleness_risk: 0.0
+    failure_blast_radius: 42.0
+    change_resilience: 43.1
+    impl_maintenance_cost_hours: 50.8
+    pareto_optimal: true
+    tradeoff_note: 初期実装と変換複雑度は高いが、v2仕様変更を中間モデルで吸収でき変更耐性が最も高い。
+  optimization_summary:
+    required_fields_total: 15
+    mapped_fields: 16
+    aux_apis: 4
+ledger_entries:
+- id: O-001
+  author: 連携設計エンジン
+  recorded_on: '2026-12-05'
+  statement: 受注システム(System A)の確定受注を倉庫システム(System B)の出庫指示へ、物理数量保存と業務整合性を保ったまま自動連携する。
+  status: active
+  depends_on: []
+  replaces: []
+  supports: []
+  kind: objective
+- id: F-001
+  author: 仕様パーサー
+  recorded_on: '2026-12-05'
+  statement: System A の受注明細数量 order_qty は BOX（箱）単位、System B の出庫指示数量 quantity_pcs は
+    PCS（個）単位である。
+  status: active
+  depends_on: []
+  replaces: []
+  supports: []
+  kind: fact
+  evidence:
+  - document: system-a-erp-v1.openapi.yaml
+    location: '#/components/schemas/ErpOrderLine/properties/order_qty'
+    version: null
+  measurement: null
+- id: F-002
+  author: 仕様パーサー
+  recorded_on: '2026-12-05'
+  statement: System A の受注日時は Asia/Tokyo (+09:00)、System B の出庫希望日時は UTC である。
+  status: active
+  depends_on: []
+  replaces: []
+  supports: []
+  kind: fact
+  evidence:
+  - document: system-b-wms-v1.openapi.yaml
+    location: '#/components/schemas/WmsOutboundOrderRequest/properties/requested_ship_at'
+    version: null
+  measurement: null
+- id: F-003
+  author: 仕様パーサー
+  recorded_on: '2026-12-05'
+  statement: System B の partner_id と sku_id はそれぞれ取引先マスターAPI・SKUマスターAPIによるID照合が必要である。
+  status: active
+  depends_on: []
+  replaces: []
+  supports: []
+  kind: fact
+  evidence:
+  - document: system-b-wms-v1.openapi.yaml
+    location: '#/paths/~1wms~1v2~1partners'
+    version: null
+  measurement: null
+- id: H-001
+  author: 連携設計エンジン
+  recorded_on: '2026-12-05'
+  statement: 取引先マスターの default_warehouse_id を既定出庫倉庫として利用できる可能性がある。
+  status: active
+  depends_on:
+  - F-003
+  replaces: []
+  supports: []
+  kind: hypothesis
+  unknown_other: false
+- id: H-002
+  author: 連携設計エンジン
+  recorded_on: '2026-12-05'
+  statement: 未知・その他（仕様書未記載の配送条件や倉庫割当例外が存在する可能性）。
+  status: active
+  depends_on: []
+  replaces: []
+  supports: []
+  kind: hypothesis
+  unknown_other: true
+- id: E-001
+  author: 連携設計エンジン
+  recorded_on: '2026-12-05'
+  statement: オンデマンドマスター照合型連携（案B）の1受注あたり総API遅延(ms)。
+  status: active
+  depends_on: []
+  replaces: []
+  supports: []
+  kind: estimate
+  basis: 各APIの仕様レイテンシ合計（受注取得45ms+単位換算25ms+取引先25ms+SKU25ms+出庫登録70ms）に基づく見積もり。
+  low: '150'
+  typical: '190'
+  high: '320'
+  unit: ms/件
+- id: E-002
+  author: 連携設計エンジン
+  recorded_on: '2026-12-05'
+  statement: キャッシュ利用型連携（案C）の1受注あたり総API遅延(ms)。
+  status: active
+  depends_on: []
+  replaces: []
+  supports: []
+  kind: estimate
+  basis: マスターキャッシュヒット時の想定遅延。
+  low: '90'
+  typical: '115'
+  high: '170'
+  unit: ms/件
+- id: C-001
+  author: 仕様パーサー
+  recorded_on: '2026-12-05'
+  statement: 必須項目 source_order_ref を充足する必要がある。
+  status: active
+  depends_on:
+  - O-001
+  replaces: []
+  supports: []
+  kind: constraint
+  rule:
+    type: required_output
+    output_field: system_b_wms:wms_create_outbound_order:request:$.source_order_ref
+- id: M-001
+  author: 連携設計エンジン
+  recorded_on: '2026-12-05'
+  statement: 'source_order_ref: 直接対応 (order_no -> source_order_ref)'
+  status: active
+  depends_on:
+  - F-001
+  - F-002
+  - F-003
+  replaces: []
+  supports: []
+  kind: candidate
+  input_fields:
+  - system_a_erp:erp_get_order:response:$.order_no
+  output_fields:
+  - system_b_wms:wms_create_outbound_order:request:$.source_order_ref
+- id: C-002
+  author: 仕様パーサー
+  recorded_on: '2026-12-05'
+  statement: 必須項目 partner_id を充足する必要がある。
+  status: active
+  depends_on:
+  - O-001
+  replaces: []
+  supports: []
+  kind: constraint
+  rule:
+    type: required_output
+    output_field: system_b_wms:wms_create_outbound_order:request:$.partner_id
+- id: M-002
+  author: 連携設計エンジン
+  recorded_on: '2026-12-05'
+  statement: 'partner_id: 異なるID体系間の照合: cust_no を wms_lookup_partner 経由で partner_id
+    に変換'
+  status: active
+  depends_on:
+  - F-001
+  - F-002
+  - F-003
+  replaces: []
+  supports: []
+  kind: candidate
+  input_fields:
+  - system_a_erp:erp_get_order:response:$.cust_no
+  output_fields:
+  - system_b_wms:wms_create_outbound_order:request:$.partner_id
+- id: C-003
+  author: 仕様パーサー
+  recorded_on: '2026-12-05'
+  statement: 必須項目 warehouse_id を充足する必要がある。
+  status: active
+  depends_on:
+  - O-001
+  replaces: []
+  supports: []
+  kind: constraint
+  rule:
+    type: required_output
+    output_field: system_b_wms:wms_create_outbound_order:request:$.warehouse_id
+- id: Q-001
+  author: 連携設計エンジン
+  recorded_on: '2026-12-05'
+  statement: wms_lookup_partner の default_warehouse_id を warehouse_id の決定ルールとして常に使用してよいか。
+  status: active
+  depends_on:
+  - F-003
+  replaces: []
+  supports: []
+  kind: question
+  contact: 業務仕様責任者
+  question: wms_lookup_partner の default_warehouse_id を warehouse_id の決定ルールとして常に使用してよいか。
+  fallback: 未確認の間は仮定案(Assumption Required)として扱い本番確定しない
+  generated_by: null
+- id: C-004
+  author: 連携設計エンジン
+  recorded_on: '2026-12-05'
+  statement: Q-001 の確認完了まで warehouse_id は仮定扱いとする。
+  status: active
+  depends_on:
+  - Q-001
+  replaces: []
+  supports: []
+  kind: constraint
+  rule:
+    type: accepted_assumption
+    question_id: Q-001
+- id: M-003
+  author: 連携設計エンジン
+  recorded_on: '2026-12-05'
+  statement: 'warehouse_id: 補助API (wms_lookup_partner) の default_warehouse_id を使う仮定候補（本番採用には業務確認が必要）'
+  status: active
+  depends_on:
+  - F-001
+  - F-002
+  - F-003
+  - Q-001
+  replaces: []
+  supports: []
+  kind: candidate
+  input_fields:
+  - system_a_erp:erp_get_order:response:$.cust_no
+  output_fields:
+  - system_b_wms:wms_create_outbound_order:request:$.warehouse_id
+- id: C-005
+  author: 仕様パーサー
+  recorded_on: '2026-12-05'
+  statement: 必須項目 requested_ship_at を充足する必要がある。
+  status: active
+  depends_on:
+  - O-001
+  replaces: []
+  supports: []
+  kind: constraint
+  rule:
+    type: required_output
+    output_field: system_b_wms:wms_create_outbound_order:request:$.requested_ship_at
+- id: M-004
+  author: 連携設計エンジン
+  recorded_on: '2026-12-05'
+  statement: 'requested_ship_at: タイムゾーン変換 (Asia/Tokyo -> UTC)'
+  status: active
+  depends_on:
+  - F-001
+  - F-002
+  - F-003
+  replaces: []
+  supports: []
+  kind: candidate
+  input_fields:
+  - system_a_erp:erp_get_order:response:$.requested_ship_dt
+  output_fields:
+  - system_b_wms:wms_create_outbound_order:request:$.requested_ship_at
+- id: C-006
+  author: 仕様パーサー
+  recorded_on: '2026-12-05'
+  statement: 必須項目 order_status を充足する必要がある。
+  status: active
+  depends_on:
+  - O-001
+  replaces: []
+  supports: []
+  kind: constraint
+  rule:
+    type: required_output
+    output_field: system_b_wms:wms_create_outbound_order:request:$.order_status
+- id: M-005
+  author: 連携設計エンジン
+  recorded_on: '2026-12-05'
+  statement: 'order_status: コード体系変換 (ERP_ORDER_STATUS -> WMS_ORDER_STATUS)'
+  status: active
+  depends_on:
+  - F-001
+  - F-002
+  - F-003
+  replaces: []
+  supports: []
+  kind: candidate
+  input_fields:
+  - system_a_erp:erp_get_order:response:$.status_cd
+  output_fields:
+  - system_b_wms:wms_create_outbound_order:request:$.order_status
+- id: C-007
+  author: 仕様パーサー
+  recorded_on: '2026-12-05'
+  statement: 必須項目 priority_level を充足する必要がある。
+  status: active
+  depends_on:
+  - O-001
+  replaces: []
+  supports: []
+  kind: constraint
+  rule:
+    type: required_output
+    output_field: system_b_wms:wms_create_outbound_order:request:$.priority_level
+- id: M-006
+  author: 連携設計エンジン
+  recorded_on: '2026-12-05'
+  statement: 'priority_level: コード体系変換 (ERP_PRIORITY -> WMS_PRIORITY)'
+  status: active
+  depends_on:
+  - F-001
+  - F-002
+  - F-003
+  replaces: []
+  supports: []
+  kind: candidate
+  input_fields:
+  - system_a_erp:erp_get_order:response:$.priority_rank
+  output_fields:
+  - system_b_wms:wms_create_outbound_order:request:$.priority_level
+- id: C-008
+  author: 仕様パーサー
+  recorded_on: '2026-12-05'
+  statement: 必須項目 ship_to_postal_code を充足する必要がある。
+  status: active
+  depends_on:
+  - O-001
+  replaces: []
+  supports: []
+  kind: constraint
+  rule:
+    type: required_output
+    output_field: system_b_wms:wms_create_outbound_order:request:$.ship_to_postal_code
+- id: M-007
+  author: 連携設計エンジン
+  recorded_on: '2026-12-05'
+  statement: 'ship_to_postal_code: 直接対応 (ship_to_postal_cd -> ship_to_postal_code)'
+  status: active
+  depends_on:
+  - F-001
+  - F-002
+  - F-003
+  replaces: []
+  supports: []
+  kind: candidate
+  input_fields:
+  - system_a_erp:erp_get_order:response:$.ship_to_postal_cd
+  output_fields:
+  - system_b_wms:wms_create_outbound_order:request:$.ship_to_postal_code
+- id: C-009
+  author: 仕様パーサー
+  recorded_on: '2026-12-05'
+  statement: 必須項目 ship_to_address を充足する必要がある。
+  status: active
+  depends_on:
+  - O-001
+  replaces: []
+  supports: []
+  kind: constraint
+  rule:
+    type: required_output
+    output_field: system_b_wms:wms_create_outbound_order:request:$.ship_to_address
+- id: M-008
+  author: 連携設計エンジン
+  recorded_on: '2026-12-05'
+  statement: 'ship_to_address: 分割項目群 (ship_to_prefecture, ship_to_city, ship_to_street)
+    を連結して ship_to_address を生成'
+  status: active
+  depends_on:
+  - F-001
+  - F-002
+  - F-003
+  replaces: []
+  supports: []
+  kind: candidate
+  input_fields:
+  - system_a_erp:erp_get_order:response:$.ship_to_prefecture
+  - system_a_erp:erp_get_order:response:$.ship_to_city
+  - system_a_erp:erp_get_order:response:$.ship_to_street
+  output_fields:
+  - system_b_wms:wms_create_outbound_order:request:$.ship_to_address
+- id: C-010
+  author: 仕様パーサー
+  recorded_on: '2026-12-05'
+  statement: 必須項目 full_name を充足する必要がある。
+  status: active
+  depends_on:
+  - O-001
+  replaces: []
+  supports: []
+  kind: constraint
+  rule:
+    type: required_output
+    output_field: system_b_wms:wms_create_outbound_order:request:$.recipient.contact.full_name
+- id: M-009
+  author: 連携設計エンジン
+  recorded_on: '2026-12-05'
+  statement: 'full_name: 直接対応 (ship_to_contact_name -> full_name)'
+  status: active
+  depends_on:
+  - F-001
+  - F-002
+  - F-003
+  replaces: []
+  supports: []
+  kind: candidate
+  input_fields:
+  - system_a_erp:erp_get_order:response:$.ship_to_contact_name
+  output_fields:
+  - system_b_wms:wms_create_outbound_order:request:$.recipient.contact.full_name
+- id: M-010
+  author: 連携設計エンジン
+  recorded_on: '2026-12-05'
+  statement: 'picking_note: 最大長 120 文字への切り詰め（情報欠落あり）'
+  status: active
+  depends_on:
+  - F-001
+  - F-002
+  - F-003
+  replaces: []
+  supports: []
+  kind: candidate
+  input_fields:
+  - system_a_erp:erp_get_order:response:$.order_memo
+  output_fields:
+  - system_b_wms:wms_create_outbound_order:request:$.picking_note
+- id: C-011
+  author: 仕様パーサー
+  recorded_on: '2026-12-05'
+  statement: 必須項目 declared_value_jpy を充足する必要がある。
+  status: active
+  depends_on:
+  - O-001
+  replaces: []
+  supports: []
+  kind: constraint
+  rule:
+    type: required_output
+    output_field: system_b_wms:wms_create_outbound_order:request:$.declared_value_jpy
+- id: M-011
+  author: 連携設計エンジン
+  recorded_on: '2026-12-05'
+  statement: 'declared_value_jpy: 直接対応 (total_amount -> declared_value_jpy)'
+  status: active
+  depends_on:
+  - F-001
+  - F-002
+  - F-003
+  replaces: []
+  supports: []
+  kind: candidate
+  input_fields:
+  - system_a_erp:erp_get_order:response:$.total_amount
+  output_fields:
+  - system_b_wms:wms_create_outbound_order:request:$.declared_value_jpy
+- id: C-012
+  author: 仕様パーサー
+  recorded_on: '2026-12-05'
+  statement: 必須項目 total_quantity_pcs を充足する必要がある。
+  status: active
+  depends_on:
+  - O-001
+  replaces: []
+  supports: []
+  kind: constraint
+  rule:
+    type: required_output
+    output_field: system_b_wms:wms_create_outbound_order:request:$.total_quantity_pcs
+- id: M-012
+  author: 連携設計エンジン
+  recorded_on: '2026-12-05'
+  statement: 'total_quantity_pcs: 明細 order_qty × 単位換算API(erp_get_uom_conversion.pieces_per_box)
+    を全明細で合算して total_quantity_pcs を算出'
+  status: active
+  depends_on:
+  - F-001
+  - F-002
+  - F-003
+  replaces: []
+  supports: []
+  kind: candidate
+  input_fields:
+  - system_a_erp:erp_get_order:response:$.lines[*].order_qty
+  - system_a_erp:erp_get_order:response:$.lines[*].item_cd
+  - system_a_erp:erp_get_uom_conversion:response:$.pieces_per_box
+  output_fields:
+  - system_b_wms:wms_create_outbound_order:request:$.total_quantity_pcs
+- id: C-013
+  author: 仕様パーサー
+  recorded_on: '2026-12-05'
+  statement: 必須項目 line_seq を充足する必要がある。
+  status: active
+  depends_on:
+  - O-001
+  replaces: []
+  supports: []
+  kind: constraint
+  rule:
+    type: required_output
+    output_field: system_b_wms:wms_create_outbound_order:request:$.lines[*].line_seq
+- id: M-013
+  author: 連携設計エンジン
+  recorded_on: '2026-12-05'
+  statement: 'line_seq: 型変換 (string -> integer)'
+  status: active
+  depends_on:
+  - F-001
+  - F-002
+  - F-003
+  replaces: []
+  supports: []
+  kind: candidate
+  input_fields:
+  - system_a_erp:erp_get_order_lines:response:$.items[*].line_no
+  output_fields:
+  - system_b_wms:wms_create_outbound_order:request:$.lines[*].line_seq
+- id: C-014
+  author: 仕様パーサー
+  recorded_on: '2026-12-05'
+  statement: 必須項目 sku_id を充足する必要がある。
+  status: active
+  depends_on:
+  - O-001
+  replaces: []
+  supports: []
+  kind: constraint
+  rule:
+    type: required_output
+    output_field: system_b_wms:wms_create_outbound_order:request:$.lines[*].sku_id
+- id: M-014
+  author: 連携設計エンジン
+  recorded_on: '2026-12-05'
+  statement: 'sku_id: 異なるID体系間の照合: item_cd を wms_lookup_sku 経由で sku_id に変換'
+  status: active
+  depends_on:
+  - F-001
+  - F-002
+  - F-003
+  replaces: []
+  supports: []
+  kind: candidate
+  input_fields:
+  - system_a_erp:erp_get_order:response:$.lines[*].item_cd
+  output_fields:
+  - system_b_wms:wms_create_outbound_order:request:$.lines[*].sku_id
+- id: C-015
+  author: 仕様パーサー
+  recorded_on: '2026-12-05'
+  statement: 必須項目 quantity_pcs を充足する必要がある。
+  status: active
+  depends_on:
+  - O-001
+  replaces: []
+  supports: []
+  kind: constraint
+  rule:
+    type: required_output
+    output_field: system_b_wms:wms_create_outbound_order:request:$.lines[*].quantity_pcs
+- id: M-015
+  author: 連携設計エンジン
+  recorded_on: '2026-12-05'
+  statement: 'quantity_pcs: 単位換算API(erp_get_uom_conversion)から入数(pieces_per_box)を取得し
+    BOX->PCS 変換'
+  status: active
+  depends_on:
+  - F-001
+  - F-002
+  - F-003
+  replaces: []
+  supports: []
+  kind: candidate
+  input_fields:
+  - system_a_erp:erp_get_order:response:$.lines[*].order_qty
+  - system_a_erp:erp_get_order:response:$.lines[*].item_cd
+  - system_a_erp:erp_get_uom_conversion:response:$.pieces_per_box
+  output_fields:
+  - system_b_wms:wms_create_outbound_order:request:$.lines[*].quantity_pcs
+- id: C-016
+  author: 仕様パーサー
+  recorded_on: '2026-12-05'
+  statement: 必須項目 line_value_jpy を充足する必要がある。
+  status: active
+  depends_on:
+  - O-001
+  replaces: []
+  supports: []
+  kind: constraint
+  rule:
+    type: required_output
+    output_field: system_b_wms:wms_create_outbound_order:request:$.lines[*].line_value_jpy
+- id: M-016
+  author: 連携設計エンジン
+  recorded_on: '2026-12-05'
+  statement: 'line_value_jpy: 直接対応 (line_amount -> line_value_jpy)'
+  status: active
+  depends_on:
+  - F-001
+  - F-002
+  - F-003
+  replaces: []
+  supports: []
+  kind: candidate
+  input_fields:
+  - system_a_erp:erp_get_order:response:$.lines[*].line_amount
+  output_fields:
+  - system_b_wms:wms_create_outbound_order:request:$.lines[*].line_value_jpy
+- id: T-001
+  author: Z3形式検証器
+  recorded_on: '2026-12-05'
+  statement: 変換DSLの物理数量保存・型境界・Enum閉包性・状態遷移の形式検証。
+  status: active
+  depends_on: []
+  replaces: []
+  supports:
+  - F-001
+  - F-002
+  kind: trial
+  method: Z3 SMT solver bounded domain & quantifier verification
+  result: PROVEN=25, COUNTEREXAMPLE=1, NOT_MODELED=1
+- id: T-002
+  author: 仮想APIシミュレーター
+  recorded_on: '2026-12-05'
+  statement: System A / System B 仮想API間のデータ連携実行および状態検証。
+  status: active
+  depends_on: []
+  replaces: []
+  supports:
+  - F-003
+  kind: trial
+  method: In-process stateful REST simulator execution
+  result: ORD-2026-0001 -> OUT-2026-0001 (成功)
+- id: D-001
+  author: 連携設計エンジン
+  recorded_on: '2026-12-05'
+  statement: 必須項目・単位換算・タイムゾーン・ID照合を含むIF連携案を採用候補とする（未確認事項の解消を条件とする）。
+  status: active
+  depends_on:
+  - M-001
+  - M-002
+  - M-003
+  - M-004
+  - M-005
+  - M-006
+  - M-007
+  - M-008
+  - M-009
+  - M-010
+  - E-001
+  - Q-001
+  replaces: []
+  supports: []
+  kind: decision
+questions:
+- id: Q-001
+  author: 連携設計エンジン
+  recorded_on: '2026-12-05'
+  statement: wms_lookup_partner の default_warehouse_id を warehouse_id の決定ルールとして常に使用してよいか。
+  status: active
+  depends_on:
+  - F-003
+  replaces: []
+  supports: []
+  kind: question
+  contact: 業務仕様責任者
+  question: wms_lookup_partner の default_warehouse_id を warehouse_id の決定ルールとして常に使用してよいか。
+  fallback: 未確認の間は仮定案(Assumption Required)として扱い本番確定しない
+  generated_by: null
+test_samples:
+- order_no: ORD-2026-0001
+  cust_no: CUST-0001
+  order_dt: '2026-12-05T09:00:00+09:00'
+  requested_ship_dt: '2026-12-06T15:00:00+09:00'
+  status_cd: '20'
+  priority_rank: A
+  ship_to_prefecture: 東京都
+  ship_to_city: 江東区
+  ship_to_street: 有明3-5-7 第2配送ドック
+  ship_to_postal_cd: 135-0063
+  ship_to_contact_name: 佐藤 健太
+  order_memo: 午前中納品希望・精密機器につき天地無用取扱
+  total_amount: '84000.00'
+  currency_cd: JPY
+  lines:
+  - line_no: '0010'
+    item_cd: ITM-1001
+    order_qty: 3
+    qty_unit: BOX
+    unit_price: '18000.00'
+    line_amount: '54000.00'
+  - line_no: '0020'
+    item_cd: ITM-1002
+    order_qty: 2
+    qty_unit: BOX
+    unit_price: '15000.00'
+    line_amount: '30000.00'
+  revision_no: 1
+evolution:
+  old_version: 2.0.0
+  new_version: 2.1.0
+  changes:
+  - change_kind: api_deprecated
+    api_id: wms_upsert_partner
+    old_path: null
+    new_path: null
+    detail: API wms_upsert_partner が新バージョンで廃止されました
+    severity: breaking
+    affected_mapping_targets: []
+    reverification_needed: []
+  - change_kind: api_deprecated
+    api_id: wms_upsert_sku
+    old_path: null
+    new_path: null
+    detail: API wms_upsert_sku が新バージョンで廃止されました
+    severity: breaking
+    affected_mapping_targets: []
+    reverification_needed: []
+  - change_kind: api_deprecated
+    api_id: wms_get_packaging_spec
+    old_path: null
+    new_path: null
+    detail: API wms_get_packaging_spec が新バージョンで廃止されました
+    severity: breaking
+    affected_mapping_targets: []
+    reverification_needed: []
+  - change_kind: api_deprecated
+    api_id: wms_get_warehouse
+    old_path: null
+    new_path: null
+    detail: API wms_get_warehouse が新バージョンで廃止されました
+    severity: breaking
+    affected_mapping_targets: []
+    reverification_needed: []
+  - change_kind: api_deprecated
+    api_id: wms_get_picking_tasks
+    old_path: null
+    new_path: null
+    detail: API wms_get_picking_tasks (/wms/v2/picking-tasks/{outbound_id}) が非推奨(deprecated)になりました
+    severity: warning
+    affected_mapping_targets: []
+    reverification_needed: []
+  - change_kind: api_deprecated
+    api_id: wms_confirm_shipment
+    old_path: null
+    new_path: null
+    detail: API wms_confirm_shipment が新バージョンで廃止されました
+    severity: breaking
+    affected_mapping_targets: []
+    reverification_needed: []
+  - change_kind: api_deprecated
+    api_id: wms_get_shipment_confirmation
+    old_path: null
+    new_path: null
+    detail: API wms_get_shipment_confirmation が新バージョンで廃止されました
+    severity: breaking
+    affected_mapping_targets: []
+    reverification_needed: []
+  - change_kind: api_deprecated
+    api_id: wms_get_delivery_result
+    old_path: null
+    new_path: null
+    detail: API wms_get_delivery_result が新バージョンで廃止されました
+    severity: breaking
+    affected_mapping_targets: []
+    reverification_needed: []
+  - change_kind: api_deprecated
+    api_id: wms_get_inventory_balance
+    old_path: null
+    new_path: null
+    detail: API wms_get_inventory_balance が新バージョンで廃止されました
+    severity: breaking
+    affected_mapping_targets: []
+    reverification_needed: []
+  - change_kind: api_deprecated
+    api_id: wms_allocate_inventory
+    old_path: null
+    new_path: null
+    detail: API wms_allocate_inventory が新バージョンで廃止されました
+    severity: breaking
+    affected_mapping_targets: []
+    reverification_needed: []
+  - change_kind: api_deprecated
+    api_id: wms_patch_outbound_order
+    old_path: null
+    new_path: null
+    detail: API wms_patch_outbound_order が新バージョンで廃止されました
+    severity: breaking
+    affected_mapping_targets: []
+    reverification_needed: []
+  - change_kind: api_deprecated
+    api_id: wms_cancel_outbound_order
+    old_path: null
+    new_path: null
+    detail: API wms_cancel_outbound_order が新バージョンで廃止されました
+    severity: breaking
+    affected_mapping_targets: []
+    reverification_needed: []
+  - change_kind: unit_changed
+    api_id: wms_lookup_sku
+    old_path: $.unit_weight_g
+    new_path: $.unit_weight_kg
+    detail: '単位変更: unit_weight_g(g) -> unit_weight_kg(kg)'
+    severity: breaking
+    affected_mapping_targets: []
+    reverification_needed:
+    - unit_conservation
+  - change_kind: code_system_changed
+    api_id: wms_create_outbound_order
+    old_path: $.order_status
+    new_path: $.order_status
+    detail: 'コード体系変更: order_status ([''DRAFT'', ''RELEASED'', ''SHIPPED'', ''CANCELLED'']
+      -> [''CREATED'', ''READY'', ''DISPATCHED'', ''VOID''])'
+    severity: breaking
+    affected_mapping_targets:
+    - system_b_wms:wms_create_outbound_order:request:$.order_status
+    reverification_needed:
+    - enum_closure
+  - change_kind: meaning_changed
+    api_id: wms_create_outbound_order
+    old_path: $.order_status
+    new_path: $.order_status
+    detail: '業務上の意味変更: order_status (allocated -> allocated)'
+    severity: breaking
+    affected_mapping_targets:
+    - system_b_wms:wms_create_outbound_order:request:$.order_status
+    reverification_needed:
+    - lifecycle_consistency
+  - change_kind: data_type_changed
+    api_id: wms_create_outbound_order
+    old_path: $.priority_level
+    new_path: $.priority_level
+    detail: 'データ型変更: priority_level (integer -> enum)'
+    severity: breaking
+    affected_mapping_targets:
+    - system_b_wms:wms_create_outbound_order:request:$.priority_level
+    reverification_needed:
+    - type_compatibility
+  - change_kind: code_system_changed
+    api_id: wms_create_outbound_order
+    old_path: $.priority_level
+    new_path: $.priority_level
+    detail: 'コード体系変更: priority_level (None -> [''HIGH'', ''MEDIUM'', ''LOW''])'
+    severity: breaking
+    affected_mapping_targets:
+    - system_b_wms:wms_create_outbound_order:request:$.priority_level
+    reverification_needed:
+    - enum_closure
+  - change_kind: meaning_changed
+    api_id: wms_create_outbound_order
+    old_path: $.priority_level
+    new_path: $.priority_level
+    detail: '業務上の意味変更: priority_level (allocated -> allocated)'
+    severity: breaking
+    affected_mapping_targets:
+    - system_b_wms:wms_create_outbound_order:request:$.priority_level
+    reverification_needed:
+    - lifecycle_consistency
+  - change_kind: data_type_changed
+    api_id: wms_create_outbound_order
+    old_path: $.declared_value_jpy
+    new_path: $.declared_value_jpy
+    detail: 'データ型変更: declared_value_jpy (decimal -> integer)'
+    severity: breaking
+    affected_mapping_targets:
+    - system_b_wms:wms_create_outbound_order:request:$.declared_value_jpy
+    reverification_needed:
+    - type_compatibility
+  - change_kind: precision_changed
+    api_id: wms_create_outbound_order
+    old_path: $.declared_value_jpy
+    new_path: $.declared_value_jpy
+    detail: '数値精度変更: declared_value_jpy (scale 2 -> None)'
+    severity: breaking
+    affected_mapping_targets:
+    - system_b_wms:wms_create_outbound_order:request:$.declared_value_jpy
+    reverification_needed:
+    - monetary_conservation
+    - reversibility_no_loss
+  - change_kind: meaning_changed
+    api_id: wms_create_outbound_order
+    old_path: $.declared_value_jpy
+    new_path: $.declared_value_jpy
+    detail: '業務上の意味変更: declared_value_jpy (allocated -> allocated)'
+    severity: breaking
+    affected_mapping_targets:
+    - system_b_wms:wms_create_outbound_order:request:$.declared_value_jpy
+    reverification_needed:
+    - lifecycle_consistency
+  - change_kind: meaning_changed
+    api_id: wms_create_outbound_order
+    old_path: $.total_quantity_pcs
+    new_path: $.total_quantity_pcs
+    detail: '業務上の意味変更: total_quantity_pcs (allocated -> allocated)'
+    severity: breaking
+    affected_mapping_targets:
+    - system_b_wms:wms_create_outbound_order:request:$.total_quantity_pcs
+    reverification_needed:
+    - lifecycle_consistency
+  - change_kind: meaning_changed
+    api_id: wms_create_outbound_order
+    old_path: $.lines[*].sku_id
+    new_path: $.lines[*].sku_id
+    detail: '業務上の意味変更: sku_id (allocated -> allocated)'
+    severity: breaking
+    affected_mapping_targets:
+    - system_b_wms:wms_create_outbound_order:request:$.lines[*].sku_id
+    reverification_needed:
+    - lifecycle_consistency
+  - change_kind: meaning_changed
+    api_id: wms_create_outbound_order
+    old_path: $.lines[*].quantity_pcs
+    new_path: $.lines[*].quantity_pcs
+    detail: '業務上の意味変更: quantity_pcs (allocated -> allocated)'
+    severity: breaking
+    affected_mapping_targets:
+    - system_b_wms:wms_create_outbound_order:request:$.lines[*].quantity_pcs
+    reverification_needed:
+    - lifecycle_consistency
+  - change_kind: field_renamed
+    api_id: wms_create_outbound_order
+    old_path: $.source_order_ref
+    new_path: $.erp_order_reference
+    detail: 'フィールド名変更: $.source_order_ref -> $.erp_order_reference'
+    severity: breaking
+    affected_mapping_targets:
+    - system_b_wms:wms_create_outbound_order:request:$.source_order_ref
+    reverification_needed: []
+  - change_kind: meaning_changed
+    api_id: wms_create_outbound_order
+    old_path: $.requested_ship_at
+    new_path: $.actual_dock_departure_at
+    detail: '業務上の意味変更: $.requested_ship_at (allocated) -> $.actual_dock_departure_at
+      (shipped_confirmed)'
+    severity: breaking
+    affected_mapping_targets:
+    - system_b_wms:wms_create_outbound_order:request:$.requested_ship_at
+    reverification_needed:
+    - lifecycle_consistency
+  - change_kind: structure_changed
+    api_id: wms_create_outbound_order
+    old_path: $.ship_to_postal_code
+    new_path: $.shipping_destination.postal_code
+    detail: 'オブジェクト構造変更: $.ship_to_postal_code -> $.shipping_destination.postal_code'
+    severity: breaking
+    affected_mapping_targets:
+    - system_b_wms:wms_create_outbound_order:request:$.ship_to_postal_code
+    reverification_needed: []
+  - change_kind: structure_changed
+    api_id: wms_create_outbound_order
+    old_path: $.ship_to_address
+    new_path: $.shipping_destination.full_address
+    detail: 'オブジェクト構造変更: $.ship_to_address -> $.shipping_destination.full_address'
+    severity: breaking
+    affected_mapping_targets:
+    - system_b_wms:wms_create_outbound_order:request:$.ship_to_address
+    reverification_needed: []
+  - change_kind: structure_changed
+    api_id: wms_create_outbound_order
+    old_path: $.recipient.contact.full_name
+    new_path: $.shipping_destination.contact_person
+    detail: 'オブジェクト構造変更: $.recipient.contact.full_name -> $.shipping_destination.contact_person'
+    severity: breaking
+    affected_mapping_targets:
+    - system_b_wms:wms_create_outbound_order:request:$.recipient.contact.full_name
+    reverification_needed: []
+  - change_kind: field_deleted
+    api_id: wms_create_outbound_order
+    old_path: $.picking_note
+    new_path: null
+    detail: 'フィールド削除: $.picking_note'
+    severity: warning
+    affected_mapping_targets:
+    - system_b_wms:wms_create_outbound_order:request:$.picking_note
+    reverification_needed: []
+  - change_kind: field_deleted
+    api_id: wms_create_outbound_order
+    old_path: $.cold_chain_logger_serial
+    new_path: null
+    detail: 'フィールド削除: $.cold_chain_logger_serial'
+    severity: warning
+    affected_mapping_targets:
+    - system_b_wms:wms_create_outbound_order:request:$.cold_chain_logger_serial
+    reverification_needed: []
+  - change_kind: field_deleted
+    api_id: wms_create_outbound_order
+    old_path: $.aux_tag_code
+    new_path: null
+    detail: 'フィールド削除: $.aux_tag_code'
+    severity: warning
+    affected_mapping_targets:
+    - system_b_wms:wms_create_outbound_order:request:$.aux_tag_code
+    reverification_needed: []
+  - change_kind: field_deleted
+    api_id: wms_create_outbound_order
+    old_path: $.lines[*].line_value_jpy
+    new_path: null
+    detail: 'フィールド削除: $.lines[*].line_value_jpy'
+    severity: breaking
+    affected_mapping_targets:
+    - system_b_wms:wms_create_outbound_order:request:$.lines[*].line_value_jpy
+    reverification_needed: []
+  - change_kind: required_field_added
+    api_id: wms_create_outbound_order
+    old_path: null
+    new_path: $.carrier_service_code
+    detail: '必須フィールド追加: $.carrier_service_code (配送便サービスコード（v2.1で新規必須追加）)'
+    severity: breaking
+    affected_mapping_targets:
+    - system_b_wms_v2:wms_create_outbound_order:request:$.carrier_service_code
+    reverification_needed:
+    - required_field_presence
+  affected_interfaces:
+  - wms_allocate_inventory
+  - wms_cancel_outbound_order
+  - wms_confirm_shipment
+  - wms_create_outbound_order
+  - wms_get_delivery_result
+  - wms_get_inventory_balance
+  - wms_get_packaging_spec
+  - wms_get_picking_tasks
+  - wms_get_shipment_confirmation
+  - wms_get_warehouse
+  - wms_lookup_sku
+  - wms_patch_outbound_order
+  - wms_upsert_partner
+  - wms_upsert_sku
+  affected_mappings:
+  - system_b_wms:wms_create_outbound_order:request:$.aux_tag_code
+  - system_b_wms:wms_create_outbound_order:request:$.cold_chain_logger_serial
+  - system_b_wms:wms_create_outbound_order:request:$.declared_value_jpy
+  - system_b_wms:wms_create_outbound_order:request:$.lines[*].line_value_jpy
+  - system_b_wms:wms_create_outbound_order:request:$.lines[*].quantity_pcs
+  - system_b_wms:wms_create_outbound_order:request:$.lines[*].sku_id
+  - system_b_wms:wms_create_outbound_order:request:$.order_status
+  - system_b_wms:wms_create_outbound_order:request:$.picking_note
+  - system_b_wms:wms_create_outbound_order:request:$.priority_level
+  - system_b_wms:wms_create_outbound_order:request:$.recipient.contact.full_name
+  - system_b_wms:wms_create_outbound_order:request:$.requested_ship_at
+  - system_b_wms:wms_create_outbound_order:request:$.ship_to_address
+  - system_b_wms:wms_create_outbound_order:request:$.ship_to_postal_code
+  - system_b_wms:wms_create_outbound_order:request:$.source_order_ref
+  - system_b_wms:wms_create_outbound_order:request:$.total_quantity_pcs
+  - system_b_wms_v2:wms_create_outbound_order:request:$.carrier_service_code
+  invalidated_dsl_targets:
+  - system_b_wms:wms_create_outbound_order:request:$.aux_tag_code
+  - system_b_wms:wms_create_outbound_order:request:$.cold_chain_logger_serial
+  - system_b_wms:wms_create_outbound_order:request:$.declared_value_jpy
+  - system_b_wms:wms_create_outbound_order:request:$.lines[*].line_value_jpy
+  - system_b_wms:wms_create_outbound_order:request:$.lines[*].quantity_pcs
+  - system_b_wms:wms_create_outbound_order:request:$.lines[*].sku_id
+  - system_b_wms:wms_create_outbound_order:request:$.order_status
+  - system_b_wms:wms_create_outbound_order:request:$.picking_note
+  - system_b_wms:wms_create_outbound_order:request:$.priority_level
+  - system_b_wms:wms_create_outbound_order:request:$.recipient.contact.full_name
+  - system_b_wms:wms_create_outbound_order:request:$.requested_ship_at
+  - system_b_wms:wms_create_outbound_order:request:$.ship_to_address
+  - system_b_wms:wms_create_outbound_order:request:$.ship_to_postal_code
+  - system_b_wms:wms_create_outbound_order:request:$.source_order_ref
+  - system_b_wms:wms_create_outbound_order:request:$.total_quantity_pcs
+  unaffected_mappings:
+  - system_b_wms:wms_create_outbound_order:request:$.lines[*].line_seq
+  - system_b_wms:wms_create_outbound_order:request:$.partner_id
+  - system_b_wms:wms_create_outbound_order:request:$.warehouse_id
+  newly_needed_apis:
+  - erp_get_customer
+  reverify_constraints:
+  - enum_closure
+  - lifecycle_consistency
+  - monetary_conservation
+  - required_field_presence
+  - type_compatibility
+  - unit_conservation
+  reoptimized_status: PARTIAL
+  preserved_mapping_count: 3
+  repaired_mappings:
+    system_b_wms_v2:wms_create_outbound_order:request:$.declared_value_jpy:
+      candidate_id: agg:declared_value_jpy:f4883231
+      target_field_id: system_b_wms_v2:wms_create_outbound_order:request:$.declared_value_jpy
+      source_field_ids:
+      - system_a_erp:erp_get_order:response:$.lines[*].unit_price
+      pattern: aggregate
+      dsl:
+        op: Aggregate
+        args:
+        - op: Copy
+          args: []
+          field_id: system_a_erp:erp_get_order:response:$.lines[*].unit_price
+          value: null
+          target_type: null
+          max_length: null
+          separator: null
+          index: null
+          arith_op: null
+          scale: null
+          rounding: exact
+          from_unit: null
+          to_unit: null
+          factor: null
+          from_tz: null
+          to_tz: null
+          mapping: null
+          on_unknown: reject
+          lookup_source: api
+          lookup_api_id: null
+          lookup_key: null
+          lookup_result_field: null
+          agg_op: null
+          array_path: null
+          grounded_evidence: null
+          reason: null
+        field_id: null
+        value: null
+        target_type: integer
+        max_length: null
+        separator: null
+        index: null
+        arith_op: null
+        scale: null
+        rounding: exact
+        from_unit: null
+        to_unit: JPY
+        factor: null
+        from_tz: null
+        to_tz: null
+        mapping: null
+        on_unknown: reject
+        lookup_source: api
+        lookup_api_id: null
+        lookup_key: null
+        lookup_result_field: null
+        agg_op: sum
+        array_path: $.lines[*]
+        grounded_evidence: null
+        reason: null
+      required_apis:
+      - erp_get_order
+      semantic_score: 9100
+      complexity: 1
+      info_loss: 1
+      external_master_dep: 0
+      requires_confirmation: false
+      question_text: null
+      question_contact: null
+      question_impact: null
+      fallback_policy: null
+      certainty: spec_fact
+      hard_valid: true
+      rejection_reason: null
+      rationale: 明細項目 unit_price を全行合算してヘッダー項目 declared_value_jpy を算出
+      cache_dependent: 0
+      schema_fragility: 0
+      proposed_by: synthesizer
+    system_b_wms_v2:wms_create_outbound_order:request:$.total_quantity_pcs:
+      candidate_id: agg:total_quantity_pcs:3c2e8a59
+      target_field_id: system_b_wms_v2:wms_create_outbound_order:request:$.total_quantity_pcs
+      source_field_ids:
+      - system_a_erp:erp_get_order:response:$.lines[*].order_qty
+      - system_a_erp:erp_get_order:response:$.lines[*].item_cd
+      - system_a_erp:erp_get_uom_conversion:response:$.pieces_per_box
+      pattern: aggregate
+      dsl:
+        op: Aggregate
+        args:
+        - op: ConvertUnit
+          args:
+          - op: Copy
+            args: []
+            field_id: system_a_erp:erp_get_order:response:$.lines[*].order_qty
+            value: null
+            target_type: null
+            max_length: null
+            separator: null
+            index: null
+            arith_op: null
+            scale: null
+            rounding: exact
+            from_unit: null
+            to_unit: null
+            factor: null
+            from_tz: null
+            to_tz: null
+            mapping: null
+            on_unknown: reject
+            lookup_source: api
+            lookup_api_id: null
+            lookup_key: null
+            lookup_result_field: null
+            agg_op: null
+            array_path: null
+            grounded_evidence: null
+            reason: null
+          - op: Lookup
+            args:
+            - op: Copy
+              args: []
+              field_id: system_a_erp:erp_get_order:response:$.lines[*].item_cd
+              value: null
+              target_type: null
+              max_length: null
+              separator: null
+              index: null
+              arith_op: null
+              scale: null
+              rounding: exact
+              from_unit: null
+              to_unit: null
+              factor: null
+              from_tz: null
+              to_tz: null
+              mapping: null
+              on_unknown: reject
+              lookup_source: api
+              lookup_api_id: null
+              lookup_key: null
+              lookup_result_field: null
+              agg_op: null
+              array_path: null
+              grounded_evidence: null
+              reason: null
+            field_id: null
+            value: null
+            target_type: integer
+            max_length: null
+            separator: null
+            index: null
+            arith_op: null
+            scale: null
+            rounding: exact
+            from_unit: null
+            to_unit: null
+            factor: null
+            from_tz: null
+            to_tz: null
+            mapping: null
+            on_unknown: reject
+            lookup_source: api
+            lookup_api_id: erp_get_uom_conversion
+            lookup_key: item_cd
+            lookup_result_field: pieces_per_box
+            agg_op: null
+            array_path: null
+            grounded_evidence: null
+            reason: null
+          field_id: null
+          value: null
+          target_type: integer
+          max_length: null
+          separator: null
+          index: null
+          arith_op: null
+          scale: null
+          rounding: exact
+          from_unit: BOX
+          to_unit: PCS
+          factor: null
+          from_tz: null
+          to_tz: null
+          mapping: null
+          on_unknown: reject
+          lookup_source: api
+          lookup_api_id: null
+          lookup_key: null
+          lookup_result_field: null
+          agg_op: null
+          array_path: null
+          grounded_evidence: null
+          reason: null
+        field_id: null
+        value: null
+        target_type: integer
+        max_length: null
+        separator: null
+        index: null
+        arith_op: null
+        scale: null
+        rounding: exact
+        from_unit: null
+        to_unit: PCS
+        factor: null
+        from_tz: null
+        to_tz: null
+        mapping: null
+        on_unknown: reject
+        lookup_source: api
+        lookup_api_id: null
+        lookup_key: null
+        lookup_result_field: null
+        agg_op: sum
+        array_path: $.lines[*]
+        grounded_evidence: null
+        reason: null
+      required_apis:
+      - erp_get_order
+      - erp_get_uom_conversion
+      semantic_score: 9300
+      complexity: 3
+      info_loss: 1
+      external_master_dep: 1
+      requires_confirmation: false
+      question_text: null
+      question_contact: null
+      question_impact: null
+      fallback_policy: null
+      certainty: spec_fact
+      hard_valid: true
+      rejection_reason: null
+      rationale: 明細 order_qty × 単位換算API(erp_get_uom_conversion.pieces_per_box) を全明細で合算して
+        total_quantity_pcs を算出
+      cache_dependent: 0
+      schema_fragility: 0
+      proposed_by: synthesizer
+    system_b_wms_v2:wms_create_outbound_order:request:$.lines[*].line_seq:
+      candidate_id: cast:lines_line_seq:2be31ba4
+      target_field_id: system_b_wms_v2:wms_create_outbound_order:request:$.lines[*].line_seq
+      source_field_ids:
+      - system_a_erp:erp_get_order:response:$.lines[*].line_no
+      pattern: type_conversion
+      dsl:
+        op: Cast
+        args:
+        - op: Copy
+          args: []
+          field_id: system_a_erp:erp_get_order:response:$.lines[*].line_no
+          value: null
+          target_type: null
+          max_length: null
+          separator: null
+          index: null
+          arith_op: null
+          scale: null
+          rounding: exact
+          from_unit: null
+          to_unit: null
+          factor: null
+          from_tz: null
+          to_tz: null
+          mapping: null
+          on_unknown: reject
+          lookup_source: api
+          lookup_api_id: null
+          lookup_key: null
+          lookup_result_field: null
+          agg_op: null
+          array_path: null
+          grounded_evidence: null
+          reason: null
+        field_id: null
+        value: null
+        target_type: integer
+        max_length: null
+        separator: null
+        index: null
+        arith_op: null
+        scale: null
+        rounding: exact
+        from_unit: null
+        to_unit: null
+        factor: null
+        from_tz: null
+        to_tz: null
+        mapping: null
+        on_unknown: reject
+        lookup_source: api
+        lookup_api_id: null
+        lookup_key: null
+        lookup_result_field: null
+        agg_op: null
+        array_path: null
+        grounded_evidence: null
+        reason: null
+      required_apis:
+      - erp_get_order
+      semantic_score: 9083
+      complexity: 1
+      info_loss: 0
+      external_master_dep: 0
+      requires_confirmation: false
+      question_text: null
+      question_contact: null
+      question_impact: null
+      fallback_policy: null
+      certainty: spec_fact
+      hard_valid: true
+      rejection_reason: null
+      rationale: 型変換 (string -> integer)
+      cache_dependent: 0
+      schema_fragility: 0
+      proposed_by: synthesizer
+    system_b_wms_v2:wms_create_outbound_order:request:$.shipping_destination.full_address:
+      candidate_id: concat:shipping_destination.full_address:9e67cdb0
+      target_field_id: system_b_wms_v2:wms_create_outbound_order:request:$.shipping_destination.full_address
+      source_field_ids:
+      - system_a_erp:erp_get_order:response:$.ship_to_prefecture
+      - system_a_erp:erp_get_order:response:$.ship_to_city
+      - system_a_erp:erp_get_order:response:$.ship_to_street
+      pattern: N:1
+      dsl:
+        op: Concat
+        args:
+        - op: Copy
+          args: []
+          field_id: system_a_erp:erp_get_order:response:$.ship_to_prefecture
+          value: null
+          target_type: null
+          max_length: null
+          separator: null
+          index: null
+          arith_op: null
+          scale: null
+          rounding: exact
+          from_unit: null
+          to_unit: null
+          factor: null
+          from_tz: null
+          to_tz: null
+          mapping: null
+          on_unknown: reject
+          lookup_source: api
+          lookup_api_id: null
+          lookup_key: null
+          lookup_result_field: null
+          agg_op: null
+          array_path: null
+          grounded_evidence: null
+          reason: null
+        - op: Copy
+          args: []
+          field_id: system_a_erp:erp_get_order:response:$.ship_to_city
+          value: null
+          target_type: null
+          max_length: null
+          separator: null
+          index: null
+          arith_op: null
+          scale: null
+          rounding: exact
+          from_unit: null
+          to_unit: null
+          factor: null
+          from_tz: null
+          to_tz: null
+          mapping: null
+          on_unknown: reject
+          lookup_source: api
+          lookup_api_id: null
+          lookup_key: null
+          lookup_result_field: null
+          agg_op: null
+          array_path: null
+          grounded_evidence: null
+          reason: null
+        - op: Copy
+          args: []
+          field_id: system_a_erp:erp_get_order:response:$.ship_to_street
+          value: null
+          target_type: null
+          max_length: null
+          separator: null
+          index: null
+          arith_op: null
+          scale: null
+          rounding: exact
+          from_unit: null
+          to_unit: null
+          factor: null
+          from_tz: null
+          to_tz: null
+          mapping: null
+          on_unknown: reject
+          lookup_source: api
+          lookup_api_id: null
+          lookup_key: null
+          lookup_result_field: null
+          agg_op: null
+          array_path: null
+          grounded_evidence: null
+          reason: null
+        field_id: null
+        value: null
+        target_type: null
+        max_length: null
+        separator: ''
+        index: null
+        arith_op: null
+        scale: null
+        rounding: exact
+        from_unit: null
+        to_unit: null
+        factor: null
+        from_tz: null
+        to_tz: null
+        mapping: null
+        on_unknown: reject
+        lookup_source: api
+        lookup_api_id: null
+        lookup_key: null
+        lookup_result_field: null
+        agg_op: null
+        array_path: null
+        grounded_evidence: null
+        reason: null
+      required_apis:
+      - erp_get_order
+      semantic_score: 9400
+      complexity: 1
+      info_loss: 1
+      external_master_dep: 0
+      requires_confirmation: false
+      question_text: null
+      question_contact: null
+      question_impact: null
+      fallback_policy: null
+      certainty: spec_fact
+      hard_valid: true
+      rejection_reason: null
+      rationale: 分割項目群 (ship_to_prefecture, ship_to_city, ship_to_street) を連結して full_address
+        を生成
+      cache_dependent: 0
+      schema_fragility: 0
+      proposed_by: synthesizer
+    system_b_wms_v2:wms_create_outbound_order:request:$.carrier_service_code:
+      candidate_id: copy:carrier_service_code:93466de0
+      target_field_id: system_b_wms_v2:wms_create_outbound_order:request:$.carrier_service_code
+      source_field_ids:
+      - system_a_erp:erp_get_order:response:$.currency_cd
+      pattern: '1:1'
+      dsl:
+        op: Copy
+        args: []
+        field_id: system_a_erp:erp_get_order:response:$.currency_cd
+        value: null
+        target_type: null
+        max_length: null
+        separator: null
+        index: null
+        arith_op: null
+        scale: null
+        rounding: exact
+        from_unit: null
+        to_unit: null
+        factor: null
+        from_tz: null
+        to_tz: null
+        mapping: null
+        on_unknown: reject
+        lookup_source: api
+        lookup_api_id: null
+        lookup_key: null
+        lookup_result_field: null
+        agg_op: null
+        array_path: null
+        grounded_evidence: null
+        reason: null
+      required_apis:
+      - erp_get_order
+      semantic_score: 8622
+      complexity: 0
+      info_loss: 0
+      external_master_dep: 0
+      requires_confirmation: false
+      question_text: null
+      question_contact: null
+      question_impact: null
+      fallback_policy: null
+      certainty: spec_fact
+      hard_valid: true
+      rejection_reason: null
+      rationale: 直接対応 (currency_cd -> carrier_service_code)
+      cache_dependent: 0
+      schema_fragility: 0
+      proposed_by: synthesizer
+    system_b_wms_v2:wms_create_outbound_order:request:$.partner_id:
+      candidate_id: copy:partner_id:7de71156
+      target_field_id: system_b_wms_v2:wms_create_outbound_order:request:$.partner_id
+      source_field_ids:
+      - system_a_erp:erp_get_customer:response:$.postal_cd
+      pattern: '1:1'
+      dsl:
+        op: Copy
+        args: []
+        field_id: system_a_erp:erp_get_customer:response:$.postal_cd
+        value: null
+        target_type: null
+        max_length: null
+        separator: null
+        index: null
+        arith_op: null
+        scale: null
+        rounding: exact
+        from_unit: null
+        to_unit: null
+        factor: null
+        from_tz: null
+        to_tz: null
+        mapping: null
+        on_unknown: reject
+        lookup_source: api
+        lookup_api_id: null
+        lookup_key: null
+        lookup_result_field: null
+        agg_op: null
+        array_path: null
+        grounded_evidence: null
+        reason: null
+      required_apis:
+      - erp_get_order
+      - erp_get_customer
+      semantic_score: 7709
+      complexity: 0
+      info_loss: 0
+      external_master_dep: 1
+      requires_confirmation: false
+      question_text: null
+      question_contact: null
+      question_impact: null
+      fallback_policy: null
+      certainty: spec_fact
+      hard_valid: true
+      rejection_reason: null
+      rationale: 直接対応 (postal_cd -> partner_id)
+      cache_dependent: 0
+      schema_fragility: 0
+      proposed_by: synthesizer
+    system_b_wms_v2:wms_create_outbound_order:request:$.shipping_destination.contact_person:
+      candidate_id: copy:shipping_destination.contact_person:5ed0175a
+      target_field_id: system_b_wms_v2:wms_create_outbound_order:request:$.shipping_destination.contact_person
+      source_field_ids:
+      - system_a_erp:erp_get_order:response:$.ship_to_contact_name
+      pattern: '1:1'
+      dsl:
+        op: Copy
+        args: []
+        field_id: system_a_erp:erp_get_order:response:$.ship_to_contact_name
+        value: null
+        target_type: null
+        max_length: null
+        separator: null
+        index: null
+        arith_op: null
+        scale: null
+        rounding: exact
+        from_unit: null
+        to_unit: null
+        factor: null
+        from_tz: null
+        to_tz: null
+        mapping: null
+        on_unknown: reject
+        lookup_source: api
+        lookup_api_id: null
+        lookup_key: null
+        lookup_result_field: null
+        agg_op: null
+        array_path: null
+        grounded_evidence: null
+        reason: null
+      required_apis:
+      - erp_get_order
+      semantic_score: 9174
+      complexity: 0
+      info_loss: 0
+      external_master_dep: 0
+      requires_confirmation: false
+      question_text: null
+      question_contact: null
+      question_impact: null
+      fallback_policy: null
+      certainty: spec_fact
+      hard_valid: true
+      rejection_reason: null
+      rationale: 直接対応 (ship_to_contact_name -> contact_person)
+      cache_dependent: 0
+      schema_fragility: 0
+      proposed_by: synthesizer
+    system_b_wms_v2:wms_create_outbound_order:request:$.shipping_destination.postal_code:
+      candidate_id: copy:shipping_destination.postal_code:326ef27e
+      target_field_id: system_b_wms_v2:wms_create_outbound_order:request:$.shipping_destination.postal_code
+      source_field_ids:
+      - system_a_erp:erp_get_order:response:$.ship_to_postal_cd
+      pattern: '1:1'
+      dsl:
+        op: Copy
+        args: []
+        field_id: system_a_erp:erp_get_order:response:$.ship_to_postal_cd
+        value: null
+        target_type: null
+        max_length: null
+        separator: null
+        index: null
+        arith_op: null
+        scale: null
+        rounding: exact
+        from_unit: null
+        to_unit: null
+        factor: null
+        from_tz: null
+        to_tz: null
+        mapping: null
+        on_unknown: reject
+        lookup_source: api
+        lookup_api_id: null
+        lookup_key: null
+        lookup_result_field: null
+        agg_op: null
+        array_path: null
+        grounded_evidence: null
+        reason: null
+      required_apis:
+      - erp_get_order
+      semantic_score: 9664
+      complexity: 0
+      info_loss: 0
+      external_master_dep: 0
+      requires_confirmation: false
+      question_text: null
+      question_contact: null
+      question_impact: null
+      fallback_policy: null
+      certainty: spec_fact
+      hard_valid: true
+      rejection_reason: null
+      rationale: 直接対応 (ship_to_postal_cd -> postal_code)
+      cache_dependent: 0
+      schema_fragility: 0
+      proposed_by: synthesizer
+    system_b_wms_v2:wms_create_outbound_order:request:$.warehouse_id:
+      candidate_id: req:warehouse_id:c3136962
+      target_field_id: system_b_wms_v2:wms_create_outbound_order:request:$.warehouse_id
+      source_field_ids: []
+      pattern: grounded_config
+      dsl:
+        op: Require
+        args: []
+        field_id: system_b_wms_v2:wms_create_outbound_order:request:$.warehouse_id
+        value: null
+        target_type: string
+        max_length: null
+        separator: null
+        index: null
+        arith_op: null
+        scale: null
+        rounding: exact
+        from_unit: null
+        to_unit: null
+        factor: null
+        from_tz: null
+        to_tz: null
+        mapping: null
+        on_unknown: reject
+        lookup_source: api
+        lookup_api_id: null
+        lookup_key: null
+        lookup_result_field: null
+        agg_op: null
+        array_path: null
+        grounded_evidence: null
+        reason: warehouse_id (出荷担当倉庫ID) の決定ルールまたは業務上の用途が仕様書に存在しません。
+      required_apis: []
+      semantic_score: 100
+      complexity: 1
+      info_loss: 0
+      external_master_dep: 0
+      requires_confirmation: true
+      question_text: warehouse_id (出荷担当倉庫ID) の決定ルールまたは業務上の用途が仕様書に存在しません。
+      question_contact: 業務仕様責任者
+      question_impact: wms_create_outbound_order の必須項目 warehouse_id
+      fallback_policy: 仕様確認が完了するまで連携設計を確定できない
+      certainty: unconfirmed
+      hard_valid: true
+      rejection_reason: null
+      rationale: 仕様書に決定ロジック・業務意味の記述が不足しているため仮定を置かず確認事項として登録
+      cache_dependent: 0
+      schema_fragility: 0
+      proposed_by: synthesizer
+    system_b_wms_v2:wms_create_outbound_order:request:$.lines[*].quantity_pcs:
+      candidate_id: uom:lines_quantity_pcs:434eb98d
+      target_field_id: system_b_wms_v2:wms_create_outbound_order:request:$.lines[*].quantity_pcs
+      source_field_ids:
+      - system_a_erp:erp_get_order:response:$.lines[*].order_qty
+      - system_a_erp:erp_get_order:response:$.lines[*].item_cd
+      - system_a_erp:erp_get_uom_conversion:response:$.pieces_per_box
+      pattern: unit_conversion
+      dsl:
+        op: ConvertUnit
+        args:
+        - op: Copy
+          args: []
+          field_id: system_a_erp:erp_get_order:response:$.lines[*].order_qty
+          value: null
+          target_type: null
+          max_length: null
+          separator: null
+          index: null
+          arith_op: null
+          scale: null
+          rounding: exact
+          from_unit: null
+          to_unit: null
+          factor: null
+          from_tz: null
+          to_tz: null
+          mapping: null
+          on_unknown: reject
+          lookup_source: api
+          lookup_api_id: null
+          lookup_key: null
+          lookup_result_field: null
+          agg_op: null
+          array_path: null
+          grounded_evidence: null
+          reason: null
+        - op: Lookup
+          args:
+          - op: Copy
+            args: []
+            field_id: system_a_erp:erp_get_order:response:$.lines[*].item_cd
+            value: null
+            target_type: null
+            max_length: null
+            separator: null
+            index: null
+            arith_op: null
+            scale: null
+            rounding: exact
+            from_unit: null
+            to_unit: null
+            factor: null
+            from_tz: null
+            to_tz: null
+            mapping: null
+            on_unknown: reject
+            lookup_source: api
+            lookup_api_id: null
+            lookup_key: null
+            lookup_result_field: null
+            agg_op: null
+            array_path: null
+            grounded_evidence: null
+            reason: null
+          field_id: null
+          value: null
+          target_type: integer
+          max_length: null
+          separator: null
+          index: null
+          arith_op: null
+          scale: null
+          rounding: exact
+          from_unit: null
+          to_unit: null
+          factor: null
+          from_tz: null
+          to_tz: null
+          mapping: null
+          on_unknown: reject
+          lookup_source: api
+          lookup_api_id: erp_get_uom_conversion
+          lookup_key: item_cd
+          lookup_result_field: pieces_per_box
+          agg_op: null
+          array_path: null
+          grounded_evidence: null
+          reason: null
+        field_id: null
+        value: null
+        target_type: integer
+        max_length: null
+        separator: null
+        index: null
+        arith_op: null
+        scale: null
+        rounding: exact
+        from_unit: BOX
+        to_unit: PCS
+        factor: null
+        from_tz: null
+        to_tz: null
+        mapping: null
+        on_unknown: reject
+        lookup_source: api
+        lookup_api_id: null
+        lookup_key: null
+        lookup_result_field: null
+        agg_op: null
+        array_path: null
+        grounded_evidence: null
+        reason: null
+      required_apis:
+      - erp_get_order
+      - erp_get_uom_conversion
+      semantic_score: 10000
+      complexity: 2
+      info_loss: 0
+      external_master_dep: 1
+      requires_confirmation: false
+      question_text: null
+      question_contact: null
+      question_impact: null
+      fallback_policy: null
+      certainty: spec_fact
+      hard_valid: true
+      rejection_reason: null
+      rationale: 単位換算API(erp_get_uom_conversion)から入数(pieces_per_box)を取得し BOX->PCS
+        変換
+      cache_dependent: 1
+      schema_fragility: 0
+      proposed_by: synthesizer

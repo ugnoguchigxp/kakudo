@@ -1,17 +1,10 @@
 :root {
-  color-scheme: light;
-  font-family: Inter, -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Yu Gothic", system-ui, sans-serif;
-  color: #1c2d23;
-  background: #f5f7f3;
-  --ink: #1c2d23;
-  --muted: #54655a;
   --green: #176849;
   --green-dark: #14543e;
   --green-pale: #edf5ee;
-  --line: #e0e7df;
-  --panel: #fff;
+  --line: var(--rule);
+  --panel: var(--surface);
   --amber: #875525;
-  --radius: 15px;
   font-synthesis: none;
 }
 
@@ -29,108 +22,21 @@ button, input, summary, a { -webkit-tap-highlight-color: transparent; }
   outline-offset: 3px;
 }
 
-.page-width {
-  width: 100%;
-  max-width: 1530px;
-  margin-inline: auto;
-  padding-inline: clamp(18px, 3vw, 46px);
-}
-
-.masthead {
-  background: #fcfdfb;
-  border-bottom: 1px solid var(--line);
-}
-
-.masthead-inner, .header-actions, .brand, .page-intro, .presets {
-  display: flex;
-  align-items: center;
-}
-
-.masthead-inner {
-  min-height: 61px;
-  justify-content: space-between;
-  gap: 16px;
-}
-
-.brand {
-  gap: 10px;
-  font-size: 1.28rem;
-  font-weight: 750;
-  letter-spacing: -.045em;
-}
-
-.brand-mark {
-  display: grid;
-  place-items: center;
-  width: 30px;
-  height: 30px;
-  border-radius: 8px;
-  background: #17674c;
-}
-
-.brand-mark::before {
-  width: 11px;
-  height: 11px;
-  border: 2px solid #eff8ed;
-  border-right: 0;
-  border-bottom: 0;
-  transform: rotate(-15deg) skew(8deg, 8deg);
-  border-radius: 3px 0 0;
-  margin: 5px 0 0 2px;
-  content: "";
-}
-
-.header-actions {
-  gap: 16px;
-  font-size: .83rem;
-}
-
-.dataset-label {
-  color: var(--muted);
-  border: 1px solid var(--line);
-  border-radius: 20px;
-  padding: 5px 10px;
-  font-size: .8rem;
-  white-space: nowrap;
-}
-
-.reset-button {
-  background: transparent;
-  border: 0;
-  border-radius: 6px;
-  padding: 7px 5px;
-  color: var(--green-dark);
-  font-weight: 650;
-  white-space: nowrap;
-}
-
-.reset-button:hover { background: var(--green-pale); }
-
 .page-intro {
+  display: flex;
   justify-content: space-between;
   align-items: end;
-  gap: 16px 26px;
+  gap: 12px 24px;
   flex-wrap: wrap;
-  padding-block: 27px 22px;
 }
 
-.headline-title { display: flex; align-items: center; gap: 8px; }
-
-.page-intro h1 {
-  font-size: clamp(1.55rem, 2.5vw, 2.25rem);
-  letter-spacing: -.045em;
-  line-height: 1.25;
-  font-weight: 750;
+.preset-actions, .presets {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
 }
-
-.page-intro p {
-  color: var(--muted);
-  margin-top: 8px;
-  font-size: .94rem;
-  line-height: 1.65;
-}
-
-.presets { gap: 6px; flex-wrap: wrap; }
+.preset-actions { gap: 6px 12px; }
 
 .presets button, .position-buttons button {
   border: 1px solid #dce5db;
@@ -168,7 +74,7 @@ button, input, summary, a { -webkit-tap-highlight-color: transparent; }
   min-width: 0;
   background: var(--panel);
   border: 1px solid var(--line);
-  border-radius: var(--radius);
+  border-radius: var(--demo-panel-radius);
   box-shadow: 0 2px 4px #243c2705;
 }
 
@@ -411,7 +317,6 @@ summary { cursor: pointer; }
   font-size: .85rem;
 }
 
-.method summary { color: var(--green-dark); font-weight: 630; }
 .method dl { margin: 12px 0; }
 .method dt { font-weight: 680; margin-top: 10px; }
 .method dt span { font-size: .75rem; color: var(--muted); font-weight: 530; }
@@ -720,15 +625,7 @@ summary { cursor: pointer; }
   font-size: .83rem;
 }
 
-.map-location select {
-  width: min(100%, 24rem);
-  padding: 6px 8px;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  background: white;
-  color: inherit;
-  font: inherit;
-}
+.map-location select { width: min(100%, 24rem); }
 
 .map-note {
   margin-top: 9px;
@@ -846,7 +743,6 @@ summary { cursor: pointer; }
   }
   .settings { padding: 17px; }
   .results-details { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .page-intro { padding-block: 21px 17px; }
 }
 
 @media (min-width: 811px) and (max-width: 950px) {
@@ -855,13 +751,6 @@ summary { cursor: pointer; }
 }
 
 @media (max-width: 590px) {
-  .page-width { padding-inline: 13px; }
-  .masthead-inner { min-height: 54px; }
-  .header-actions { gap: 6px; }
-  .dataset-label { border: 0; padding: 0; font-size: .72rem; }
-  .reset-button { font-size: .75rem; }
-  .brand { font-size: 1.16rem; gap: 6px; }
-  .brand-mark { width: 25px; height: 25px; }
   .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .coverage-metric { grid-column: span 2; }
   .map-panel { padding-inline: 7px; }

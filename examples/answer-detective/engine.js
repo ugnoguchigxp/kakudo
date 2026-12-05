@@ -482,8 +482,12 @@
     })) ?? [];
     const hasIdentityClue = distinctive.some(({ attribute, source }) => attribute?.distinguishes || (attribute?.kind === "detail" && source)) ||
       distinctive.filter(({ attribute }) => attribute?.nameCharacter).length >= 2;
+    const strongest = ranked[0];
+    const catalogMatch = best?.candidate.builtIn && best.conflicts.length === 0 &&
+      strongest?.candidate.id === best.candidate.id && strongest.probability >= guessThreshold;
+    const hasGuessEvidence = adaptive ? hasIdentityClue || (catalogMatch && !followUp) : !followUp;
     const birthDisagreement = Boolean(adaptive && best?.conflicts.length);
-    const ready = !opener && (adaptive ? hasIdentityClue : !followUp) && best?.probability >= guessThreshold && evidence.size >= 2 &&
+    const ready = !opener && hasGuessEvidence && best?.probability >= guessThreshold && evidence.size >= 2 &&
       best.matches.length >= 3 * (birthDisagreement ? 1 : best.conflicts.length);
     const guess = !confirmed && !deferGuess && canPropose && (identified || ready) ? { ...best, birthDisagreement } : null;
     let question = null;

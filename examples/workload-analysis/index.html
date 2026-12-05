@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>プロジェクトの負荷推定 | Kakudo</title>
+  <link rel="stylesheet" href="../shared/demo-layout.css">
+  <link rel="stylesheet" href="styles.css">
+  <script defer src="../shared/demo-navigation.js"></script>
+  <script defer src="../shared/calculation-help.js"></script>
+  <script defer src="../shared/local-connection.js"></script>
+  <script defer src="../shared/probability.js"></script>
+  <script defer src="simulation.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <header class="demo-header">
+    <div class="demo-shell demo-header-inner">
+      <span class="demo-brand">Kakudo</span>
+      <calculation-help>
+        <template>
+          <p id="help-summary">Python・TypeScript・JavaScriptとSQLを読み取り、利用者数、データ量、実行時間の仮定を組み合わせて需要を試算します。</p>
+          <ul>
+            <li>CPU需要は到着率と1回あたりのCPU時間の積です。DBや外部APIの待ち時間は同時処理数に使います。</li>
+            <li>1試行の利用者数と入力件数を各需要の計算で共有します。P90は、試行結果の90％が収まる値です。</li>
+            <li>スキャンで確認できた範囲、入力レンジ、シード、推定結果はWorkload Profileに含まれます。</li>
+          </ul>
+          <p><a href="README.md">使い方と計算式</a></p>
+        </template>
+      </calculation-help>
+      <details class="demo-nav" data-demo="workload-analysis">
+        <summary>デモ一覧</summary>
+        <nav aria-label="デモ一覧"><p>デモ一覧を読み込めませんでした。</p></nav>
+      </details>
+    </div>
+  </header>
+
+  <main class="demo-shell workload">
+    <div class="intro">
+      <h1>プロジェクトの負荷推定</h1>
+      <p>ローカルのソースを読み取り、想定する利用者数とデータ量からCPU・メモリ・DBなどのリソース需要を見積もります。</p>
+    </div>
+
+    <section class="panel" aria-labelledby="project-title">
+      <h2 id="project-title">プロジェクト選択</h2>
+      <p id="connection">macOSまたはLinuxの<a href="http://127.0.0.1:4178/workload-analysis/index.html">ローカルアプリ</a>で開いてください。<a href="README.md">起動手順</a></p>
+      <div class="project-inputs">
+        <div>
+          <p class="control-label">選択ディレクトリ</p>
+          <div class="actions"><button class="demo-button" id="browse" type="button" disabled>Browse</button><span id="project-name">未選択</span></div>
+        </div>
+        <label class="scope" for="scope"><span class="control-label">解析対象ディレクトリ</span><select id="scope" disabled><option>未選択</option></select></label>
+      </div>
+      <details id="extra-scope" hidden>
+        <summary>解析対象ディレクトリを追加</summary>
+        <div id="extra-sources" class="source-options"></div>
+      </details>
+      <div class="actions scan-actions">
+        <button class="demo-button primary" id="scan" type="button" disabled>Scan</button>
+        <button class="demo-button" id="cancel" type="button" hidden>キャンセル</button>
+        <progress id="scan-progress" aria-label="スキャン進捗" hidden></progress>
+        <span id="scan-status" role="status"></span>
+      </div>
+      <p id="scan-error" class="error" role="alert" hidden></p>
+    </section>
+
+    <section class="panel" id="scan-result" aria-labelledby="scan-title" hidden>
+      <h2 id="scan-title">スキャン結果</h2>
+      <p id="coverage" class="coverage"></p>
+      <dl id="scan-metrics" class="summary"></dl>
+      <p id="complexity"></p>
+      <h3>処理と負荷の根拠</h3>
+      <p class="muted">負荷に影響しやすい処理から表示します。SQLと外部APIの件数式は処理1回あたりの概算です。</p>
+      <div class="table-scroll" role="region" aria-label="処理と負荷の根拠" tabindex="0">
+        <table>
+          <thead><tr><th scope="col">処理・位置</th><th scope="col">時間・空間計算量</th><th scope="col">発行回数</th><th scope="col">根拠と不明点</th></tr></thead>
+          <tbody id="processes"></tbody>
+        </table>
+      </div>
+      <button class="demo-button" id="more" type="button" hidden>さらに表示</button>
+      <details><summary id="evidence-title">SQLファイルと設定の根拠</summary><ul id="manifest"></ul></details>
+      <details id="missing-detail"><summary id="missing-title">未解析ファイル</summary><ul id="missing"></ul></details>
+      <details class="review">
+        <summary>AIで確認項目を補足</summary>
+        <p>同意して実行すると、SQL・反復・並列処理などの検出種別と箇所数をCodexのLLMに送り、優先して計測する条件を選びます。</p>
+        <button class="demo-button" id="review" type="button">同意してAIに補足を依頼</button>
+        <p id="review-status" role="status"></p><ul id="review-results" hidden></ul>
+      </details>
+    </section>
+
+    <section class="panel" id="model-panel" aria-labelledby="model-title" hidden>
+      <h2 id="model-title">負荷シミュレーション</h2>
+      <form id="model" novalidate>
+        <div class="actions"><label for="preset">プリセット</label><select id="preset"><option value="low">低負荷</option><option value="standard" selected>標準負荷</option><option value="high">高負荷</option></select></div>
+        <p class="muted">初期値は合成値です。小さめ・標準・多めを入力します。3つを同じ値にすると固定値になります。</p>
+        <div class="range-header" aria-hidden="true"><span>項目</span><span>小さめ</span><span>標準</span><span>多め</span></div>
+        <div id="traffic-ranges"></div>
+        <details class="mix"><summary>APIごとの利用割合</summary><p class="muted">各APIに重みを設定すると、全体に対する割合が更新されます。</p><div id="api-mix"></div></details>
+        <details id="workloads">
+          <summary>CLI・背景処理と処理別の係数</summary>
+          <p class="muted">件数や係数には固定値1つ、または小さめ・標準・多めの3つをカンマ区切りで入力できます。空欄の係数には共通の仮定を使います。</p>
+          <div id="operation-rows"></div>
+          <button class="demo-button" id="add-operation" type="button">処理を追加</button>
+          <label class="assumption-note">計測条件・仮定のメモ<input id="assumption-note" maxlength="1000" type="text"></label>
+        </details>
+        <details id="database-settings">
+          <summary>DB構成と計測値</summary>
+          <div class="run-settings">
+            <label>DB構成<select id="database-mode"><option value="auto">スキャンから判定</option><option value="none">DBなし</option><option value="embedded">組み込みSQLite</option><option value="managed">外部DB</option></select></label>
+            <label id="engine-select" hidden>外部DBの種類<select id="database-engine"><option value="postgres">PostgreSQL</option><option value="mysql">MySQL</option><option value="sqlserver">SQL Server</option></select></label>
+            <label>必要IOPS<input id="database-iops" type="number" min="0" step="any" placeholder="未確認"></label>
+            <label>必要接続数<input id="database-connections" type="number" min="0" step="any" placeholder="未確認"></label>
+          </div>
+          <label class="check-field"><input id="database-observed" type="checkbox">クエリ特性を計測済み</label>
+        </details>
+        <details>
+          <summary>CPU・メモリ・DB・通信の仮定と試行設定</summary>
+          <div class="run-settings">
+            <label>基準データ数（件）<input id="reference" type="number" min="1" max="1000000000" value="100" required></label>
+            <label>試行回数<input id="trials" type="number" min="1" max="50000" value="10000" required></label>
+            <label>乱数シード<input id="seed" type="number" min="0" max="4294967295" value="2026" required></label>
+          </div>
+          <div class="range-header" aria-hidden="true"><span>項目</span><span>小さめ</span><span>標準</span><span>多め</span></div>
+          <div id="cost-ranges"></div>
+        </details>
+        <div class="actions model-actions"><button class="demo-button primary" id="simulate" type="submit">試算する</button><span id="model-status" role="status"></span></div>
+        <p id="model-error" class="error" role="alert" hidden></p>
+      </form>
+    </section>
+
+    <section class="panel" id="estimate" aria-labelledby="estimate-title" hidden>
+      <div class="section-heading"><h2 id="estimate-title">リソース需要の推定結果</h2><button class="demo-button" id="export" type="button">Workload Profile（JSON）を保存</button></div>
+      <p id="trial-note" class="muted"></p>
+      <dl id="estimate-metrics" class="summary"></dl>
+      <div class="table-scroll" role="region" aria-label="需要の期待値とパーセンタイル" tabindex="0">
+        <table>
+          <thead><tr><th scope="col">指標</th><th scope="col">単位</th><th scope="col">期待値</th><th scope="col">P50</th><th scope="col">P80</th><th scope="col">P90</th></tr></thead>
+          <tbody id="estimate-rows"></tbody>
+        </table>
+      </div>
+      <div class="distribution">
+        <label for="histogram-metric">分布を見る</label><select id="histogram-metric"></select>
+        <canvas id="histogram" width="720" height="140" role="img"></canvas>
+        <div id="histogram-axis" class="axis muted"></div>
+      </div>
+      <details open><summary>主要な不確実性と未確認事項</summary><ul id="uncertainties"></ul></details>
+      <details><summary>計算の前提</summary><ul id="assumptions"></ul></details>
+    </section>
+  </main>
+</body>
+</html>

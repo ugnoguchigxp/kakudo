@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "description": "検索閾値・RRF重みの校正用合成データ（評価データとは完全分離）",
+  "cases": [
+    {
+      "id": "CAL-01",
+      "query": "配送先郵便番号 (Destination Postal Code)",
+      "candidate_docs": [
+        {"id": "c1", "text": "納品先郵便番号 ship_to_postal_cd", "relevant": true},
+        {"id": "c2", "text": "請求先住所 billing_addr", "relevant": false},
+        {"id": "c3", "text": "顧客代表電話番号 tel_no", "relevant": false}
+      ]
+    },
+    {
+      "id": "CAL-02",
+      "query": "送り状追跡番号 (Waybill Tracking Number)",
+      "candidate_docs": [
+        {"id": "c1", "text": "配送伝票番号 tracking_no", "relevant": true},
+        {"id": "c2", "text": "受注番号 order_no", "relevant": false},
+        {"id": "c3", "text": "請求番号 invoice_no", "relevant": false}
+      ]
+    }
+  ]
+}

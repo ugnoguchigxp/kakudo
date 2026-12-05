@@ -86,8 +86,8 @@ class FixedPool:
     lexical: list[str]
 
 
-def load_suite() -> Suite:
-    return Suite.model_validate(load_json(SUITE_PATH))
+def load_suite(path: Path = SUITE_PATH) -> Suite:
+    return Suite.model_validate(load_json(path))
 
 
 def recorded_date() -> date:
@@ -149,5 +149,6 @@ def evaluate_local(suite: Suite, pools: list[FixedPool], snapshot: LocalSnapshot
         cases[id_] = {"equivalent": sorted(correct), "top_k": ranking, "retained": hits}
 
     return {"top_k": TOP_K, "shortlist_k": SHORTLIST_K, "cases": cases, "equivalent_pairs": total,
+            "fixed_pairs": sum(len(pool.candidates) for pool in pools), "suite_digest": snapshot.suite_digest,
             "methods": {method: {"retained": counts[method], "recall": counts[method] / total,
                                  "meets_lexical_baseline": counts[method] >= counts["lexical"]} for method in methods}}

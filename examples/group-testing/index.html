@@ -1,0 +1,288 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="架空の工場で、個別検査・Dorfman法・二分探索・検査行列を費用、時間、見逃しリスクで比較します。">
+  <title>少ない検査で不良品を見つける | Kakudo</title>
+  <link rel="stylesheet" href="../shared/demo-layout.css">
+  <link rel="stylesheet" href="styles.css">
+  <script defer src="../shared/demo-navigation.js"></script>
+  <script defer src="../shared/calculation-help.js"></script>
+  <script defer src="ledger-data.js"></script>
+  <script defer src="config.js"></script>
+  <script defer src="factory.js"></script>
+  <script defer src="assay.js"></script>
+  <script defer src="math.js"></script>
+  <script defer src="scheduler.js"></script>
+  <script defer src="algorithms.js"></script>
+  <script defer src="simulation.js"></script>
+  <script defer src="optimization.js"></script>
+  <script defer src="playback.js"></script>
+  <script defer src="charts.js"></script>
+  <script defer src="replay-view.js"></script>
+  <script defer src="study-view.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <header class="demo-header">
+    <div class="demo-shell demo-header-inner">
+      <span class="demo-brand">Kakudo</span>
+      <calculation-help>
+        <template>
+          <p id="help-summary">同じ合成の製品群で、個別検査と分取液を混ぜる検査を比べます。</p>
+          <div class="method-grid">
+            <section class="method">
+              <h3>検査の順序と判定</h3>
+              <p>個別検査、Dorfman法、二分探索、検査行列を比較します。Hwang法は残る製品数と既知の不良数からプールを選び直します。未知数のHwang型は基準不良率をプールの選択に使います。</p>
+            </section>
+            <section class="method">
+              <h3>時間・費用と見逃しリスク</h3>
+              <p>試料の準備から判定までを設備ごとに並べ、検査精度や混合による希釈を設定した条件で、回数、費用、所要時間、見逃しを集計します。</p>
+            </section>
+          </div>
+          <p class="scope"><a href="#assumptions">仮定台帳と適用条件を確認</a></p>
+        </template>
+      </calculation-help>
+      <details class="demo-nav" data-demo="group-testing">
+        <summary>デモ一覧</summary>
+        <nav aria-label="デモ一覧">
+          <p>デモ一覧を読み込めない場合は、ファイル一式を確認して開き直してください。</p>
+        </nav>
+      </details>
+    </div>
+  </header>
+
+  <main class="demo-shell">
+    <section class="demo-intro" aria-labelledby="page-title">
+      <h1 class="demo-title" id="page-title">少ない検査で不良品を見つける</h1>
+      <p class="demo-description">架空の工場で、製品から採った分取液を混ぜて異常物質の有無を調べます。保管した個別試料で陽性の原因を絞り込み、費用・時間・見逃しリスクを比べます。</p>
+    </section>
+
+    <section class="preset-strip" aria-labelledby="preset-title">
+      <h2 id="preset-title">製造シナリオ</h2>
+      <div id="presets" class="preset-buttons" role="group" aria-labelledby="preset-title"></div>
+      <p id="preset-description" class="hint"></p>
+    </section>
+
+    <div class="workspace">
+      <section class="card factory-card" aria-labelledby="factory-title">
+        <div class="card-head">
+          <div>
+            <h2 id="factory-title">製造ラインと検査グループ</h2>
+            <p class="hint" id="factory-description"></p>
+          </div>
+          <label class="compact">再生する検査案 <select id="plan-select"></select></label>
+        </div>
+        <div class="playback-stats">
+          <div><span>経過時間</span><strong id="play-time">0 分</strong></div>
+          <div><span>完了した測定</span><strong id="play-tests">0 回</strong></div>
+          <div><span>不良確定の判定</span><strong id="play-detected">0 個</strong></div>
+        </div>
+        <div class="transport">
+          <div class="transport-buttons" role="group" aria-label="再生操作">
+            <button id="play" class="demo-button primary" type="button">再生</button>
+            <button id="step" class="demo-button" type="button">ステップ</button>
+            <button id="reset" class="demo-button" type="button">リセット</button>
+            <label class="compact">速度 <select id="speed">
+              <option value="1">1倍</option><option value="4">4倍</option><option value="12">12倍</option>
+            </select></label>
+          </div>
+          <label class="seek">経過位置 <input id="seek" type="range" min="0" max="1000" value="0"></label>
+        </div>
+        <div class="factory-controls">
+          <label class="compact">表示ライン <select id="line-select"></select></label>
+          <label class="check"><input type="checkbox" id="show-truth" disabled> 実際の不良品を表示</label>
+        </div>
+        <canvas id="factory-map" class="factory-map" width="820" height="276" role="img"
+          aria-label="製造ラインとロット別の製品状態。色で判定を示します。" aria-describedby="factory-state"></canvas>
+        <ul id="legend" class="legend" aria-label="製品状態の色"></ul>
+        <p class="hint" id="factory-state"></p>
+        <div class="focus-line">
+          <p id="group-focus">再生すると、その時点の検査グループを強調します。</p>
+          <label class="compact product-control">製品ID <input id="product-id" type="number" min="1" step="1" inputmode="numeric" value="1"></label>
+        </div>
+        <p id="product-evidence" class="hint product-evidence"></p>
+        <p id="play-announcement" class="sr-only" role="status"></p>
+        <section class="day-result" id="day-result" aria-labelledby="day-title" hidden>
+          <h3 id="day-title">この日の判定と実際の不良品</h3>
+          <dl id="day-stats" class="day-stats"></dl>
+          <p class="hint" id="day-note"></p>
+        </section>
+      </section>
+
+      <aside class="card settings-card" aria-labelledby="settings-title">
+        <div class="card-head"><h2 id="settings-title">検査条件</h2><a href="#assumptions">仮定台帳</a></div>
+        <form id="settings">
+          <div class="fields" id="basic-fields"></div>
+          <label>不良発生モデル <select id="defectModel"></select></label>
+          <label>検査精度モデル <select id="ideal">
+            <option value="true">理想検査</option><option value="false">誤差と希釈を含む</option>
+          </select></label>
+          <label>不良品数の前提 <select id="defectiveCountMode" aria-describedby="defective-count-hint">
+            <option value="unknown">未知（不良率で抽選）</option>
+            <option value="known">既知（個数を固定）</option>
+          </select></label>
+          <label id="known-defectives-field" hidden>既知の不良品数（個）
+            <input id="knownDefectives" type="number" min="0" step="1" inputmode="numeric">
+          </label>
+          <p class="hint" id="defective-count-hint"></p>
+          <details class="settings-details">
+            <summary>設備・採取・予算</summary>
+            <div class="fields" id="equipment-fields"></div>
+            <label class="check"><input type="checkbox" id="budgetEnabled"> 1日の予算を適用</label>
+            <p class="hint" id="equipment-profile"></p>
+          </details>
+          <details class="settings-details">
+            <summary>感度・特異度・希釈と再検査</summary>
+            <div id="accuracy-fields">
+              <div class="fields" id="probability-fields"></div>
+              <label>希釈モデル <select id="dilutionModel">
+                <option value="exponential">指数減衰</option><option value="hyperbolic">双曲線減衰</option><option value="none">希釈なし</option>
+              </select></label>
+              <label>誤差モデルの測定回数 <select id="repeats">
+                <option value="1">1回</option><option value="3">3回の過半数</option><option value="5">5回の過半数</option>
+              </select></label>
+            </div>
+            <label class="check"><input type="checkbox" id="verify"> 検査行列の未確定品を個別に追加検査</label>
+            <p class="hint" id="accuracy-profile"></p>
+          </details>
+          <details class="settings-details">
+            <summary>最適化・試行・ロット</summary>
+            <label>最小化する指標 <select id="objective">
+              <option value="cost">平均費用</option><option value="time">平均完了時間</option>
+            </select></label>
+            <div class="fields" id="study-fields"></div>
+          </details>
+          <button class="demo-button primary recalc" type="submit" id="recalculate">条件を再計算</button>
+          <p id="settings-message" class="hint" role="status"></p>
+        </form>
+      </aside>
+    </div>
+
+    <section class="card tests-card" aria-labelledby="execution-title">
+      <div class="card-head">
+        <div><h2 id="execution-title">検査設備のタイムライン</h2>
+          <p class="hint">各行が1台です。バーは試料の準備から測定結果が出るまでの占有時間を表します。</p></div>
+      </div>
+      <ul class="legend" aria-label="タイムラインの色">
+        <li><i class="swatch timeline-pool"></i>混合</li><li><i class="swatch timeline-individual"></i>個別</li>
+        <li><i class="swatch timeline-retest"></i>再検査・反復</li>
+      </ul>
+      <canvas id="equipment-chart" class="equipment-chart" width="1100" height="225" role="img"
+        aria-label="設備別に検査の開始・終了を示すタイムライン。再生位置は経過位置の操作で変更できます。"></canvas>
+      <div class="charts two execution-charts">
+        <div>
+          <h3>検査回数と不良確定数</h3>
+          <ul class="legend" aria-label="時系列の色"><li><i class="swatch timeline-pool"></i>測定回数（左軸）</li>
+            <li><i class="swatch timeline-individual"></i>不良確定判定数（右軸）</li></ul>
+          <canvas id="history-chart" width="460" height="192" role="img" aria-label="累積測定数と不良確定判定数の時系列"></canvas>
+        </div>
+        <div>
+          <h3 id="logic-title">現在の工程</h3>
+          <ol id="logic-list" class="logic-list"></ol>
+        </div>
+      </div>
+    </section>
+
+    <section class="card matrix-card" id="matrix-panel" aria-labelledby="matrix-title" hidden>
+      <div class="card-head">
+        <div><h2 id="matrix-title">非適応型の検査行列</h2>
+          <p id="matrix-description" class="hint"></p></div>
+      </div>
+      <div class="matrix-controls">
+        <div role="group" aria-label="検査行列のプールを移動">
+          <button class="demo-button" id="prev-matrix-rows" type="button">前のプール</button>
+          <button class="demo-button" id="next-matrix-rows" type="button">次のプール</button>
+          <label class="compact">プール番号 <input id="matrix-jump" type="number" min="1" step="1" inputmode="numeric"></label>
+        </div>
+        <div role="group" aria-label="検査行列の製品を移動">
+          <button class="demo-button" id="prev-matrix-columns" type="button">前の製品</button>
+          <button class="demo-button" id="next-matrix-columns" type="button">次の製品</button>
+        </div>
+      </div>
+      <p id="matrix-window" class="hint"></p>
+      <div class="scroll" tabindex="0" role="region" aria-label="プール・製品の割当と測定結果">
+        <table class="matrix-table" id="matrix-table"></table>
+      </div>
+      <p class="hint" id="matrix-evidence"></p>
+      <button class="demo-button" id="add-verification" type="button" hidden>追加の個別検査を組み込む</button>
+    </section>
+
+    <section class="card comparison-card" aria-labelledby="comparison-title">
+      <div class="card-head">
+        <div><h2 id="comparison-title">検査計画の比較</h2>
+          <p class="hint" id="comparison-caption">同じ合成日を使って方式とプールサイズを比較します。</p></div>
+        <span id="study-status" class="analysis-state" role="status"></span>
+      </div>
+      <progress id="study-progress" max="1" value="0" aria-label="モンテカルロ試行の進捗"></progress>
+      <div id="recommendation" class="recommendation" hidden>
+        <div><h3>推奨する検査案</h3><strong id="best-plan"></strong><p id="best-summary" class="hint"></p></div>
+        <button class="demo-button" id="choose-best" type="button">この案を再生欄に表示</button>
+      </div>
+      <div class="scroll" tabindex="0" role="region" aria-label="方式別のモンテカルロ平均と見逃しリスク">
+        <table class="comparison-table">
+          <thead><tr>
+            <th scope="col">検査方式</th><th scope="col">回数</th><th scope="col">段階</th><th scope="col">完了<br>分</th>
+            <th scope="col">設備<br>稼働率</th><th scope="col">設備待ち<br>分/回</th><th scope="col">試料<br>延べ個数</th>
+            <th scope="col">採取 / 混合 / 再分取<br>人分</th><th scope="col">費用<br>円</th><th scope="col">不良品<br>検出率</th>
+            <th scope="col">見逃し<br>個</th><th scope="col">誤排除<br>個</th><th scope="col">未確定<br>個</th>
+            <th scope="col">全不良<br>検出日</th><th scope="col">全品<br>一致日</th><th scope="col">流出<br>観測日</th>
+            <th scope="col">流出確率<br>片側上限</th><th scope="col">予算<br>停止日</th>
+          </tr></thead>
+          <tbody id="comparison-rows"></tbody>
+        </table>
+      </div>
+      <p class="hint" id="comparison-note"></p>
+    </section>
+
+    <section class="card" aria-labelledby="tradeoff-title">
+      <div class="card-head"><div><h2 id="tradeoff-title">プールサイズと費用・見逃しリスク</h2>
+        <p class="hint">不良率の変化で検査回数の最小点が動きます。費用と見逃しの評価には設備・誤差・作業工数も含めます。</p></div></div>
+      <div class="charts three">
+        <figure><figcaption>不良率とDorfman法の最適サイズ</figcaption>
+          <canvas id="optimum-chart" width="360" height="210" role="img" aria-label="不良率と理想検査での最適プールサイズの関係"></canvas>
+          <p id="optimum-note" class="hint"></p></figure>
+        <figure><figcaption>プールサイズと検査費用</figcaption>
+          <canvas id="cost-chart" width="360" height="210" role="img" aria-label="Dorfman法のプールサイズ別平均費用"></canvas>
+          <p id="cost-note" class="hint"></p></figure>
+        <figure><figcaption>費用と見逃しリスクのパレートフロント</figcaption>
+          <canvas id="pareto-chart" width="360" height="210" role="img" aria-label="検査費用と1日あたりの見逃し確率上限の散布図"></canvas>
+          <p id="pareto-note" class="hint"></p></figure>
+      </div>
+      <details class="study-details"><summary>探索した検査案の費用とリスク</summary>
+        <div class="scroll" tabindex="0" role="region" aria-label="探索した検査案の一覧">
+          <table class="candidate-table"><thead><tr><th scope="col">検査案</th><th scope="col">平均費用</th>
+            <th scope="col">平均完了時間</th><th scope="col">見逃し上限</th><th scope="col">最大未確定割合</th>
+            <th scope="col">制約</th></tr></thead><tbody id="candidate-rows"></tbody></table>
+        </div>
+      </details>
+    </section>
+
+    <section class="card" aria-labelledby="distribution-title">
+      <div class="card-head">
+        <div><h2 id="distribution-title">試行ごとのばらつきと理論下限</h2><p id="distribution-plan" class="hint"></p></div>
+        <label class="compact">下限の計算に使う既知不良数 <input type="number" inputmode="numeric" min="0" step="1" id="known-count"></label>
+      </div>
+      <div class="charts three">
+        <figure><figcaption>検査回数の分布</figcaption>
+          <canvas id="tests-chart" width="360" height="188" role="img" aria-label="試行ごとの総検査回数の分布"></canvas>
+          <p id="tests-note" class="hint"></p></figure>
+        <figure><figcaption>総費用の分布</figcaption>
+          <canvas id="distribution-cost-chart" width="360" height="188" role="img" aria-label="試行ごとの検査費用の分布"></canvas>
+          <p id="distribution-cost-note" class="hint"></p></figure>
+        <figure><figcaption>検査回数と計数下限</figcaption>
+          <canvas id="bound-chart" width="360" height="188" role="img" aria-label="理想条件での計数下限、試行中央値、再生した日の検査回数"></canvas>
+          <p id="bound-note" class="hint"></p></figure>
+      </div>
+    </section>
+
+    <details class="card assumption-card" id="assumptions">
+      <summary>仮定台帳と適用条件</summary>
+      <p>このデモの対象は、異常物質の信号を混合した分取液から測れ、同じ製品の個別試料を取り出せる架空の検査です。希釈係数、装置能力、費用、製品データは合成値です。実際の品質保証や出荷判定には使えません。</p>
+      <p>出典付きの理論、合成の設定値、未確認事項を<a href="ledger.yaml">仮定台帳（YAML）</a>で確認できます。 <a href="README.md">計算式と参考資料</a></p>
+      <div id="ledger-notes"></div>
+    </details>
+  </main>
+</body>
+</html>

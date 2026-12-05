@@ -1,0 +1,100 @@
+{
+  "schema_version": 1,
+  "suite_digest": "06bf9eac317dc8884b9041d43e60c497d3119c83351e1446e668df8c1b9b1d2c",
+  "recorded_on": "2026-12-05",
+  "embedding_model": "cl-nagoya/ruri-v3-30m",
+  "embedding_revision": "24899e5de370b56d179604a007c0d727bf144504",
+  "reranker_model": "cl-nagoya/ruri-v3-reranker-310m",
+  "reranker_revision": "bb46934ee9ed09f850b9fcff17501b3ef7ddb2b3",
+  "top_k": 2,
+  "shortlist_k": 4,
+  "encoding": "field-text-v1",
+  "libraries": {
+    "sentence-transformers": "5.7.0",
+    "transformers": "5.24.1",
+    "torch": "2.15.0",
+    "numpy": "2.5.5"
+  },
+  "embedding": {
+    "accepted-delivery-at": {
+      "carrier_handover_at": 9387,
+      "delivery_attempt_at": 9194,
+      "delivery_scheduled_at": 9314,
+      "received_at": 9003,
+      "recipient_ack_time": 9473
+    },
+    "available-to-pick": {
+      "available_qty": 8928,
+      "available_stock": 9058,
+      "expected_stock": 8648,
+      "free_pick_units": 9057,
+      "pick_count": 9087
+    },
+    "consignee-registration": {
+      "consignee_company_number": 9251,
+      "contract_partner_registration": 9428,
+      "customer_registration": 9204,
+      "delivery_company_registration": 9572,
+      "receiver_contact_id": 9087
+    },
+    "verified-invoice-amount": {
+      "accepted_amount": 9109,
+      "audited_gross_amount": 9315,
+      "invoice_total_gross": 9419,
+      "verified_invoice_net": 9750,
+      "verified_payment_amount": 9160
+    },
+    "warehouse-stock-as-of": {
+      "counted_effective_at": 9304,
+      "scheduled_count_at": 9076,
+      "snapshot_created_at": 8984,
+      "stock_timestamp": 9339,
+      "warehouse_stock_updated_at": 9129
+    },
+    "return-damage-approved": {
+      "damage_flag": 8901,
+      "return_approved": 9346,
+      "return_condition_checked": 9014,
+      "return_damage_reported": 9494,
+      "returned_item_damaged": 9167
+    }
+  },
+  "reranker": {
+    "accepted-delivery-at": {
+      "recipient_ack_time": 0.176779,
+      "carrier_handover_at": 0.009299,
+      "delivery_scheduled_at": 0.020992,
+      "delivery_attempt_at": 0.027444
+    },
+    "available-to-pick": {
+      "pick_count": 0.002168,
+      "available_stock": 0.277493,
+      "free_pick_units": 0.153636,
+      "available_qty": 0.112867
+    },
+    "consignee-registration": {
+      "delivery_company_registration": 0.023538,
+      "contract_partner_registration": 0.010932,
+      "consignee_company_number": 0.035609,
+      "customer_registration": 0.01853
+    },
+    "verified-invoice-amount": {
+      "verified_invoice_net": 0.027788,
+      "invoice_total_gross": 0.034981,
+      "audited_gross_amount": 0.05834,
+      "verified_payment_amount": 0.026716
+    },
+    "warehouse-stock-as-of": {
+      "stock_timestamp": 0.166828,
+      "counted_effective_at": 0.029289,
+      "warehouse_stock_updated_at": 0.022325,
+      "scheduled_count_at": 0.002597
+    },
+    "return-damage-approved": {
+      "return_damage_reported": 0.089091,
+      "return_approved": 0.077115,
+      "returned_item_damaged": 0.243977,
+      "return_condition_checked": 0.007575
+    }
+  }
+}

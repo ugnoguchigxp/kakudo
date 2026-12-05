@@ -1,0 +1,359 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="架空の川瀬市・蛍川河川敷の花火大会終了後における約5万人の群集流動を、Weidmann基本図・Cell Transmission Model・動的ネットワークフロー・多目的最適化で比較検証するシミュレーターです。">
+  <title>花火大会後の群集流動と帰宅計画 | Kakudo</title>
+  <link rel="stylesheet" href="../shared/demo-layout.css">
+  <link rel="stylesheet" href="styles.css">
+  <script defer src="../shared/demo-navigation.js"></script>
+  <script defer src="../shared/calculation-help.js"></script>
+  <script defer src="ledger-data.js"></script>
+  <script defer src="fundamental.js"></script>
+  <script defer src="network.js"></script>
+  <script defer src="ctm.js"></script>
+  <script defer src="optimizer.js"></script>
+  <script defer src="map.js"></script>
+  <script defer src="charts.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <header class="demo-header">
+    <div class="demo-shell demo-header-inner">
+      <span class="demo-brand">Kakudo</span>
+      <calculation-help>
+        <template>
+          <p id="help-summary">架空の川瀬市・蛍川河川敷で花火大会終了後の群集帰宅を、Weidmann基本図、Cell Transmission Model（CTM）、動的ネットワークフロー、多目的パレート最適化により計算します。</p>
+          <div class="method-grid">
+            <section class="method">
+              <h3>1. 群集動力学（Weidmann基本図）</h3>
+              <p>歩行速度は密度の上昇に伴い <code>v(ρ) = v0 [1 - exp(-γ(1/ρ - 1/ρmax))]</code> で低下し、臨界密度（標準約 1.75 人/m²）を超えると通過流量も低下します。交差点では多方向交差摩擦により実効密度を増幅します。</p>
+            </section>
+            <section class="method">
+              <h3>2. Cell Transmission Model (CTM)</h3>
+              <p>道路を約50mセルに分割し、各セルの送り出し可能量 S(ρ) と下流セルの受入可能量 R(ρ) の最小値で移動量を決定します。CFL条件に基づく自動サブステップ分割により、総人数の厳密保存、非負性、閉塞密度上限、通行止道路への流入ゼロを保証します。</p>
+            </section>
+            <section class="method">
+              <h3>3. 動的ネットワークフロー</h3>
+              <p>鉄道駅・バス乗り場の構内収容上限と発車間隔をモデル化し、混雑連動型誘導では3分ごとに道路走行時間と駅待機時間を再評価して循環のないDAG上の迂回配分を更新します。</p>
+            </section>
+            <section class="method">
+              <h3>4. 多目的最適化と公平な比較</h3>
+              <p>6施策を同一の来場者数・観覧分布・自然出発分布・乱数シードで比較します。複合施策は時差・分散・動的誘導・輸送増強の候補群からパレート最適解を抽出し、選択した優先指標に応じて採用案を決めます。</p>
+            </section>
+          </div>
+          <p><a href="ledger.yaml">仮定台帳（YAML）を開く</a></p>
+        </template>
+      </calculation-help>
+      <details class="demo-nav" data-demo="crowd-flow">
+        <summary>デモ一覧</summary>
+        <nav aria-label="デモ一覧">
+          <p>デモ一覧を読み込めない場合は、ファイル一式を確認して開き直してください。</p>
+        </nav>
+      </details>
+    </div>
+  </header>
+
+  <main class="demo-shell">
+    <noscript><p>このデモを操作するには、JavaScriptを有効にしてください。</p></noscript>
+
+    <section class="demo-intro" aria-labelledby="page-title">
+      <h1 class="demo-title" id="page-title">花火大会後の群集流動と帰宅計画</h1>
+      <p class="demo-description">Weidmann基本図とCell Transmission Model（CTM）で、6つの帰宅誘導施策とボトルネックの連鎖を同一条件・再現可能シードで比較します。</p>
+      <p class="demo-description demo-note">架空の合成シミュレーション。実際のイベント安全基準・運営保証には使用できません。</p>
+    </section>
+
+    <section class="control-strip" aria-label="施策と実験シナリオの選択">
+      <div class="strip-row">
+        <div class="strip-group">
+          <span class="strip-label" id="policy-label">表示・再生する施策</span>
+          <div id="policy-buttons" class="segmented" role="group" aria-labelledby="policy-label"></div>
+        </div>
+        <div class="strip-group strip-right">
+          <label class="strip-label" for="objective">最適化の優先指標</label>
+          <select id="objective" aria-label="最適化で優先する評価指標"></select>
+        </div>
+      </div>
+      <div class="strip-row">
+        <div class="strip-group">
+          <span class="strip-label" id="preset-label">検証シナリオ</span>
+          <div id="presets" class="segmented subtle" role="group" aria-labelledby="preset-label"></div>
+        </div>
+        <p id="preset-description" class="preset-desc"></p>
+      </div>
+    </section>
+
+    <div id="sim-alert" class="sim-alert" role="status" hidden></div>
+
+    <div class="workspace">
+      <section class="panel map-panel" aria-labelledby="map-title">
+        <header class="panel-head map-head">
+          <div>
+            <h2 id="map-title">川瀬市・蛍川河川敷 群集流動マップ</h2>
+            <p id="map-subtitle">道路や橋をクリックすると下の道路編集パネルで幅員・通行可否を変更できます</p>
+          </div>
+          <span id="active-policy-badge" class="policy-badge"></span>
+        </header>
+        <div class="map-frame">
+          <canvas id="map" width="960" height="560" tabindex="0" aria-label="川瀬市と蛍川河川敷の群集流動地図。クリックで道路を選択できます。"></canvas>
+        </div>
+        <div class="map-legend">
+          <div class="density-bar-wrap">
+            <span class="legend-title">歩行者密度</span>
+            <span class="legend-min">0</span>
+            <span class="density-gradient" aria-hidden="true"></span>
+            <span id="legend-max" class="legend-max">5.4 人/m²</span>
+            <span id="legend-crit" class="legend-crit">(臨界 1.75)</span>
+          </div>
+          <div class="layers" role="group" aria-label="地図の表示レイヤー">
+            <label><input type="checkbox" id="show-heatmap" checked>密度ヒートマップ</label>
+            <label><input type="checkbox" id="show-flows" checked>流動矢印</label>
+            <label><input type="checkbox" id="show-hubs" checked>駅・バス待機</label>
+            <label><input type="checkbox" id="show-exclusions" checked>進入禁止区域</label>
+          </div>
+        </div>
+        <div class="timeline">
+          <div class="timeline-head">
+            <div class="clock-readouts">
+              <span>経過時間 <output id="time-readout" for="clock">0分</output></span>
+              <span>帰宅完了 <output id="completed-readout">0 / 50,000人 (0.0%)</output></span>
+              <span>高密度リンク <output id="highlinks-readout">0本</output></span>
+            </div>
+            <div class="timeline-controls">
+              <button class="button primary" id="play" type="button">再生</button>
+              <select id="play-speed" aria-label="再生速度">
+                <option value="1">1倍</option>
+                <option value="4" selected>4倍</option>
+                <option value="12">12倍</option>
+              </select>
+              <button class="button" id="reset-playback" type="button">0分へ</button>
+            </div>
+          </div>
+          <input id="clock" type="range" min="0" max="120" step="1" value="0" aria-label="経過時間（分）">
+        </div>
+      </section>
+
+      <aside class="briefing" aria-label="主要指標・駅待機・トレードオフ">
+        <section class="panel kpi-panel" aria-labelledby="kpi-title">
+          <header class="panel-head">
+            <div>
+              <h2 id="kpi-title">選択施策の主要指標</h2>
+              <p id="kpi-subtitle">自由帰宅（ベースライン）との差分を表示</p>
+            </div>
+          </header>
+          <div class="kpi-grid">
+            <div class="kpi-card"><span>全体帰宅完了時間</span><strong id="kpi-completion">-</strong><small id="delta-completion"></small></div>
+            <div class="kpi-card"><span>平均帰宅時間</span><strong id="kpi-mean">-</strong><small id="delta-mean"></small></div>
+            <div class="kpi-card"><span>95%タイル帰宅時間</span><strong id="kpi-p95">-</strong><small id="delta-p95"></small></div>
+            <div class="kpi-card"><span>最大歩行者密度</span><strong id="kpi-density">-</strong><small id="delta-density"></small></div>
+            <div class="kpi-card"><span>高密度継続時間</span><strong id="kpi-high-dur">-</strong><small id="delta-high-dur"></small></div>
+            <div class="kpi-card"><span>最大滞留人数</span><strong id="kpi-queue">-</strong><small id="delta-queue"></small></div>
+          </div>
+        </section>
+
+        <section class="panel hubs-panel" aria-labelledby="hubs-title">
+          <header class="panel-head">
+            <div>
+              <h2 id="hubs-title">駅・バス乗り場 待機状況</h2>
+              <p id="hubs-subtitle">現在時点（0分）の構内滞留と発車間隔</p>
+            </div>
+          </header>
+          <div id="hub-bars" class="hub-bars"></div>
+        </section>
+
+        <section class="panel rationale-panel" aria-labelledby="rationale-title">
+          <header class="panel-head">
+            <div>
+              <h2 id="rationale-title">採用理由・トレードオフ・発見</h2>
+              <p id="rationale-subtitle">数理モデルによる計算結果からの解釈</p>
+            </div>
+          </header>
+          <div class="rationale-body">
+            <p id="policy-rationale" class="policy-rationale"></p>
+            <h3 class="findings-heading">この条件で観測された数理的現象</h3>
+            <ul id="findings-list" class="findings-list"></ul>
+          </div>
+        </section>
+      </aside>
+    </div>
+
+    <section class="analytics-grid" aria-label="時系列・基本図・パレート分析グラフ">
+      <article class="panel chart-panel">
+        <header class="panel-head">
+          <div>
+            <h2>帰宅完了人数の時系列推移</h2>
+            <p>6施策の累計帰宅人数（点線は95%完了水準）</p>
+          </div>
+        </header>
+        <div class="chart-wrap">
+          <canvas id="chart-completion" width="440" height="210" role="img" aria-label="6施策の帰宅完了人数の時系列グラフ"></canvas>
+        </div>
+        <div id="completion-legend" class="chart-legend"></div>
+      </article>
+
+      <article class="panel chart-panel">
+        <header class="panel-head">
+          <div>
+            <h2>Weidmann基本図（密度と通過効率）</h2>
+            <p>実線: 比流量 q(ρ) / 破線: 速度 v(ρ) / 点: 各道路の現在状態</p>
+          </div>
+        </header>
+        <div class="chart-wrap">
+          <canvas id="chart-fundamental" width="440" height="210" role="img" aria-label="Weidmann歩行者基本図と現在時刻の各道路の稼働点"></canvas>
+        </div>
+        <p id="fundamental-note" class="chart-note"></p>
+      </article>
+
+      <article class="panel chart-panel">
+        <header class="panel-head">
+          <div>
+            <h2>多目的パレートトレードオフ</h2>
+            <p>平均帰宅時間 vs 最大歩行者密度（複合施策探索と6施策）</p>
+          </div>
+        </header>
+        <div class="chart-wrap">
+          <canvas id="chart-pareto" width="440" height="210" role="img" aria-label="平均帰宅時間と最大歩行者密度のパレートフロント図"></canvas>
+        </div>
+        <p id="pareto-note" class="chart-note"></p>
+      </article>
+    </section>
+
+    <section class="panel table-panel" aria-labelledby="comparison-title">
+      <header class="panel-head">
+        <div>
+          <h2 id="comparison-title">施策比較表（同一条件・同一シード）</h2>
+          <p>行をクリックすると地図・再生対象がその施策に切り替わります</p>
+        </div>
+        <span id="conservation-badge" class="conservation-badge"></span>
+      </header>
+      <div class="table-wrap">
+        <table id="comparison-table" aria-labelledby="comparison-title">
+          <thead>
+            <tr>
+              <th scope="col">施策</th>
+              <th scope="col">完了時間</th>
+              <th scope="col">平均時間</th>
+              <th scope="col">95%ile</th>
+              <th scope="col">最大密度</th>
+              <th scope="col">高密度継続</th>
+              <th scope="col">最大滞留</th>
+              <th scope="col">追加歩行</th>
+              <th scope="col">誘導待機</th>
+              <th scope="col">状態</th>
+            </tr>
+          </thead>
+          <tbody id="comparison-rows"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <div class="bottom-grid">
+      <section class="panel conditions-panel" aria-labelledby="conditions-title">
+        <header class="panel-head">
+          <div>
+            <h2 id="conditions-title">シミュレーション条件の変更</h2>
+            <p>すべての変更はCTMと多目的最適化へ即座に再計算反映されます</p>
+          </div>
+          <button class="button" id="reset-defaults" type="button">標準値に戻す</button>
+        </header>
+        <div class="tab-bar" role="tablist" aria-label="設定カテゴリ">
+          <button type="button" role="tab" id="tab-crowd" aria-selected="true" aria-controls="panel-crowd">来場者・行動・シード</button>
+          <button type="button" role="tab" id="tab-roads" aria-selected="false" aria-controls="panel-roads">道路幅・通行可否</button>
+          <button type="button" role="tab" id="tab-transit" aria-selected="false" aria-controls="panel-transit">駅・バス輸送能力</button>
+        </div>
+
+        <div id="panel-crowd" class="tab-panel" role="tabpanel" aria-labelledby="tab-crowd">
+          <div class="field-grid">
+            <div class="field">
+              <label for="input-total-people">来場者総数（エリア配分）<output id="val-total-people"></output></label>
+              <input id="input-total-people" type="range" min="15000" max="90000" step="1000">
+            </div>
+            <div class="field">
+              <label for="input-v0">平常時歩行速度 v0 <output id="val-v0"></output></label>
+              <input id="input-v0" type="range" min="0.90" max="1.75" step="0.02">
+            </div>
+            <div class="field">
+              <label for="input-dep-mean">帰宅開始 平均遅れ <output id="val-dep-mean"></output></label>
+              <input id="input-dep-mean" type="range" min="2" max="30" step="1">
+            </div>
+            <div class="field">
+              <label for="input-dep-spread">帰宅開始 ばらつき(SD) <output id="val-dep-spread"></output></label>
+              <input id="input-dep-spread" type="range" min="2" max="25" step="1">
+            </div>
+            <div class="field">
+              <label for="input-compliance">誘導指示への従属率 <output id="val-compliance"></output></label>
+              <input id="input-compliance" type="range" min="10" max="100" step="5">
+            </div>
+            <div class="field">
+              <label for="input-mode-accept">目的地変更への承諾率 <output id="val-mode-accept"></output></label>
+              <input id="input-mode-accept" type="range" min="0" max="100" step="5">
+            </div>
+          </div>
+          <fieldset class="zone-fieldset">
+            <legend>観覧エリア別人数（変更で総数も更新）</legend>
+            <div id="zone-inputs" class="field-grid compact"></div>
+          </fieldset>
+          <div class="seed-row">
+            <label for="input-seed">乱数シード（再現性）</label>
+            <input id="input-seed" type="number" min="1" max="99999999" step="1">
+            <button class="button" id="apply-seed" type="button">再計算</button>
+          </div>
+        </div>
+
+        <div id="panel-roads" class="tab-panel" role="tabpanel" aria-labelledby="tab-roads" hidden>
+          <div class="quick-links" id="quick-road-buttons"></div>
+          <div class="field-grid">
+            <div class="field">
+              <label for="select-road">対象の道路・橋梁</label>
+              <select id="select-road"></select>
+            </div>
+            <div class="field">
+              <label for="input-road-width">有効幅員 <output id="val-road-width"></output></label>
+              <input id="input-road-width" type="range" min="3" max="20" step="0.5">
+            </div>
+            <div class="field checkbox-field">
+              <label><input id="input-road-closed" type="checkbox">この道路・橋梁を通行止めにする</label>
+            </div>
+          </div>
+          <p id="road-info-note" class="panel-subnote"></p>
+        </div>
+
+        <div id="panel-transit" class="tab-panel" role="tabpanel" aria-labelledby="tab-transit" hidden>
+          <div id="hub-controls" class="hub-control-grid"></div>
+          <div class="field-grid compact" style="margin-top: 10px;">
+            <div class="field">
+              <label for="input-transit-boost">「輸送能力増強」時の増発倍率 <output id="val-transit-boost"></output></label>
+              <input id="input-transit-boost" type="range" min="110" max="180" step="5">
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel sensitivity-panel" aria-labelledby="sensitivity-title">
+        <header class="panel-head">
+          <div>
+            <h2 id="sensitivity-title">感度分析と仮定台帳</h2>
+            <p>不確実性（来場者数・歩行速度・従属率）の複数試行で順位逆転を確認</p>
+          </div>
+          <button class="button primary" id="run-sensitivity" type="button">感度分析を実行 (12試行)</button>
+        </header>
+        <div class="sensitivity-body">
+          <p id="sensitivity-status" class="sensitivity-status" role="status">「感度分析を実行」を押すと、固定シード系列で来場者数±18%・歩行速度±15%・従属率±22ptを変動させて施策の勝率と逆転条件を計算します。</p>
+          <div id="sensitivity-results" class="sensitivity-results" hidden></div>
+        </div>
+        <details class="ledger-details">
+          <summary>仮定台帳の根拠区分（出典あり・合成推定・未確認事項）</summary>
+          <div id="ledger-summary" class="ledger-summary"></div>
+          <p class="ledger-link-row"><a href="ledger.yaml">仮定台帳の原本（ledger.yaml）を参照</a></p>
+        </details>
+      </section>
+    </div>
+
+    <footer class="page-footer">
+      <p>注意：本デモは教育・数理的検討を目的とした合成シミュレーションであり、現実のイベントの安全性や雑踏警備基準を保証するものではありません。</p>
+      <a href="README.md">数理モデル・操作説明書</a>
+    </footer>
+  </main>
+</body>
+</html>

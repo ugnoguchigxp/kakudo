@@ -6,7 +6,7 @@ from pathlib import Path
 
 import yaml
 
-from kakudo.ledger import Reassessment, load_ledger
+from kakudo.ledger import Reassessment, ReassessmentReason, load_ledger
 
 
 def _print_markdown(reassessments: tuple[Reassessment, ...]) -> None:
@@ -19,7 +19,24 @@ def _print_markdown(reassessments: tuple[Reassessment, ...]) -> None:
         print(f"- **{decision.decision_id}**{status} {decision.statement}")
         for reason in decision.reasons:
             path = " → ".join(reason.dependency_path)
-            print(f"  - {path}。{reason.estimate_id} は {reason.replacement_id} で置換済み。")
+            basis_id = reason.estimate_id if isinstance(reason, ReassessmentReason) else reason.fact_id
+            print(f"  - {path}。{basis_id} は {reason.replacement_id} で置換済み。")
+
+
+def _init_operation(args: argparse.Namespace, side: str):
+    from kakudo.mapping.intake import OperationSelector
+
+    operation = getattr(args, f"{side}_operation")
+    status = getattr(args, f"{side}_status")
+    media_type = getattr(args, f"{side}_media_type")
+    if operation is None:
+        if status is not None or media_type is not None:
+            raise ValueError(f"--{side}-status and --{side}-media-type require --{side}-operation")
+        return None
+    method, path, message = operation
+    if message not in {"request", "response"}:
+        raise ValueError(f"--{side}-operation MESSAGE must be request or response")
+    return OperationSelector(method, path, message, status, media_type or "application/json")
 
 
 def main() -> int:
@@ -29,15 +46,19 @@ def main() -> int:
     )
     parser.add_argument("--version", action="version", version=f"%(prog)s {version('kakudo')}")
     commands = parser.add_subparsers(dest="command")
-    init = commands.add_parser("init", help="Prepare a draft design and ledger from local JSON Schemas")
+    init = commands.add_parser("init", help="Prepare a draft design and ledger from local schemas")
     init.add_argument("path", type=Path, help="New directory for the draft files")
-    init.add_argument("--source", required=True, type=Path, help="Source JSON Schema file")
-    init.add_argument("--target", required=True, type=Path, help="Target JSON Schema file")
+    for side in ("source", "target"):
+        init.add_argument(f"--{side}", required=True, type=Path, help=f"{side.capitalize()} schema file")
+        init.add_argument(f"--{side}-operation", nargs=3, metavar=("METHOD", "PATH", "MESSAGE"),
+                          help="Select an OpenAPI operation and its request or response")
+        init.add_argument(f"--{side}-status", help="HTTP status for the selected response")
+        init.add_argument(f"--{side}-media-type", help="OpenAPI content type (default: application/json)")
     ledger_parser = commands.add_parser("ledger", help="Work with an assumption ledger")
     ledger_commands = ledger_parser.add_subparsers(dest="action", required=True)
     validate = ledger_commands.add_parser("validate", help="Validate the ledger and its references")
     validate.add_argument("path", type=Path, help="Assumption ledger YAML file")
-    reassess = ledger_commands.add_parser("reassess", help="List decisions affected by replaced estimates")
+    reassess = ledger_commands.add_parser("reassess", help="List decisions affected by replaced facts or estimates")
     reassess.add_argument("path", type=Path, help="Assumption ledger YAML file")
     reassess.add_argument("--format", choices=("markdown", "json"), default="markdown", help="Output format")
     design = commands.add_parser("design", help="Check and solve a connection design")
@@ -46,6 +67,10 @@ def main() -> int:
     design.add_argument("--format", choices=("markdown", "json"), default="markdown", help="Output format")
     design.add_argument("--compare", action="store_true", help="Compare disputed mappings and estimate ranges")
     design.add_argument("--suggest", action="store_true", help="Suggest reference mappings using locally cached ruri models")
+    optimization = commands.add_parser("test-optimization", help="Generate and compare test execution plans")
+    from kakudo.test_optimization.cli import configure, run
+
+    configure(optimization)
     args = parser.parse_args()
 
     if args.command is None:
@@ -53,10 +78,13 @@ def main() -> int:
         return 0
 
     try:
+        if args.command == "test-optimization":
+            return run(args)
         if args.command == "init":
             from kakudo.design_init import initialize_design
 
-            initialize_design(args.path, args.source, args.target)
+            initialize_design(args.path, args.source, args.target,
+                              source_operation=_init_operation(args, "source"), target_operation=_init_operation(args, "target"))
             print(f"{args.path / 'design.json'} と {args.path / 'ledger.yaml'} を作成しました。")
             return 0
         if args.command == "design":

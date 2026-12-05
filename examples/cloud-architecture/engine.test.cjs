@@ -1,0 +1,178 @@
+"use strict"; const assert = require("node:assert/strict"); const fs = require("node:fs"); const E = require("./engine.js");
+const catalog = JSON.parse(fs.readFileSync(__dirname + "/catalog.json", "utf8"));
+const profile = JSON.parse(fs.readFileSync(__dirname + "/profile.json", "utf8"));
+const near = (a, b) => Math.abs(a - b) < 1e-9;
+
+// 読み込み: JSON と平坦YAML
+assert.equal(E.parseProfile(JSON.stringify(profile)).name, profile.name);
+const yaml = "name: 手入力\nruntime: node\nusers: 100\npeakRps: 10\nmonthlyRequests: 1000000\ncpuSecondsPerRequest:\n  low: 0.02\n  base: 0.05\n  high: 0.12\n";
+const yp = E.parseProfile(yaml); assert.equal(yp.users, 100); assert.equal(yp.cpuSecondsPerRequest.base, 0.05);
+
+// CPU換算: D=40*0.05=2, 必要=2/(0.7*1)
+const req = E.requiredVcpu(profile, { targetCpuUtilization: 0.7, perfFactor: 1 });
+assert.ok(near(req.demandVcpu, 2) && near(req.requiredVcpu, 2 / 0.7));
+// メモリ単位: 1GB = 0.9313GiB、往復
+assert.ok(Math.abs(E.gbToGib(1) - 0.9313225746) < 1e-9 && near(E.gibToGb(E.gbToGib(2.5)), 2.5));
+
+// 制約判定
+const lambda = catalog.entries.find(e => e.sku === "lambda-1024");
+assert.equal(E.judgeFitness(lambda, { ...profile, needsResident: true }).status, "NOT_FIT");
+assert.equal(E.judgeFitness(lambda, { ...profile, longestExecutionSec: 1000 }).status, "NOT_FIT");
+const fargate = catalog.entries.find(e => e.sku === "fargate-1-2");
+assert.equal(E.judgeFitness(fargate, { ...profile, containerized: false }).status, "CONDITIONAL");
+const dbEntry = catalog.entries.find(e => e.sku === "rds-pg-small");
+assert.equal(E.judgeFitness(dbEntry, profile).status, "FIT");
+assert.equal(E.judgeFitness(dbEntry, { ...profile, db: { ...profile.db, requiredIops: null, complexity: "unknown" } }).status, "UNKNOWN");
+assert.equal(E.judgeFitness(dbEntry, { ...profile, db: { ...profile.db, engine: "mysql" } }).status, "NOT_FIT");
+
+// 需要充足率: 供給試行を手計算（cpu上限=1*1*0.7=0.7vCPU, mem=2GiB）
+const trials = [
+  { cpuVcpu: 0.5, memFixedGB: 0.4, memConcurrentGB: 0.5, dbQps: 1, elapsedSec: 0.2, cpuSec: 0.05, memPerInvocationGB: 0.02 },
+  { cpuVcpu: 0.9, memFixedGB: 0.4, memConcurrentGB: 0.5, dbQps: 1, elapsedSec: 0.2, cpuSec: 0.05, memPerInvocationGB: 0.02 },
+  { cpuVcpu: 0.5, memFixedGB: 0.4, memConcurrentGB: 5, dbQps: 1, elapsedSec: 0.2, cpuSec: 0.05, memPerInvocationGB: 0.02 },
+  { cpuVcpu: 0.5, memFixedGB: 0.4, memConcurrentGB: 0.5, dbQps: 1, elapsedSec: 0.2, cpuSec: 0.05, memPerInvocationGB: 0.02 },
+];
+const sat = E.satisfaction(trials, fargate, 1, { targetCpuUtilization: 0.7 });
+assert.equal(sat.rate, 0.5); assert.equal(sat.cpuRate, 0.75); assert.equal(sat.memoryRate, 0.75); // 個別Pでなく同時充足
+const dbDemand = [trials[0], { ...trials[0], dbQps: 5 }];
+assert.equal(E.satisfaction(dbDemand, fargate, 1, { database: { status: "FIT", maxQps: 2 } }).rate, 0.5);
+assert.equal(E.satisfaction(dbDemand, fargate, 1, { database: { status: "UNKNOWN" } }).rate, null);
+
+// 相関保持: 提供試行はそのまま使われ、再現性がある
+const t1 = E.generateTrials(profile, 500, 42), t2 = E.generateTrials(profile, 500, 42);
+assert.deepEqual(t1, t2);
+const supplied = E.generateTrials({ ...profile, trials }, 999, 1); assert.equal(supplied.length, 4);
+const xs = t1.map(t => t.cpuSec), ys = t1.map(t => t.dbQps);
+const mx = xs.reduce((a, b) => a + b, 0) / xs.length, my = ys.reduce((a, b) => a + b, 0) / ys.length;
+const corr = xs.reduce((s, x, i) => s + (x - mx) * (ys[i] - my), 0) / Math.sqrt(xs.reduce((s, x) => s + (x - mx) ** 2, 0) * ys.reduce((s, y) => s + (y - my) ** 2, 0));
+assert.ok(corr > 0.9, `dbQpsはCPU試行と連動するはず: ${corr}`);
+
+// 費用: 固定費 EC2 0.09*730、従量費 Lambda は経過時間で課金（CPU時間と分離）
+const ec2 = catalog.entries.find(e => e.sku === "m7g.large");
+assert.ok(near(E.computeCost(ec2, profile, 2).compute, 0.09 * 730 * 2));
+const lamCost = E.computeCost(lambda, profile, 1).compute;
+assert.ok(near(lamCost, 20000000 * (0.2 * 1 * 0.0000166667 + 0.20 / 1e6)));
+
+// 価格不明: 0円とみなさず未算出・順位付け除外
+const mini = { entries: [
+  { provider: "AWS", service: "EC2", sku: "unknown-price", kind: "vm", region: "ap-northeast-1", vcpu: 64, memoryGB: 128, resident: true, persistentLocal: true, scaling: "fixed", minReplicas: 1, maxReplicas: 2, billing: "perHour", price: { amount: null, unit: "USD/hour", status: "unknown", source: null, checkedOn: null }, perfFactor: 1 },
+  { provider: "AWS", service: "RDS", sku: "db1", kind: "db", engine: "postgres", region: "ap-northeast-1", vcpu: 2, memoryGB: 4, storageGB: 100, maxConnections: 500, iops: 3000, price: { amount: 0.06, unit: "USD/hour", status: "synthetic", source: "synthetic", checkedOn: "2026-12-05" } },
+  { provider: "AWS", service: "S3", sku: "s3", kind: "storage", region: "ap-northeast-1", price: { amount: 0.025, unit: "USD/GB-month", status: "synthetic", source: "synthetic", checkedOn: "2026-12-05" } },
+], sharedCosts: catalog.sharedCosts };
+const evUnknown = E.evaluateCandidates(profile, mini, { trialCount: 200, seed: 7 });
+assert.ok(evUnknown.candidates.every(c => c.monthlyCost === null && c.incomplete));
+assert.equal(E.selectForTarget(evUnknown.candidates, 0.5), null);
+
+// 小規模候補集合での最小費用選定・利用者増での変化
+const ev = E.evaluateCandidates(profile, catalog, { trialCount: 2000, seed: 42 });
+const best80 = E.selectForTarget(ev.candidates, 0.8);
+assert.ok(best80 && best80.satisfaction.rate >= 0.8);
+const feasible = ev.candidates.filter(c => c.fitness !== "NOT_FIT" && !c.incomplete && c.satisfaction.rate >= 0.8);
+assert.equal(best80.monthlyCost, Math.min(...feasible.map(c => c.monthlyCost)));
+const oversized = { ...profile, db: { ...profile.db, qpsAtPeak: 1_000_000, dataGB: 1_000_000 } };
+assert.equal(E.selectForTarget(E.evaluateCandidates(oversized, catalog).candidates, 0.8), null);
+const unknownDatabase = { ...profile, db: { ...profile.db, requiredIops: null } };
+const withheld = E.evaluateCandidates(unknownDatabase, catalog).candidates;
+assert.equal(E.selectForTarget(withheld, 0.8), null);
+assert.ok(withheld.some(c => c.dbStatus === "UNKNOWN" && c.satisfaction.rate === null && c.satisfaction.computeRate > 0));
+assert.equal(E.evaluateCandidates({ name: "empty", estimate_status: "analysis_only" }, catalog).candidates.length, 0);
+const doubledTrials = E.generateTrials(E.scaleProfile({ ...profile, trials: t1 }, { userFactor: 2 }));
+assert.equal(doubledTrials.length, t1.length);
+assert.ok(doubledTrials.every((item, i) => item.cpuVcpu === t1[i].cpuVcpu * 2 &&
+  item.dbQps === t1[i].dbQps * 2 && item.memFixedGB === t1[i].memFixedGB && item.elapsedSec === t1[i].elapsedSec));
+const presets = E.presets(ev.candidates); assert.deepEqual(presets.map(p => p.target), [0.5, 0.8, 0.9]);
+const evBig = E.evaluateCandidates(E.scaleProfile(profile, { userFactor: 8 }), catalog, { trialCount: 2000, seed: 42 });
+const bestBig = E.selectForTarget(evBig.candidates, 0.8);
+assert.ok(!bestBig || bestBig.monthlyCost >= best80.monthlyCost || bestBig.replicas >= best80.replicas, "利用者増で費用か台数が増えるはず");
+// 基礎メモリは利用者倍率で増えない
+const scaled = E.scaleProfile(profile, { userFactor: 4 }); assert.equal(scaled.memory.baseGB, profile.memory.baseGB); assert.equal(scaled.peakRps, profile.peakRps * 4);
+
+// 適合構成なし
+const evGpu = E.evaluateCandidates({ ...profile, needsGpu: true }, catalog, { trialCount: 200, seed: 1 });
+assert.equal(E.selectForTarget(evGpu.candidates, 0.5), null);
+assert.equal(E.presets(evGpu.candidates)[1].candidate, null);
+
+// ヒートマップ
+const map = E.heatmap(profile, catalog, { trialCount: 500, seed: 42, userFactors: [0.5, 1], cpuFactors: [1, 2] });
+assert.equal(map.cells.length, 4); assert.ok(map.cells.every(c => c.family));
+const workerCatalog = { ...mini, entries: [fargate, { ...dbEntry, maxQps: 10 }, mini.entries[2]] };
+const workerProfile = { ...profile, monthlyRequests: 0, peakRps: 0, db: { ...profile.db, qpsAtPeak: 9 },
+  trials: [{ ...trials[0], cpuVcpu: 3, dbQps: 9, independent: { cpuVcpu: 3, memConcurrentGB: 0.5, dbQps: 9, operationsPerDay: 50 } }] };
+const workerMap = E.heatmap(workerProfile, workerCatalog, { userFactors: [1, 8], cpuFactors: [1] });
+assert.deepEqual(workerMap.cells.map(cell => [cell.replicas, cell.satisfaction]), [[5, 1], [5, 1]]);
+const sqliteCatalog = { ...mini, entries: [{ ...ec2, vcpu: 8, localDbQps: 10, localIops: 2000 }, mini.entries[2]] };
+const sqlite = { ...workerProfile, db: { ...workerProfile.db, mode: "embedded", engine: "sqlite", dataGB: 1 } };
+const sqliteCandidates = E.evaluateCandidates(sqlite, sqliteCatalog).candidates;
+assert.ok(sqliteCandidates.some(candidate => candidate.replicas === 1 && candidate.dbStatus === "FIT"));
+assert.ok(sqliteCandidates.some(candidate => candidate.replicas > 1 && candidate.dbStatus === "UNKNOWN"));
+const measuredStorage = { label: "data disk 32 GiB", capacityGiB: 32, instanceIops: 1000, volumeIops: 600,
+  instanceMiBPerSecond: 40, volumeMiBPerSecond: 25, monthlyAmount: 3 };
+const capacityRow = { provider: ec2.provider, service: ec2.service, sku: ec2.sku, region: ec2.region, embeddedStorage: measuredStorage };
+const supplementalCatalog = E.applyPriceTable(sqliteCatalog, { entries: [capacityRow] });
+assert.equal(supplementalCatalog.applied, 0);
+assert.equal(supplementalCatalog.storageApplied, 1);
+assert.deepEqual(supplementalCatalog.catalog.entries[0].price, sqliteCatalog.entries[0].price);
+assert.throws(() => E.applyPriceTable(sqliteCatalog, { entries: [{ ...capacityRow, embeddedStorage: { ...measuredStorage, instanceIops: -1 } }] }));
+const measuredProfile = { ...sqlite, db: { ...sqlite.db, requiredIops: 500, requiredMiBPerSecond: 10,
+  ioUnitsPerStatement: 20, referenceQps: 11 } };
+const measuredCandidates = E.evaluateCandidates(measuredProfile, supplementalCatalog.catalog).candidates;
+const measuredBest = E.selectForTarget(measuredCandidates, 0.8);
+assert.equal(measuredBest.fitness, "CONDITIONAL");
+assert.equal(measuredBest.dbStatus, "CONDITIONAL");
+assert.equal(measuredBest.satisfaction.rate, 1);
+assert.equal(measuredBest.items.storage, 3);
+assert.equal(measuredBest.dbSku, measuredStorage.label);
+assert.match(measuredBest.fitnessReasons.join(" "), /11\.00 QPS/);
+const estimateOnlyProfile = { ...sqlite, db: { ...sqlite.db, qpsAtPeak: 25, requiredIops: 500, requiredMiBPerSecond: 10,
+  ioUnitsPerStatement: 20, capacityBasis: "disk-io-estimate" } };
+const estimatedBest = E.selectForTarget(E.evaluateCandidates(estimateOnlyProfile, supplementalCatalog.catalog).candidates, 0.8);
+assert.equal(estimatedBest.fitness, "CONDITIONAL");
+assert.match(estimatedBest.fitnessReasons.join(" "), /30\.00 QPSまでを暫定評価（4 KiB換算のI\/O仮定/);
+const excessiveQps = { ...estimateOnlyProfile, db: { ...estimateOnlyProfile.db, qpsAtPeak: 31 } };
+assert.equal(E.selectForTarget(E.evaluateCandidates(excessiveQps, supplementalCatalog.catalog).candidates, 0.8), null);
+const inadequate = { ...measuredProfile, db: { ...measuredProfile.db, requiredIops: 601 } };
+assert.equal(E.selectForTarget(E.evaluateCandidates(inadequate, supplementalCatalog.catalog).candidates, 0.8), null);
+const slowStorage = { ...measuredProfile, db: { ...measuredProfile.db, requiredMiBPerSecond: 26 } };
+assert.equal(E.selectForTarget(E.evaluateCandidates(slowStorage, supplementalCatalog.catalog).candidates, 0.8), null);
+const multiAz = E.evaluateCandidates(measuredProfile, supplementalCatalog.catalog, { dr: "multiaz" }).candidates;
+assert.equal(E.selectForTarget(multiAz, 0.8), null);
+
+// 再現性: 同一入力で同一候補
+const ev2 = E.evaluateCandidates(profile, catalog, { trialCount: 2000, seed: 42 });
+assert.deepEqual(ev.candidates.map(c => [c.sku, c.replicas, c.satisfaction.rate, c.monthlyCost]), ev2.candidates.map(c => [c.sku, c.replicas, c.satisfaction.rate, c.monthlyCost]));
+console.log("cloud-architecture engine: all ok", { best80: `${best80.provider}/${best80.sku}x${best80.replicas} $${best80.monthlyCost.toFixed(2)} sat=${best80.satisfaction.rate.toFixed(3)}`, candidates: ev.candidates.length, corr: corr.toFixed(3) });
+
+// --- 拡張: 可用性・DR・K8s・価格表・サービス切替 ---
+const av1 = E.availabilityOf({ kind: "vm" }, 1, "single"); const av3 = E.availabilityOf({ kind: "vm" }, 3, "multiaz");
+assert.ok(av3.availability > av1.availability && av3.downtimeMinPerMonth < av1.downtimeMinPerMonth);
+assert.equal(E.replicasForAvailability({ kind: "vm" }, 0.9999, "single"), null); // 単一AZ上限で99.99%は届かない
+assert.ok(E.replicasForAvailability({ kind: "vm" }, 0.999, "multiaz") >= 2);
+assert.ok(E.availabilityOf({ kind: "vm" }, 2, "multiregion").availability >= E.availabilityOf({ kind: "vm" }, 2, "multiaz").availability);
+// 可用性目標を満たす候補だけが選定される
+const evAvail = E.evaluateCandidates(profile, catalog, { trialCount: 500, seed: 3, availabilityTarget: 0.999, dr: "multiaz" });
+const selAvail = E.selectForTarget(evAvail.candidates, 0.5, { availabilityTarget: 0.999 });
+assert.ok(selAvail && selAvail.availability.availability >= 0.999);
+assert.ok(evAvail.candidates.filter(c => c.kind === "vm").every(c => Number(c.replicas) >= 2)); // マルチAZは最低2台
+// DRでDB費用が増える（マルチAZ dbFactor=2）
+const evSingle = E.evaluateCandidates(profile, catalog, { trialCount: 200, seed: 3, dr: "single" });
+const fSingle = evSingle.candidates.find(c => c.sku === "fargate-1-2" && c.replicas === evSingle.candidates.find(x => x.sku === "fargate-1-2").replicas);
+const fAz = evAvail.candidates.find(c => c.sku === "fargate-1-2");
+assert.ok(fAz && fSingle && fAz.items.database > fSingle.items.database);
+// K8sノード配置: 需要に対して3ノード以上、予約を差し引く
+const eks = catalog.entries.find(e => e.kind === "k8s" && e.provider === "AWS");
+const kn = E.k8sNodes(eks, profile, { dr: "multiaz" }); assert.ok(kn.nodes >= 3 && kn.usableCpuPerNode < eks.vcpu);
+const evK = E.evaluateCandidates(profile, catalog, { trialCount: 200, seed: 3, services: ["EKS"], dr: "multiaz" });
+assert.ok(evK.candidates.length >= 1 && evK.candidates.every(c => c.kind === "k8s" && c.k8s && Number(c.replicas) >= 3));
+// サービス切替: Lambdaだけに絞る
+const evFn = E.evaluateCandidates(profile, catalog, { trialCount: 200, seed: 3, services: ["Lambda"] });
+assert.ok(evFn.candidates.length >= 1 && evFn.candidates.every(c => c.service === "Lambda"));
+// 価格表: 一致SKUだけ official-import、未一致は合成のまま、見積に反映
+const priceTable = JSON.parse(fs.readFileSync(__dirname + "/price-table.sample.json", "utf8"));
+const applied = E.applyPriceTable(catalog, priceTable);
+assert.equal(applied.applied, 4); assert.deepEqual(applied.unmatched, []);
+const imp = applied.catalog.entries.find(e => e.sku === "fargate-1-2");
+assert.equal(imp.price.status, "official-import"); assert.equal(imp.price.source.includes("サンプル"), true);
+assert.equal(applied.catalog.entries.find(e => e.sku === "m7g.xlarge").price.status, "synthetic");
+const evImp = E.evaluateCandidates(profile, applied.catalog, { trialCount: 200, seed: 3, services: ["ECS on Fargate"] });
+assert.ok(evImp.candidates.filter(c => c.sku === "fargate-1-2").every(c => c.priceStatus === "official-import")); assert.ok(evImp.candidates.filter(c => c.sku !== "fargate-1-2").every(c => c.priceStatus === "synthetic"));
+console.log("cloud-architecture extensions: all ok", { k8sNodes: kn.nodes, appliedPrices: applied.applied });

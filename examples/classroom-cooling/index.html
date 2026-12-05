@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="教室の予冷と通常運転を、授業中の室温、最大電力、総消費電力量で比較します。">
   <title>教室の冷房、いつ動かす？ | Kakudo</title>
+  <link rel="stylesheet" href="../shared/demo-layout.css">
   <link rel="stylesheet" href="styles.css">
-  <link rel="stylesheet" href="../shared/demo-navigation.css">
   <script defer src="../shared/demo-navigation.js"></script>
   <script defer src="../shared/calculation-help.js"></script>
   <script defer src="presets.js"></script>
@@ -14,93 +14,77 @@
   <script defer src="app.js"></script>
 </head>
 <body>
-  <header class="masthead">
-    <div class="shell masthead-inner demo-header">
-      <div class="demo-header-group">
-        <div class="wordmark"><span class="mark" aria-hidden="true"></span>Kakudo</div>
-        <details class="demo-nav">
-          <summary aria-label="画面切り替え（現在は教室の冷房）">教室の冷房</summary>
-          <nav aria-label="画面切り替え">
-            <a href="../waste-collection/index.html">ごみ収集</a>
-            <a href="../container-shipping/index.html">コンテナ最適化</a>
-            <span aria-current="page">教室の冷房</span>
-          </nav>
-        </details>
-      </div>
-      <p class="header-note">架空の教室1室 · 15分刻み</p>
+  <header class="demo-header">
+    <div class="demo-shell demo-header-inner">
+      <span class="demo-brand">Kakudo</span>
+      <calculation-help>
+        <template>
+          <p id="help-summary">教室の熱収支から1日分の室温を計算します。朝の冷房が午後の室温に与える影響を自動微分で求め、授業中の室温を保てる冷房スケジュールを探します。</p>
+          <div class="method-grid">
+            <section class="method">
+              <p class="stage">室温の計算</p>
+              <h3>空気と壁・床・家具の熱収支</h3>
+              <dl>
+                <dt>入力</dt>
+                <dd>外気温、日射、授業中の在室者からの熱、冷房の消費電力。教室の空気と壁・床・家具は、それぞれ別の温度を持ちます。</dd>
+                <dt>計算</dt>
+                <dd>外気と空気、空気と壁・床・家具の間を、温度差に応じて熱が移動します。冷房1 kWにつき3 kWの熱を取り除く設定で、各15分区間の熱収支を解きます。</dd>
+                <dt>予冷の作用</dt>
+                <dd>朝に冷房を動かしておくと、空気よりゆっくり温度が変わる壁や家具にも冷却の影響が残ります。</dd>
+              </dl>
+            </section>
+            <section class="method">
+              <p class="stage">基準となる運転</p>
+              <h3>授業中の温度制御</h3>
+              <dl>
+                <dt>計算</dt>
+                <dd>授業の開始から終了まで、現在の室温とその区間の入熱をもとに、次の15分で目標の25.5 ℃に近づける冷房出力を求めます。</dd>
+                <dt>上限</dt>
+                <dd>冷房機は最大4 kWです。13:00〜16:00は、通常運転と最適化運転の両方に同じ電力上限を適用します。</dd>
+              </dl>
+            </section>
+            <section class="method">
+              <p class="stage">自動微分と制約付き最適化</p>
+              <h3>PyTorch と SLSQP</h3>
+              <dl>
+                <dt>自動微分</dt>
+                <dd>15分ごとの冷房電力を変数にします。<code>torch.autograd</code> で、ある時刻の出力を変えると、その後の各時刻の室温がどれだけ変わるかを計算します。</dd>
+                <dt>使い方</dt>
+                <dd>この勾配を使って、SLSQPが授業開始の最大2時間前から出力を決めます。室温を24〜27 ℃に収められる場合に午後ピークを最小化し、そのピークを保てる範囲で1日の電力量を最小化します。</dd>
+                <dt>室温条件を満たせない場合</dt>
+                <dd>定格と午後上限の範囲で、室温が設定範囲を外れる最大幅を最小にした参考案を表示します。</dd>
+              </dl>
+            </section>
+            <section class="method">
+              <p class="stage">結果の読み方</p>
+              <h3>ピークと電力量の比較</h3>
+              <dl>
+                <dt>最大電力</dt>
+                <dd>15分区間の消費電力の最大値を、午後と1日全体の両方で確認できます。</dd>
+                <dt>総消費電力量</dt>
+                <dd>各区間の冷房電力（kW）に0.25時間を掛けて合計します。予冷で午後のピークが下がり、1日の電力量が増える場合もあります。</dd>
+                <dt>範囲外の時間</dt>
+                <dd>授業中の15分区間の始点か終点の室温が範囲外なら、その区間の15分を数えます。</dd>
+              </dl>
+            </section>
+          </div>
+          <p class="scope">ブラウザで選べる条件は事前計算済みです。任意条件の計算方法とモデル定数は <a href="README.md">操作方法と試算の前提</a> に記載しています。</p>
+          <p class="scope"><a href="https://www1.eere.energy.gov/buildings/pdfs/75478.pdf#page=24">米国エネルギー省の建物負荷調整資料</a> · <a href="https://docs.pytorch.org/tutorials/beginner/basics/autogradqs_tutorial">PyTorchの自動微分</a></p>
+        </template>
+      </calculation-help>
+      <details class="demo-nav" data-demo="classroom-cooling">
+        <summary>デモ一覧</summary>
+        <nav aria-label="デモ一覧">
+          <p>デモ一覧を読み込めない場合は、ファイル一式を確認して開き直してください。</p>
+        </nav>
+      </details>
     </div>
   </header>
 
-  <main class="shell">
-    <div class="intro">
-      <div class="headline-title">
-        <h1>教室の冷房、<wbr>いつ動かす？</h1>
-        <calculation-help>
-          <template>
-            <style>
-              .help-trigger {
-                display: inline-flex; gap: 7px; width: auto; height: 40px; padding: 0 11px;
-                border: 1px solid var(--help-rule); background: #fff; color: var(--ink);
-                font-size: .87rem; font-weight: 700; white-space: nowrap;
-              }
-              .help-trigger::before { content: "計算方法"; }
-              .help-trigger span { width: 18px; height: 18px; font-size: .8rem; }
-            </style>
-            <p id="help-summary">教室の熱収支から1日分の室温を計算します。朝の冷房が午後の室温に与える影響を自動微分で求め、授業中の室温を保てる冷房スケジュールを探します。</p>
-            <div class="method-grid">
-              <section class="method">
-                <p class="stage">室温の計算</p>
-                <h3>空気と壁・床・家具の熱収支</h3>
-                <dl>
-                  <dt>入力</dt>
-                  <dd>外気温、日射、授業中の在室者からの熱、冷房の消費電力。教室の空気と壁・床・家具は、それぞれ別の温度を持ちます。</dd>
-                  <dt>計算</dt>
-                  <dd>外気と空気、空気と壁・床・家具の間を、温度差に応じて熱が移動します。冷房1 kWにつき3 kWの熱を取り除く設定で、各15分区間の熱収支を解きます。</dd>
-                  <dt>予冷の作用</dt>
-                  <dd>朝に冷房を動かしておくと、空気よりゆっくり温度が変わる壁や家具にも冷却の影響が残ります。</dd>
-                </dl>
-              </section>
-              <section class="method">
-                <p class="stage">基準となる運転</p>
-                <h3>授業中の温度制御</h3>
-                <dl>
-                  <dt>計算</dt>
-                  <dd>授業の開始から終了まで、現在の室温とその区間の入熱をもとに、次の15分で目標の25.5 ℃に近づける冷房出力を求めます。</dd>
-                  <dt>上限</dt>
-                  <dd>冷房機は最大4 kWです。13:00〜16:00は、通常運転と最適化運転の両方に同じ電力上限を適用します。</dd>
-                </dl>
-              </section>
-              <section class="method">
-                <p class="stage">自動微分と制約付き最適化</p>
-                <h3>PyTorch と SLSQP</h3>
-                <dl>
-                  <dt>自動微分</dt>
-                  <dd>15分ごとの冷房電力を変数にします。<code>torch.autograd</code> で、ある時刻の出力を変えると、その後の各時刻の室温がどれだけ変わるかを計算します。</dd>
-                  <dt>使い方</dt>
-                  <dd>この勾配を使って、SLSQPが授業開始の最大2時間前から出力を決めます。室温を24〜27 ℃に収められる場合に午後ピークを最小化し、そのピークを保てる範囲で1日の電力量を最小化します。</dd>
-                  <dt>室温条件を満たせない場合</dt>
-                  <dd>定格と午後上限の範囲で、室温が設定範囲を外れる最大幅を最小にした参考案を表示します。</dd>
-                </dl>
-              </section>
-              <section class="method">
-                <p class="stage">結果の読み方</p>
-                <h3>ピークと電力量の比較</h3>
-                <dl>
-                  <dt>最大電力</dt>
-                  <dd>15分区間の消費電力の最大値を、午後と1日全体の両方で確認できます。</dd>
-                  <dt>総消費電力量</dt>
-                  <dd>各区間の冷房電力（kW）に0.25時間を掛けて合計します。予冷で午後のピークが下がり、1日の電力量が増える場合もあります。</dd>
-                  <dt>範囲外の時間</dt>
-                  <dd>授業中の15分区間の始点か終点の室温が範囲外なら、その区間の15分を数えます。</dd>
-                </dl>
-              </section>
-            </div>
-            <p class="scope">ブラウザで選べる条件は事前計算済みです。任意条件の計算方法とモデル定数は <a href="README.md">操作方法と試算の前提</a> に記載しています。</p>
-            <p class="scope"><a href="https://www1.eere.energy.gov/buildings/pdfs/75478.pdf#page=24">米国エネルギー省の建物負荷調整資料</a> · <a href="https://docs.pytorch.org/tutorials/beginner/basics/autogradqs_tutorial">PyTorchの自動微分</a></p>
-          </template>
-        </calculation-help>
-      </div>
-      <p>授業中の室温を保ちながら、午後に使う冷房の電力を朝に移せるか試算します。</p>
+  <main class="demo-shell">
+    <div class="demo-intro">
+      <h1 class="demo-title">教室の冷房、<wbr>いつ動かす？</h1>
+      <p class="demo-description">架空の教室を15分刻みで計算し、授業中の室温を保ちながら午後の冷房電力を朝に移せるか試算します。</p>
     </div>
 
     <noscript><p class="message" data-tone="warning">比較画面を使うには JavaScript を有効にしてください。</p></noscript>

@@ -1,0 +1,375 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="樹脂製造（3Dプリンター工場）における材料歩留まり、バッチサイズ、非対称色切替順序、パージ有効活用、再生材混合、実測校正を最適化するシミュレーター。">
+  <title>樹脂製造の材料歩留まり・生産計画最適化 | Kakudo</title>
+  <link rel="stylesheet" href="../shared/demo-layout.css">
+  <link rel="stylesheet" href="styles.css">
+  <script defer src="../shared/demo-navigation.js"></script>
+  <script defer src="../shared/calculation-help.js"></script>
+  <script defer src="ledger-data.js"></script>
+  <script defer src="schema.js"></script>
+  <script defer src="material-balance.js"></script>
+  <script defer src="batch-optimizer.js"></script>
+  <script defer src="sequence-optimizer.js"></script>
+  <script defer src="purge-allocator.js"></script>
+  <script defer src="recycling-blend.js"></script>
+  <script defer src="spool-allocator.js"></script>
+  <script defer src="planner.js"></script>
+  <script defer src="calibration.js"></script>
+  <script defer src="scenarios.js"></script>
+  <script defer src="charts.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <header class="demo-header">
+    <div class="demo-shell demo-header-inner">
+      <span class="demo-brand">Kakudo</span>
+      <calculation-help>
+        <template>
+          <p id="help-summary">「同じ量の原材料から、どれだけ多くの良品を製造できるか」を中心問いとし、質量保存則・確率的バッチ失敗・非対称切替行列・最小費用流・再生品質劣化を統合して最適化します。</p>
+          <div class="method-grid">
+            <section class="method">
+              <h3>1. 材料収支と質量保存</h3>
+              <p>外部投入＝良品＋使用可能余剰在庫＋最終廃棄を厳密に検証します。工場内の再生循環を新規投入へ二重計上せず、余剰スプールや再生バッファ在庫を廃棄量に含めません。</p>
+            </section>
+            <section class="method">
+              <h3>2. バッチ・切替・パージ・再生</h3>
+              <p>バッチサイズと失敗モデルによるモンテカルロ期待値、Held-Karp動的計画法による非対称色・材質切替最適化、最小費用最大流によるパージ充填転用、7特性制約付き再生配合を同時評価します。</p>
+            </section>
+          </div>
+          <p class="scope"><a href="#assumptions">仮定台帳（ledger.yaml）と適用条件を確認</a> · <a href="README.md">数理モデル詳細 (README)</a></p>
+        </template>
+      </calculation-help>
+      <details class="demo-nav" data-demo="polymer-yield">
+        <summary>デモ一覧</summary>
+        <nav aria-label="デモ一覧">
+          <p>デモ一覧を読み込めない場合は、ファイル一式を確認して開き直してください。</p>
+        </nav>
+      </details>
+    </div>
+  </header>
+
+  <main class="demo-shell">
+    <noscript><p>このデモを操作するには、JavaScriptを有効にしてください。</p></noscript>
+
+    <section class="demo-intro" aria-labelledby="page-title">
+      <h1 class="demo-title" id="page-title">樹脂製造の材料歩留まり・生産計画最適化</h1>
+      <p class="demo-description">「同じ量の原材料から、どれだけ多くの良品を製造できるか」を軸に、バッチ集約・非対称パージ順序・パージ充填転用・スプール端材消化・再生材配合・実測校正を検証します。</p>
+      <p class="demo-description demo-note">※ 本デモは教育・生産計画検討用の合成シミュレーションです。実製品の材料適合性・品質保証・機器安全仕様を代替するものではありません。</p>
+    </section>
+
+    <section class="preset-strip" aria-labelledby="preset-title">
+      <div class="strip-head">
+        <h2 id="preset-title">検証シナリオ（8プリセット）</h2>
+        <label class="objective-label">
+          優先目的
+          <select id="priority-select">
+            <option value="balanced">総合バランス</option>
+            <option value="material">新品樹脂削減優先</option>
+            <option value="deadline">納期遵守優先</option>
+            <option value="risk">失敗リスク最小優先</option>
+          </select>
+        </label>
+      </div>
+      <div id="presets" class="preset-buttons" role="group" aria-labelledby="preset-title"></div>
+      <p id="preset-description" class="hint"></p>
+    </section>
+
+    <div id="plan-alert" class="sim-alert" role="status" hidden></div>
+
+    <section class="kpi-grid" aria-label="主要評価指標">
+      <article class="kpi-card highlight">
+        <span class="kpi-label">新品1kgあたりの良品生産数</span>
+        <strong class="kpi-value" id="kpi-parts-per-kg">—</strong>
+        <span class="kpi-sub" id="kpi-parts-per-kg-base">従来比 —</span>
+      </article>
+      <article class="kpi-card">
+        <span class="kpi-label">正味材料歩留まり</span>
+        <strong class="kpi-value" id="kpi-yield">—</strong>
+        <span class="kpi-sub">良品 / (良品 + 最終廃棄)</span>
+      </article>
+      <article class="kpi-card">
+        <span class="kpi-label">新品樹脂消費量</span>
+        <strong class="kpi-value" id="kpi-virgin">—</strong>
+        <span class="kpi-sub" id="kpi-virgin-saving">削減量 —</span>
+      </article>
+      <article class="kpi-card">
+        <span class="kpi-label">最終廃棄率 / 廃棄量</span>
+        <strong class="kpi-value" id="kpi-waste">—</strong>
+        <span class="kpi-sub" id="kpi-waste-g">余剰在庫は除外</span>
+      </article>
+      <article class="kpi-card">
+        <span class="kpi-label">総生産費用</span>
+        <strong class="kpi-value" id="kpi-cost">—</strong>
+        <span class="kpi-sub" id="kpi-cost-sub">材料・設備・電力・作業</span>
+      </article>
+      <article class="kpi-card">
+        <span class="kpi-label">生産完了時間 / 納期遵守</span>
+        <strong class="kpi-value" id="kpi-time">—</strong>
+        <span class="kpi-sub" id="kpi-ontime">遵守率 —</span>
+      </article>
+      <article class="kpi-card">
+        <span class="kpi-label">再生材利用率</span>
+        <strong class="kpi-value" id="kpi-recycled">—</strong>
+        <span class="kpi-sub" id="kpi-conservation">質量保存誤差 0g</span>
+      </article>
+    </section>
+
+    <section class="controls-card" aria-labelledby="controls-title">
+      <div class="strip-head">
+        <h2 id="controls-title">製造条件パラメータ（変更すると全計算・可視化が即時更新）</h2>
+        <button id="export-json" class="demo-button" type="button">計画結果をJSON保存</button>
+      </div>
+      <form id="param-form" class="param-grid">
+        <label class="param-field">
+          製品正味重量 (g)
+          <input id="inp-part-weight" type="number" min="1" max="500" step="1">
+        </label>
+        <label class="param-field">
+          サポート材 (g/個)
+          <input id="inp-support" type="number" min="0" max="200" step="0.5">
+        </label>
+        <label class="param-field">
+          パージ材 (g/バッチ)
+          <input id="inp-purge" type="number" min="0" max="300" step="1">
+        </label>
+        <label class="param-field">
+          必要良品数 (個)
+          <input id="inp-qty" type="number" min="1" max="100" step="1">
+        </label>
+        <label class="param-field">
+          バッチサイズ (個/回)
+          <input id="inp-batch" type="number" min="1" max="20" step="1">
+        </label>
+        <label class="param-field">
+          失敗確率モデル
+          <select id="inp-fail-model"></select>
+        </label>
+        <label class="param-field">
+          基準バッチ失敗率 (%)
+          <input id="inp-fail-rate" type="number" min="0" max="60" step="0.5">
+        </label>
+        <label class="param-field">
+          回収率 (%)
+          <input id="inp-collection" type="number" min="0" max="100" step="1">
+        </label>
+        <label class="param-field">
+          再生材 混合特性モデル
+          <select id="inp-blend-model">
+            <option value="linear">線形混合モデル（初期近似）</option>
+            <option value="piecewise">区分線形モデル（非線形劣化）</option>
+          </select>
+        </label>
+        <label class="param-field">
+          工程方式（拡張構造）
+          <select id="inp-process-type">
+            <option value="fdm">FDM方式 3Dプリンター</option>
+            <option value="sla">光造形 SLA [拡張構造]</option>
+            <option value="injection">射出成形 [拡張構造]</option>
+          </select>
+        </label>
+        <label class="param-field">
+          モンテカルロ乱数シード
+          <input id="inp-seed" type="number" min="1" step="1">
+        </label>
+        <label class="param-field checkbox-field">
+          <input id="inp-advanced-batch" type="checkbox">
+          発展バッチモデル（タワー/残留連動）
+        </label>
+      </form>
+      <div id="process-info" class="process-banner"></div>
+    </section>
+
+    <div id="tabs" class="tablist" role="tablist" aria-label="詳細分析ビュー">
+      <button class="tab-btn" role="tab" id="tab-balance" aria-selected="true" aria-controls="panel-balance">材料収支・フロー</button>
+      <button class="tab-btn" role="tab" id="tab-batch" aria-selected="false" aria-controls="panel-batch">バッチ・失敗リスク</button>
+      <button class="tab-btn" role="tab" id="tab-sequence" aria-selected="false" aria-controls="panel-sequence">色切替・パージ転用</button>
+      <button class="tab-btn" role="tab" id="tab-recycling" aria-selected="false" aria-controls="panel-recycling">スプール・再生材</button>
+      <button class="tab-btn" role="tab" id="tab-schedule" aria-selected="false" aria-controls="panel-schedule">生産計画・パレート</button>
+      <button class="tab-btn" role="tab" id="tab-calibration" aria-selected="false" aria-controls="panel-calibration">実測データ校正</button>
+    </div>
+
+    <section id="panel-balance" class="panel-grid" role="tabpanel" aria-labelledby="tab-balance">
+      <article class="card wide">
+        <div class="card-head">
+          <h2>樹脂材料フロー（サンキーダイアグラム）</h2>
+          <span class="badge" id="sankey-badge">質量保存検証済</span>
+        </div>
+        <canvas id="chart-sankey" width="680" height="310" role="img" aria-label="樹脂の投入・良品・回収・再加工・余剰在庫・最終廃棄の流れを示すサンキー図"></canvas>
+      </article>
+      <article class="card">
+        <h2>工程重量内訳（従来 vs 最適化）</h2>
+        <canvas id="chart-breakdown" width="540" height="260" role="img" aria-label="良品・サポート・パージ・不良・機器残留の重量内訳"></canvas>
+      </article>
+      <article class="card">
+        <h2>施策別の新品樹脂削減ウォーターフォール</h2>
+        <canvas id="chart-waterfall" width="540" height="260" role="img" aria-label="各最適化施策による新品樹脂消費量の段階的削減"></canvas>
+      </article>
+      <article class="card wide">
+        <h2>評価指標の分子・分母とシステム境界</h2>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>指標</th><th class="num">最適化値</th><th>分子 / 分母</th><th>システム境界</th></tr>
+            </thead>
+            <tbody id="kpi-boundary-rows"></tbody>
+          </table>
+        </div>
+      </article>
+    </section>
+
+    <section id="panel-batch" class="panel-grid" role="tabpanel" aria-labelledby="tab-batch" hidden>
+      <article class="card">
+        <h2>バッチサイズ vs 材料消費量</h2>
+        <p class="hint" id="batch-exact-note"></p>
+        <canvas id="chart-batch-material" width="520" height="260" role="img" aria-label="バッチサイズごとの決定論消費量と期待消費量"></canvas>
+      </article>
+      <article class="card">
+        <h2>バッチサイズ vs 失敗確率と単発損失</h2>
+        <p class="hint" id="batch-optima-note"></p>
+        <canvas id="chart-batch-risk" width="520" height="260" role="img" aria-label="バッチサイズに応じたバッチ失敗確率と大規模失敗損失"></canvas>
+      </article>
+      <article class="card">
+        <h2>2D ビルドプレート配置（簡易矩形）</h2>
+        <canvas id="chart-plate" width="280" height="260" role="img" aria-label="プレート上の製品とパージタワーの簡易2次元配置図"></canvas>
+      </article>
+      <article class="card">
+        <h2>バッチ目的関数別比較 (1 / 5 / 10 / 20個)</h2>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>バッチ</th><th class="num">全成功時(g)</th><th class="num">MC期待(g)</th><th class="num">期待費用(円)</th><th class="num">納期遅延率</th><th class="num">最大損失(g)</th></tr>
+            </thead>
+            <tbody id="batch-compare-rows"></tbody>
+          </table>
+        </div>
+      </article>
+    </section>
+
+    <section id="panel-sequence" class="panel-grid" role="tabpanel" aria-labelledby="tab-sequence" hidden>
+      <article class="card">
+        <h2>非対称 色・材質切替パージ行列</h2>
+        <p class="hint">行が切替前・列が切替後。黒→白と白→黒の非対称性を確認できます。</p>
+        <canvas id="chart-heatmap" width="500" height="320" role="img" aria-label="色と材質の非対称切替パージ量ヒートマップ"></canvas>
+      </article>
+      <article class="card">
+        <h2>最適化前後の製造順序比較（5方式）</h2>
+        <div id="sequence-compare-list" class="sequence-cards"></div>
+      </article>
+      <article class="card">
+        <h2>多色製品内の層別材料切替（Z順序厳守）</h2>
+        <p class="hint" id="multicolor-summary"></p>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Z層</th><th>元順序</th><th>層内最適化後順序</th></tr></thead>
+            <tbody id="multicolor-rows"></tbody>
+          </table>
+        </div>
+      </article>
+      <article class="card">
+        <h2>パージ樹脂の既存需要充填転用（最小費用流）</h2>
+        <p class="hint" id="purge-summary"></p>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>排出元</th><th>転用先製品</th><th class="num">転用量(g)</th></tr></thead>
+            <tbody id="purge-alloc-rows"></tbody>
+          </table>
+        </div>
+      </article>
+    </section>
+
+    <section id="panel-recycling" class="panel-grid" role="tabpanel" aria-labelledby="tab-recycling" hidden>
+      <article class="card">
+        <h2>スプール別フィラメント在庫と消化状況</h2>
+        <p class="hint" id="spool-summary"></p>
+        <canvas id="chart-spools" width="540" height="270" role="img" aria-label="各スプールの使用重量と残存在庫"></canvas>
+      </article>
+      <article class="card">
+        <h2>製品別の新品・再生樹脂 配合比率</h2>
+        <p class="hint" id="blend-summary"></p>
+        <canvas id="chart-blend" width="520" height="260" role="img" aria-label="製品別の再生材配合率と制約要因"></canvas>
+      </article>
+      <article class="card">
+        <h2>再生回数（世代）による材料特性変化</h2>
+        <canvas id="chart-degrade" width="520" height="260" role="img" aria-label="再生世代数に応じた引張強さと衝撃強さの劣化曲線"></canvas>
+      </article>
+      <article class="card">
+        <h2>製品ごとの品質制約・再生材可否詳細</h2>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>製品</th><th>再生可否</th><th class="num">配合率</th><th class="num">衝撃強さ</th><th>制約要因</th></tr></thead>
+            <tbody id="blend-detail-rows"></tbody>
+          </table>
+        </div>
+      </article>
+    </section>
+
+    <section id="panel-schedule" class="panel-grid" role="tabpanel" aria-labelledby="tab-schedule" hidden>
+      <article class="card wide">
+        <h2>プリンター別 製造タイムライン</h2>
+        <canvas id="chart-timeline" width="680" height="230" role="img" aria-label="3台のプリンターへのジョブ・段取り割当ガントチャート"></canvas>
+      </article>
+      <article class="card">
+        <h2>材料費 vs 生産時間 パレートフロント</h2>
+        <canvas id="chart-pareto" width="520" height="260" role="img" aria-label="材料費と生産完了時間のパレート最適解"></canvas>
+      </article>
+      <article class="card">
+        <h2>優先方針別の比較（同一需要・同一品質）</h2>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>方針</th><th class="num">新品(g)</th><th class="num">総費用(円)</th><th class="num">時間(分)</th><th class="num">納期遵守</th></tr></thead>
+            <tbody id="objective-compare-rows"></tbody>
+          </table>
+        </div>
+      </article>
+    </section>
+
+    <section id="panel-calibration" class="panel-grid" role="tabpanel" aria-labelledby="tab-calibration" hidden>
+      <article class="card">
+        <h2>実測値 vs スライサー予測値</h2>
+        <p class="hint" id="calibration-summary"></p>
+        <canvas id="chart-calibration" width="520" height="240" role="img" aria-label="実測重量とスライサー推定重量の比較"></canvas>
+      </article>
+      <article class="card">
+        <h2>実測ログの手入力・CSV/JSON インポート</h2>
+        <div class="calibration-actions">
+          <button id="btn-apply-cal" class="demo-button primary" type="button">実測値でモデルを校正</button>
+          <button id="btn-clear-cal" class="demo-button" type="button">スライサー初期値へ戻す</button>
+          <label class="demo-button" for="file-import">CSV/JSON 読込<input id="file-import" type="file" accept=".csv,.json" class="sr-only"></label>
+        </div>
+        <textarea id="import-text" class="import-box" aria-label="CSVまたはJSON形式の実測データ入力欄" placeholder="CSVまたはJSONを貼り付けて「テキストから取込」を押してください"></textarea>
+        <div class="calibration-actions">
+          <button id="btn-parse-text" class="demo-button" type="button">テキストから取込</button>
+        </div>
+      </article>
+      <article class="card wide">
+        <h2>取り込み済み実測ログと再評価が必要な仮定台帳項目</h2>
+        <p class="hint" id="reassessment-summary"></p>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>ID</th><th>機種 / スライサー</th><th>樹脂・色</th><th class="num">予測パージ(g)</th><th class="num">実測パージ(g)</th><th class="num">良品/総数</th><th>測定条件</th></tr></thead>
+            <tbody id="measurement-rows"></tbody>
+          </table>
+        </div>
+      </article>
+    </section>
+
+    <details id="assumptions" class="assumptions-details">
+      <summary>Kakudo 仮定台帳・適用条件・参考資料（クリックで展開）</summary>
+      <p class="hint" style="margin-top:8px">
+        台帳ファイル: <a href="ledger.yaml">ledger.yaml</a> ・ 解説ドキュメント: <a href="README.md">README.md</a>。
+        合成値・推定値・スライサー予測値・実測値を区別して管理しています。
+      </p>
+      <div class="table-wrap" style="margin-top:10px">
+        <table>
+          <thead><tr><th>ID</th><th>種別</th><th>代表値</th><th>単位</th><th>区分・根拠</th></tr></thead>
+          <tbody id="ledger-rows"></tbody>
+        </table>
+      </div>
+    </details>
+  </main>
+</body>
+</html>

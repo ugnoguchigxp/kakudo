@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="実験計画法・応答曲面法・ベイズ最適化で729通りの樹脂製造条件を少ない実験で探索するシミュレーター">
+  <title>少ない実験で品質を満たす製造条件を見つける | Kakudo</title>
+  <link rel="stylesheet" href="../shared/demo-layout.css">
+  <link rel="stylesheet" href="styles.css">
+  <script defer src="../shared/demo-navigation.js"></script>
+  <script defer src="../shared/calculation-help.js"></script>
+  <script defer src="ledger-data.js"></script>
+  <script defer src="math.js"></script>
+  <script defer src="config.js"></script>
+  <script defer src="process.js"></script>
+  <script defer src="designs.js"></script>
+  <script defer src="models.js"></script>
+  <script defer src="acquisitions.js"></script>
+  <script defer src="strategies.js"></script>
+  <script defer src="engine.js"></script>
+  <script defer src="benchmark.js"></script>
+  <script defer src="charts.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <header class="demo-header">
+    <div class="demo-shell demo-header-inner">
+      <span class="demo-brand">Kakudo</span>
+      <calculation-help>
+        <template>
+          <p id="help-summary">729通りの製造条件を全て実験せず、実験計画法・応答曲面法・ガウス過程によるベイズ最適化で、限られた予算の中から品質制約を満たす条件を探します。合成関数は物理モデルではありません。</p>
+          <div class="method-grid">
+            <section class="method"><h3>探索の流れ</h3><p>初期探索27回、追加探索15回、確認実験6回の標準予算48回を基本に、モデル不確実性に応じて停止や追加を判断します。</p></section>
+            <section class="method"><h3>正解の扱い</h3><p>探索アルゴリズムは真の最適条件を参照しません。真値との差はシミュレーション終了後の事後評価でのみ表示します。</p></section>
+          </div>
+          <p class="scope"><a href="#assumptions">仮定台帳と適用条件を確認</a></p>
+        </template>
+      </calculation-help>
+      <details class="demo-nav" data-demo="experiment-design">
+        <summary>デモ一覧</summary>
+        <nav aria-label="デモ一覧"><p>デモ一覧を読み込めない場合は、ファイル一式を確認して開き直してください。</p></nav>
+      </details>
+    </div>
+  </header>
+
+  <main class="demo-shell">
+    <section class="demo-intro">
+      <h1 class="demo-title">少ない実験で品質を満たす製造条件を見つける</h1>
+      <p class="demo-description">架空のFDM方式3Dプリンター造形工程で、6因子・各3水準の729通りから良好な条件を探します。表示値はすべて合成値で、実機への推奨設定ではありません。因子・水準・単位・許容範囲は下の表で変更できます。</p>
+    </section>
+
+    <section class="card" aria-labelledby="factor-title">
+      <div class="card-head"><h2 id="factor-title">因子と水準（編集可）</h2><button id="apply-factors" class="demo-button" type="button">因子を反映して再生成</button></div>
+      <div class="table-wrap"><table id="factor-table"><thead><tr><th>因子</th><th>単位</th><th>低水準</th><th>中水準</th><th>高水準</th><th>許容下限</th><th>許容上限</th></tr></thead><tbody></tbody></table></div>
+      <p class="hint" id="candidate-count"></p>
+    </section>
+
+    <div class="workspace">
+      <section class="card main-card" aria-labelledby="run-title">
+        <div class="card-head"><h2 id="run-title">探索の実行</h2><span id="mode-badge" class="badge">シミュレーション</span></div>
+        <div class="controls">
+          <label>モード <select id="mode"><option value="sim">シミュレーション</option><option value="real">実機データ</option></select></label>
+          <label>合成関数の種類 <select id="function-type"></select></label>
+          <label>探索方式 <select id="strategy">
+            <option value="random">ランダム探索</option><option value="ofat">OFAT</option>
+            <option value="doe">L27直交表</option><option value="rsm" selected>応答曲面法（L27→RSM）</option>
+            <option value="bo">ベイズ最適化（GP）</option><option value="exhaustive">全組み合わせ（基準）</option>
+          </select></label>
+          <label>獲得関数 <select id="acquisition"><option value="ei">Expected Improvement</option><option value="pi">Probability of Improvement</option><option value="ucb">Upper Confidence Bound</option><option value="ts">Thompson Sampling</option></select></label>
+          <label>乱数シード <input id="seed" type="number" value="42" step="1"></label>
+          <label>最大実験回数 <input id="budget-runs" type="number" min="1" max="729" value="48"></label>
+          <label>樹脂上限 g <input id="budget-material" type="number" value="1200"></label>
+          <label>時間上限 分 <input id="budget-time" type="number" value="2400"></label>
+          <label>費用上限 円 <input id="budget-cost" type="number" value="15000"></label>
+          <label>寸法誤差上限 mm <input id="c-dim" type="number" step="0.01" value="0.2"></label>
+          <label>強度下限 MPa <input id="c-strength" type="number" value="32"></label>
+          <label>表面品質下限 <input id="c-surface" type="number" value="65"></label>
+          <label class="check"><input id="replicate" type="checkbox"> 再実験を許可（ばらつき推定用）</label>
+          <label class="check"><input id="constrained" type="checkbox" checked> 制約付き獲得関数</label>
+          <label class="check"><input id="cost-aware" type="checkbox"> 費用当たりで評価</label>
+        </div>
+        <div class="transport" role="group" aria-label="実行操作">
+          <button id="step1" class="demo-button primary" type="button">1回実行</button>
+          <button id="step10" class="demo-button" type="button">10回実行</button>
+          <button id="auto" class="demo-button" type="button">自動実行</button>
+          <button id="pause" class="demo-button" type="button">一時停止</button>
+          <button id="confirm" class="demo-button" type="button">最良条件を確認実験（6回）</button>
+          <button id="reset" class="demo-button" type="button">リセット</button>
+        </div>
+        <div class="stats" id="stats"></div>
+        <p id="stop-note" class="notice" hidden></p>
+        <p id="next-note" class="notice"></p>
+        <h3>実験回数と最高品質の推移</h3>
+        <canvas id="progress-chart" width="860" height="240" role="img" aria-label="実験回数に対する最高品質スコアの推移"></canvas>
+        <h3>応答曲面／GP予測の断面ヒートマップ</h3>
+        <div class="controls">
+          <label>横軸因子 <select id="heat-x"></select></label>
+          <label>縦軸因子 <select id="heat-y"></select></label>
+          <label>表示量 <select id="heat-kind"><option value="mean">予測平均</option><option value="sd">予測不確実性</option><option value="acq">獲得関数</option></select></label>
+        </div>
+        <canvas id="heatmap" width="520" height="420" role="img" aria-label="2因子断面の予測ヒートマップ"></canvas>
+        <p class="hint" id="heat-fixed"></p>
+        <h3>因子ごとの主効果（実測平均）</h3>
+        <div id="main-effects"></div>
+        <h3>回帰モデル診断</h3>
+        <p id="model-note" class="hint">実験データが貯まると表示します。</p>
+        <div class="table-wrap"><table id="coef-table"><thead><tr><th>項</th><th>係数</th><th>標準誤差</th></tr></thead><tbody></tbody></table></div>
+      </section>
+
+      <aside class="side">
+        <section class="card" aria-labelledby="plan-title">
+          <h2 id="plan-title">実験計画・進捗</h2>
+          <p class="hint" id="plan-note"></p>
+          <div class="table-wrap tall"><table id="history-table"><thead><tr><th>#</th><th>条件（温度/ベッド/速度/ファン/ピッチ/密度）</th><th>スコア</th><th>制約</th><th>状態</th></tr></thead><tbody></tbody></table></div>
+        </section>
+        <section class="card" aria-labelledby="pareto-title">
+          <h2 id="pareto-title">制約充足候補・パレートフロント</h2>
+          <div id="pareto-list" class="hint">まだありません。</div>
+          <h3>ロバスト比較</h3>
+          <div id="robust-list" class="hint">確認実験後に比較します。</div>
+        </section>
+        <section class="card" aria-labelledby="bench-title">
+          <h2 id="bench-title">ベンチマーク</h2>
+          <p class="hint">同じ工程・予算・初期情報で方式を比べます。真の最適値との差はシミュレーション専用です。ベイズ最適化が常に優位になる設計にはしていません。</p>
+          <button id="run-bench" class="demo-button" type="button">ベンチマーク実行（予算 10/20/30/48/100 × 3シード）</button>
+          <div class="table-wrap tall"><table id="bench-table"><thead><tr><th>方式</th><th>予算</th><th>最良品質（平均±SD）</th><th>Simple Regret</th><th>制約発見率</th><th>失敗ケース</th></tr></thead><tbody></tbody></table></div>
+        </section>
+        <section class="card" id="real-card" aria-labelledby="real-title" hidden>
+          <h2 id="real-title">実機モード：測定登録</h2>
+          <p class="hint">真の最適条件は未知のため、全数評価済みのような表示はしません。樹脂・機器が変わったら別ブロックとして記録してください。同一バッチの複数試験片は独立実験として数えません。</p>
+          <div class="controls">
+            <label>候補ID（0〜728） <input id="real-candidate" type="number" min="0" max="728" value="364"></label>
+            <label>造形成功 <select id="real-success"><option value="1">成功</option><option value="0">失敗（品質は欠測）</option></select></label>
+            <label>寸法誤差 mm <input id="real-dim" type="number" step="0.01"></label>
+            <label>表面品質 <input id="real-surface" type="number"></label>
+            <label>反り mm <input id="real-warp" type="number" step="0.01"></label>
+            <label>強度 MPa <input id="real-strength" type="number"></label>
+            <label>樹脂 g <input id="real-material" type="number" value="18"></label>
+            <label>時間 分 <input id="real-time" type="number" value="45"></label>
+            <label>プリンター機種 <input id="real-printer" type="text" placeholder="例: 架空機"></label>
+            <label>樹脂・ロット <input id="real-resin" type="text" placeholder="例: PLA / LOT-1"></label>
+            <label>日時 <input id="real-date" type="datetime-local"></label>
+            <label>室温℃/湿度% <input id="real-env" type="text" placeholder="22 / 48"></label>
+            <label>バッチID（同一バッチ判定） <input id="real-batch" type="text" placeholder="B-001"></label>
+          </div>
+          <div class="transport">
+            <button id="real-add" class="demo-button primary" type="button">測定を登録</button>
+            <button id="real-next" class="demo-button" type="button">次の実験候補を提案</button>
+            <button id="export-json" class="demo-button" type="button">JSON保存</button>
+            <button id="export-csv" class="demo-button" type="button">CSV保存</button>
+            <label class="demo-button file-label">取り込み <input id="import-file" type="file" accept=".json,.csv" hidden></label>
+          </div>
+          <p class="hint" id="real-note"></p>
+        </section>
+      </aside>
+    </div>
+
+    <section class="card" id="assumptions" aria-labelledby="ledger-title">
+      <h2 id="ledger-title">仮定台帳（抜粋）</h2>
+      <p class="hint">合成値・推定値・実測値を区別します。全文は <a href="ledger.yaml">ledger.yaml</a> を参照してください。樹脂ロットや設備を変更した場合は、依存する判断の再評価が必要です。</p>
+      <div class="table-wrap"><table id="ledger-table"><thead><tr><th>ID</th><th>種別</th><th>内容</th></tr></thead><tbody></tbody></table></div>
+      <h3>このデモの限界</h3>
+      <ul class="limits">
+        <li>合成関数は物理モデルではありません。実機の最適条件を保証しません。</li>
+        <li>L27では全交互作用は推定できません。交絡した効果は「推定不能」と表示します。</li>
+        <li>観測ノイズが大きい場合、ノイズなしEIは過大評価しやすいため、GPはノイズ項付きで推定します。</li>
+        <li>48回の予算で最適条件が必ず見つかる前提ではありません。不確実性が残れば追加実験か停止かを判断してください。</li>
+        <li>造形失敗時は品質指標を欠測として扱い、ゼロ点としては扱いません。</li>
+      </ul>
+    </section>
+  </main>
+</body>
+</html>

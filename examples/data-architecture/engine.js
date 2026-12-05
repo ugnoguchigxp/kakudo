@@ -257,7 +257,9 @@ function evaluate(profile, archId, opts = {}, factors = {}) {
     }
   }
   const syncDelay = sync ? freshnessDelaySec(sync) * (f.syncLag || 1) : Infinity;
-  const destLag = { live: 0, replica: 2, cache: 0, warehouse: syncDelay, lakeQuery: syncDelay, lakehouse: syncDelay, lake: syncDelay, mart: syncDelay };
+  /* replica の遅延2秒と cache の即時性は仮定（台帳 H-005）。cache は書込み透過を前提とする */
+  const REPLICA_LAG_SEC = 2;
+  const destLag = { live: 0, replica: REPLICA_LAG_SEC, cache: 0, warehouse: syncDelay, lakeQuery: syncDelay, lakehouse: syncDelay, lake: syncDelay, mart: syncDelay };
 
   /* Data Mart 候補の損益（CPU秒/日を費用単位とする簡易モデル） */
   const martEvals = [];
@@ -282,7 +284,7 @@ function evaluate(profile, archId, opts = {}, factors = {}) {
   for (const m of martSel.set) for (const qid of m.queries || []) if (!selectedMartQueries.has(qid)) {
     selectedMartQueries.set(qid, m.id);
     const src = profile.queries.find((x) => x.id === qid);
-    if (src) martReadCpu.set(qid, (src.cpuSecPerExec ?? 1) * 0.05); // Mart参照時の計算費用（事前集計済み）
+    if (src) martReadCpu.set(qid, (src.cpuSecPerExec ?? DEFAULT_CPU_SEC[classifyQuery(src).kind] ?? 0.01) * 0.05); // Mart参照時の計算費用（事前集計済み）
   }
   if (has("mart")) { loads.mart.storageGB = martSel.set.reduce((s, m) => s + (m.storageGB || 0), 0); loads.mart.cpuSecPerDay += martSel.set.reduce((s, m) => s + (m.refreshCpuPerDay || 0), 0); }
 
@@ -298,13 +300,13 @@ function evaluate(profile, archId, opts = {}, factors = {}) {
     liveBefore.queriesPerDay += exec; liveBefore.cpuSecPerDay += exec * cpuPer;
     liveBefore.readGBPerDay += exec * readGBPer; liveBefore.writeGBPerDay += exec * writeGBPer;
 
-    let dest = "live"; const reasons = []; let confirmed = true;
+    let dest = "live"; const reasons = []; let confirmed = true, freshnessFailed = false;
     if (kind === "oltp_write") reasons.push("書込みは正本（Live DB）でのみ実行する");
     else if (kind === "txn_read") reasons.push("トランザクション依存/強整合のため Live の最新状態を参照する");
     else if (ANALYTICS_KINDS.has(kind)) {
       const tables = q.tables || [];
       const blocked = tables.map((t) => profile.datasets.find((d) => d.table === t)).filter((d) => d && (d.replicable === false || d.sensitivity === "confidential"));
-      if (blocked.length && analyticsDest !== "live") { violations.push(`${q.id}: 複製禁止/機密データ（${blocked.map((d) => d.table).join(",")}）を含むため ${COMPONENTS[analyticsDest]} へ移動しない（要確認）`); reasons.push("機密・複製禁止のため Live に残す"); }
+      if (blocked.length && analyticsDest !== "live") { warnings.push(`${q.id}: 複製禁止/機密データ（${blocked.map((d) => d.table).join(",")}）を含むため ${COMPONENTS[analyticsDest]} へ移動しない（要確認。この分析は分離できない）`); reasons.push("機密・複製禁止のため Live に残す"); }
       else if (selectedMartQueries.has(q.id) && q.granularity !== "detail") dest = "mart";
       else if (selectedMartQueries.has(q.id) && q.granularity === "detail") { dest = analyticsDest; reasons.push("明細粒度が必要なため集計済み Data Mart へは移動せず分析基盤で実行する"); }
       else dest = analyticsDest;
@@ -315,10 +317,10 @@ function evaluate(profile, archId, opts = {}, factors = {}) {
       else if (has("replica")) dest = "replica";
       if (dest !== "live") reasons.push("鮮度に余裕のある単純参照を分離する");
     }
-    // 鮮度 Hard Constraint
+    // 鮮度 Hard Constraint: 満たせない配置は行わず Live に残す（構成全体は落とさず要確認として警告する）
     if (dest !== "live" && dest !== "cache") {
       if (q.freshnessSec == null) { warnings.push(`${q.id}: 鮮度要求が未確認のため ${COMPONENTS[dest]} への移動を確定しない`); reasons.push("鮮度要求 UNKNOWN のため Live に残し、移動は提案に留める"); dest = "live"; confirmed = false; }
-      else if (q.freshnessSec < (destLag[dest] ?? Infinity)) { violations.push(`${q.id}: 鮮度要求 ${q.freshnessSec} 秒に対し ${COMPONENTS[dest]} の遅延 ${Math.round(destLag[dest])} 秒が超過`); reasons.push("鮮度要求を満たせないため Live に残す"); dest = "live"; }
+      else if (q.freshnessSec < (destLag[dest] ?? Infinity)) { warnings.push(`${q.id}: 鮮度要求 ${q.freshnessSec} 秒に対し ${COMPONENTS[dest]} の遅延 ${Math.round(destLag[dest])} 秒が超過するため分離しない（要確認）`); reasons.push("鮮度要求を満たせないため Live に残す"); dest = "live"; freshnessFailed = true; }
     }
     const effDest = dest; // Cache は構成候補とは独立したオプションとして loads に追加される
     const effCpuPer = effDest === "mart" && martReadCpu.has(q.id) ? martReadCpu.get(q.id) * f.cpu : cpuPer;
@@ -326,7 +328,7 @@ function evaluate(profile, archId, opts = {}, factors = {}) {
     const addTo = (c, scale) => { const L = loads[c] || (loads[c] = blankLoad()); L.queriesPerDay += exec * scale; L.cpuSecPerDay += exec * effCpuPer * scale; L.readGBPerDay += exec * readGBPer * scale; L.writeGBPerDay += exec * writeGBPer * scale; L.scanGBPerDay += effDest === "mart" ? 0 : exec * readGBPer * scale; };
     if (hit > 0) { addTo("cache", hit); addTo("live", 1 - hit); }
     else addTo(effDest, 1);
-    queryPlans.push({ id: q.id, kind, purpose: q.purpose || "", from: "live", to: effDest, confirmed, execPerDay: exec, cpuSecPerDay: exec * cpuPer, reasons });
+    queryPlans.push({ id: q.id, kind, purpose: q.purpose || "", from: "live", to: effDest, confirmed, freshnessFailed, execPerDay: exec, cpuSecPerDay: exec * cpuPer, reasons });
   }
 
   /* 同期による追加負荷（削減だけでなく新規負荷も計上する） */
@@ -335,7 +337,7 @@ function evaluate(profile, archId, opts = {}, factors = {}) {
     syncCpuOnLive = syncGBPerDay * sync.liveCpuPerGB;
     loads.live.cpuSecPerDay += syncCpuOnLive; loads.live.readGBPerDay += syncGBPerDay;
     const S = loads.sync || (loads.sync = blankLoad());
-    S.cpuSecPerDay += syncCpuOnLive; S.networkGBPerDay += syncGBPerDay; S.writeGBPerDay += syncGBPerDay; S.queriesPerDay += sync.intervalSec ? DAYS_PER_MONTH * 0 + 86400 / sync.intervalSec : 0;
+    S.cpuSecPerDay += syncCpuOnLive; S.networkGBPerDay += syncGBPerDay; S.writeGBPerDay += syncGBPerDay; S.queriesPerDay += sync.intervalSec ? 86400 / sync.intervalSec : 0; // CDC/イベント駆動は連続同期のため回数を数えない
   }
   if (opts.useCache && !loads.cache) loads.cache = blankLoad();
   if (opts.useCache) loads.cache.storageGB = Math.max(0.1, loads.live.storageGB * 0.02);
@@ -363,15 +365,17 @@ function evaluate(profile, archId, opts = {}, factors = {}) {
 
   const capacity = profile.liveCapacityCpuSecPerDay;
   if (capacity != null && loads.live.cpuSecPerDay > capacity) violations.push(`Live DB 負荷 ${Math.round(loads.live.cpuSecPerDay)} CPU秒/日 が処理能力 ${capacity} を超過`);
-  const moved = queryPlans.filter((q) => q.to !== "live");
-  const freshOk = moved.filter((q) => { const src = profile.queries.find((x) => x.id === q.id); return src.freshnessSec == null || src.freshnessSec >= (destLag[q.to] ?? 0); }).length;
+  /* 鮮度達成率: 鮮度要求が判明している分析系クエリのうち、要求を満たす実行先に置けた割合。
+     鮮度未達で Live に戻したものは未達として数え、要求 UNKNOWN のものは分母に入れない */
+  const freshTargets = queryPlans.filter((pl) => { const src = profile.queries.find((x) => x.id === pl.id); return ANALYTICS_KINDS.has(pl.kind) && src && src.freshnessSec != null; });
+  const freshOk = freshTargets.filter((pl) => !pl.freshnessFailed).length; // Live 実行も鮮度は満たす。未達は鮮度超過で分離できなかったもの
   return {
     archId, name: arch.name, components: compList, placements, queryPlans, loads,
     liveBefore, liveAfter: loads.live, syncGBPerDay, syncCpuOnLivePerDay: syncCpuOnLive,
     sync: sync ? { ...sync, delaySec: syncDelay, monthlyCost: syncCostPerMonth(sync, syncGBPerDay, prices) } : null, syncReason,
     marts: { selected: martSel.set.map((m) => m.id), rejected: martEvals.filter((m) => !martSel.set.includes(m)).map((m) => m.id), evaluations: martEvals, method: martSel.method, netCpuSecPerDay: martSel.net },
     costs, feasible: violations.length === 0, violations, warnings,
-    freshnessAchievement: moved.length ? freshOk / moved.length : 1,
+    freshnessAchievement: freshTargets.length ? freshOk / freshTargets.length : 1,
     liveRetentionDays, pricesNote: prices.currencyNote,
   };
 }
@@ -432,7 +436,7 @@ function splitWorkloads(profile, evaluation, mc = null) {
       readGBPerDay: +L.readGBPerDay.toFixed(2), writeGBPerDay: +L.writeGBPerDay.toFixed(2),
       scanGBPerDay: +L.scanGBPerDay.toFixed(2), storageGB: +L.storageGB.toFixed(2),
       networkGBPerDay: +L.networkGBPerDay.toFixed(2),
-      syncIntervalSec: c === "sync" || evaluation.sync ? (evaluation.sync?.intervalSec ?? null) : null,
+      syncIntervalSec: c === "sync" ? (evaluation.sync?.intervalSec ?? null) : null,
       freshnessSec: c === "live" ? 0 : (evaluation.sync?.delaySec ?? null),
       persistence: c === "cache" ? "揮発（正本は Live DB）" : "永続",
       distribution: mcArch ? { costP90: mcArch.cost.p90, liveCpuP90: mcArch.liveCpu.p90, storageP90: mcArch.storage.p90 } : null,
