@@ -133,6 +133,19 @@ main.demo-shell select:focus-visible {
   line-height: 1.4;
 }
 
+.demo-nav nav > section + section {
+  margin-block-start: 4px;
+  border-block-start: 1px solid var(--rule);
+  padding-block-start: 4px;
+}
+.demo-nav nav h2 {
+  margin: 0;
+  padding: 8px 10px 4px;
+  color: var(--demo-accent);
+  font-size: .8rem;
+  font-weight: 750;
+  letter-spacing: normal;
+}
 .demo-nav a, .demo-nav [aria-current="page"] {
   display: block;
   padding: 9px 10px;

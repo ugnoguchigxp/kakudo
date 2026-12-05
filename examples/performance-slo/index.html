@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Workload Profileと待ち行列モデルから、実行前に応答時間とSLO内の負荷上限を推定します。">
+  <title>性能の事前推定・SLO評価 | Kakudo</title>
+  <link rel="stylesheet" href="../shared/demo-layout.css">
+  <link rel="stylesheet" href="styles.css">
+  <script defer src="../shared/demo-navigation.js"></script>
+  <script defer src="../shared/calculation-help.js"></script>
+  <script defer src="engine.js"></script>
+  <script defer src="chart.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <header class="demo-header">
+    <div class="demo-shell demo-header-inner">
+      <span class="demo-brand">Kakudo</span>
+      <calculation-help>
+        <template>
+          <p id="help-summary">到着したリクエストが空いたワーカーを待ち、処理を終えるまでの時間を M/M/c 待ち行列モデルで求めます。p95 は、リクエストの95%がこの時間以内に終わると推定する値です。</p>
+          <h3>SLO 内の負荷上限</h3>
+          <p>到着率を上げながら、指定した p95 目標を満たす最大のリクエスト数を求めます。想定負荷を固定して、必要な平均処理時間も逆算します。</p>
+          <p><a href="#model">計算の前提を確認</a> · <a href="ledger.yaml">仮定台帳</a> · <a href="README.md">操作と計算式</a></p>
+        </template>
+      </calculation-help>
+      <details class="demo-nav" data-demo="performance-slo">
+        <summary>デモ一覧</summary>
+        <nav aria-label="デモ一覧"><p>デモ一覧を読み込めない場合は、ファイル一式を確認して開き直してください。</p></nav>
+      </details>
+    </div>
+  </header>
+
+  <main class="demo-shell slo-page">
+    <div class="demo-intro">
+      <h1 class="demo-title">性能の事前推定・SLO評価</h1>
+      <p class="demo-description">Workload Profile と待ち行列モデルから、システムを動かす前に p95 応答時間と負荷上限を見積もります。</p>
+    </div>
+
+    <div class="slo-workbench">
+      <section class="slo-panel slo-settings" aria-labelledby="inputs-title">
+        <h2 id="inputs-title">入力条件</h2>
+        <div class="slo-profile">
+          <h3>Workload Profile</h3>
+          <div class="slo-source" aria-live="polite">
+            <strong id="profile-name"></strong>
+            <span id="profile-values"></span>
+          </div>
+          <div class="slo-profile-actions">
+            <input type="file" accept=".json,application/json" id="profile-file" aria-label="Workload Profile JSON" hidden>
+            <button type="button" class="demo-button slo-primary" id="open-profile">JSONを開く</button>
+            <button type="button" class="demo-button" id="load-sample">サンプルに戻す</button>
+          </div>
+          <p id="profile-error" class="slo-error" role="alert" hidden></p>
+          <p class="slo-note"><a href="../workload-analysis/index.html">負荷推定で Workload Profile を作る</a></p>
+        </div>
+
+        <div id="condition-fields" class="slo-fields">
+          <label class="slo-field">想定ピーク負荷
+            <span class="slo-number"><input id="arrival-rps" type="number" min="0" step="any" inputmode="decimal" aria-describedby="arrival-unit"><span id="arrival-unit">件/秒</span></span>
+          </label>
+          <label class="slo-field">並列ワーカー数
+            <span class="slo-number"><input id="workers" type="number" min="1" max="256" step="1" value="1" inputmode="numeric"><span aria-hidden="true">枠</span></span>
+          </label>
+          <label class="slo-field">平均処理時間
+            <span class="slo-number"><input id="service-ms" type="number" min="0" step="any" inputmode="decimal" aria-describedby="service-unit service-note"><span id="service-unit">ms</span></span>
+          </label>
+          <label class="slo-field">p95 応答時間の目標
+            <span class="slo-number"><input id="target-ms" type="number" min="0" step="any" value="200" inputmode="decimal" aria-describedby="target-unit"><span id="target-unit">ms</span></span>
+          </label>
+        </div>
+        <p class="slo-note" id="service-note">平均処理時間は、ワーカーが処理を始めてから完了するまでの時間です。</p>
+      </section>
+
+      <section class="slo-panel slo-results" aria-label="性能の推定結果">
+        <div class="slo-verdict" id="verdict" role="status" data-state="pending">
+          <strong id="verdict-title">入力を確認しています</strong>
+          <span id="verdict-detail"></span>
+        </div>
+        <div id="result-body" hidden>
+          <dl class="slo-metrics">
+            <div><dt>p95 応答時間</dt><dd><span id="p95">—</span> <small id="p95-unit">ms</small></dd></div>
+            <div><dt>SLO 内の負荷上限</dt><dd><span id="slo-limit">—</span> <small id="slo-limit-unit">件/秒</small></dd></div>
+            <div><dt>ワーカー負荷率</dt><dd><span id="utilization">—</span> <small>%</small></dd></div>
+          </dl>
+
+          <figure class="slo-panel slo-chart" aria-labelledby="chart-title">
+            <h2 id="chart-title">負荷と p95 応答時間</h2>
+            <ul class="slo-legend" aria-hidden="true">
+              <li><i class="legend-curve"></i>予測曲線</li>
+              <li><i class="legend-target"></i>p95 目標</li>
+              <li><i class="legend-current"></i>想定負荷</li>
+              <li><i class="legend-limit"></i>SLO 内の負荷上限</li>
+            </ul>
+            <canvas id="response-chart" role="img" aria-labelledby="chart-title" aria-describedby="chart-caption"></canvas>
+            <figcaption class="slo-note" id="chart-caption"></figcaption>
+          </figure>
+
+          <div class="slo-context">
+            <section class="slo-panel slo-context-panel" aria-labelledby="threshold-title">
+              <h2 id="threshold-title">採否が変わる前提</h2>
+              <p>この想定負荷で目標を満たす平均処理時間の上限</p>
+              <p class="slo-threshold"><strong id="service-limit">—</strong> ms</p>
+            </section>
+            <details class="slo-panel slo-context-panel" id="model" open>
+              <summary>計算の前提</summary>
+              <p id="model-description"></p>
+              <p class="slo-note">CPU や DB の容量制限、再試行、バーストは別途確認が必要です。</p>
+            </details>
+          </div>
+
+          <details class="slo-panel slo-range" id="service-range" hidden>
+            <summary>プロファイルの処理時間の幅で比較</summary>
+            <table>
+              <thead><tr><th scope="col">条件</th><th scope="col">処理時間</th><th scope="col">p95</th><th scope="col">SLO 内の負荷上限</th></tr></thead>
+              <tbody id="range-rows"></tbody>
+            </table>
+          </details>
+        </div>
+      </section>
+    </div>
+  </main>
+</body>
+</html>

@@ -18,6 +18,7 @@ const policies = {
   "fermi-estimation": csp,
   "answer-detective": csp,
   "workload-analysis": csp + "; form-action 'none'",
+  "performance-slo": csp + "; form-action 'none'",
   "test-optimization": csp + "; form-action 'none'",
   "data-architecture": csp + "; form-action 'none'",
   "disaster-response": csp + "; script-src 'self' 'wasm-unsafe-eval'; worker-src blob:",

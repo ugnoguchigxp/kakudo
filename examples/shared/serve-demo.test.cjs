@@ -1,11 +1,11 @@
 "use strict";
 
 const assert = require("node:assert/strict");
-const { globSync } = require("node:fs");
+const { globSync, readFileSync } = require("node:fs");
 const { dirname, resolve } = require("node:path");
 const test = require("node:test");
 const { sdkState } = require("./codex-status.cjs");
-const { demos } = require("./demo-navigation.js");
+const { demoGroups, demos } = require("./demo-navigation.js");
 const { createApp: fermi } = require("../fermi-estimation/serve.cjs");
 const { createApp: detective } = require("../answer-detective/serve.cjs");
 
@@ -13,6 +13,18 @@ test("CommonJSエントリのないSDKを導入済みとして扱い、未導入
   const resolverFailingWith = (code) => () => { throw Object.assign(new Error(), { code }); };
   assert.equal(sdkState(resolverFailingWith("ERR_PACKAGE_PATH_NOT_EXPORTED")), "installed");
   assert.equal(sdkState(resolverFailingWith("MODULE_NOT_FOUND")), "missing");
+});
+
+test("READMEとデモ一覧でグループとリンクの順序が一致する", () => {
+  const readme = readFileSync(resolve(__dirname, "../../README.md"), "utf8");
+  const [, browserDemos] = readme.split(/^## ブラウザデモ$/m);
+  assert.ok(browserDemos, "READMEにブラウザデモの節が必要です");
+  const [, ...sections] = browserDemos.split(/^## /m, 1)[0].split(/^### /m);
+  const demoLink = /^\| \[[^\]]+\]\((?:examples\/|http:\/\/127\.0\.0\.1:\d+\/)([a-z0-9-]+)\/index\.html\)/gm;
+  assert.deepEqual(sections.map((section) => ({
+    label: section.split("\n", 1)[0].trimEnd(),
+    ids: Array.from(section.matchAll(demoLink), ([, id]) => id),
+  })), demoGroups.map(({ label, demos: entries }) => ({ label, ids: entries.map(({ id }) => id) })));
 });
 
 test("双方のローカル版から一覧の全画面と資材を取得できる", async () => {

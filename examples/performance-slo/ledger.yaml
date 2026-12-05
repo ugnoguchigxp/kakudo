@@ -1,0 +1,49 @@
+entries:
+  - id: F-001
+    kind: fact
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: Workload Profile は想定ピーク負荷とリクエストの経過時間の推定を出力する。
+    evidence:
+      - document: ../workload-analysis/simulation.js
+        location: sizingProfile の peakRps と elapsedSecondsPerRequest
+  - id: F-002
+    kind: fact
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: M/M/c の待ち確率と条件付き待ち時間の分布から、処理時間を含む応答時間分布を計算できる。
+    evidence:
+      - document: https://classes.engineering.wustl.edu/cse538-online/images/0/0f/Adan_and_Resing_Queueing_Theory.pdf#page=43
+        location: Adan・Resing Queueing Theory 第5章
+  - id: H-001
+    kind: hypothesis
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 到着はポアソン過程、ワーカーの占有時間は指数分布とし、同等なワーカーが共有の待ち行列から到着順に処理する。
+    depends_on: [F-002]
+  - id: E-001
+    kind: estimate
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 合成サンプルのワーカーあたりの平均処理時間。
+    basis: app.js の sample で設定した合成の前提。
+    low: 8
+    typical: 10
+    high: 12
+    unit: ミリ秒
+    depends_on: [F-001, H-001]
+  - id: Q-001
+    kind: question
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 負荷が上がると、CPU の競合、DB の容量、再試行が占有時間を変える場合がある。
+    contact: 対象システム担当
+    question: 想定ピークで、入力した平均処理時間を維持できるか。
+    fallback: 処理時間の幅で目標への影響を比較し、容量を決める際の確認事項に残す。
+    depends_on: [H-001]
+  - id: H-099
+    kind: hypothesis
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 未知・その他。共通の待ち行列モデルで説明できない遅延要因があり得る。
+    unknown_other: true

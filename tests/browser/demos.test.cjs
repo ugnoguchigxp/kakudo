@@ -6,7 +6,7 @@ const { join, resolve } = require("node:path");
 const { pathToFileURL } = require("node:url");
 const test = require("node:test");
 const { chromium } = require("playwright");
-const { demos } = require("../../examples/shared/demo-navigation.js");
+const { demoGroups, demos } = require("../../examples/shared/demo-navigation.js");
 const { createApp } = require("../../examples/fermi-estimation/serve.cjs");
 const { createApp: createAnswerDetectiveApp } = require("../../examples/answer-detective/serve.cjs");
 
@@ -79,6 +79,8 @@ async function checkScenario(page, id) {
     }
   } else if (id === "data-architecture") {
     await checkDataPlacementInput(page);
+  } else if (id === "performance-slo") {
+    await checkPerformanceSlo(page);
   } else if (id === "incident-recovery") {
     const status = page.locator("#report-status");
     await status.filter({ hasText: "合成ケースを読み込みました" }).waitFor();
@@ -427,8 +429,14 @@ async function checkNavigation(page, currentId) {
   const box = await list.boundingBox();
   assert.ok(box.x >= 0 && box.x + box.width <= page.viewportSize().width, currentId + " のデモ一覧");
   assert.equal(await list.locator('[aria-current="page"]').count(), 1);
-  assert.deepEqual(await list.getByRole("link").evaluateAll((links) => links.map((link) => link.getAttribute("href"))),
-    demos.filter(({ id }) => id !== currentId).map(({ id }) => "../" + id + "/index.html"));
+  assert.equal(await list.getByRole("link").count(), demos.length - 1);
+  assert.deepEqual(await list.getByRole("heading").allTextContents(), demoGroups.map(({ label }) => label));
+  for (const { label, demos: entries } of demoGroups) {
+    const section = list.getByRole("region", { name: label, exact: true });
+    assert.equal(await section.locator('[aria-current="page"]').count(), Number(entries.some(({ id }) => id === currentId)));
+    assert.deepEqual(await section.getByRole("link").evaluateAll((links) => links.map((link) => link.getAttribute("href"))),
+      entries.filter(({ id }) => id !== currentId).map(({ id }) => "../" + id + "/index.html"));
+  }
   await list.getByRole("link").first().focus();
   await page.keyboard.press("Escape");
   assert.equal(await nav.getAttribute("open"), null);
@@ -502,6 +510,44 @@ async function checkHostedFermi(browser) {
   } finally {
     await context.close();
   }
+}
+
+async function checkPerformanceSlo(page) {
+  const verdict = page.locator("#verdict");
+  const arrival = page.locator("#arrival-rps");
+  assert.match(await verdict.innerText(), /想定負荷は目標内/);
+  assert.deepEqual(await page.locator("#p95, #slo-limit, #utilization").allTextContents(), ["149.79", "85.02", "80"]);
+  await page.getByRole("img", { name: "負荷と p95 応答時間" }).waitFor();
+  await page.getByText("プロファイルの処理時間の幅で比較", { exact: true }).press("Enter");
+  assert.equal(await page.locator("#range-rows tr").count(), 3);
+  assert.match(await page.locator("#range-rows tr").last().innerText(), /長め\s+12 ms\s+898\.72 ms/);
+
+  await arrival.fill("90");
+  assert.match(await verdict.innerText(), /p95 が目標を超過/);
+  assert.equal(await page.locator("#p95").innerText(), "299.57");
+  await arrival.fill("100");
+  assert.match(await verdict.innerText(), /ワーカーが飽和/);
+  assert.equal(await page.locator("#p95").innerText(), "—");
+  await page.locator("#workers").fill("2");
+  assert.match(await verdict.innerText(), /想定負荷は目標内/);
+  await page.locator("#target-ms").fill("25");
+  assert.match(await verdict.innerText(), /低負荷でも p95 の目標に届きません/);
+  assert.equal(await page.locator("#slo-limit").innerText(), "—");
+
+  const file = page.locator("#profile-file");
+  await file.setInputFiles({ name: "invalid.json", mimeType: "application/json", buffer: Buffer.from("{") });
+  await page.getByRole("alert").filter({ hasText: "JSON として読み取れません" }).waitFor();
+  assert.equal(await arrival.inputValue(), "100");
+  await file.setInputFiles({ name: "unknown.json", mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify({ schema_version: "kakudo.workload-profile.v1", name: "HTTP負荷が未確認" })) });
+  await page.getByText("HTTP負荷が未確認", { exact: true }).waitFor();
+  assert.equal(await arrival.inputValue(), "");
+  assert.equal(await page.locator("#service-ms").inputValue(), "");
+  assert.equal(await page.locator("#result-body").isVisible(), false);
+
+  await page.getByRole("button", { name: "サンプルに戻す" }).press("Enter");
+  assert.match(await verdict.innerText(), /想定負荷は目標内/);
+  assert.equal(await page.locator("#p95").innerText(), "149.79");
 }
 
 async function checkHostedWorkload(browser) {
@@ -584,9 +630,18 @@ async function checkHostedWorkload(browser) {
     release.resolve();
     assert.equal((await exportProfile()).estimates.peak_cpu_cores.p90, high.estimates.peak_cpu_cores.p90);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+
+    await page.getByRole("link", { name: "性能の事前推定・SLO評価", exact: true }).click();
+    await page.waitForURL(`${origin}/performance-slo/index.html`);
+    const profileFile = { name: "workload-profile.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(high)) };
+    await page.locator("#profile-file").setInputFiles(profileFile);
+    await page.getByText("sample", { exact: true }).waitFor();
+    assert.equal(Number(await page.locator("#arrival-rps").inputValue()), high.peakRps);
+    assert.equal(Number(await page.locator("#service-ms").inputValue()), high.elapsedSecondsPerRequest.base * 1000);
+    await page.getByRole("img", { name: "負荷と p95 応答時間" }).waitFor();
+
     await page.goto(`${origin}/cloud-architecture/index.html`);
-    await page.locator("#file").setInputFiles({ name: "workload-profile.json", mimeType: "application/json",
-      buffer: Buffer.from(JSON.stringify(high)) });
+    await page.locator("#file").setInputFiles(profileFile);
     await page.locator("#profileSummary").filter({ hasText: "sample / 利用者" }).waitFor();
     assert.match(await page.locator("#profileSummary").innerText(), /workload-analysis/);
     assert.deepEqual(pageErrors, []);

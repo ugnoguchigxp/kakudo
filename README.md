@@ -14,12 +14,28 @@ uv run --locked kakudo design examples/order-shipping/comparison.json --compare
 標準見積もりでは、注文担当が確認した配送先を使う案が採用順位 1 位です。レポートでは、マスタ住所を使える条件の確認先と、注文担当側の変換工数が **7 時間**で両案の工数が並ぶことを確認できます。[受注・出荷の通し例](#受注出荷の通し例)
 
 - [自分の仕様で設計を始める](#新しい接続設計を始める) では、JSON Schema または OpenAPI から台帳と設計のひな形を作ります。
-- [ブラウザデモ](#ブラウザデモ) では、条件を変更して試算結果を比較できます。
+- [開発スイートと応用デモ](#ブラウザデモ) では、条件を変更して試算結果を比較できます。
 - [開発環境](#開発環境) に、自動検証と配布物の確認手順があります。
 
 ## ブラウザデモ
 
-リポジトリを手元に置き、各デモの `index.html` をブラウザで開きます。ヘッダーの「デモ一覧」でページを切り替え、「計算方法」で前提や計算手順を確認できます。フェルミ推定、魔法瓶の魔人の Web 検索、救急トリアージの AI 相談、プロジェクトの負荷推定にはローカルアプリが必要です。起動方法は表の各手順を参照してください。
+リポジトリを手元に置き、各デモの `index.html` をブラウザで開きます。ヘッダーの「デモ一覧」から開発スイートと応用デモに移動でき、「計算方法」で前提や計算手順を確認できます。負荷推定、テスト集合の最適化、フェルミ推定、魔法瓶の魔人の Web 検索、救急トリアージの AI 相談にはローカルアプリが必要です。起動方法は表の各手順を参照してください。
+
+### 開発スイート
+
+| デモ | 試せること | 手順・資料 |
+| --- | --- | --- |
+| [ソフトウェア工数見積](examples/effort-estimation/index.html) | 架空の8案件で、AI活用の個人差、人員配置、レビューや外部依存が工数と納期に与える影響を比較 | [数理モデルと検証](examples/effort-estimation/README.md) · [仮定台帳](examples/effort-estimation/ledger.yaml) |
+| [異種システムIF連携設計](examples/semantic-integration/index.html) | 架空の受注ERPと倉庫WMS間で、Ruri意味検索・型付きDSL・CP-SAT・Z3形式検証・仮想実行・仕様変更影響分析の結果を確認 | [詳細解説と実行手順](examples/semantic-integration/README.md) · [仮定台帳](examples/semantic-integration/ledger.yaml) |
+| [プロジェクトの負荷推定](examples/workload-analysis/index.html) | ローカルのPython・JavaScript・TypeScript・SQLを走査し、利用者数とデータ量から需要分布を推定してWorkload Profileを保存 | [起動・計算・検証手順](examples/workload-analysis/README.md) |
+| [性能の事前推定・SLO評価](examples/performance-slo/index.html) | Workload Profile と待ち行列モデルから、p95 応答時間と目標を満たせる負荷の上限を推定 | [操作と計算式](examples/performance-slo/README.md) · [仮定台帳](examples/performance-slo/ledger.yaml) |
+| [データ配置・処理分担最適化](examples/data-architecture/index.html) | テーブルとクエリの明細をもとに、データの配置先、同期方法、負荷や費用を比較 | [操作と計算の前提](examples/data-architecture/README.md) · [仮定台帳](examples/data-architecture/ledger.yaml) |
+| [確率的クラウド構成サイジング](examples/cloud-architecture/index.html) | Workload ProfileからAWS/Azureの候補・需要充足率・月額費用・選定マップを比較 | [操作と計算の前提](examples/cloud-architecture/README.md) · [仮定台帳](examples/cloud-architecture/ledger.yaml) |
+| [テスト集合の最適化](http://127.0.0.1:4178/test-optimization/index.html) | Git差分からpytest・Bun・Node.jsの実行計画を作り、時間予算と組合せ網羅率を比較 | [起動・CLI・検証手順](examples/test-optimization/README.md) |
+| [グローバルバッチ計画](examples/global-batch-scheduling/index.html) | 24拠点の開始時刻を分散し、共有資源のピーク、Service・Batchの配置、完了期限と月額費用を比較 | [入力・計算・検証](examples/global-batch-scheduling/README.md) · [仮定台帳](examples/global-batch-scheduling/ledger.yaml) |
+| [障害診断・復旧計画](examples/incident-recovery/index.html) | 24拠点の観測から原因と次の調査を絞り込み、停止時間・再処理件数・安全条件をもとに復旧案を比較 | [入力・CLI・評価](examples/incident-recovery/README.md) · [仮定台帳](examples/incident-recovery/ledger.yaml) |
+
+### 応用デモ
 
 | デモ | 試せること | 手順・資料 |
 | --- | --- | --- |
@@ -37,13 +53,6 @@ uv run --locked kakudo design examples/order-shipping/comparison.json --compare
 | [少ない検査で不良品を見つける](examples/group-testing/index.html) | 架空の工場で、個別検査や混合検査の回数、時間、費用、見逃しリスクを比較 | [操作と計算式](examples/group-testing/README.md) · [仮定台帳](examples/group-testing/ledger.yaml) |
 | [少ない実験で品質を満たす製造条件](examples/experiment-design/index.html) | 架空の FDM 造形工程で、実験予算と品質制約のもとで探索方式を比較 | [数学的背景と操作](examples/experiment-design/README.md) · [仮定台帳](examples/experiment-design/ledger.yaml) |
 | [樹脂製造の歩留まり最適化](examples/polymer-yield/index.html) | 架空の 3D プリンター工場で、バッチ構成、材料切替、端材転用と再生材配合を比較 | [数理モデルと検証](examples/polymer-yield/README.md) · [仮定台帳](examples/polymer-yield/ledger.yaml) |
-| [ソフトウェア工数見積](examples/effort-estimation/index.html) | 架空の8案件で、AI活用の個人差、人員配置、レビューや外部依存が工数と納期に与える影響を比較 | [数理モデルと検証](examples/effort-estimation/README.md) · [仮定台帳](examples/effort-estimation/ledger.yaml) |
-| [異種システムIF連携設計](examples/semantic-integration/index.html) | 架空の受注ERPと倉庫WMS間で、Ruri意味検索・型付きDSL・CP-SAT・Z3形式検証・仮想実行・仕様変更影響分析を実行 | [詳細解説と実行手順](examples/semantic-integration/README.md) · [仮定台帳](examples/semantic-integration/ledger.yaml) |
-| [プロジェクトの負荷推定](examples/workload-analysis/index.html) | ローカルのPython・SQLを走査し、利用者数とデータ量から需要分布を推定してWorkload Profileを保存 | [起動・計算・検証手順](examples/workload-analysis/README.md) |
-| [テスト集合の最適化](http://127.0.0.1:4178/test-optimization/index.html) | Git差分からpytest・Bun・Node.jsの実行計画を作り、時間予算と組合せ網羅率を比較 | [起動・CLI・検証手順](examples/test-optimization/README.md) |
-| [確率的クラウド構成サイジング](examples/cloud-architecture/index.html) | 合成のWorkload ProfileからAWS/Azureの候補・需要充足率・月額費用・選定マップを比較 | [操作と計算の前提](examples/cloud-architecture/README.md) · [仮定台帳](examples/cloud-architecture/ledger.yaml) |
-| [グローバルバッチ計画](examples/global-batch-scheduling/index.html) | 24拠点の開始時刻を分散し、共有資源のピーク、Service・Batchの配置、完了期限と月額費用を比較 | [入力・計算・検証](examples/global-batch-scheduling/README.md) · [仮定台帳](examples/global-batch-scheduling/ledger.yaml) |
-| [障害診断・復旧計画](examples/incident-recovery/index.html) | 24拠点の観測から原因と次の調査を絞り込み、停止時間・再処理件数・安全条件をもとに復旧案を比較 | [入力・CLI・評価](examples/incident-recovery/README.md) · [仮定台帳](examples/incident-recovery/ledger.yaml) |
 
 ## 受注・出荷の通し例
 
