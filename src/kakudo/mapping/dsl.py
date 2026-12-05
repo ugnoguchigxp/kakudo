@@ -6,7 +6,7 @@ import math
 from collections.abc import Callable
 from dataclasses import dataclass, replace
 from fractions import Fraction
-from typing import Any
+from typing import Any, Protocol
 
 from .models import Atom, Expression, Field, InputRelation, Kind, conversion_factor, number
 
@@ -15,6 +15,12 @@ MISSING = object()
 
 class ExpressionError(ValueError):
     pass
+
+
+class FieldLookup(Protocol):
+    """Resolve a field ID when it is available to the expression."""
+
+    def get(self, field_id: str, /) -> Field | None: ...
 
 
 def references(expr: Expression) -> set[str]:
@@ -215,12 +221,14 @@ def _scaled(expr: Expression, arg: Domain) -> Domain:
     )
 
 
-def infer(expr: Expression, fields: dict[str, Field], relations: list[InputRelation],
+def infer(expr: Expression, fields: FieldLookup, relations: list[InputRelation],
           structural: Callable[[Expression], Domain] | None = None) -> Domain:
     if expr.op == "ref":
-        if expr.field not in fields:
-            raise ExpressionError(f"unknown_or_inaccessible_field: {expr.field}")
-        return Domain.field(fields[expr.field])
+        field_id = expr.field
+        field = fields.get(field_id) if field_id is not None else None
+        if field is None:
+            raise ExpressionError(f"unknown_or_inaccessible_field: {field_id}")
+        return Domain.field(field)
     if expr.op == "literal":
         kinds = {str: "string", int: "integer", bool: "boolean", type(None): None}
         return _results(kinds[type(expr.value)], [expr.value], unit=expr.unit)

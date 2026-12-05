@@ -186,3 +186,57 @@ def test_unconfirmed_repeat_source_is_cited_when_output_depends_on_its_cardinali
     problem = build_problem(spec, Experiment())
     assert problem.candidates[0].unconfirmed_evidence == (question,)
     assert solver.solve(problem).partial is True
+
+    with pytest.raises(ValueError, match="rows: repeat rule or repeat source is unconfirmed"):
+        build_problem(spec, Experiment(), include_unconfirmed=False)
+    assumed = build_problem(spec, Experiment(assume_fields=["source:count"]), include_unconfirmed=False)
+    assert solver.solve(assumed).unconfirmed_evidence == (question,)
+
+
+@pytest.mark.parametrize("include_unconfirmed, assumed, accepts_total", [
+    (False, [], False),
+    (False, ["source:lines.quantity"], True),
+    (True, [], True),
+])
+def test_nested_candidate_scopes_respect_input_evidence(include_unconfirmed, assumed, accepts_total):
+    question = Evidence(document="合成仕様", location="/lines/quantity", certainty="unknown", ledger_id="Q-001")
+    spec = SpecPair(
+        id="nested_records", evidence=BASIS,
+        groups=[RecordGroup(id="orders"), RecordGroup(id="lines", parent="orders", maximum=2),
+                RecordGroup(id="other", parent="orders")],
+        source=[Field(id="offset", kind="integer"), Field(id="orders.amount", group="orders", kind="integer"),
+                Field(id="lines.quantity", group="lines", kind="integer", evidence=question),
+                Field(id="other.amount", group="other", kind="integer")],
+        target=[Field(id="root", kind="integer"), Field(id="lines.value", group="lines", kind="integer"),
+                Field(id="orders.total", group="orders", kind="integer", required=False)],
+        templates=[
+            Template(id="ancestors", evidence=BASIS, outputs={"lines.value": Expression(op="add", args=[
+                Expression(op="ref", field="offset"), Expression(op="ref", field="orders.amount"),
+            ])}),
+            Template(id="copy", evidence=BASIS, outputs={"root": Expression(op="ref", field="offset")}),
+            Template(id="child_at_root", evidence=BASIS,
+                     outputs={"root": Expression(op="ref", field="orders.amount")}),
+            Template(id="sibling", evidence=BASIS,
+                     outputs={"lines.value": Expression(op="ref", field="other.amount")}),
+            Template(id="total", evidence=BASIS, outputs={"orders.total": Expression(
+                op="sum", group="lines", kind="integer", args=[Expression(op="ref", field="lines.quantity")],
+            )}),
+        ],
+    )
+
+    problem = build_problem(spec, Experiment(assume_fields=assumed), include_unconfirmed=include_unconfirmed)
+    expected = ["template:ancestors", "template:copy"]
+    rejected = {
+        "template:child_at_root": "root: unknown_or_inaccessible_field: orders.amount",
+        "template:sibling": "lines.value: unknown_or_inaccessible_field: other.amount",
+    }
+    if accepts_total:
+        expected.append("template:total")
+    else:
+        rejected["template:total"] = "orders.total: unknown_or_inaccessible_field: lines.quantity"
+    assert {item.subject: item.detail for item in problem.diagnostics if item.code == "candidate_rejected"} == rejected
+
+    result = solver.solve(problem)
+    assert result.selection == expected
+    assert result.proof.status == "UNSAT"
+    assert result.unconfirmed_evidence == ((question,) if accepts_total else ())

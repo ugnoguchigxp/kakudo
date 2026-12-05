@@ -6,13 +6,14 @@ import hashlib
 import json
 import re
 import unicodedata
+from dataclasses import dataclass
 
 from pydantic import Field as Constraint
 
 from kakudo.ledger import CandidateId, EntryId
 
-from .dsl import aggregate_domain, check_output, complexity, infer, references
-from .models import Contract, Evidence, Experiment, Expression, Field, SpecPair, number
+from .dsl import FieldLookup, aggregate_domain, check_output, complexity, infer, references
+from .models import Contract, Evidence, Experiment, Expression, Field, RecordGroup, SpecPair, number
 
 VERSION = 1
 
@@ -87,13 +88,56 @@ def _eligible(field: Field, fallback: Evidence, assumptions: set[str], side: str
     return (field.evidence or fallback).certainty == "confirmed" or f"{side}:{field.id}" in assumptions
 
 
-def _check_repeat_evidence(spec: SpecPair, experiment: Experiment) -> None:
-    source = {field.id: field for field in spec.source}
-    assumptions = set(experiment.assume_fields)
-    for group in spec.groups:
+@dataclass(frozen=True, slots=True)
+class _ScopedSources:
+    fields: dict[str, Field]
+    groups: dict[str, RecordGroup]
+    group_id: str | None
+
+    def get(self, field_id: str, /) -> Field | None:
+        field = self.fields.get(field_id)
+        if field is None or field.group is None:
+            return field
+        ancestor = self.group_id
+        while ancestor is not None:
+            if ancestor == field.group:
+                return field
+            ancestor = self.groups[ancestor].parent
+        return None
+
+
+class _MappingIndex:
+    """Field lookups for one validation pass over a normalized specification."""
+
+    def __init__(self, spec: SpecPair, experiment: Experiment, include_unconfirmed: bool) -> None:
+        self.spec = spec
+        self.experiment = experiment
+        self.include_unconfirmed = include_unconfirmed
+        self.source = {field.id: field for field in spec.source}
+        self.target = {field.id: field for field in spec.target}
+        self.groups = {group.id: group for group in spec.groups}
+        self.assumptions = set(experiment.assume_fields)
+        self.eligible_sources = self.source if include_unconfirmed else {
+            key: field for key, field in self.source.items()
+            if _eligible(field, spec.evidence, self.assumptions, "source")
+        }
+        self._scopes: dict[str | None, _ScopedSources] = {}
+
+    def available_sources(self, group_id: str | None) -> FieldLookup:
+        scope = self._scopes.get(group_id)
+        if scope is None:
+            scope = _ScopedSources(self.eligible_sources, self.groups, group_id)
+            self._scopes[group_id] = scope
+        return scope
+
+
+def _check_repeat_evidence(index: _MappingIndex) -> None:
+    if index.include_unconfirmed:
+        return
+    for group in index.spec.groups:
         if group.repeat_from is not None and (
-            not _eligible(source[group.repeat_from], spec.evidence, assumptions, "source")
-            or (group.target_evidence or group.evidence or spec.evidence).certainty != "confirmed"
+            group.repeat_from not in index.eligible_sources
+            or (group.target_evidence or group.evidence or index.spec.evidence).certainty != "confirmed"
         ):
             raise ValueError(f"{group.id}: repeat rule or repeat source is unconfirmed")
 
@@ -101,10 +145,13 @@ def _check_repeat_evidence(spec: SpecPair, experiment: Experiment) -> None:
 def check_mapping(spec: SpecPair, experiment: Experiment, outputs: dict[str, Expression], *,
                   include_unconfirmed: bool = True) -> tuple[list[str], tuple[Evidence, ...]]:
     """Check all outputs in a bundle against the normalized contract."""
-    source = {f.id: f for f in spec.source}
-    target = {f.id: f for f in spec.target}
-    groups = {group.id: group for group in spec.groups}
-    assumptions = set(experiment.assume_fields)
+    return _check_mapping(_MappingIndex(spec, experiment, include_unconfirmed), outputs)
+
+
+def _check_mapping(index: _MappingIndex, outputs: dict[str, Expression]) -> tuple[list[str], tuple[Evidence, ...]]:
+    spec, include_unconfirmed = index.spec, index.include_unconfirmed
+    source, target, groups = index.source, index.target, index.groups
+    assumptions = index.assumptions
     inputs: set[str] = set()
     evidence: list[Evidence] = []
 
@@ -123,16 +170,6 @@ def check_mapping(spec: SpecPair, experiment: Experiment, outputs: dict[str, Exp
             group_id = group.parent
 
     def domain(expression: Expression, group_id: str | None):
-        scope = {None}
-        parent = group_id
-        while parent is not None:
-            scope.add(parent)
-            parent = groups[parent].parent
-        available = {
-            key: item for key, item in source.items()
-            if item.group in scope and (include_unconfirmed or _eligible(item, spec.evidence, assumptions, "source"))
-        }
-
         def structural(expr: Expression):
             if expr.op == "position":
                 current = groups.get(group_id)
@@ -152,7 +189,7 @@ def check_mapping(spec: SpecPair, experiment: Experiment, outputs: dict[str, Exp
             member = domain(expr.args[0], group.id) if expr.args else None
             return aggregate_domain(expr, minimum, group.maximum, member)
 
-        return infer(expression, available, spec.relations, structural)
+        return infer(expression, index.available_sources(group_id), spec.relations, structural)
 
     for field_id, expr in sorted(outputs.items()):
         field = target.get(field_id)
@@ -197,15 +234,21 @@ def compile_candidate(spec: SpecPair, experiment: Experiment, candidate_id: str,
                       outputs: dict[str, Expression], evidence: Evidence,
                       similarity: int = 0, loss: int = 0, *,
                       ledger_id: str | None = None, include_unconfirmed: bool = True) -> Candidate:
+    index = _MappingIndex(spec, experiment, include_unconfirmed)
+    return _compile_candidate(index, candidate_id, outputs, evidence, similarity, loss, ledger_id=ledger_id)
+
+
+def _compile_candidate(index: _MappingIndex, candidate_id: str, outputs: dict[str, Expression], evidence: Evidence,
+                       similarity: int, loss: int, *, ledger_id: str | None) -> Candidate:
     if not outputs:
         raise ValueError("a candidate must produce at least one output")
-    inputs, basis = check_mapping(spec, experiment, outputs, include_unconfirmed=include_unconfirmed)
+    inputs, basis = _check_mapping(index, outputs)
     basis = (evidence, *(item for item in basis if item != evidence))
     operations = sum(complexity(expr) for expr in outputs.values())
     return Candidate(
         id=candidate_id, inputs=inputs, outputs=outputs, evidence=evidence,
         similarity=similarity, complexity=operations, loss=loss,
-        score=_score(experiment, len(outputs), similarity, operations, loss),
+        score=_score(index.experiment, len(outputs), similarity, operations, loss),
         ledger_id=ledger_id, ledger_ids=_ledger_ids(basis, ledger_id),
         unconfirmed_evidence=tuple(item for item in basis if item.certainty != "confirmed"),
     )
@@ -219,14 +262,13 @@ def _ledger_ids(evidence: tuple[Evidence, ...], candidate: str | None = None) ->
 
 
 def check_frozen_candidates(problem: Problem) -> None:
-    if not problem.include_unconfirmed:
-        _check_repeat_evidence(problem.spec, problem.experiment)
+    index = _MappingIndex(problem.spec, problem.experiment, problem.include_unconfirmed)
+    _check_repeat_evidence(index)
     if len({item.id for item in problem.candidates}) != len(problem.candidates):
         raise ValueError("saved problem contains duplicate candidate IDs")
     for item in problem.candidates:
-        compiled = compile_candidate(
-            problem.spec, problem.experiment, item.id, item.outputs, item.evidence, item.similarity, item.loss,
-            ledger_id=item.ledger_id, include_unconfirmed=problem.include_unconfirmed,
+        compiled = _compile_candidate(
+            index, item.id, item.outputs, item.evidence, item.similarity, item.loss, ledger_id=item.ledger_id,
         )
         if compiled != item:
             raise ValueError(f"{item.id}: saved candidate metadata does not match its expressions")
@@ -235,19 +277,17 @@ def check_frozen_candidates(problem: Problem) -> None:
 def build_problem(spec: SpecPair, experiment: Experiment, *, generate_references: bool = False,
                   include_unconfirmed: bool = True, unavailable_prerequisites: frozenset[str] = frozenset()) -> Problem:
     """Check templates, including dependencies on known prerequisites outside the case."""
-    if not include_unconfirmed:
-        _check_repeat_evidence(spec, experiment)
+    index = _MappingIndex(spec, experiment, include_unconfirmed)
+    _check_repeat_evidence(index)
     candidates: list[Candidate] = []
     diagnostics: list[Diagnostic] = []
-    source_ids = {field.id for field in spec.source}
-    field_ids = {f"source:{field.id}" for field in spec.source} | {f"target:{field.id}" for field in spec.target}
-    if set(experiment.capacities) - source_ids:
+    sources, targets = index.source, index.target
+    field_ids = {f"source:{key}" for key in sources} | {f"target:{key}" for key in targets}
+    if experiment.capacities.keys() - sources.keys():
         raise ValueError("capacity refers to an unknown source")
-    if set(experiment.assume_fields) - field_ids or set(experiment.assume_templates) - {t.id for t in spec.templates}:
+    if index.assumptions - field_ids or set(experiment.assume_templates) - {t.id for t in spec.templates}:
         raise ValueError("assumption refers to an unknown field or template")
     known_ids: set[str] = set()
-    sources = {field.id: field for field in spec.source}
-    targets = {field.id: field for field in spec.target}
 
     def offer(candidate_id, outputs, evidence, similarity=0, loss=0, ledger_id=None):
         known_ids.add(candidate_id)
@@ -260,10 +300,7 @@ def build_problem(spec: SpecPair, experiment: Experiment, *, generate_references
             diagnostics.append(Diagnostic(code="basis_unconfirmed", subject=candidate_id, ledger_ids=related_ids))
             return
         try:
-            candidate = compile_candidate(
-                spec, experiment, candidate_id, outputs, evidence, similarity, loss,
-                ledger_id=ledger_id, include_unconfirmed=include_unconfirmed,
-            )
+            candidate = _compile_candidate(index, candidate_id, outputs, evidence, similarity, loss, ledger_id=ledger_id)
         except ValueError as error:
             diagnostics.append(Diagnostic(
                 code="candidate_rejected", subject=candidate_id, detail=str(error), ledger_ids=related_ids,
@@ -325,7 +362,7 @@ def build_problem(spec: SpecPair, experiment: Experiment, *, generate_references
     for field in sorted(spec.target, key=lambda item: item.id):
         if field.id in covered or field.excluded:
             continue
-        code = "specification_gap" if not _eligible(field, spec.evidence, set(experiment.assume_fields), "target") else (
+        code = "specification_gap" if not _eligible(field, spec.evidence, index.assumptions, "target") else (
             "required_without_candidate" if field.required else "optional_without_candidate"
         )
         diagnostics.append(Diagnostic(
@@ -351,13 +388,13 @@ def validate_selection(problem: Problem, selection: list[str]) -> tuple[int, dic
     outputs: dict[str, Expression] = {}
     usage: dict[str, int] = {}
     score = 0
+    index = _MappingIndex(problem.spec, problem.experiment, problem.include_unconfirmed)
     for candidate_id in selection:
         item = candidates[candidate_id]
         if outputs.keys() & item.outputs.keys():
             raise ValueError("multiple producers for an output")
         outputs.update(item.outputs)
-        inputs, _ = check_mapping(problem.spec, problem.experiment, item.outputs,
-                                  include_unconfirmed=problem.include_unconfirmed)
+        inputs, _ = _check_mapping(index, item.outputs)
         for field in inputs:
             usage[field] = usage.get(field, 0) + 1
         operations = sum(complexity(expr) for expr in item.outputs.values())
