@@ -1,0 +1,258 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="架空の青継山で、手がかりに応じて捜索班の配置を変え、期限内に発見する確率を比べます。">
+  <title>山岳捜索計画 | Kakudo</title>
+  <link rel="stylesheet" href="../shared/demo-navigation.css">
+  <link rel="stylesheet" href="styles.css">
+  <script defer src="../shared/demo-navigation.js"></script>
+  <script defer src="../shared/calculation-help.js"></script>
+  <script defer src="ledger-data.js"></script>
+  <script defer src="scenarios.js"></script>
+  <script defer src="routes.js"></script>
+  <script defer src="spatial.js"></script>
+  <script defer src="scout.js"></script>
+  <script defer src="planner.js"></script>
+  <script defer src="simulation.js"></script>
+  <script defer src="map.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <header class="masthead">
+    <div class="shell masthead-inner demo-header">
+      <div class="demo-header-group">
+        <span class="wordmark"><span class="brand-mark" aria-hidden="true"></span>Kakudo</span>
+        <details class="demo-nav">
+          <summary aria-label="画面切り替え（現在は山岳捜索）">山岳捜索</summary>
+          <nav aria-label="画面切り替え">
+            <a href="../waste-collection/index.html">ごみ収集</a>
+            <a href="../container-shipping/index.html">コンテナ最適化</a>
+            <a href="../classroom-cooling/index.html">教室の冷房</a>
+            <a href="../fermi-estimation/index.html">フェルミ推定</a>
+            <span aria-current="page">山岳捜索</span>
+          </nav>
+        </details>
+      </div>
+      <p class="demo-note">架空のシナリオ。実際の捜索には使用できません。</p>
+    </div>
+  </header>
+
+  <main class="shell">
+    <noscript><p>このデモを操作するには、JavaScriptを有効にしてください。</p></noscript>
+    <section class="intro" aria-labelledby="page-title">
+      <div class="intro-title">
+        <h1 id="page-title">手がかりで変わる捜索計画</h1>
+        <calculation-help>
+          <template>
+            <p id="help-summary">架空の青継山で、2人1組で捜索します。再生は発見まで続き、30分おきに捜索を見直します。正解ピンを置くと、その地点の発見時刻を試算できます。</p>
+            <div class="method-grid">
+              <section class="method">
+                <h3>地図全体の位置分布</h3>
+                <p>手がかりなしで始める場合は、地図全体で位置の確率を均等に扱います。確認地点や目撃のあるシナリオは、その手がかりを初期確率に反映します。</p>
+              </section>
+              <section class="method">
+                <h3>実際に歩いた線から発見を計算</h3>
+                <p>経路捜索は林道や登山道を歩きます。人のローラー捜索は道から離れた場所も平行な線で往復します。対象地点が目視の検知半径内に入った時間と見通しで発見確率が決まります。移動だけの区間の発見効果は0です。</p>
+              </section>
+              <section class="method">
+                <h3>担当を終えたら周囲へ広げる</h3>
+                <p>同じ区域では捜索線を分担します。未発見で担当を終えた組は、現在地から行ける別々の区域へ進みます。移動を含めて新たに目視できる面積を比べます。各組が周囲に広がったあとは、発見見込みをもとに次の担当を選びます。</p>
+              </section>
+              <section class="method">
+                <h3>未発見と犬の報告で更新</h3>
+                <p>犬班は匂いを確かめ、続けて近い方角に反応したらその方向を追います。探査が少ない場所を優先し、直近の経路に戻る進路を避けます。徒歩組は30分ごとに犬の報告と未発見の情報を反映し、目視で確認します。</p>
+              </section>
+              <section class="method">
+                <h3>正解を置いた後の試算と再生</h3>
+                <p>作戦を決める入力は推定分布と報告です。ピンの座標は発見時刻を試算する際に使います。正解ピンがないときは、初期分布から選んだ地点を発見まで隠します。グラフはピンの位置で複数の試行を行った結果です。</p>
+                <p>犬あり・なしの比較は、同じ正解地点と総人数で行います。犬班には総人数から1組につき2人を割り当てます。</p>
+              </section>
+            </div>
+            <p><a href="ledger.yaml">仮定台帳（YAML）</a></p>
+          </template>
+        </calculation-help>
+      </div>
+      <p>2人1組で青継山を探します。30分ごとの報告を受け、発見まで見守れます。</p>
+    </section>
+
+    <div class="case-toolbar">
+      <span id="cases-label">シナリオ</span>
+      <div id="cases" class="segmented" role="group" aria-labelledby="cases-label"></div>
+    </div>
+    <div class="staff-bar">
+      <div class="staff-inputs" id="staff-inputs" role="group" aria-label="投入する人員と犬"></div>
+      <p id="staff-summary" aria-live="polite"></p>
+    </div>
+
+    <div class="workspace">
+      <section class="panel map-panel" aria-labelledby="map-title">
+        <header class="panel-head map-head">
+          <div>
+            <h2 id="map-title">青継山の捜索地図</h2>
+            <p id="map-stage">開始時の推定</p>
+          </div>
+          <div class="map-actions">
+            <button class="button target-button" id="place" type="button" draggable="true" aria-pressed="false">
+              <span class="pin-icon" aria-hidden="true"></span><span id="place-label">正解ピンを置く</span>
+            </button>
+            <button class="button" id="clear-target" type="button" hidden>外す</button>
+          </div>
+        </header>
+        <p class="map-instruction" id="map-instruction">ピンを地図へドラッグできます。ボタンを押してから地図を選ぶ方法も使えます。</p>
+        <div class="map-frame">
+          <canvas id="map" width="900" height="510" tabindex="0" aria-label="青継山の地図。ピンを置く操作中は矢印で移動し、Enterで確定します。" aria-describedby="map-instruction"></canvas>
+        </div>
+        <div class="layers" role="group" aria-label="地図の表示">
+          <label><input type="checkbox" id="show-belief" checked><span class="swatch belief" aria-hidden="true"></span>推定位置</label>
+          <label><input type="checkbox" id="show-travel" checked><span class="swatch travel" aria-hidden="true"></span>直近60分の移動</label>
+          <label><input type="checkbox" id="show-search" checked><span class="swatch searched" aria-hidden="true"></span>捜索した範囲</label>
+          <label id="scout-layer" hidden><input type="checkbox" id="show-scout" checked><span class="swatch scout" aria-hidden="true"></span>犬の探査帯</label>
+          <span class="layer-note" id="layer-note">班の破線は予定経路</span>
+        </div>
+        <div class="timeline">
+          <div class="timeline-head">
+            <div>
+              <span class="clock-label">経過時間</span> <output for="clock" id="time-readout"></output>
+              <small class="coverage-readout" title="徒歩組が一度以上目視した面積の割合。">目視網羅率 <output id="visual-coverage"></output></small>
+            </div>
+            <div class="timeline-controls">
+              <button class="button" id="play" type="button">再生</button>
+              <button class="button primary" id="advance" type="button">30分の報告へ</button>
+              <select id="play-speed" aria-label="再生速度">
+                <option value="1">1倍</option>
+                <option value="4">4倍</option>
+                <option value="16">16倍</option>
+              </select>
+            </div>
+          </div>
+          <input id="clock" type="range" min="0" max="30" step="1" value="0" aria-label="捜索の経過時間">
+          <div class="ticks" id="ticks" role="group" aria-label="時点を選ぶ"></div>
+        </div>
+      </section>
+
+      <aside class="briefing" aria-label="発見の見積もり・報告・作戦">
+        <section class="panel estimate-panel" aria-labelledby="estimate-title">
+          <header class="panel-head">
+            <div><h2 id="estimate-title">正解地点での発見見積もり</h2><p id="target-location"></p></div>
+          </header>
+          <div class="estimate-body">
+            <p id="estimate-empty">正解ピンを置くと、そこにいる場合の発見確率と時刻を表示します。</p>
+            <div id="estimate-result" hidden>
+              <div class="estimate-figures">
+                <div><span id="estimate-time-label">発見時刻の中央値</span><strong id="estimate-time"></strong></div>
+                <div><span>60分以内に発見</span><strong id="estimate-chance"></strong></div>
+              </div>
+              <canvas id="estimate-chart" width="480" height="124" role="img" aria-label="正解地点での経過時間と累積発見確率"></canvas>
+            </div>
+            <details id="dog-comparison" class="dog-comparison" hidden>
+              <summary>犬あり・なしの発見時間を比較</summary>
+              <p id="dog-comparison-note"></p>
+              <p id="dog-comparison-status" role="status"></p>
+              <div id="dog-comparison-result" hidden>
+                <table aria-label="同じ人員での発見時間">
+                  <thead><tr><th scope="col">編成</th><th scope="col">発見までの中央値</th><th scope="col">60分以内</th></tr></thead>
+                  <tbody>
+                    <tr>
+                      <th scope="row"><span class="dog-chart-key with-dog" aria-hidden="true"></span>犬あり<small id="with-dog-staff"></small></th>
+                      <td id="with-dog-time"></td><td id="with-dog-early"></td>
+                    </tr>
+                    <tr>
+                      <th scope="row"><span class="dog-chart-key without-dog" aria-hidden="true"></span>犬なし<small id="without-dog-staff"></small></th>
+                      <td id="without-dog-time"></td><td id="without-dog-early"></td>
+                    </tr>
+                  </tbody>
+                </table>
+                <canvas id="dog-comparison-chart" width="480" height="124" role="img" aria-label="犬あり（実線）と犬なし（破線）の累積発見確率"></canvas>
+                <p id="dog-comparison-pairs"></p>
+                <p id="dog-comparison-bearing"></p>
+              </div>
+            </details>
+            <p id="dog-comparison-unavailable" hidden>徒歩組と犬班を1組ずつ出すため、比較には4人以上が必要です。</p>
+            <p id="trial-status" role="status"></p>
+            <button class="button" id="new-trial" type="button">別の試行を再生</button>
+          </div>
+        </section>
+
+        <section class="panel report-panel" aria-labelledby="report-title">
+          <header class="panel-head">
+            <div><h2 id="report-title">30分後の報告</h2><p id="report-status" role="status"></p></div>
+          </header>
+          <div class="report-body">
+            <ul id="observations" hidden></ul>
+            <p id="cue-effect" hidden></p>
+            <p id="report-detail"></p>
+            <p id="report-gain" class="report-gain" hidden></p>
+          </div>
+        </section>
+
+        <section class="panel policy-panel" aria-labelledby="policy-title">
+          <header class="panel-head">
+          <div><h2 id="policy-title">作戦比較</h2><p>最初の60分で比較</p></div>
+          </header>
+          <div id="policies" class="policies" role="group" aria-label="比較する作戦"></div>
+          <p id="policy-reason" class="policy-reason"></p>
+        </section>
+      </aside>
+    </div>
+
+    <div class="details-grid">
+      <section class="panel table-panel" aria-labelledby="placements-title">
+        <header class="panel-head">
+          <div><h2 id="placements-title">組ごとの配置</h2><p id="placement-note"></p></div>
+        </header>
+        <div class="table-wrap">
+          <table aria-labelledby="placements-title">
+            <thead><tr><th scope="col">組</th><th scope="col">初動</th><th scope="col">現在の動き</th></tr></thead>
+            <tbody id="placements"></tbody>
+          </table>
+        </div>
+      </section>
+      <section class="panel table-panel" aria-labelledby="areas-title">
+        <header class="panel-head">
+          <div><h2 id="areas-title">区域ごとの推定</h2><p id="area-note">地図全体を最寄りの4区域に集計</p></div>
+        </header>
+        <div class="table-wrap">
+          <table aria-labelledby="areas-title">
+            <thead><tr><th scope="col">区域</th><th scope="col">開始時</th><th scope="col">現在</th><th scope="col">増減</th></tr></thead>
+            <tbody id="area-stats"></tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+
+    <div class="details-grid inputs-grid">
+      <section class="panel conditions-panel" aria-labelledby="conditions-title">
+        <header class="panel-head">
+          <div><h2 id="conditions-title">捜索条件</h2><p>人員にハンドラーを含みます。目視確認の組を確保したうえで、残りから犬班を編成します。</p></div>
+          <button class="button" id="reset" type="button">既定値に戻す</button>
+        </header>
+        <div class="conditions-body">
+          <div id="settings" class="settings"></div>
+          <fieldset>
+            <legend>区域ごとの見通し</legend>
+            <div id="visibility" class="settings visibility"></div>
+          </fieldset>
+        </div>
+      </section>
+      <section class="panel sensitivity-panel" aria-labelledby="sensitivity-title">
+        <header class="panel-head">
+          <div><h2 id="sensitivity-title">作戦が変わる境目</h2><p>信頼度と予定到着を一項目ずつ変えて比較します。</p></div>
+          <button class="button" id="scan" type="button">境目を試算</button>
+        </header>
+        <div class="sensitivity-body">
+          <p id="sensitivity-status" class="sensitivity-status" role="status"></p>
+          <div id="sensitivity" class="sensitivity-results"></div>
+          <p id="sensitivity-note" class="sensitivity-note" hidden>5ポイント・5分刻みの試算で切り替わった区間を、1ポイント・1分刻みで比較します。</p>
+        </div>
+      </section>
+    </div>
+
+    <footer>
+      <p>地形と数値はすべて合成です。対象は地図内に留まると仮定します。</p>
+      <a href="ledger.yaml">仮定台帳（YAML）</a>
+    </footer>
+  </main>
+</body>
+</html>

@@ -30,6 +30,8 @@ jobs:
         run: |
           uv run --locked python examples/waste-collection/sync_ledger.py --check
           node --test examples/waste-collection/*.test.cjs
+          uv run --locked python examples/mountain-search/sync_ledger.py --check
+          node --test examples/mountain-search/*.test.cjs
           npm test --prefix examples/fermi-estimation
           uv run --locked --extra decisions-eval pytest benchmarks/ranking/test_evaluation.py
           uv build

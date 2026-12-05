@@ -1,0 +1,671 @@
+# 青継山の捜索デモで使う合成値。盤面の座標は実地の距離に対応しない。
+entries:
+  - id: F-001
+    kind: fact
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 青継山は架空の盤面で、谷、尾根の分岐、林道の森、草地と西口・南口・東口がある。最後の確認地点は鞍部から尾根へ向かう登山道上にあり、草地には不確かな目撃がある。
+    evidence:
+      - document: scenarios.js
+        location: mountain、lastKnown、sighting
+
+  - id: E-001
+    kind: estimate
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 初動の作戦を比較する時点
+    basis: 作戦を比べるために開始から60分で区切って集計する。再生は発見まで続ける。
+    low: 60
+    typical: 60
+    high: 60
+    unit: '分'
+
+  - id: E-002
+    kind: estimate
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 捜索を見直す間隔
+    basis: 30分区切りで未発見の情報と犬の報告を反映し、次の人の捜索を決める。
+    low: 30
+    typical: 30
+    high: 30
+    unit: '分'
+
+  - id: E-003
+    kind: estimate
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 捜索人員
+    basis: ハンドラーを含む総人数。2人で1組を作り、端数は出動できない。
+    low: 0
+    typical: 6
+    high: 8
+    unit: '人'
+
+  - id: E-004
+    kind: estimate
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 投入できる犬の数
+    basis: 1頭につきハンドラーを含む2人1組を割り当てる。余る犬は待機する。
+    low: 0
+    typical: 1
+    high: 3
+    unit: '頭'
+
+  - id: E-005
+    kind: estimate
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 犬班の予定到着時刻
+    basis: 予定の分に初手で選んだ入口に到着する。反応を見るケースの開始条件。
+    low: 0
+    typical: 6
+    high: 60
+    unit: '分'
+
+  - id: E-006
+    kind: estimate
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 犬班が遅いケースの予定到着時刻
+    basis: 犬班の予定時刻だけを遅らせ、待機する作戦との比較に使う。
+    low: 36
+    typical: 36
+    high: 36
+    unit: '分'
+
+  - id: E-007
+    kind: estimate
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 犬班が予定より遅れる確率
+    basis: 対象の位置と独立に、予定どおり着く場合と一定時間遅れる場合を作る。
+    low: 10
+    typical: 10
+    high: 10
+    unit: '%'
+
+  - id: E-008
+    kind: estimate
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 遅れた場合に加わる時間
+    basis: 犬班が予定時刻より遅れる場合の追加時間。
+    low: 25
+    typical: 25
+    high: 25
+    unit: '分'
+
+  - id: E-009
+    kind: estimate
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 犬が報告できる巡回時間
+    basis: この区切りの間に広域巡回を続けた時間が指定値以上なら報告できる。
+    low: 3
+    typical: 3
+    high: 3
+    unit: '分'
+
+  - id: E-010
+    kind: estimate
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 犬の反応が対象の方角に寄る強さ
+    basis: 実際に匂いを拾った場合に、対象の方角と左右の隣接方角に反応が寄る割合。残りの方向反応は均等に散る。
+    low: 0
+    typical: 25
+    high: 50
+    unit: '%'
+
+  - id: E-011
+    kind: estimate
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 方向の手がかりを拾わなかった場合の反応率
+    basis: 匂いを拾わず30分間探査した場合の誤反応率。探査時間に応じて換算し、反応の方向は8方角に均等に散る。
+    low: 40
+    typical: 40
+    high: 40
+    unit: '%'
+
+  - id: E-012
+    kind: estimate
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 犬班の広域巡回速度
+    basis: 犬とハンドラーを含む2人組が独立して方向を探る合成速度。
+    low: 25
+    typical: 25
+    high: 25
+    unit: '座標単位/分'
+
+  - id: E-013
+    kind: estimate
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 入口と区域間の移動時間の倍率
+    basis: 全ての道路・登山道の移動時間に同じ倍率を掛ける。
+    low: 50
+    typical: 100
+    high: 150
+    unit: '%'
+
+  - id: E-014
+    kind: estimate
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 経路捜索で発見につながる半径
+    basis: 実際に歩いた登山道・林道上の点からこの距離にあるときだけ発見効果を積む。
+    low: 12
+    typical: 12
+    high: 12
+    unit: '座標単位'
+
+  - id: E-015
+    kind: estimate
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: ローラー捜索で発見につながる半径
+    basis: 2人の組の代表位置からの距離。平行な走査線の間隔にも使う。
+    low: 18
+    typical: 18
+    high: 18
+    unit: '座標単位'
+
+  - id: E-016
+    kind: estimate
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 不確かな目撃に置く重み
+    basis: 最後の確認地点を根拠に置いた分布に、目撃を根拠に置いた分布をこの割合で混ぜる。
+    low: 18
+    typical: 18
+    high: 18
+    unit: '%'
+
+  - id: E-017
+    kind: estimate
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 最後の確認地点を根拠にした谷の確率
+    basis: 確認された登山道から各区域につながる地形をもとに設定した合成の位置分布。
+    low: 56
+    typical: 56
+    high: 56
+    unit: '%'
+
+  - id: E-019
+    kind: estimate
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 谷の見通し
+    basis: 捜索効果に掛ける区域ごとの倍率。植生と開け方を表す。
+    low: 25
+    typical: 68
+    high: 100
+    unit: '%'
+
+  - id: E-020
+    kind: estimate
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 捜索中の1分あたりの発見効果
+    basis: 検知範囲内に対象がいる時間に応じ、見通しを掛けた目視の効果を積み上げる。
+    low: 0.6
+    typical: 0.6
+    high: 0.6
+    unit: '1/分'
+
+  - id: E-022
+    kind: estimate
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 最後の確認地点を根拠にした尾根の分岐の確率
+    basis: 確認された登山道から各区域につながる地形をもとに設定した合成の位置分布。
+    low: 22
+    typical: 22
+    high: 22
+    unit: '%'
+
+  - id: E-024
+    kind: estimate
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 尾根の分岐の見通し
+    basis: 捜索効果に掛ける区域ごとの倍率。植生と開け方を表す。
+    low: 25
+    typical: 94
+    high: 100
+    unit: '%'
+
+  - id: E-025
+    kind: estimate
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: ローラー捜索の走査線間隔の倍率
+    basis: 検知半径の2倍にこの倍率を掛けた値を、走査線間隔の上限にする。
+    low: 85
+    typical: 85
+    high: 85
+    unit: '%'
+
+  - id: E-026
+    kind: estimate
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 林道の移動速度
+    basis: 林道の区間を時間が短い移動候補にするための合成速度。
+    low: 43
+    typical: 43
+    high: 43
+    unit: '座標単位/分'
+
+  - id: E-027
+    kind: estimate
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 最後の確認地点を根拠にした林道の森の確率
+    basis: 確認された登山道から各区域につながる地形をもとに設定した合成の位置分布。
+    low: 10
+    typical: 10
+    high: 10
+    unit: '%'
+
+  - id: E-029
+    kind: estimate
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 林道の森の見通し
+    basis: 捜索効果に掛ける区域ごとの倍率。植生と開け方を表す。
+    low: 25
+    typical: 62
+    high: 100
+    unit: '%'
+
+  - id: E-030
+    kind: estimate
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 登山道の移動速度
+    basis: 登山道の移動に使う合成速度。
+    low: 27
+    typical: 27
+    high: 27
+    unit: '座標単位/分'
+
+  - id: E-031
+    kind: estimate
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 道の外の移動速度
+    basis: 谷や斜面を含む道の外をまっすぐ移動する場合の合成速度。
+    low: 12
+    typical: 12
+    high: 12
+    unit: '座標単位/分'
+
+  - id: E-032
+    kind: estimate
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 最後の確認地点を根拠にした草地の確率
+    basis: 確認された登山道から各区域につながる地形をもとに設定した合成の位置分布。
+    low: 4
+    typical: 4
+    high: 4
+    unit: '%'
+
+  - id: E-034
+    kind: estimate
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 草地の見通し
+    basis: 捜索効果に掛ける区域ごとの倍率。植生と開け方を表す。
+    low: 25
+    typical: 100
+    high: 100
+    unit: '%'
+
+  - id: E-035
+    kind: estimate
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 経路捜索をしながら歩く速度
+    basis: 移動のみの速度と区別する。
+    low: 21
+    typical: 21
+    high: 21
+    unit: '座標単位/分'
+
+  - id: E-036
+    kind: estimate
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: ローラー捜索をしながら歩く速度
+    basis: 地図内の平行走査線と折り返しを歩く場合の合成速度。
+    low: 16
+    typical: 16
+    high: 16
+    unit: '座標単位/分'
+
+  - id: E-037
+    kind: estimate
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 初期分布に混ぜる一様分布の割合
+    basis: 道や名のある区域から離れた地点にも最初から確率を残す。
+    low: 10
+    typical: 10
+    high: 10
+    unit: '%'
+
+  - id: E-038
+    kind: estimate
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 確認地点ベースの分布の広がり
+    basis: 4区域の拠点を中心に距離の二乗で減るガウス分布を用いる。
+    low: 88
+    typical: 88
+    high: 88
+    unit: '座標単位'
+
+  - id: E-039
+    kind: estimate
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 草地が本命のケースで草地に置く重み
+    basis: 草地での最終確認を根拠にした分布の混合割合。他の区域にも確率を残す。
+    low: 57
+    typical: 57
+    high: 57
+    unit: '%'
+
+  - id: E-040
+    kind: estimate
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 草地で最終確認した分布の広がり
+    basis: 草地の確認地点を中心にしたガウス分布の広がり。
+    low: 40
+    typical: 40
+    high: 40
+    unit: '座標単位'
+
+  - id: E-041
+    kind: estimate
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 犬班が匂いを拾える探査半径
+    basis: 徒歩ローラーの半径が36のときに直進時の探査面積を5倍として設定した半径。犬の実経路からの距離に使う。
+    low: 115.2
+    typical: 115.2
+    high: 115.2
+    unit: '座標単位'
+
+  - id: E-042
+    kind: estimate
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 方角の区切り数
+    basis: 北から45度ずつ8方角に分ける。手がかりを拾った場合でも実方向の区画と隣の2区画に均等にばらつく。
+    low: 8
+    typical: 8
+    high: 8
+    unit: '方角'
+
+  - id: E-043
+    kind: estimate
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 30分以内の発見確率に置く評価の重み
+    basis: 60分以内の発見を重くしつつ、より早く発見する配置を評価する。
+    low: 35
+    typical: 35
+    high: 35
+    unit: '%'
+
+  - id: E-044
+    kind: estimate
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 正解地点を抽選する格子の横の分割数
+    basis: 正解ピンがない試行で使う。シードを指定した再生では同じ正解地点を選ぶため、作戦を評価する格子とは別に持つ。
+    low: 25
+    typical: 25
+    high: 25
+    unit: '列'
+
+  - id: E-045
+    kind: estimate
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 正解地点を抽選する格子の縦の分割数
+    basis: 正解ピンがない試行で使う。各マスの面積は同じとする。
+    low: 15
+    typical: 15
+    high: 15
+    unit: '行'
+
+  - id: E-046
+    kind: estimate
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 厳密比較を行う最大組み合わせ数
+    basis: この件数以下なら同じ候補集合を全列挙する。
+    low: 1600
+    typical: 1600
+    high: 1600
+    unit: '通り'
+
+  - id: E-047
+    kind: estimate
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 概査と遅れを比較するケースの犬の信頼度
+    basis: 低めの値にそろえ、到着時刻を変えた場合の手がかりを比較する。
+    low: 25
+    typical: 25
+    high: 25
+    unit: '%'
+
+  - id: E-048
+    kind: estimate
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 多い候補から残す組数
+    basis: 候補が多い場合のビーム探索で残す数。
+    low: 5
+    typical: 5
+    high: 5
+    unit: '組合せ'
+
+  - id: E-049
+    kind: estimate
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 初動生成に使う各評価軸ごとの候補数
+    basis: 30分と60分を重視した案をこの件数ずつ展開する。
+    low: 2
+    typical: 2
+    high: 2
+    unit: '案'
+
+  - id: E-050
+    kind: estimate
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 草地で最終確認した点の横座標
+    basis: 草地の入口側に置く架空の確認地点。
+    low: 671
+    typical: 671
+    high: 671
+    unit: '座標単位'
+
+  - id: E-051
+    kind: estimate
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 草地で最終確認した点の縦座標
+    basis: 林道の最上端にある草地の拠点。
+    low: 135
+    typical: 135
+    high: 135
+    unit: '座標単位'
+
+  - id: E-052
+    kind: estimate
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 犬の概査を比較するケースの予定到着
+    basis: 犬の報告が30分に間に合う便と遅れる便を比べる。
+    low: 10
+    typical: 10
+    high: 10
+    unit: '分'
+
+  - id: E-053
+    kind: estimate
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 全域を順に探す組を割り当てる時刻
+    basis: 未発見が続くと全域の走査線に近い組がそこから全域走査を始める。
+    low: 90
+    typical: 90
+    high: 90
+    unit: '分'
+
+  - id: E-054
+    kind: estimate
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 正解地点での発見時刻を試算する試行数
+    basis: 犬の報告と見落としを変えた合成試行を発見まで進め、時刻の分布を集計する。
+    low: 16
+    typical: 16
+    high: 16
+    unit: '試行'
+
+  - id: E-055
+    kind: estimate
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 初動の作戦比較で使う犬の報告の代表試算数
+    basis: 到着条件ごとに、未発見時の分布から等間隔で代表地点を選び、方向・反応なし・誤反応を抽選する。
+    low: 8
+    typical: 8
+    high: 8
+    unit: '試算'
+
+  - id: E-056
+    kind: estimate
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 犬が匂いを取り直す間隔
+    basis: 犬班は短い区間を実際に探査する。続けて同じ方角か隣の方角に反応したら、直近の経路と重なりにくい側からその方角を追う。
+    low: 3
+    typical: 3
+    high: 3
+    unit: '分'
+
+  - id: E-057
+    kind: estimate
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 犬の反応で見直すケースの再生シード
+    basis: 最初の報告までに犬が近い方角への反応を確認し、徒歩1組の捜索先が変わる例を再現する。作戦比較と発見時刻の試算には別の試行を使う。
+    low: 8865
+    typical: 8865
+    high: 8865
+    unit: 'シード'
+
+  - id: E-058
+    kind: estimate
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 犬班の探査帯内で1分あたりに匂いを拾う効果
+    basis: 半径115.2の探査帯を毎分25座標単位で対象の真上に通したとき、従来の合成効果2.7を積む値。対象が探査帯に入っていた時間に掛ける。
+    low: 0.29296875
+    typical: 0.29296875
+    high: 0.29296875
+    unit: '1/分'
+
+  - id: E-059
+    kind: estimate
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 作戦を評価する格子の横の分割数
+    basis: 1マスの幅を経路捜索の目視半径以下にし、各マスの中央で捜索効果を評価する。
+    low: 75
+    typical: 75
+    high: 75
+    unit: '列'
+
+  - id: E-060
+    kind: estimate
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 作戦を評価する格子の縦の分割数
+    basis: 1マスの高さを経路捜索の目視半径以下にし、細い捜索帯にも評価点が入るようにする。
+    low: 45
+    typical: 45
+    high: 45
+    unit: '行'
+
+  - id: C-001
+    kind: constraint
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 対象は地図内の一点に固定する。位置分布の合計は100%。正解ピンは発見時間と匂い反応の試算に用いる。犬の反応で見直すケースと遅いケースは手がかりがない状態から始め、地図全体に確率を均等に置く。初動は決めておいた入口から担当範囲に入る。
+    depends_on: [F-001, E-037, E-038, E-044, E-045, E-059, E-060]
+
+  - id: C-002
+    kind: constraint
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 捜索人員はハンドラーを含め、2人1組で編成する。犬1頭と2人の組は人の確認捜索とは別の経路を巡回し、到着後も巡回を続ける。目視で確認する人の組を最低1組確保する。犬班は人のローラー捜索に参加しない。
+    depends_on: [E-003, E-004, E-005, E-007, E-008, E-012]
+
+  - id: C-003
+    kind: constraint
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 人が捜索した線分から半径内に対象がいる時間を発見効果に換算する。各組の効果を加え、その負の指数を見落とし確率とする。移動のみの区間や犬の巡回には発見効果を付けない。全域ローラーを繰り返し、見落としても探し直す。
+    depends_on: [E-014, E-015, E-020, E-025, E-035, E-036, E-053]
+
+  - id: C-004
+    kind: constraint
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 犬班は3分ごとに匂いを確かめ、続けて近い方角に反応したらその方向を追う。直近の経路に戻る候補を避け、累積の探査量が少ない場所を多く通る進路を選ぶ。人が報告を受ける時刻をまたいでも、犬は今の区間を終えてから進路を変える。方角の確認状況にかかわらず、各観測を位置分布に反映する。未到着や巡回時間不足による報告なしの尤度は1とする。
+    depends_on: [E-002, E-009, E-010, E-011, E-012, E-041, E-042, E-056, E-058, C-003]
+
+  - id: C-005
+    kind: constraint
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 現在地と候補の捜索起点の移動は、道路網と道の外の直線を比べる。全組出動・固定、全組出動・再配置、一部を待機させて再配置する作戦を比べる。再生の上限は設けず、発見で終了する。
+    depends_on: [E-001, E-002, E-026, E-030, E-031, E-053, C-002]
+
+  - id: C-006
+    kind: constraint
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 各計画区間で、同じ捜索線上の同じ部分は1組が担当する。実際に捜索した部分を記録し、途中の線は残りから進む。担当を終えた組は現在地から行ける未捜索の区域に分かれ、ほかの組が担当中の区域への移動を避ける。捜索線の途中から入る候補も比べる。
+    depends_on: [E-025, C-003, C-005]
+
+  - id: C-007
+    kind: constraint
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 犬ありと犬なしの発見時間は正解ピン、ハンドラーを含む総人数、見落としの乱数を揃えて発見まで比較する。犬なしでは編成できる全組を徒歩に回す。犬を0頭に設定した場合は、犬ありの案のために1頭を仮定する。方角だけの寄与は犬班の動きと匂いの反応を共通にし、方角を伝える場合と反応の有無だけを伝える場合で比べる。
+    depends_on: [E-003, E-004, E-054, C-002, C-003, C-004]
+
+  - id: O-001
+    kind: objective
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 作戦の比較に30分と60分の発見確率の加重和を使う。位置確率の過半が1区域にある場合、途中で再配置できる作戦の初動は最初の30分の発見確率を優先する。各組が最初の担当から周囲に広がる際は次の報告までに新たに目視できる面積を優先し、同じ面積なら発見確率で決める。全組が周囲の捜索に着手した後や犬から方角の報告を受けた時点では、発見確率を優先する。犬の到着条件・誤反応・反応なしも試算する。
+    depends_on: [C-001, C-003, C-004, C-005, C-006, E-043, E-046, E-048, E-049, E-055]
