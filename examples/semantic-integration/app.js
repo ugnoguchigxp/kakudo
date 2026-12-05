@@ -66,6 +66,18 @@
     return map;
   }
 
+  function renderPanel(panel, markup) {
+    panel.innerHTML = markup;
+    for (const table of panel.querySelectorAll("table.data-table")) {
+      if (table.parentElement.classList.contains("table-scroll")) continue;
+      const scroll = document.createElement("div");
+      scroll.className = "table-scroll";
+      scroll.tabIndex = 0;
+      table.before(scroll);
+      scroll.append(table);
+    }
+  }
+
   globalThis.SemanticUI = {
     data,
     ledger,
@@ -74,6 +86,7 @@
     fitBadgeClass,
     getScenario,
     getAllFieldsIndex,
+    renderPanel,
   };
 
   function renderScenarioSelector() {
@@ -285,14 +298,14 @@
         </div>`
       : "";
 
-    el.innerHTML = `
+    renderPanel(el, `
       <div class="panel-card">
         <h2>${escapeHtml(sc.title)} — 全体システム構成図 (${sc.links.length}連携リンク)</h2>
         <div class="mapping-svg-wrap">${renderArchitectureDiagram(sc)}</div>
       </div>
       ${mwSection}
       <div class="split-grid">${sc.system_keys.map((k) => renderSys(data.systems[k])).join("")}</div>
-    `;
+    `);
   }
 
   // Sub-tab switching (preserve active sub-tab across major scenario changes)

@@ -120,10 +120,27 @@ def test_optimal_claim_contradicted_by_z3_is_reported(monkeypatch):
     assert raised.value.proof.witness_score > 90
 
 
-def test_missing_cp_sat_solution_is_not_replaced_with_a_z3_witness():
+def test_search_timeout_retains_the_z3_witness_in_the_proof():
+    problem = mapping_problem(Experiment(search_ms=0))
+    result = solver.solve(problem)
+    assert (result.status, result.search_status, result.selection) == ("unknown", "unknown", None)
+    assert result.mapping == {} and result.score is None
+    assert (result.proof.query, result.proof.status) == ("feasibility", "SAT")
+    assert result.proof.selection is None
+    assert validate_selection(problem, result.proof.witness)[0] == result.proof.witness_score
+
+
+def test_z3_can_prove_infeasibility_after_search_times_out():
+    result = solver.solve(mapping_problem(Experiment(search_ms=0), templates=False))
+    assert (result.status, result.search_status, result.selection) == ("infeasible", "unknown", None)
+    assert (result.proof.query, result.proof.status) == ("feasibility", "UNSAT")
+
+
+def test_infeasible_claim_contradicted_by_z3_is_reported(monkeypatch):
+    monkeypatch.setattr(solver, "search", lambda _: solver.SearchResult("infeasible"))
     with pytest.raises(solver.SolverInconsistency, match="feasibility") as raised:
-        solver.solve(mapping_problem(Experiment(search_ms=0)))
-    assert raised.value.search_status == "unknown"
+        solver.solve(mapping_problem())
+    assert raised.value.search_status == "infeasible"
     assert raised.value.proof.selection is None
     assert raised.value.proof.witness
 

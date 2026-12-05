@@ -41,3 +41,14 @@ test("双方のローカル版から一覧の全画面と資材を取得でき�
     assert.equal((await app(new Request(base + "/disaster-response/ledger.yaml"))).status, 200);
   }
 });
+
+test("双方のローカル版でデータ配置の HTML に CSP を適用する", async () => {
+  for (const [port, app] of [[4178, fermi()], [4179, detective()]]) {
+    for (const method of ["GET", "HEAD"]) {
+      const response = await app(new Request(`http://127.0.0.1:${port}/data-architecture/index.html`, { method }));
+      assert.equal(response.status, 200);
+      assert.equal(response.headers.get("Content-Security-Policy"),
+        "default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'");
+    }
+  }
+});

@@ -60,6 +60,25 @@ async function checkScenario(page, id) {
     await page.keyboard.press("Enter");
     await page.locator("#estimate-result").waitFor({ state: "visible" });
     assert.match(await page.locator("#estimate-chance").innerText(), /\d+%/);
+  } else if (id === "semantic-integration") {
+    const diagram = page.locator("#panel-mapping .mapping-svg-wrap");
+    await diagram.press("ArrowRight");
+    await page.waitForFunction(() => document.querySelector("#panel-mapping .mapping-svg-wrap").scrollLeft > 0);
+
+    const scenarios = await page.locator("#scenario-nav [data-scenario]").evaluateAll((buttons) => buttons.map((button) => button.dataset.scenario));
+    const views = await page.locator(".view-tabs [data-subtab]").evaluateAll((buttons) => buttons.map((button) => button.dataset.subtab));
+    assert.equal(scenarios.length, 3);
+    assert.equal(views.length, 6);
+    for (const scenario of scenarios) {
+      await page.locator(`#scenario-nav [data-scenario="${scenario}"]`).press("Enter");
+      for (const view of views) {
+        await page.locator(`.view-tabs [data-subtab="${view}"]`).press("Enter");
+        if (view === "specs") await page.locator("#panel-specs details > summary").first().press("Enter");
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, `${scenario} / ${view}`);
+      }
+    }
+  } else if (id === "data-architecture") {
+    await checkDataPlacementInput(page);
   } else if (id === "incident-recovery") {
     const status = page.locator("#report-status");
     await status.filter({ hasText: "合成ケースを読み込みました" }).waitFor();
@@ -581,6 +600,88 @@ async function checkHostedWorkload(browser) {
   }
 }
 
+async function checkDataPlacementInput(page) {
+  const profile = JSON.parse(await page.locator("#profileText").inputValue());
+  const table = profile.datasets.find((dataset) => dataset.table === "order_history");
+  const tableName = "注文明細 &amp; 履歴";
+  for (const query of profile.queries) query.tables = query.tables.map((name) => name === table.table ? tableName : name);
+  table.table = tableName;
+  const query = profile.queries.find(({ id }) => id === "Q4");
+  query.id = "日次 &lt;集計&gt;";
+  query.purpose = "売上 &amp; 受注の集計";
+  for (const mart of profile.martCandidates) mart.queries = mart.queries.map((id) => id === "Q4" ? query.id : id);
+  profile.martCandidates[0].name = "明細 &lt;日次&gt;";
+  profile.martCandidates[0].id = "M1 &amp; 日次";
+  profile.schema_version = "kakudo.workload-profile.v1";
+
+  await page.locator("#trials").fill("100");
+  await page.locator("#file").setInputFiles({ name: "data-placement.json", mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify(profile)) });
+  for (const label of [tableName, query.id, query.purpose]) {
+    await page.locator("#classTables").getByText(label, { exact: true }).waitFor();
+  }
+  assert.ok((await page.locator("#diagram svg").textContent()).includes(query.id));
+  assert.ok((await page.locator("#martTable").textContent()).includes(profile.martCandidates[0].name));
+  assert.ok((await page.locator("#summaryCards").textContent()).includes(profile.martCandidates[0].id));
+  assert.equal(await page.locator("#loadCompare .bar.before").first().evaluate((bar) => bar.style.width), "100%");
+  await page.locator("#runMap").press("Enter");
+  await page.locator("#selectionMap table.heatmap").waitFor();
+  return profile;
+}
+
+async function checkHostedDataPlacement(browser) {
+  const app = createApp();
+  const context = await browser.newContext({ viewport: { width: 390, height: 850 } });
+  try {
+    await context.route(`${origin}/**`, async (route) => {
+      const request = route.request();
+      const response = await app(new Request(request.url(), { method: request.method() }));
+      await route.fulfill({ status: response.status, headers: Object.fromEntries(response.headers),
+        body: Buffer.from(await response.arrayBuffer()) });
+    });
+    const page = await context.newPage();
+    page.setDefaultTimeout(8000);
+    const pageErrors = [];
+    page.on("pageerror", (error) => pageErrors.push(error.message));
+    await page.addInitScript(() => {
+      window.cspViolations = [];
+      document.addEventListener("securitypolicyviolation", (event) => window.cspViolations.push(event.violatedDirective));
+    });
+    const response = await page.goto(`${origin}/data-architecture/index.html`);
+    assert.match(response.headers()["content-security-policy"], /default-src 'self'/);
+    const profile = await checkDataPlacementInput(page);
+    await page.locator("#splitComponent").selectOption("warehouse");
+    const [download] = await Promise.all([page.waitForEvent("download"), page.locator("#exportWorkload").click()]);
+    const workload = JSON.parse(await readFile(await download.path(), "utf8"));
+    assert.equal(workload.schema_version, "kakudo.workload-profile.v1");
+    assert.equal(workload.dataPlacement.component, "warehouse");
+    assert.equal(workload.peakRps, null);
+
+    const input = page.locator("#profileText");
+    await input.fill(JSON.stringify({ ...profile, liveCapacityCpuSecPerDay: 0 }));
+    await input.press("Tab");
+    await page.locator("#summaryCards").getByText("適合構成なし", { exact: true }).waitFor();
+    assert.equal(await page.locator("#exportWorkload").isVisible(), false);
+    assert.equal(await page.locator("#diagram svg").count(), 0);
+
+    const { schema_version } = profile;
+    await input.fill(JSON.stringify({ schema_version, source: "workload-analysis", db: { qpsAtPeak: 42 } }));
+    await input.press("Tab");
+    assert.match(await page.locator("#profileSummary").innerText(), /テーブル別の datasets が必要.*クエリ別の queries が必要/);
+    assert.equal(await page.locator("#summaryCards .kpi").count(), 0);
+    assert.deepEqual(await page.evaluate(() => window.cspViolations), []);
+
+    await page.goto(`${origin}/cloud-architecture/index.html`);
+    await page.locator("#file").setInputFiles({ name: download.suggestedFilename(), mimeType: "application/json",
+      buffer: Buffer.from(JSON.stringify(workload)) });
+    await page.locator("#profileSummary").filter({ hasText: "分離後の需要" }).waitFor();
+    await page.locator("#summaryCards").getByText("判定保留", { exact: true }).waitFor();
+    assert.deepEqual(pageErrors, []);
+  } finally {
+    await context.close();
+  }
+}
+
 async function checkHostedAnswerDetective(browser) {
   const context = await browser.newContext({ viewport: { width: 390, height: 850 } });
   const requested = Promise.withResolvers();
@@ -682,6 +783,7 @@ test("Chromiumでデモの閲覧・キーボード操作・復旧を検証", { t
     if (requestedDemos.includes("answer-detective")) await checkHostedAnswerDetective(browser);
     if (requestedDemos.includes("fermi-estimation")) await checkHostedFermi(browser);
     if (requestedDemos.includes("workload-analysis")) await checkHostedWorkload(browser);
+    if (requestedDemos.includes("data-architecture")) await checkHostedDataPlacement(browser);
   } finally {
     await browser.close();
   }

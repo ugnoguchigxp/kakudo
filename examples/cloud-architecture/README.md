@@ -15,6 +15,8 @@ Workload Profile を入力に、AWS/Azure の代表 SKU から構成候補を列
 
 入力例は [profile.json](profile.json) です。`monthlyRequests` はHTTPリクエスト、`monthlyOperations` はCLIや背景処理を含む処理イベント数です。`db.mode` は外部DB、組み込みDB、DBなし、未確認を区別します。`estimate_status` が `analysis_only` のプロファイルは需要未確認として表示します。部分推定は確認できた負荷を表示し、構成の推奨を保留します。
 
+[データ配置・処理分担最適化](../data-architecture/README.md#cloud-resource-matching-との接続) で保存した JSON も読み込めます。コンポーネントの日次 CPU 需要、クエリ数、保存容量を表示し、ピーク需要やメモリが未確認の間は SKU の推奨を保留します。
+
 `trials` があれば、読み込んだ試行に利用者数やCPU時間等の倍率を適用して同じ試行内の関係を保ちます。試行内の `independent` は利用者数に連動しない背景処理の寄与です。メモリはGBで受け取り、GiBに換算して比較します。基礎メモリは利用者倍率で増えません。
 
 YAML は以下の平坦な記法（1段ネストまで）に対応します。

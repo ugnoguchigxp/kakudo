@@ -2,6 +2,8 @@
 const assert = require("node:assert/strict");
 const E = require("./engine.js");
 const { scenarios } = require("./scenarios.js");
+const CloudSizing = require("../cloud-architecture/engine.js");
+const cloudCatalog = require("../cloud-architecture/catalog.json");
 const near = (a, b, eps = 1e-9) => Math.abs(a - b) < eps;
 const get = (id) => scenarios.find((s) => s.id === id).profile;
 
@@ -45,8 +47,58 @@ assert.deepEqual(E.hotColdVolume({ dailyGrowthGB: 1, retentionDays: 365, liveRet
 // 複製と移動の区別: アーカイブ不可なら移動しない
 const noArch = JSON.parse(JSON.stringify(get("E")));
 noArch.datasets.find((x) => x.id === "D2").archivable = false;
-assert.equal(E.evaluate(noArch, "C").placements.find((p) => p.id === "D2").movedTo, null);
+const copyOnly = E.evaluate(noArch, "C").placements.find((p) => p.id === "D2");
+assert.equal(copyOnly.movedTo, null);
+assert.deepEqual(copyOnly.copies, ["lake"]);
 assert.equal(E.evaluate(get("E"), "C").placements.find((p) => p.id === "D2").movedTo, "lake");
+
+// 複製禁止・機密・複製可否未確認を、各構成のデータ配置と派生データに適用する。
+for (const restriction of [{ replicable: false }, { sensitivity: "confidential", archivable: false }, { replicable: null }]) {
+  const restricted = structuredClone(get("C"));
+  const history = restricted.datasets.find((d) => d.id === "D2");
+  Object.assign(history, restriction);
+  restricted.queries.push({ id: "read", purpose: "売上参照", operation: "SELECT", tables: [history.table],
+    execPerDay: 2000, freshnessSec: 3600, consistency: "eventual" });
+  for (const arch of E.ARCHITECTURES) {
+    const result = E.evaluate(restricted, arch.id, { useCache: true });
+    const placement = result.placements.find((p) => p.id === history.id);
+    assert.deepEqual([placement.copies, placement.movedTo, placement.liveGB, placement.offGB], [[], null, history.currentGB, 0], arch.id);
+    assert.ok(result.queryPlans.every((q) => q.to === "live"), arch.id);
+    assert.deepEqual(result.marts.selected, [], arch.id);
+    assert.equal(result.syncGBPerDay, 0, arch.id);
+    assert.equal(result.loads.cache.storageGB, 0, arch.id);
+    if (arch.id === "B") {
+      assert.equal(result.feasible, false);
+      assert.equal(result.loads.replica.storageGB, 0);
+      assert.ok(result.violations.some((message) => message.includes("Read Replica") && message.includes(history.table)));
+    }
+  }
+  assert.equal(E.evaluateCell(restricted).archId, null); // 全案で容量超過。違反を黙認した分離案は推奨しない。
+}
+const permittedReplica = E.evaluate(get("A"), "B");
+assert.ok(permittedReplica.feasible && permittedReplica.placements.every((p) => p.copies.includes("replica")));
+assert.equal(permittedReplica.queryPlans.find((q) => q.id === "Q3").to, "replica");
+assert.equal(E.evaluate(get("A"), "A", { useCache: true }).queryPlans.find((q) => q.id === "Q3").to, "cache");
+const cacheMiss = E.evaluate(get("A"), "A", { useCache: true, cacheHitRate: 0 });
+assert.equal(cacheMiss.loads.cache.queriesPerDay, 0);
+assert.equal(cacheMiss.liveAfter.queriesPerDay, cacheMiss.liveBefore.queriesPerDay);
+
+const missingTable = structuredClone(get("C"));
+missingTable.queries.find((q) => q.id === "Q3").tables = ["unlisted_sales"];
+const incompleteSources = E.evaluate(missingTable, "E");
+assert.equal(incompleteSources.queryPlans.find((q) => q.id === "Q3").to, "live");
+assert.equal(incompleteSources.queryPlans.find((q) => q.id === "Q2").to, "warehouse");
+assert.ok(!incompleteSources.marts.selected.includes("M1"));
+
+// 最終検証は入力と構成だけを照合し、制約違反のある配置や Mart を検出する。
+const forbidden = structuredClone(get("C"));
+forbidden.datasets.find((d) => d.id === "D2").replicable = false;
+const candidate = structuredClone(E.evaluate(get("C"), "E"));
+assert.deepEqual(E.validateCandidate(get("C"), candidate), []);
+const violations = E.validateCandidate(forbidden, candidate);
+assert.ok(violations.some((v) => v.includes("sales_history") && v.includes("Live DB 外に配置できない")));
+assert.ok(violations.some((v) => v.startsWith("Data Mart M1") && v.includes("複製禁止")));
+assert.ok(violations.some((v) => v.startsWith("Q2") && v.includes("複製禁止")));
 
 // Data Mart 損益分岐（手計算ケース）
 const be = E.martBreakEven({ cDirect: 5, cRead: 0.25, refreshPerDay: 24, cRefresh: 100, extraPerDay: 0, queriesPerDay: 1000 });
@@ -95,6 +147,36 @@ assert.ok(split.some((w) => w.component === "warehouse") && split.every((w) => w
 assert.ok(split.filter((w) => w.syncIntervalSec != null).every((w) => w.component === "sync")); // 同期間隔は同期コンポーネントだけに付く
 const ret = E.retentionComparison(get("B"), "C");
 assert.ok(ret.find((r) => r.days === 7).liveStorageGB <= ret.find((r) => r.days === "全期間").liveStorageGB);
+
+// Workload Analysis の集約値はそのまま保ち、明細を補った v1 を従来と同様に評価する。
+const aggregate = { schema_version: "kakudo.workload-profile.v1", source: "workload-analysis",
+  db: { qpsAtPeak: 42 }, unknowns: ["クエリ頻度は未計測"] };
+assert.ok(E.validateProfile(aggregate).some((error) => error.includes("datasets")));
+assert.ok(E.validateProfile(aggregate).some((error) => error.includes("queries")));
+const enriched = E.parseProfile(JSON.stringify({ ...get("B"), ...aggregate }));
+assert.deepEqual(E.validateProfile(enriched), []);
+assert.deepEqual(E.evaluate(enriched, "D"), after);
+assert.ok(E.validateProfile({ ...enriched, schema_version: "kakudo.workload-profile.v2" }).length);
+assert.ok(E.validateProfile({ ...enriched, datasets: [null] }).length);
+assert.ok(E.validateProfile({ ...enriched, queries: [enriched.queries[0], enriched.queries[0]] }).length);
+
+const exported = E.exportWorkloadProfile(enriched, after, "warehouse");
+const imported = CloudSizing.parseProfile(JSON.stringify(exported));
+assert.equal(imported.schema_version, aggregate.schema_version);
+assert.equal(imported.dataPlacement.cpuSecPerDay, after.loads.warehouse.cpuSecPerDay);
+assert.equal(imported.storageGB, after.loads.warehouse.storageGB);
+assert.equal(imported.monthlyOperations, after.loads.warehouse.queriesPerDay * 30);
+assert.equal(imported.monthlyRequests, null);
+assert.equal(imported.memory, null);
+assert.ok(imported.unknowns.includes(aggregate.unknowns[0]));
+const liveWorkload = E.exportWorkloadProfile(enriched, after, "live");
+assert.equal(liveWorkload.dataPlacement.cpuSecPerDay, after.liveAfter.cpuSecPerDay);
+assert.equal(liveWorkload.dataPlacement.sync.liveCpuSecPerDay, after.syncCpuOnLivePerDay);
+assert.equal(liveWorkload.dataPlacement.sync.networkGBPerDay, after.syncGBPerDay);
+const sizing = CloudSizing.evaluateCandidates(imported, cloudCatalog);
+assert.equal(sizing.requiredVcpu, null);
+assert.deepEqual(sizing.candidates, []);
+assert.throws(() => E.exportWorkloadProfile(enriched, { ...after, feasible: false }, "warehouse"), /適合構成/);
 
 // 全シナリオが評価でき、特定構成に全勝しない
 const winners = new Set();

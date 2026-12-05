@@ -110,7 +110,7 @@ def search(problem: Problem) -> SearchResult:
 def solve(problem: Problem) -> Solution:
     searched = search(problem)
     proof = verify(problem, searched.selection)
-    if proof.status == "SAT" and (searched.selection is None or searched.status == "optimal"):
+    if proof.status == "SAT" and searched.status in ("infeasible", "optimal"):
         raise SolverInconsistency(searched.status, proof)
     if searched.selection is None:
         status = "infeasible" if proof.status == "UNSAT" else "unknown"

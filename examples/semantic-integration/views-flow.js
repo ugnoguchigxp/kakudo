@@ -2,7 +2,7 @@
   "use strict";
 
   globalThis.renderFlowView = function renderFlowView(sc) {
-    const { escapeHtml } = globalThis.SemanticUI;
+    const { escapeHtml, renderPanel } = globalThis.SemanticUI;
     const panel = document.getElementById("panel-flow");
 
     if (sc.flow_mode === "single_if_plans") {
@@ -44,7 +44,7 @@
           })
           .join("");
 
-        panel.innerHTML = `
+        renderPanel(panel, `
           <div class="panel-card">
             <h2>IF連携フロー DAG &amp; トポロジカル実行順序（片方向 A→B）</h2>
             <div class="control-row">
@@ -57,7 +57,7 @@
               <button type="button" class="demo-btn primary" id="flow-next-step">次ステップ ▶</button>
               <span>ステップ ${Math.min(activeStepIdx + 1, steps.length)} / ${steps.length}</span>
             </div>
-            <div class="mapping-svg-wrap">
+            <div class="mapping-svg-wrap" tabindex="0">
               <svg viewBox="0 0 ${svgW} ${svgH}" width="${svgW}" height="${svgH}" aria-label="API実行フローDAG">
                 ${nodesSvg}
               </svg>
@@ -110,7 +110,7 @@
               </div>
             </div>
           </div>
-        `;
+        `);
 
         document.getElementById("flow-arch-select").addEventListener("change", (e) => {
           activeArch = e.target.value;
@@ -154,7 +154,7 @@
       const currentExec = execList.find((e) => e.scenario === activeScenario) || execList[0];
       const snaps = currentExec?.db_snapshots || {};
 
-      panel.innerHTML = `
+      renderPanel(panel, `
         <div class="panel-card">
           <h2>トポロジ別 連携経路・中間DB Outbox フロー (${escapeHtml(sc.title)})</h2>
           <div class="control-row">
@@ -246,7 +246,7 @@
             </div>
           </div>
         </div>
-      `;
+      `);
 
       panel.querySelectorAll("[data-flow-topo]").forEach((btn) =>
         btn.addEventListener("click", () => {

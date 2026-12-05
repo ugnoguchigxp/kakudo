@@ -4,7 +4,7 @@ entries:
     kind: fact
     author: デモ設計
     recorded_on: 2026-12-05
-    statement: 入力は Workload Profile（データセット/クエリ単位の JSON）であり、ソースコードの再解析・実DB接続・実データの複製は行わない。既存 Kakudo にテーブル別 Workload Profile スキーマは無かったため、本ドメインで入力契約を定義した。
+    statement: 入力は datasets と queries を含む JSON。Workload Profile v1 を使う場合はテーブル別・クエリ別の明細を補う。ソースコードの再解析・実DB接続・実データの複製は行わない。
     evidence:
       - document: scenarios.js
         location: 全シナリオの profile
@@ -52,12 +52,12 @@ entries:
     kind: hypothesis
     author: デモ設計
     recorded_on: 2026-12-05
-    statement: Read Replica の複製遅延は2秒、Cache は書込み透過（即時）で容量は Live 容量の2%とする仮定であり、実測で置き換える対象である。鮮度要求を満たせない配置は行わず Live に残して要確認の警告とし、適合判定（feasible）は同期方式自体が選定不能な場合と Live 処理能力の超過でのみ落とす。
+    statement: Read Replica の複製遅延は2秒、Cache は書込み透過（即時）を仮定する。Cache 容量は利用するテーブルの Live 容量の2%（最低0.1GB）とし、実測で置き換える。鮮度要求を満たせない処理は Live に残し、分離を見送った理由を表示する。
   - id: C-001
     kind: constraint
     author: デモ設計
     recorded_on: 2026-12-05
-    statement: 書込みとトランザクション依存/強整合の読み取りは正本（Live DB）でのみ実行し、古い複製へ移動しない。明細粒度が必要なクエリは集計済み Data Mart へ移動しない。複製禁止・機密データを含むクエリは分離先へ移動しない。
+    statement: 書込みとトランザクション依存・強整合の読み取りは正本（Live DB）で実行する。明細が必要なクエリは集計済み Data Mart へ移さない。機密・複製禁止・複製可否未確認のデータは Live DB に全量を保持し、参照クエリと派生データも分離しない。Read Replica は全テーブルの複製を必要とする。
   - id: Q-001
     kind: question
     author: デモ設計

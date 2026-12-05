@@ -18,7 +18,7 @@
     <span class="demo-brand">Kakudo</span>
     <calculation-help>
       <template>
-        <p>Workload Profile（データセット/クエリ単位）を入力に、Live DB・Read Replica・Data Lake・Data Warehouse・Data Mart・Lakehouse の有限候補 A–F を、整合性・鮮度・粒度・保存期間の Hard Constraint、Live DB負荷、月額費用で比較します。単価は合成単価であり、Snowflake/AWS/Azure 等の実価格ではありません。モンテカルロの達成率は SLA・可用性ではありません。</p>
+        <p id="help-summary">Workload Profile（データセット/クエリ単位）を入力に、Live DB・Read Replica・Data Lake・Data Warehouse・Data Mart・Lakehouse の有限候補 A–F を、整合性・鮮度・粒度・保存期間の Hard Constraint、Live DB負荷、月額費用で比較します。単価は合成単価であり、Snowflake/AWS/Azure 等の実価格ではありません。モンテカルロの達成率は SLA・可用性ではありません。</p>
         <div class="method-grid">
           <section class="method"><h3>負荷モデル</h3><p>D_live = D_oltp + D_remaining_analytics + D_new_sync。分析を移した削減量だけでなく、CDC/定期同期が Live DB に与える追加負荷も計上します。QPS だけから CPU は確定せず、クエリあたり CPU 係数は仮定または実測値として扱います。</p></section>
           <section class="method"><h3>Data Mart</h3><p>Direct = Q×C_direct、Mart = Q×C_read + F×C_refresh + 保存/運用。損益分岐 Q = (F×C_refresh + 追加費用) ÷ (C_direct − C_read)。通常の View は事前計算ではないため削減効果を与えません。</p></section>
@@ -85,6 +85,12 @@
 
 <section class="analysis-panel"><h2>分離後の Workload Profile（Cloud Resource Matching へ）</h2>
 <div id="splitOut"></div>
+<div id="splitControls" hidden>
+  <div class="grid controls">
+    <label>コンポーネント <select id="splitComponent"></select></label>
+    <button id="exportWorkload" class="primary" type="button">Workload Profile（JSON）を保存</button>
+  </div>
+</div>
 </section>
 
 <section class="analysis-panel"><h2>根拠・仮定・未確認事項</h2>

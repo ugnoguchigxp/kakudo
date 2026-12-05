@@ -111,7 +111,7 @@ Python から `kakudo.mapping.intake.intake` と `normalized_pair` を使い、O
 
 `SpecPair.templates` に手入力したマッピング候補を `build_problem(spec, experiment)` で検査し、`solve(problem)` で選択します。候補の `ledger_id` に台帳の `M-` ID、根拠の `ledger_id` に台帳の根拠 ID を指定できます。型や単位などの検査に通った要確認候補を選ぶと、結果の `partial` が `true` になります。
 
-求解結果には `status`、候補の `selection`、得点と検証結果の `proof` が含まれます。CP-SAT が選択し、Z3 が選択の実行可能性とより良い解の有無を検証します。CP-SAT の最適宣言に反する解、または CP-SAT が解を返さなかった場合の実行可能解を Z3 が見つけると、`SolverInconsistency` が発生します。
+求解結果には `status`、候補の `selection`、得点と検証結果の `proof` が含まれます。CP-SAT が候補を選択し、Z3 が実行可能性とより良い解の有無を検証します。CP-SAT が `UNKNOWN` を返したときに Z3 が実行可能解を見つけた場合、`status` は `unknown` で、Z3 の解は `proof.witness` に記録します。Z3 が CP-SAT の `OPTIMAL` または `INFEASIBLE` を反証した場合は `SolverInconsistency` が発生します。
 
 Interface Foundry から複製した合成 8 件と正解は [benchmarks/synthetic](benchmarks/synthetic) にあります。コピー元のファイルごとの SHA-256 は `SHA256SUMS` に記録しました。`discovery-diagnostics.json` は移植元で候補を生成した際の診断です。照合では元の候補生成と根拠の扱いを指定し、元の求解状態 `feasible` と検証結果 `UNSAT` の組を Kakudo の `optimal` に対応させています。
 

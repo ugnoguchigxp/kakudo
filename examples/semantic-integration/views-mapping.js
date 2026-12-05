@@ -2,7 +2,7 @@
   "use strict";
 
   globalThis.renderMappingView = function renderMappingView(sc) {
-    const { data, escapeHtml, shortName, fitBadgeClass, getAllFieldsIndex } = globalThis.SemanticUI;
+    const { data, escapeHtml, shortName, fitBadgeClass, getAllFieldsIndex, renderPanel } = globalThis.SemanticUI;
     const panel = document.getElementById("panel-mapping");
     const topoLinksMap = sc.topology_links || {};
     const topoKeys = Object.keys(topoLinksMap);
@@ -172,7 +172,7 @@
         ? (topologies.find((t) => t.topology === activeTopo)?.selected_tables || [])
         : [];
 
-      panel.innerHTML = `
+      renderPanel(panel, `
         <div class="panel-card">
           <h2>意味的フィールドマッピング図 — ${escapeHtml(link.label)}</h2>
           ${topoChips}
@@ -185,7 +185,7 @@
             <span class="badge badge-gap">赤: 対応不能 (Gap)</span>
           </div>
           <div class="mapping-workspace">
-            <div class="mapping-svg-wrap">
+            <div class="mapping-svg-wrap" tabindex="0">
               <svg viewBox="0 0 796 ${svgH}" width="796" height="${svgH}" aria-label="フィールドマッピング対応図">
                 ${edgesSvg}
                 ${srcNodesSvg}
@@ -225,7 +225,7 @@
 
         <div class="panel-card">
           <h2>リンク別 マッピング＆類似度マトリックス (${escapeHtml(link.target_api_id)})</h2>
-          <div style="overflow-x:auto">
+          <div class="table-scroll" tabindex="0">
             <table class="data-table">
               <thead>
                 <tr>
@@ -265,7 +265,7 @@
             </table>
           </div>
         </div>
-      `;
+      `);
 
       function inspectTarget(targetId) {
         const tf = targetFields.find((f) => f.field_id === targetId);

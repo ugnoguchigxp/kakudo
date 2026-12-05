@@ -16,14 +16,19 @@ Workload Profile（データセット/クエリ単位）を入力に、データ
 
 ## 入力契約
 
-既存 Kakudo にテーブル別 Workload Profile スキーマは無かったため、本ドメインで入力契約を定義しました（[scenarios.js](scenarios.js) の `profile` が例）。主な項目は `datasets[{id, table, meaning, kind, records, bytesPerRecord, currentGB, dailyGrowthGB, updatePerDay, retentionDays, replicable, archivable, sensitivity}]`、`queries[{id, purpose, tables, operation, joins, groupBy, scanRecords, readGBPerExec, cpuSecPerExec, execPerDay, freshnessSec, consistency, preAggregatable, granularity, transactionDependent}]`、`martCandidates[{id, name, type, queries, storageGB, refreshPerDay, refreshCpuSec}]`、`uncertainty`（三角分布の倍率）、`liveCapacityCpuSecPerDay`、`budgetMonthly`、`assumptions`、`unknowns` です。
+Workload Analysis の `kakudo.workload-profile.v1` に、テーブル別の `datasets` とクエリ別の `queries` をトップレベルで補うと評価できます。バージョン指定のない従来の JSON も読み込めます。項目と値の例は [scenarios.js](scenarios.js) の `profile` を参照してください。
 
-Workload Profile が DB 全体の QPS しか持っていない場合、存在しないテーブル別・クエリ別実測値は生成しません。不足情報は `freshnessSec: null` などの UNKNOWN として残し、鮮度未確認のクエリは移動を確定せず Live DB に残します。
+- `datasets` に `id`、`table`、容量、増加量、保存期間、複製とアーカイブの可否、機密区分を記録します。
+- `queries` に `id`、`operation`、参照テーブル名の配列 `tables`、頻度、CPU需要、鮮度や整合性の要件を記録します。
+- `martCandidates` に Mart の候補と対象クエリを記録できます。`assumptions` と `unknowns` に仮定と未確認事項を引き継ぎます。
+
+DB 全体の QPS のような集約値だけの入力では、必要な明細を示して配置の判定を保留します。鮮度が未確認のクエリは Live DB に残します。
 
 ## 数理モデル
 
 - 分類: SQL 種別だけで決めません。書込みと、トランザクション依存または強整合が必要な読み取り（例: 在庫引当）は SELECT でも Live DB の最新状態を参照します。正本は常に Live DB で、履歴の「移動」（Live から削除）と「複製」を区別します。アーカイブ不可のデータは移動しません。
-- Hard Constraint: 整合性、鮮度（同期遅延 `I + L`）、保存期間、正本の明確化、粒度（明細が必要なクエリを集計 Mart へ移さない）、必要テーブルの存在、機密・複製禁止。違反した構成は不適合として除外し、適合がなければ「適合構成なし（判断不能）」とします。
+- `sensitivity: "confidential"` または `replicable: false` のデータと、複製可否が未確認のデータは Live DB に全量を保持します。これらのデータを参照する処理は Cache や Data Mart にも分離しません。Read Replica は Live DB 全体の複製を前提とし、複製できないテーブルを含む場合は候補から除外します。
+- 各候補を作成したあと、正本、保存・複製先、クエリの実行先、参照テーブル、鮮度、Mart の明細粒度と Live DB の処理能力を検証します。違反した構成を除外し、条件を満たす候補がなければ「適合構成なし」と表示します。
 - 負荷: `D_live = D_oltp + D_remaining_analytics + D_new_sync`。分析を移した削減量だけでなく、同期が Live DB に与える追加負荷 `D_new_sync` も計上します。クエリあたり CPU 係数は実測値または変更可能な仮定です。
 - Hot/Warm/Cold: `Hot = 日次増加量 × Live保持日数`、`Cold = 日次増加量 × 残り保存日数`（現有量を上限に配分）。現在の業務状態やアーカイブ不可データは別途 Live に保持します。
 - Data Mart: `Direct = Q×C_direct`、`Mart = Q×C_read + F×C_refresh + 保存 + 運用`。損益分岐 `Q = (F×C_refresh + 追加費用) ÷ (C_direct − C_read)` で、厳密に有利になる最小の整数クエリ数を返します。通常の View は事前計算ではないため削減効果を与えません。複数候補は候補数12以下で全探索、それ以上で貪欲法とし、同じクエリの削減効果を二重計上しません。
@@ -34,7 +39,9 @@ Workload Profile が DB 全体の QPS しか持っていない場合、存在し
 
 ## Cloud Resource Matching との接続
 
-評価結果から `splitWorkloads` がコンポーネント別の Workload Profile（CPU需要、クエリ数、読取/書込量、保存容量、スキャン量、転送量、同期間隔、鮮度要求、永続性、分布、仮定、未確認事項）を生成し、画面下部に表示します。移動した分析クエリは Live DB 側から除き、同期負荷を加えるため、二重計上はありません。具体的な製品・SKU・台数の選定は Cloud Resource Matching に渡します。
+画面下部でコンポーネントを選び、**Workload Profile（JSON）を保存**を押すと、[クラウド構成サイジング](../cloud-architecture/index.html) で読み込める `kakudo.workload-profile.v1` を保存できます。日次の CPU 需要、クエリ数、保存容量などは `dataPlacement` に入り、SQL 実行数は `monthlyOperations` に30日換算して渡します。Live DB の CPU 需要に含めた同期負荷とその転送量は `dataPlacement.sync` に記録します。
+
+分離後のピーク需要とメモリをこの評価では取得できないため、保存したプロファイルは `analysis_only` です。クラウド構成サイジングでは日次需要と未確認事項を表示し、SKU の推奨を保留します。
 
 ## 仮定台帳
 

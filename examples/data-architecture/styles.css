@@ -31,7 +31,8 @@
 
 /* 入力コントロール */
 .grid.controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; align-items: end; margin-bottom: 12px; }
-.grid.controls label { display: flex; flex-direction: column; gap: 4px; font-size: .85rem; font-weight: 650; }
+.grid.controls label { display: flex; flex-direction: column; gap: 4px; min-width: 0; font-size: .85rem; font-weight: 650; }
+.grid.controls :is(select, input) { min-width: 0; max-width: 100%; }
 .grid.controls :is(input[type="number"], input[type="file"]) {
   box-sizing: border-box; min-block-size: 38px; padding: 5px 8px;
   border: 1px solid var(--demo-control-border); border-radius: 7px;
@@ -68,7 +69,7 @@ tr.ng { opacity: .55; }
 
 /* 負荷分離バー */
 .bar-row { display: grid; grid-template-columns: 140px 1fr 170px; gap: 4px 10px; align-items: center; margin: 6px 0; font-size: .86rem; }
-.bar-row > span { font-weight: 650; }
+.bar-row > span { grid-row: span 2; font-weight: 650; }
 .bar { height: 13px; border-radius: 3px; min-width: 2px; }
 .bar.before { background: #c2870a; }
 .bar.after { background: var(--demo-accent); }
@@ -105,7 +106,8 @@ tr.ng { opacity: .55; }
 @media (max-width: 640px) {
   table { font-size: .76rem; }
   .kpi.hero { grid-column: span 1; }
-  .bar-row { grid-template-columns: 100px 1fr 128px; }
-  .grid.controls { grid-template-columns: 1fr 1fr; }
+  .bar-row { grid-template-columns: minmax(0, 1fr) max-content; }
+  .bar-row > span { grid-column: 1 / -1; grid-row: auto; }
+  .grid.controls { grid-template-columns: minmax(0, 1fr); }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none; } }

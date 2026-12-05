@@ -39,6 +39,7 @@ const DEFAULT_PRICES = {
   lakeQueryPerTBScanned: 5, warehouseQueryPerTBScanned: 3,
 };
 const DAYS_PER_MONTH = 30;
+const WORKLOAD_PROFILE_VERSION = "kakudo.workload-profile.v1";
 
 /* ---------- 論理基盤と構成候補 ---------- */
 const COMPONENTS = {
@@ -86,12 +87,32 @@ function parseProfile(text) {
   throw new Error("Data Architecture Profile は JSON 形式で入力してください。");
 }
 function validateProfile(p) {
+  if (!p || typeof p !== "object" || Array.isArray(p)) return ["プロファイルがオブジェクトではない"];
   const errors = [];
-  if (!p || typeof p !== "object") errors.push("プロファイルがオブジェクトではない");
-  if (!Array.isArray(p?.datasets) || !p.datasets.length) errors.push("datasets が空。テーブル別実測値がない場合は合成/仮定として明示すること");
-  if (!Array.isArray(p?.queries) || !p.queries.length) errors.push("queries が空");
-  for (const d of p?.datasets || []) for (const k of ["id", "table"]) if (d[k] == null) errors.push(`dataset に ${k} がない`);
-  for (const q of p?.queries || []) for (const k of ["id", "operation"]) if (q[k] == null) errors.push(`query に ${k} がない`);
+  if (p.schema_version != null && p.schema_version !== WORKLOAD_PROFILE_VERSION) errors.push("未対応の Workload Profile バージョン");
+  if (!Array.isArray(p.datasets) || !p.datasets.length) errors.push("配置の判定にはテーブル別の datasets が必要");
+  if (!Array.isArray(p.queries) || !p.queries.length) errors.push("配置の判定にはクエリ別の queries が必要");
+  const tables = new Set(), datasetIds = new Set();
+  for (const d of Array.isArray(p.datasets) ? p.datasets : []) {
+    if (d?.id == null || typeof d.table !== "string" || !d.table.trim()) errors.push("dataset に id とテーブル名 table が必要");
+    else if (tables.has(d.table)) errors.push(`${d.table}: テーブル名が重複している`);
+    else if (datasetIds.has(d.id)) errors.push(`${d.id}: データセット ID が重複している`);
+    else { tables.add(d.table); datasetIds.add(d.id); }
+  }
+  const queries = new Set();
+  for (const q of Array.isArray(p.queries) ? p.queries : []) {
+    if (q?.id == null || typeof q.operation !== "string" || !q.operation.trim()) errors.push("query に id と操作種別 operation が必要");
+    else if (queries.has(q.id)) errors.push(`${q.id}: クエリ ID が重複している`);
+    else queries.add(q.id);
+    if (q?.tables != null && (!Array.isArray(q.tables) || q.tables.some((name) => typeof name !== "string" || !name.trim()))) {
+      errors.push(`${q.id}: tables にはテーブル名の配列が必要`);
+    }
+  }
+  if (p.martCandidates != null && (!Array.isArray(p.martCandidates) || p.martCandidates.some((m) =>
+    m?.id == null || (m.queries != null && !Array.isArray(m.queries))))) errors.push("martCandidates には id と参照クエリを持つ候補の配列が必要");
+  for (const key of ["assumptions", "unknowns"]) {
+    if (p[key] != null && !Array.isArray(p[key])) errors.push(`${key} は配列で入力する`);
+  }
   return errors;
 }
 /* 不足情報の洗い出し。存在しない実測値を生成せず UNKNOWN として残す。 */
@@ -103,7 +124,7 @@ function collectUnknowns(p) {
     if (d.replicable == null) unknowns.push(`${d.table}: 複製可否が未確認`);
   }
   for (const q of p.queries || []) {
-    if (q.freshnessSec == null) unknowns.push(`${q.id}: 必要なデータ鮮度が未確認のため、複製先への移動を確定しない`);
+    if (!Number.isFinite(q.freshnessSec)) unknowns.push(`${q.id}: 必要なデータ鮮度が未確認のため、複製先への移動を確定しない`);
     if (q.cpuSecPerExec == null) unknowns.push(`${q.id}: クエリあたりCPU需要が未確認（仮定係数を使用）`);
     if (!q.consistency || q.consistency === "unknown") unknowns.push(`${q.id}: 必要な整合性が未確認`);
   }
@@ -124,7 +145,7 @@ function classifyDataset(d) {
   return { kind: "current_state", basis: "現在の業務状態（既定）" };
 }
 function classifyQuery(q) {
-  const op = String(q.operation).toUpperCase();
+  const op = String(q.operation).trim().toUpperCase();
   if (["INSERT", "UPDATE", "DELETE", "MERGE"].includes(op)) return { kind: "oltp_write", basis: "書込み処理。正本（Live DB）でのみ実行" };
   if (q.transactionDependent || q.consistency === "strong")
     return { kind: "txn_read", basis: "トランザクション依存または強整合が必要。SELECTでも古い複製へ移動しない" };
@@ -198,8 +219,144 @@ function selectMarts(candidates, { storageBudgetGB = Infinity, refreshBudgetCpuS
 /* ---------- 構成評価 ---------- */
 const HISTORY_KINDS = new Set(["history", "log", "audit", "timeseries", "archive", "ml"]);
 const DEFAULT_CPU_SEC = { oltp_write: 0.01, txn_read: 0.01, simple_read: 0.005, large_search: 0.5, analytics: 2, large_aggregation: 5, report: 3, dashboard: 3, etl: 5, ml_fetch: 5 };
+// Read Replica の遅延と書込み透過 Cache の即時性は仮定（台帳 H-005）。
+const REPLICA_LAG_SEC = 2;
 function blankLoad() { return { queriesPerDay: 0, cpuSecPerDay: 0, readGBPerDay: 0, writeGBPerDay: 0, storageGB: 0, scanGBPerDay: 0, networkGBPerDay: 0 }; }
 function datasetGB(d) { return d.currentGB != null ? d.currentGB : (d.records || 0) * (d.bytesPerRecord || 0) / 1e9; }
+
+function offLiveRestriction(dataset) {
+  const sensitivity = dataset.sensitivity;
+  if (dataset.replicable === false || (typeof sensitivity === "string" && sensitivity.trim().toLowerCase() === "confidential")) return "複製禁止または機密";
+  if (sensitivity != null && typeof sensitivity !== "string") return "機密区分が未確認";
+  if (dataset.replicable !== true) return "複製可否が未確認";
+  return null;
+}
+
+function queryDataRestriction(query, datasets) {
+  if (!Array.isArray(query.tables) || !query.tables.length) return "参照テーブルが未確認";
+  for (const name of query.tables) {
+    const dataset = datasets.get(name);
+    const restriction = dataset ? offLiveRestriction(dataset) : "データセットが未登録";
+    if (restriction) return `${name}: ${restriction}`;
+  }
+  return null;
+}
+
+function storageDestination(components) {
+  return ["lakehouse", "warehouse", "lake"].find((component) => components.includes(component)) ?? null;
+}
+
+function hasDataAt(placement, destination) {
+  return Boolean(placement && (placement.movedTo === destination || placement.copies.includes(destination)));
+}
+
+function canMoveHistory(dataset, kind) {
+  return HISTORY_KINDS.has(kind) && dataset.archivable !== false &&
+    Number.isFinite(dataset.retentionDays) && Number.isFinite(dataset.dailyGrowthGB);
+}
+
+function queryDestinationIssue(query, kind, destination, { datasets, placements, historyDest, syncDelay }) {
+  if (destination === "live") return null;
+  if (kind === "oltp_write" || kind === "txn_read") return { reason: "書込み・強整合の処理は Live DB が必要" };
+  if (destination === "mart" && (query.granularity === "detail" || query.preAggregatable === false)) {
+    return { reason: "集計済みの Data Mart では必要な明細粒度・事前集計条件を満たせない" };
+  }
+  const restriction = queryDataRestriction(query, datasets);
+  if (restriction) return { reason: restriction };
+  const storage = ["lakeQuery", "mart"].includes(destination) ? historyDest : destination;
+  if (destination !== "cache") {
+    const missing = query.tables.find((table) => !storage || !hasDataAt(placements.get(table), storage));
+    if (missing !== undefined) return { reason: `${missing}: ${COMPONENTS[destination]} に参照データがない` };
+  }
+  if (!Number.isFinite(query.freshnessSec)) return { reason: "鮮度要求が未確認", code: "unknown_freshness" };
+  const delay = destination === "replica" ? REPLICA_LAG_SEC : destination === "cache" ? 0 : syncDelay;
+  if (query.freshnessSec < delay) {
+    return { reason: `鮮度要求 ${query.freshnessSec} 秒に対し ${COMPONENTS[destination]} の遅延 ${Math.round(delay)} 秒が超過`, code: "freshness" };
+  }
+  return null;
+}
+
+function martRestriction(mart, queries, context) {
+  if (!mart.queries?.length) return "参照クエリが未確認";
+  for (const id of mart.queries) {
+    const query = queries.get(id);
+    if (!query) return `${id}: クエリが未登録`;
+    const { kind } = classifyQuery(query);
+    const issue = queryDestinationIssue(query, kind, "mart", context);
+    if (issue) return `${id}: ${issue.reason}`;
+    if (!ANALYTICS_KINDS.has(kind)) return `${id}: Data Mart の対象となる分析クエリではない`;
+  }
+  return null;
+}
+
+/* 候補の生成時の判断に頼らず、入力と確定した配置・実行先を照合する。 */
+function validateCandidate(profile, candidate) {
+  const violations = [];
+  const { loads, marts } = candidate;
+  const datasets = new Map(profile.datasets.map((dataset) => [dataset.table, dataset]));
+  const placements = new Map(candidate.placements.map((placement) => [placement.table, placement]));
+  const queries = new Map(profile.queries.map((query) => [query.id, query]));
+  const queryPlans = new Map(candidate.queryPlans.map((plan) => [plan.id, plan]));
+  const context = { datasets, placements, historyDest: storageDestination(Object.keys(loads)), syncDelay: candidate.sync?.delaySec ?? Infinity };
+
+  if (placements.size !== profile.datasets.length || placements.size !== candidate.placements.length) {
+    violations.push("データセットと配置計画が一対一に対応していない");
+  }
+  if (queryPlans.size !== profile.queries.length || queryPlans.size !== candidate.queryPlans.length) {
+    violations.push("クエリと実行計画が一対一に対応していない");
+  }
+  for (const dataset of profile.datasets) {
+    const p = placements.get(dataset.table);
+    if (p?.id !== dataset.id || p.sourceOfTruth !== "live") {
+      violations.push(`${dataset.table}: Live DB の正本が確認できない`);
+      continue;
+    }
+    const destinations = new Set(p.copies);
+    if (p.movedTo) destinations.add(p.movedTo);
+    const restriction = offLiveRestriction(dataset);
+    if (destinations.size && restriction) violations.push(`${dataset.table}: ${restriction}のため Live DB 外に配置できない`);
+    for (const destination of destinations) {
+      if (destination === "live" || !Object.hasOwn(loads, destination)) violations.push(`${dataset.table}: 配置先 ${destination} が構成にない`);
+    }
+    if (p.movedTo && (p.movedTo !== context.historyDest || !canMoveHistory(dataset, classifyDataset(dataset).kind))) {
+      violations.push(`${dataset.table}: 履歴を移動するためのアーカイブ・保持条件を満たさない`);
+    }
+    if (!p.movedTo && p.liveGB !== datasetGB(dataset)) violations.push(`${dataset.table}: Live DB で全量を保持していない`);
+  }
+  if (loads.replica) {
+    const missing = profile.datasets.filter((dataset) => !placements.get(dataset.table)?.copies.includes("replica"));
+    const blocked = missing.filter((dataset) => offLiveRestriction(dataset));
+    if (blocked.length) {
+      violations.push(`Read Replica: 全テーブルの複製が必要。${blocked.map((dataset) => `${dataset.table}（${offLiveRestriction(dataset)}）`).join("、")} は複製できない`);
+    } else if (missing.length) {
+      violations.push(`Read Replica: ${missing.map((dataset) => dataset.table).join("、")} の複製がない`);
+    }
+  }
+
+  const selectedMartQueries = new Set();
+  for (const id of marts.selected) {
+    const mart = (profile.martCandidates || []).find((item) => item.id === id);
+    const restriction = mart ? martRestriction(mart, queries, context) : "候補が未登録";
+    if (!loads.mart || restriction) violations.push(`Data Mart ${id}: ${restriction ?? "構成に存在しない"}`);
+    else for (const id of mart.queries) selectedMartQueries.add(id);
+  }
+  for (const query of profile.queries) {
+    const plan = queryPlans.get(query.id);
+    if (!plan || !Object.hasOwn(loads, plan.to)) {
+      violations.push(`${query.id}: 実行先を構成内に確保できない`);
+      continue;
+    }
+    const issue = queryDestinationIssue(query, classifyQuery(query).kind, plan.to, context);
+    if (issue) violations.push(`${query.id}: ${issue.reason}`);
+    if (plan.to === "mart" && !selectedMartQueries.has(query.id)) violations.push(`${query.id}: 対応する Data Mart がない`);
+  }
+
+  const capacity = profile.liveCapacityCpuSecPerDay;
+  if (capacity != null && loads.live.cpuSecPerDay > capacity) {
+    violations.push(`Live DB 負荷 ${Math.round(loads.live.cpuSecPerDay)} CPU秒/日 が処理能力 ${capacity} を超過`);
+  }
+  return violations;
+}
 
 function evaluate(profile, archId, opts = {}, factors = {}) {
   const arch = ARCHITECTURES.find((a) => a.id === archId);
@@ -208,10 +365,15 @@ function evaluate(profile, archId, opts = {}, factors = {}) {
   const liveRetentionDays = opts.liveRetentionDays ?? 90;
   const f = { queryFreq: 1, growth: 1, cpu: 1, compression: 1, cacheHit: opts.cacheHitRate ?? 0.7, ...factors };
   const has = (c) => arch.components.includes(c);
-  const analyticsDest = has("lakehouse") ? "lakehouse" : has("warehouse") ? "warehouse" : has("lake") ? "lakeQuery" : "live";
-  const historyDest = has("lakehouse") ? "lakehouse" : has("warehouse") ? "warehouse" : has("lake") ? "lake" : null;
+  const historyDest = storageDestination(arch.components);
+  const analyticsDest = historyDest === "lake" ? "lakeQuery" : historyDest ?? "live";
   const loads = {}; for (const c of [...arch.components, "live"]) loads[c] = blankLoad();
   const violations = [], warnings = [];
+  const datasets = new Map(profile.datasets.map((dataset) => [dataset.table, dataset]));
+  const queries = new Map(profile.queries.map((query) => [query.id, query]));
+  const analyticsQueries = profile.queries.filter((query) => ANALYTICS_KINDS.has(classifyQuery(query).kind));
+  const analyticsTables = new Set(analyticsQueries.filter((query) => Number.isFinite(query.freshnessSec) && !queryDataRestriction(query, datasets)).flatMap((query) => query.tables));
+  const canReplicate = has("replica") && profile.datasets.every((dataset) => !offLiveRestriction(dataset));
 
   /* データ配置: 正本は常に Live DB。履歴系は保持期間を超えた分を移動/複製する。 */
   const placements = [];
@@ -221,33 +383,41 @@ function evaluate(profile, archId, opts = {}, factors = {}) {
     const totalGB = datasetGB(d);
     const growthGB = (d.dailyGrowthGB || 0) * f.growth;
     const p = { id: d.id, table: d.table, kind, sourceOfTruth: "live", copies: [], movedTo: null, liveGB: totalGB, offGB: 0, reasons: [], retentionDays: d.retentionDays ?? null };
-    if (HISTORY_KINDS.has(kind) && historyDest) {
+    const restriction = offLiveRestriction(d);
+    if (restriction && (historyDest || has("replica"))) {
+      p.reasons.push(`${restriction}のため Live DB に全量保持`);
+    } else if (historyDest && HISTORY_KINDS.has(kind)) {
       const vol = hotColdVolume({ dailyGrowthGB: growthGB, retentionDays: d.retentionDays || 0, liveRetentionDays });
       // 現有量を上限として Hot/Cold に配分する（将来の増加はモンテカルロ側で扱う）
       const hotGB = Math.min(totalGB, vol.hotGB), coldGB = Math.max(0, totalGB - hotGB);
-      if (d.archivable === false) {
-        p.reasons.push("アーカイブ不可のため移動せず、Live に全量保持し複製のみ作る");
+      if (!canMoveHistory(d, kind)) {
+        p.reasons.push("アーカイブ不可、または保持条件が未確認のため、Live に全量保持し複製のみ作る");
         p.copies.push(historyDest); p.offGB = coldGB * f.compression;
       } else {
         p.liveGB = hotGB; p.offGB = coldGB * f.compression; p.movedTo = historyDest;
         p.reasons.push(`Live 保持 ${vol.liveDays} 日を超えた履歴を ${COMPONENTS[historyDest]} へ移動（Live から削除）。復元は再取込が必要で取得に時間を要する`);
       }
-      if (d.replicable !== false) syncGBPerDay += growthGB + (d.updatePerDay || 0) * (d.bytesPerRecord || 0) / 1e9;
-    } else if (historyDest && !HISTORY_KINDS.has(kind)) {
+    } else if (historyDest && analyticsTables.has(d.table)) {
+      p.copies.push(historyDest); p.offGB = totalGB * f.compression;
+      p.reasons.push("Live DB に正本を保持し、分析に必要なデータを複製する");
+    } else if (historyDest) {
       p.reasons.push("現在の業務状態・マスター・更新中の取引は正本として Live に保持");
     }
-    if (has("replica")) p.copies.push("replica");
+    if (canReplicate) p.copies.push("replica");
     placements.push(p);
     loads.live.storageGB += p.liveGB;
-    if (p.movedTo || p.copies.includes(historyDest)) { const c = p.movedTo || historyDest; if (loads[c]) loads[c].storageGB += p.offGB; }
-    if (has("replica")) loads.replica.storageGB += totalGB;
+    if (historyDest && hasDataAt(p, historyDest)) {
+      loads[historyDest].storageGB += p.offGB;
+      syncGBPerDay += growthGB + (d.updatePerDay || 0) * (d.bytesPerRecord || 0) / 1e9;
+    }
+    if (canReplicate) loads.replica.storageGB += totalGB;
   }
 
   /* 同期方式: 移動対象クエリの最も厳しい鮮度要求から自動選定する */
-  const analyticsQueries = profile.queries.filter((q) => ANALYTICS_KINDS.has(classifyQuery(q).kind));
-  const knownFresh = analyticsQueries.map((q) => q.freshnessSec).filter((v) => v != null);
+  const context = { datasets, placements: new Map(placements.map((p) => [p.table, p])), historyDest, syncDelay: 0 };
   let sync = null, syncReason = "分離先がないため同期なし";
-  if (analyticsDest !== "live" || historyDest) {
+  if (historyDest && placements.some((p) => hasDataAt(p, historyDest))) {
+    const knownFresh = analyticsQueries.filter((q) => !queryDestinationIssue(q, classifyQuery(q).kind, analyticsDest, context)).map((q) => q.freshnessSec);
     if (opts.syncId) { sync = SYNC_OPTIONS.find((s) => s.id === opts.syncId); syncReason = "ユーザーが同期方式を指定"; }
     else {
       const chosen = chooseSync(knownFresh.length ? Math.min(...knownFresh) : null, syncGBPerDay, prices);
@@ -257,17 +427,16 @@ function evaluate(profile, archId, opts = {}, factors = {}) {
     }
   }
   const syncDelay = sync ? freshnessDelaySec(sync) * (f.syncLag || 1) : Infinity;
-  /* replica の遅延2秒と cache の即時性は仮定（台帳 H-005）。cache は書込み透過を前提とする */
-  const REPLICA_LAG_SEC = 2;
-  const destLag = { live: 0, replica: REPLICA_LAG_SEC, cache: 0, warehouse: syncDelay, lakeQuery: syncDelay, lakehouse: syncDelay, lake: syncDelay, mart: syncDelay };
+  context.syncDelay = syncDelay;
 
   /* Data Mart 候補の損益（CPU秒/日を費用単位とする簡易モデル） */
   const martEvals = [];
   if (has("mart")) {
     for (const m of profile.martCandidates || []) {
-      let direct = 0, read = 0; const queryCosts = {};
+      const restriction = martRestriction(m, queries, context);
+      let direct = 0, read = 0; const queryCosts = Object.create(null);
       for (const qid of m.queries || []) {
-        const q = profile.queries.find((x) => x.id === qid); if (!q) continue;
+        const q = queries.get(qid); if (!q) continue;
         const cDirect = (q.cpuSecPerExec ?? DEFAULT_CPU_SEC[classifyQuery(q).kind] ?? 1) * f.cpu;
         const cRead = m.type === "view" ? cDirect : cDirect * 0.05; // 通常Viewは事前計算でないため削減効果なし
         const exec = (q.execPerDay || 0) * f.queryFreq;
@@ -275,21 +444,21 @@ function evaluate(profile, archId, opts = {}, factors = {}) {
         direct += exec * cDirect; read += exec * cRead;
       }
       const refreshCpu = (m.refreshPerDay || 0) * (m.refreshCpuSec || 0) * f.cpu;
-      martEvals.push({ ...m, queryCosts, dailyCost: refreshCpu, directCpuPerDay: direct, readCpuPerDay: read, refreshCpuPerDay: refreshCpu,
-        note: m.type === "view" ? "通常View（事前計算なし）のため負荷削減効果を与えない" : "事前集計による削減と更新費用を比較" });
+      martEvals.push({ ...m, queryCosts, dailyCost: refreshCpu, directCpuPerDay: direct, readCpuPerDay: read, refreshCpuPerDay: refreshCpu, restriction,
+        note: restriction ?? (m.type === "view" ? "通常View（事前計算なし）のため負荷削減効果を与えない" : "事前集計による削減と更新費用を比較") });
     }
   }
-  const martSel = has("mart") ? selectMarts(martEvals, { storageBudgetGB: opts.martStorageBudgetGB ?? Infinity }) : { set: [], net: 0, method: "-" };
+  const martSel = has("mart") ? selectMarts(martEvals.filter((mart) => !mart.restriction), { storageBudgetGB: opts.martStorageBudgetGB ?? Infinity }) : { set: [], net: 0, method: "-" };
   const selectedMartQueries = new Map(), martReadCpu = new Map();
   for (const m of martSel.set) for (const qid of m.queries || []) if (!selectedMartQueries.has(qid)) {
     selectedMartQueries.set(qid, m.id);
-    const src = profile.queries.find((x) => x.id === qid);
+    const src = queries.get(qid);
     if (src) martReadCpu.set(qid, (src.cpuSecPerExec ?? DEFAULT_CPU_SEC[classifyQuery(src).kind] ?? 0.01) * 0.05); // Mart参照時の計算費用（事前集計済み）
   }
   if (has("mart")) { loads.mart.storageGB = martSel.set.reduce((s, m) => s + (m.storageGB || 0), 0); loads.mart.cpuSecPerDay += martSel.set.reduce((s, m) => s + (m.refreshCpuPerDay || 0), 0); }
 
   /* クエリ実行先の決定 */
-  const liveBefore = blankLoad(), queryPlans = [];
+  const liveBefore = blankLoad(), queryPlans = [], cachedTables = new Set();
   for (const q of profile.queries) {
     const { kind } = classifyQuery(q);
     const exec = (q.execPerDay || 0) * f.queryFreq;
@@ -303,30 +472,31 @@ function evaluate(profile, archId, opts = {}, factors = {}) {
     let dest = "live"; const reasons = []; let confirmed = true, freshnessFailed = false;
     if (kind === "oltp_write") reasons.push("書込みは正本（Live DB）でのみ実行する");
     else if (kind === "txn_read") reasons.push("トランザクション依存/強整合のため Live の最新状態を参照する");
-    else if (ANALYTICS_KINDS.has(kind)) {
-      const tables = q.tables || [];
-      const blocked = tables.map((t) => profile.datasets.find((d) => d.table === t)).filter((d) => d && (d.replicable === false || d.sensitivity === "confidential"));
-      if (blocked.length && analyticsDest !== "live") { warnings.push(`${q.id}: 複製禁止/機密データ（${blocked.map((d) => d.table).join(",")}）を含むため ${COMPONENTS[analyticsDest]} へ移動しない（要確認。この分析は分離できない）`); reasons.push("機密・複製禁止のため Live に残す"); }
-      else if (selectedMartQueries.has(q.id) && q.granularity !== "detail") dest = "mart";
-      else if (selectedMartQueries.has(q.id) && q.granularity === "detail") { dest = analyticsDest; reasons.push("明細粒度が必要なため集計済み Data Mart へは移動せず分析基盤で実行する"); }
-      else dest = analyticsDest;
-      if (dest === "mart") reasons.push(`Data Mart ${selectedMartQueries.get(q.id)} で事前集計済み結果を参照する`);
-      else if (dest !== "live") reasons.push(`分析処理を ${COMPONENTS[dest]} へ分離する`);
-    } else if (kind === "simple_read") {
+    else if (ANALYTICS_KINDS.has(kind)) dest = selectedMartQueries.has(q.id) ? "mart" : analyticsDest;
+    else if (kind === "simple_read") {
       if (opts.useCache && exec >= 1000) dest = "cache";
-      else if (has("replica")) dest = "replica";
-      if (dest !== "live") reasons.push("鮮度に余裕のある単純参照を分離する");
+      else if (canReplicate) dest = "replica";
     }
-    // 鮮度 Hard Constraint: 満たせない配置は行わず Live に残す（構成全体は落とさず要確認として警告する）
-    if (dest !== "live" && dest !== "cache") {
-      if (q.freshnessSec == null) { warnings.push(`${q.id}: 鮮度要求が未確認のため ${COMPONENTS[dest]} への移動を確定しない`); reasons.push("鮮度要求 UNKNOWN のため Live に残し、移動は提案に留める"); dest = "live"; confirmed = false; }
-      else if (q.freshnessSec < (destLag[dest] ?? Infinity)) { warnings.push(`${q.id}: 鮮度要求 ${q.freshnessSec} 秒に対し ${COMPONENTS[dest]} の遅延 ${Math.round(destLag[dest])} 秒が超過するため分離しない（要確認）`); reasons.push("鮮度要求を満たせないため Live に残す"); dest = "live"; freshnessFailed = true; }
+    const issue = queryDestinationIssue(q, kind, dest, context);
+    if (issue) {
+      warnings.push(`${q.id}: ${issue.reason}のため ${COMPONENTS[dest]} へ分離しない`);
+      reasons.push(`${issue.reason}のため Live DB に残す`);
+      dest = "live";
+      confirmed = issue.code !== "unknown_freshness";
+      freshnessFailed = issue.code === "freshness";
+    } else if (dest === "mart") {
+      reasons.push(`Data Mart ${selectedMartQueries.get(q.id)} で事前集計済み結果を参照する`);
+    } else if (dest !== "live") {
+      reasons.push(`${COMPONENTS[dest]} へ処理を分離する`);
     }
     const effDest = dest; // Cache は構成候補とは独立したオプションとして loads に追加される
     const effCpuPer = effDest === "mart" && martReadCpu.has(q.id) ? martReadCpu.get(q.id) * f.cpu : cpuPer;
     const hit = effDest === "cache" ? f.cacheHit : 0;
     const addTo = (c, scale) => { const L = loads[c] || (loads[c] = blankLoad()); L.queriesPerDay += exec * scale; L.cpuSecPerDay += exec * effCpuPer * scale; L.readGBPerDay += exec * readGBPer * scale; L.writeGBPerDay += exec * writeGBPer * scale; L.scanGBPerDay += effDest === "mart" ? 0 : exec * readGBPer * scale; };
-    if (hit > 0) { addTo("cache", hit); addTo("live", 1 - hit); }
+    if (effDest === "cache") {
+      addTo("cache", hit); addTo("live", 1 - hit);
+      if (hit > 0) for (const table of q.tables) cachedTables.add(table);
+    }
     else addTo(effDest, 1);
     queryPlans.push({ id: q.id, kind, purpose: q.purpose || "", from: "live", to: effDest, confirmed, freshnessFailed, execPerDay: exec, cpuSecPerDay: exec * cpuPer, reasons });
   }
@@ -340,7 +510,10 @@ function evaluate(profile, archId, opts = {}, factors = {}) {
     S.cpuSecPerDay += syncCpuOnLive; S.networkGBPerDay += syncGBPerDay; S.writeGBPerDay += syncGBPerDay; S.queriesPerDay += sync.intervalSec ? 86400 / sync.intervalSec : 0; // CDC/イベント駆動は連続同期のため回数を数えない
   }
   if (opts.useCache && !loads.cache) loads.cache = blankLoad();
-  if (opts.useCache) loads.cache.storageGB = Math.max(0.1, loads.live.storageGB * 0.02);
+  if (cachedTables.size) {
+    const cacheableGB = [...cachedTables].reduce((sum, table) => sum + context.placements.get(table).liveGB, 0);
+    loads.cache.storageGB = Math.max(0.1, cacheableGB * 0.02);
+  }
 
   /* 費用（月額、合成単価）。固定容量費は負荷が下がっても直ちに減らない。 */
   const cpuMonth = (c) => (loads[c]?.cpuSecPerDay || 0) * DAYS_PER_MONTH / 86400 * prices.computePerVcpuMonth;
@@ -363,21 +536,21 @@ function evaluate(profile, archId, opts = {}, factors = {}) {
   };
   costs.totalMonthly = Object.values(costs).reduce((a, b) => a + b, 0);
 
-  const capacity = profile.liveCapacityCpuSecPerDay;
-  if (capacity != null && loads.live.cpuSecPerDay > capacity) violations.push(`Live DB 負荷 ${Math.round(loads.live.cpuSecPerDay)} CPU秒/日 が処理能力 ${capacity} を超過`);
   /* 鮮度達成率: 鮮度要求が判明している分析系クエリのうち、要求を満たす実行先に置けた割合。
      鮮度未達で Live に戻したものは未達として数え、要求 UNKNOWN のものは分母に入れない */
-  const freshTargets = queryPlans.filter((pl) => { const src = profile.queries.find((x) => x.id === pl.id); return ANALYTICS_KINDS.has(pl.kind) && src && src.freshnessSec != null; });
+  const freshTargets = queryPlans.filter((pl) => ANALYTICS_KINDS.has(pl.kind) && Number.isFinite(queries.get(pl.id).freshnessSec));
   const freshOk = freshTargets.filter((pl) => !pl.freshnessFailed).length; // Live 実行も鮮度は満たす。未達は鮮度超過で分離できなかったもの
-  return {
+  const candidate = {
     archId, name: arch.name, components: compList, placements, queryPlans, loads,
     liveBefore, liveAfter: loads.live, syncGBPerDay, syncCpuOnLivePerDay: syncCpuOnLive,
     sync: sync ? { ...sync, delaySec: syncDelay, monthlyCost: syncCostPerMonth(sync, syncGBPerDay, prices) } : null, syncReason,
     marts: { selected: martSel.set.map((m) => m.id), rejected: martEvals.filter((m) => !martSel.set.includes(m)).map((m) => m.id), evaluations: martEvals, method: martSel.method, netCpuSecPerDay: martSel.net },
-    costs, feasible: violations.length === 0, violations, warnings,
+    costs, warnings,
     freshnessAchievement: freshTargets.length ? freshOk / freshTargets.length : 1,
     liveRetentionDays, pricesNote: prices.currencyNote,
   };
+  violations.push(...validateCandidate(profile, candidate));
+  return { ...candidate, feasible: violations.length === 0, violations };
 }
 
 /* 保持期間候補の比較（履歴系データセットについて） */
@@ -446,6 +619,34 @@ function splitWorkloads(profile, evaluation, mc = null) {
   });
 }
 
+function exportWorkloadProfile(profile, evaluation, component) {
+  if (!evaluation.feasible || !evaluation.components.includes(component)) {
+    throw new Error("適合構成で使うコンポーネントを指定してください。");
+  }
+  const load = evaluation.loads[component];
+  const role = COMPONENTS[component];
+  return {
+    schema_version: WORKLOAD_PROFILE_VERSION,
+    source: "data-architecture",
+    name: `${profile.name ?? "データ配置"} / ${role}`,
+    estimate_status: "analysis_only",
+    runtime: null, avgRps: null, peakRps: null, monthlyRequests: null,
+    monthlyOperations: load.queriesPerDay * DAYS_PER_MONTH, hoursPerMonth: DAYS_PER_MONTH * 24,
+    cpuSecondsPerRequest: null, elapsedSecondsPerRequest: null, memory: null,
+    db: { mode: "unknown" }, storageGB: load.storageGB, egressGBPerMonth: null, trials: [],
+    dataPlacement: {
+      architecture: evaluation.archId, component, role, ...load,
+      sync: component === "live" && evaluation.sync ? {
+        intervalSec: evaluation.sync.intervalSec, delaySec: evaluation.sync.delaySec,
+        liveCpuSecPerDay: evaluation.syncCpuOnLivePerDay, networkGBPerDay: evaluation.syncGBPerDay,
+      } : null,
+    },
+    assumptions: [...new Set([...(profile.assumptions || []), evaluation.pricesNote,
+      "月間処理イベント数は SQL 実行回数の日次推定を30日換算した値"])],
+    unknowns: [...new Set([...collectUnknowns(profile), "ピーク時のCPU・メモリ需要、DBと実行基盤の仕様が未確認"])],
+  };
+}
+
 /* 目的別ランキング */
 function rankPurposes(profile, results, opts = {}) {
   const feas = results.filter((r) => r.feasible);
@@ -476,8 +677,8 @@ function evaluateCell(profile, opts = {}) {
 
 const api = { DEFAULT_PRICES, COMPONENTS, ARCHITECTURES, SYNC_OPTIONS, RETENTION_CANDIDATES, mulberry32, triangularFromU, percentiles,
   parseProfile, validateProfile, collectUnknowns, classifyDataset, classifyQuery, freshnessDelaySec, chooseSync, syncCostPerMonth,
-  hotColdVolume, volumeGB, aggregateVolumeGB, martBreakEven, selectMarts, evaluate, retentionComparison, generateFactors, monteCarlo,
-  splitWorkloads, rankPurposes, evaluateCell, dist };
+  hotColdVolume, volumeGB, aggregateVolumeGB, martBreakEven, selectMarts, evaluate, validateCandidate, retentionComparison, generateFactors, monteCarlo,
+  splitWorkloads, exportWorkloadProfile, rankPurposes, evaluateCell, dist };
 if (typeof module === "object" && module.exports) module.exports = api;
 else globalThis.DataArch = api;
 })();

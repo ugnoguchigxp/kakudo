@@ -54,6 +54,11 @@ function render() {
   const profile = currentProfile(); if (!profile || !catalog) return;
   const basis = { analysis_only: "需要未確認", partial: "確認できた処理の部分推定", scenario: "条件付きの試算", estimated: "スキャンに基づく試算" };
   $("profileSummary").textContent = `${profile.name || "名称未設定"} / 利用者 ${profile.users ?? "未確認"} / 平均 ${profile.avgRps ?? "未確認"} RPS / ピーク ${profile.peakRps ?? "未確認"} RPS / 月間 ${profile.monthlyRequests?.toLocaleString() ?? "未確認"} req / 処理イベント ${profile.monthlyOperations?.toLocaleString() ?? "未確認"} 件/月 / ${basis[profile.estimate_status] ?? "入力プロファイル"} / 出典 ${profile.source || "UNKNOWN"} / カバレッジ ${profile.coverage ?? "UNKNOWN"} / 仮定: ${(profile.assumptions || []).join("、") || "なし"} / 未確認: ${(profile.unknowns || []).join("、") || "なし"}`;
+  if (profile.source === "data-architecture" && Number.isFinite(profile.dataPlacement?.cpuSecPerDay)) {
+    const { cpuSecPerDay, queriesPerDay, storageGB } = profile.dataPlacement;
+    const format = (value) => Number.isFinite(value) ? value.toLocaleString("ja-JP", { maximumFractionDigits: 2 }) : "未確認";
+    $("profileSummary").append(` / 分離後の需要 ${format(cpuSecPerDay)} CPU秒/日・${format(queriesPerDay)} クエリ/日・保存 ${format(storageGB)} GB`);
+  }
   const { candidates, evaluatedScope } = CloudSizing.evaluateCandidates(profile, catalog, opts());
   $("scopeNote").textContent = `評価範囲: ${evaluatedScope}。全クラウドサービスの最適解ではありません。性能係数が1のSKUは同等性能の仮定です。`;
   const sorted = [...candidates].sort((a, b) => (a.monthlyCost ?? Infinity) - (b.monthlyCost ?? Infinity));

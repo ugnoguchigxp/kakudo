@@ -2,7 +2,7 @@
   "use strict";
 
   globalThis.renderAnalysisViews = function renderAnalysisViews(sc) {
-    const { data, ledger, escapeHtml, fitBadgeClass } = globalThis.SemanticUI;
+    const { data, ledger, escapeHtml, fitBadgeClass, renderPanel } = globalThis.SemanticUI;
 
     // 1. Z3 Verification + Fit & Gap panel
     const verifyPanel = document.getElementById("panel-verify");
@@ -46,7 +46,7 @@
           </div>`
         : "";
 
-      verifyPanel.innerHTML = `
+      renderPanel(verifyPanel, `
         <div class="panel-card">
           <h2>Fit &amp; Gap 9区分分析 (${escapeHtml(sc.title)})</h2>
           ${topoChips}
@@ -96,7 +96,7 @@
             </tbody>
           </table>
         </div>
-      `;
+      `);
 
       verifyPanel.querySelectorAll("[data-verify-topo]").forEach((btn) => {
         btn.addEventListener("click", () => {
@@ -133,7 +133,7 @@
       const optProof = sc.status_summary?.optimality_proof || "UNKNOWN";
       const cpsatPareto = Array.isArray(comp.cpsat_pareto) ? comp.cpsat_pareto : [];
 
-      plansPanel.innerHTML = `
+      renderPanel(plansPanel, `
         <div class="panel-card">
           <h2>複数IF設計候補比較（案A〜案E・パレート最適フロント）</h2>
           <div class="control-row" style="margin-bottom:8px">
@@ -200,7 +200,7 @@
         <div class="panel-card">
           <h2>10方式アルゴリズム比較ベンチマーク &amp; セマンティック文書アブレーション</h2>
           ${benchRows.length ? `
-            <div style="overflow-x:auto">
+            <div class="table-scroll" tabindex="0">
               <table class="data-table">
                 <thead>
                   <tr><th>方式</th><th>Recall@${bench.k}</th><th>MRR</th><th>nDCG@${bench.k}</th><th>Precision</th><th>Recall</th><th>F1</th><th>制約適合</th><th>Z3証明率</th><th>実行成功</th><th>Emb/Rerank時間</th></tr>
@@ -242,13 +242,13 @@
             </table>
           ` : "<p>ベンチマーク結果はありません。</p>"}
         </div>
-      `;
+      `);
     } else {
       const report = comp.report || {};
       const topologies = report.topologies || [];
       const strictHub = report.strict_hub_result;
       const scaling = report.scaling_curve || [];
-      plansPanel.innerHTML = `
+      renderPanel(plansPanel, `
         <div class="panel-card">
           <h2>トポロジ比較最適化 (${escapeHtml(sc.title)})</h2>
           <p>Point-to-Point (<code>direct_mesh</code>) と 中間DB＋共有変換テーブル＋Outbox (<code>canonical_hub_outbox</code> / <code>hybrid_hub</code>) を CP-SAT + Z3 最適性証明で比較しています。</p>
@@ -296,7 +296,7 @@
             </tbody>
           </table>
         </div>
-      `;
+      `);
     }
 
     // 3. Evolution + Assumption Ledger + Export panel
@@ -308,7 +308,7 @@
       const qs = ledger ? ledger.questions : [];
       const tableQuestions = sc.comparison?.report?.ledger_questions || [];
       const pendingCount = tableQuestions.length + qs.length;
-      evoPanel.innerHTML = `
+      renderPanel(evoPanel, `
         <div class="panel-card">
           <h2>API仕様変更シミュレーション (NovaWMS v${escapeHtml(evo.old_version)} → v${escapeHtml(evo.new_version)})</h2>
           <p>維持された既存マッピング: <strong>${evo.preserved_mapping_count}件</strong> / 影響IF: <code>${escapeHtml(evo.affected_interfaces.join(", "))}</code> / 再検証制約: <code>${escapeHtml(evo.reverify_constraints.join(", "))}</code> / 再最適化状態: <strong>${escapeHtml(evo.reoptimized_status)}</strong></p>
@@ -377,7 +377,7 @@
             <button type="button" class="demo-btn" id="dl-md">integration-report.md を保存</button>
           </div>
         </div>
-      `;
+      `);
 
       document.getElementById("toggle-q001").addEventListener("change", (ev) => {
         qConfirmed = ev.target.checked;
