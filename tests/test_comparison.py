@@ -3,16 +3,20 @@ import json
 import shutil
 import subprocess
 import sys
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
 
 from kakudo.comparison import compare
+from kakudo.comparison_cost import collect_costs
 from kakudo.design import run_design
+from kakudo.design_markdown import render_markdown
 from kakudo.design_report import build_report
 from kakudo.ledger import load_ledger
 from kakudo.mapping.jsonio import load_json
 from kakudo.mapping.problem import require_candidate, validate_selection
+from kakudo.mapping.solver import solve
 from kakudo.mapping.verification import check_selection, verify
 
 EXAMPLE = Path(__file__).resolve().parents[1] / "examples/order-shipping"
@@ -183,6 +187,49 @@ def test_comparison_waits_for_a_proven_base_optimum(example_copy):
     result = _compare(example_copy)
     assert result["status"] == "base_not_optimal"
     assert result["fixed_trials"] == [] and result["rankings"] == {}
+
+
+def test_report_limits_ranks_to_plans_generated_by_fixing_one_candidate(example_copy):
+    design = load_json(example_copy)
+    current = design["candidates"]["M-003"]
+    output = "shipment.customer_id"
+    design["candidates"]["M-007"] = {
+        **current, "outputs": {output: {"op": "concat", "args": [current["outputs"][output]]}},
+        "cost_estimate_ids": ["E-012"],
+    }
+    design["cases"][design["default_case"]]["candidates"].append("M-007")
+    _write_json(example_copy, design)
+
+    ledger_path = example_copy.with_name("ledger.yaml")
+    ledger = load_ledger(ledger_path).model_dump(mode="json")
+    entries = {entry["id"]: entry for entry in ledger["entries"]}
+    ledger["entries"] += [
+        {**entries["M-003"], "id": "M-007", "statement": "単項目の連結式で取引先 ID を渡す合成案。"},
+        {**entries["E-006"], "id": "E-012", "depends_on": ["M-007"], "low": 1, "typical": 1, "high": 1},
+    ]
+    for estimate_id, hours in {"E-006": 10, "E-007": 10, "E-008": 1}.items():
+        entries[estimate_id].update(low=hours, typical=hours, high=hours)
+    _write_json(ledger_path, ledger)
+
+    run = run_design(example_copy)
+    base = build_report(run)
+    result = compare(run, base)
+    assert base["selected_candidate_ids"] == ["M-003", "M-004"]
+    assert [(row["plan_id"], row["total"], row["adoption_rank"]) for row in result["rankings"]["typical"]] == [
+        ("fixed-M-005", "11", 1), ("fixed-M-007", "11", 1), ("fixed-M-006", "19", None), ("optimum", "20", 3),
+    ]
+
+    combined = require_candidate(require_candidate(run.problem, "template:M-005"), "template:M-007")
+    combined_run = replace(run, problem=combined, solution=solve(combined))
+    combined_report = build_report(combined_run)
+    assert combined_report["adoption"] == "adoptable"
+    assert combined_report["selected_candidate_ids"] == ["M-005", "M-007"]
+    assert collect_costs(combined_run, combined_report).total(1) == 2
+
+    markdown = render_markdown({**base, "comparison": result})
+    assert "候補を一度に1件ずつ固定" in markdown
+    assert "費用順位は同じ単位で見積もりがそろった **4 案の中で**" in markdown
+    assert "採用順位はそのうち採用可能な **3 案の中で**" in markdown
 
 
 def test_comparison_cli_regression_outputs(tmp_path):

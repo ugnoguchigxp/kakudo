@@ -52,6 +52,8 @@ def _comparison(comparison: dict, candidates: list[dict]) -> list[str]:
     }
     statements = {row["id"]: row["statement"].removesuffix("。") for row in candidates}
     ranks = {scenario: {entry["plan_id"]: entry for entry in comparison["rankings"][scenario]} for scenario in SCENARIOS}
+    standard_ranks = ranks["typical"]
+    adoptable_count = sum(row["adoption_rank"] is not None for row in standard_ranks.values())
     rows, breakdown = [], []
     for plan in comparison["plans"]:
         id_ = plan["id"]
@@ -83,9 +85,16 @@ def _comparison(comparison: dict, candidates: list[dict]) -> list[str]:
         breakdown.extend(f"- {name} の費用は順位に含めていません。{issue}" for issue in plan["cost"]["issues"])
         breakdown.extend(f"- {name} の{error}" for error in _sample_errors(plan["samples"]))
 
-    lines = ["得点で求めた案を、見積もりの工数で比べます。少なめ・標準・多めでは、すべての見積もりを一斉に動かします。"
-             "採用順位は採用可能な案の間で付けます。", ""]
-    lines.extend(_table(["候補", "採否", "得点", "少なめ", "標準", "多め", "採用順位（左と同じ順）"], rows))
+    lines = [
+        "得点で求めた元の案と、争点の候補を一度に1件ずつ固定して解き直した案を示します。"
+        f"表に載るのは計 **{len(rows)} 案**です。",
+        "",
+        f"費用順位は同じ単位で見積もりがそろった **{len(standard_ranks)} 案の中で**、"
+        f"採用順位はそのうち採用可能な **{adoptable_count} 案の中で**付けます。"
+        "少なめ・標準・多めでは、すべての見積もりを一斉に動かします。",
+        "",
+    ]
+    lines.extend(_table(["候補", "採否", "得点", "少なめ", "標準", "多め", "採用順位（少なめ／標準／多め）"], rows))
     if comparison["status"] == "insufficient_costs_or_plans":
         lines.extend(["", "同じ単位で費用を比べられる案が 2 件以上そろっていません。"])
     if breakdown:
