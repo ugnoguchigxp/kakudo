@@ -318,7 +318,7 @@
     const purpose = action === "expand" ? "search" : action;
     lastSearch = { ...query, purpose, received: false };
     searchedQueries.add(lookupKey(query, action));
-    const { canWidenBirth, questionOnly, askedLearned, ...payloadQuery } = query;
+    const { canWidenBirth, questionOnly, askedLearned, awaitingClassification, ...payloadQuery } = query;
     const request = { ...payloadQuery, purpose, ...(action === "expand" ? {
       knownNames: catalogs[query.themeId].filter(({ sources }) => sources).slice(-32).map(({ name }) => name),
     } : {}) };

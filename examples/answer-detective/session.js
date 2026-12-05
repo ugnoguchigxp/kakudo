@@ -2,7 +2,7 @@
   "use strict";
 
   const engine = typeof module === "object" && module.exports ? require("./engine.js") : root.DetectiveEngine;
-  const { candidateKey, mergeCandidates, minSearchClues, maxSearchClues, maxPlayerHints, questionFor, questionTextKey, readLearnedQuestion, readIdentification } = engine;
+  const { candidateKey, mergeCandidates, minSearchClues, maxSearchClues, maxPlayerHints, measureOf, questionFor, questionTextKey, readLearnedQuestion, readIdentification } = engine;
   const storageKey = "kakudo.answer-detective.knowledge.v1";
   const SEARCH_TIMEOUT_MS = 180_000;
   // Let the browser receive the server's response after the search deadline.
@@ -80,6 +80,11 @@
       query.questionOnly = !hasClues;
       const hasSubject = (entry) => entry.clue.answer === "yes" && entry.question.searchTopic === true;
       query.canWidenBirth = birth.size > 0 && selected.filter(hasSubject).length >= (needsQuestion ? 1 : 2);
+      const { question } = snapshot;
+      const contemporary = themeId === "people" && selected.some(({ clue }) => clue.questionId === "historical" && clue.answer === "no");
+      const hasCareer = selected.some(({ clue, question }) => clue.answer === "yes" && ["field", "role"].includes(question.cluster));
+      query.awaitingClassification = contemporary && ((["field", "role"].includes(question?.cluster) && !hasCareer) ||
+        (question?.clarifiesSearch && measureOf(question)?.id === "birthYear"));
     }
     return query;
   }
@@ -96,6 +101,7 @@
     if (previous && query.canWidenBirth && !widened) return "widenBirth";
     const { question } = snapshot;
     const hasNewHint = query.playerHints?.some((hint) => !previous?.playerHints?.includes(hint));
+    if (query.awaitingClassification && !previous && !hasNewHint) return null;
     if (query.adaptive && question?.split?.yes > 0 && question.split.no > 0 &&
         !question.clarifiesSearch && !question.nameCharacter && !hasNewHint) return null;
     if (!query.questionOnly && !searched.has(lookupKey(query)) && !widened) return "search";

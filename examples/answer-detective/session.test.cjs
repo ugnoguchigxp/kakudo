@@ -138,6 +138,36 @@ test("人物の検索は活動時代から始め、次に検索するときは�
   assert.equal(nextLookup(snapshot(), office, previous, started), "search");
 });
 
+test("近現代の人物は分野を絞り、音楽活動と年代を最初の自動検索に反映する", () => {
+  const { attributes, measures, candidates } = people;
+  const history = [answer("real", "yes"), answer("japan", "yes"), answer("woman", "yes"), answer("historical", "no")];
+  const snapshot = () => evaluate(attributes, candidates, history, measures, options);
+  const runLookup = (playerHints) => {
+    const turn = snapshot();
+    return nextLookup(turn, buildLookup("people", attributes, measures, turn, [], { ...options, playerHints }), null, new Set());
+  };
+
+  assert.equal(snapshot().question.cluster, "field");
+  assert.equal(runLookup(), null);
+  assert.equal(runLookup(["日本の音楽フェスに出演"]), "search");
+  for (let step = 0; step < 8 && snapshot().question?.id !== "music"; step++) {
+    assert.equal(runLookup(), null);
+    history.push(answer(snapshot().question.id, "no"));
+  }
+  assert.equal(snapshot().question.id, "music");
+  history.push(answer("music", "yes"));
+  assert.equal(snapshot().question.id, "recent");
+  assert.equal(runLookup(), null);
+  history.push(answer("recent", "yes"));
+  assert.equal(snapshot().question.id, "birthYear:2000");
+  assert.equal(runLookup(), null);
+  history.push(answer("birthYear:2000", "yes"));
+  assert.equal(runLookup(), "search");
+  const query = buildLookup("people", attributes, measures, snapshot(), [], options);
+  assert.ok(query.clues.some((clue) => clue.questionId === "music" && clue.answer === "yes"));
+  assert.ok(query.clues.some((clue) => clue.questionId === "birthYear:2000" && clue.answer === "yes"));
+});
+
 test("発明の種類まで分かると、次の経歴検索でその手掛かりを優先する", () => {
   const { attributes, measures, candidates } = people;
   const history = [answer("japan", "yes"), answer("historical", "yes"), answer("beforeKamakura", "no"),

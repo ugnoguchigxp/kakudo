@@ -4,6 +4,7 @@
   const answerLabels = Object.freeze({ yes: "はい", no: "いいえ", unknown: "わからない" });
   const reliability = 0.97;
   const guessThreshold = 0.86;
+  const exactMatchThreshold = 0.75;
   const minSearchClues = 2;
   const maxSearchClues = 80;
   const maxPlayerHints = 8;
@@ -483,18 +484,24 @@
     const hasIdentityClue = distinctive.some(({ attribute, source }) => attribute?.distinguishes || (attribute?.kind === "detail" && source)) ||
       distinctive.filter(({ attribute }) => attribute?.nameCharacter).length >= 2;
     const strongest = ranked[0];
-    const catalogMatch = best?.candidate.builtIn && best.conflicts.length === 0 &&
-      strongest?.candidate.id === best.candidate.id && strongest.probability >= guessThreshold;
+    const leadsCatalog = best?.candidate.builtIn && best.conflicts.length === 0 && strongest?.candidate.id === best.candidate.id;
+    const soleCatalogMatch = leadsCatalog && compatible.length === 1 && evidence.size >= 3 &&
+      best.matches.length === observations.length;
+    const exactCatalogMatch = soleCatalogMatch && strongest.probability >= exactMatchThreshold;
+    const catalogMatch = leadsCatalog && (exactCatalogMatch || strongest.probability >= guessThreshold);
     const hasGuessEvidence = adaptive ? hasIdentityClue || (catalogMatch && !followUp) : !followUp;
     const birthDisagreement = Boolean(adaptive && best?.conflicts.length);
-    const ready = !opener && hasGuessEvidence && best?.probability >= guessThreshold && evidence.size >= 2 &&
+    const ready = !opener && hasGuessEvidence && (exactCatalogMatch || best?.probability >= guessThreshold) && evidence.size >= 2 &&
       best.matches.length >= 3 * (birthDisagreement ? 1 : best.conflicts.length);
     const guess = !confirmed && !deferGuess && canPropose && (identified || ready) ? { ...best, birthDisagreement } : null;
     let question = null;
     if (!confirmed && !guess) {
       const current = yearAlternatives.length ? rankCandidates([...supported, ...yearAlternatives].map(({ candidate }) => candidate),
         observations.filter(({ clue }) => !isBirth(clue))) : supported;
-      const questionPool = adaptive ? withinPool(current) :
+      // A close alternative can supply a useful comparison while the only full match still has low weight.
+      const closeCatalogMatches = adaptive && soleCatalogMatch && !exactCatalogMatch && !yearAlternatives.length ?
+        ranked.filter(({ candidate, conflicts }) => candidate.builtIn && conflicts.length <= 1) : current;
+      const questionPool = adaptive ? withinPool(closeCatalogMatches) :
         searchContext && (topic || compatible.length > 1) ? withinPool(compatible) : ranked;
       if (opener) question = { ...scoreQuestion(opener, questionPool), clarifiesSearch: true };
       else question = chooseQuestion(applicable, measures.filter(inTopic), asked, questionPool, limits, clueMap, classify, followUp);

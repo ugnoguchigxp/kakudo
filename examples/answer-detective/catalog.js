@@ -189,7 +189,14 @@
         text: "会社の創業や経営で知られていますか？", topic: "business", narrowsTopic: true, adaptiveOnly: true, cluster: "field", scope: true, scopeOrder: 4,
         lowerPriorityWhen: { id: "historical", answer: "yes" },
       },
-      music: { text: "主に音楽活動で知られていますか？", topic: "music", adaptiveOnly: true, cluster: "field", scope: true },
+      music: {
+        text: "主に音楽活動で知られていますか？", topic: "music", narrowsTopic: true, searchTopic: true,
+        adaptiveOnly: true, cluster: "field", scope: true, followUps: ["recent", "birthYear:2000"],
+      },
+      "birthYear:2000": {
+        text: "2000年以降に生まれましたか？", measureId: "birthYear", cutoff: 2000, topic: "music",
+        requires: "music", adaptiveOnly: true,
+      },
       screen: { text: "主に映画やテレビへの出演で知られていますか？", topic: "art", adaptiveOnly: true, cluster: "field", scope: true, excludeWhen: "historical" },
       visualArt: { text: "主に絵画や彫刻などの美術作品で知られていますか？", topic: "art", adaptiveOnly: true, cluster: "field", scope: true },
       nobel: { text: "ノーベル賞を受賞しましたか？", topic: "nobel", fromMeasure: { id: "nobelYear", cutoff: 1901 } },
