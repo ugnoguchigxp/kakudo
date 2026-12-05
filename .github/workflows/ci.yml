@@ -39,16 +39,9 @@ jobs:
       - name: Verify demo calculations and generated settings
         run: |
           uv sync --locked
-          uv run --locked python examples/waste-collection/sync_ledger.py --check
-          uv run --locked python examples/mountain-search/sync_ledger.py --check
-          uv run --locked python examples/disaster-response/sync_ledger.py --check
-          uv run --locked python examples/quality-decomposition/sync_ledger.py --check
-          uv run --locked python examples/crowd-flow/sync_ledger.py --check
-          uv run --locked python examples/group-testing/sync_ledger.py --check
-          uv run --locked python examples/polymer-yield/sync_ledger.py --check
-          uv run --locked python examples/effort-estimation/sync_ledger.py --check
-          uv run --locked python examples/global-batch-scheduling/sync_ledger.py --check
-          uv run --locked python examples/incident-recovery/sync_ledger.py --check
+          for check in examples/*/sync_ledger.py; do
+            uv run --locked python "$check" --check
+          done
           npm ci --ignore-scripts --prefix examples/fermi-estimation
           uv run --locked pytest tests/test_test_optimization_javascript.py
           node --test examples/*/*.test.cjs
