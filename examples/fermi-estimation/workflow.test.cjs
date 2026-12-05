@@ -150,10 +150,41 @@ test("計画の作成と検査は検索なしで行い、検査された入力�
   assert.equal(calls.length, 3);
 });
 
+test("統計の対象地域が違う場合は値を採用せず、元の仮定を維持する", async () => {
+  const plan = libraryPlan();
+  plan.methods[0].assumptions[0].lookup.geography = "仮想市A";
+  let geography = "仮想市B";
+  const handle = createApp({ run: async ({ search, outputSchema }) => {
+    if (outputSchema.properties.issue) return modelResponse({ issue: null, lookups: [] });
+    if (!search) return modelResponse(plan);
+    const observation = { value: 90000, unit: "人", geography, period: "2025年",
+      source_title: "合成人口統計", source_url: "https://example.org/statistics", source_row: "人口 90,000人" };
+    return modelResponse({ observation, rejection_reason: null }, ["住民基本台帳の人口"]);
+  } });
+  const planned = await handle(routeRequest("/api/plan", { question: "仮想市Aの年間図書貸出数は？" }));
+  const approved = await planned.json();
+  const research = async () => (await (await handle(routeRequest("/api/research", approved))).json()).findings[0];
+
+  const rejected = await research();
+  assert.equal(rejected.observation, null);
+  assert.match(rejected.note, /仮想市A.*仮想市B/);
+  assert.equal(evaluate(approved.plan).methods[0].value, 40000);
+
+  geography = "　仮想市Ａ　";
+  const matched = await research();
+  assert.equal(matched.observation.value, 90000);
+  assert.equal(matched.note, "");
+  assert.equal(evaluate(withObservedValue(approved.plan, matched.inputs, 90000)).methods[0].value, 360000);
+});
+
 test("無効な計画は一度だけ組み直せ、計画中の検索や検索記録のない出典を採用しない", async () => {
   let attempts = 0;
+  let searches = 0;
   const handle = createApp({ run: async ({ input, search, outputSchema }) => {
-    if (search) return modelResponse({ observation: { unit: "人", value: 10000 } });
+    if (search) {
+      searches += 1;
+      return modelResponse({ observation: { unit: "人", value: 10000 } });
+    }
     if (outputSchema.properties.issue) return modelResponse({ issue: null, lookups: [] });
     attempts += 1;
     const plan = libraryPlan();
@@ -170,8 +201,31 @@ test("無効な計画は一度だけ組み直せ、計画中の検索や検索�
   assert.equal(attempts, 2);
   const search = await handle(routeRequest("/api/research", { plan, approval }));
   assert.equal((await search.json()).findings[0].observation, null);
+  assert.equal(searches, 2);
   const searchedDirectly = createApp({ run: async () => modelResponse(libraryPlan(), ["回答を検索"]) });
   assert.equal((await searchedDirectly(routeRequest("/api/plan", { question: "貸出冊数？" }))).status, 502);
+});
+
+test("検索記録がない統計だけを再調査し、一次資料で取得した値を採用する", async () => {
+  const plan = libraryPlan();
+  const [method] = plan.methods;
+  method.assumptions[0].lookup.metric = "国勢調査の市人口";
+  const observation = { value: 10931, unit: "人", geography: "仮想市", period: "2025年",
+    source_title: "人口統計表", source_url: "https://example.org/statistics/2025", source_row: "市内人口 10,931人" };
+  const searches = [];
+  const handle = createApp({ run: async ({ input, search, outputSchema, reasoningEffort }) => {
+    if (outputSchema.properties.issue) return modelResponse({ issue: null, lookups: [] });
+    if (!search) return modelResponse(plan);
+    searches.push(input);
+    if (searches.length === 1) return modelResponse({ observation: { ...observation, value: 15000 }, rejection_reason: null });
+    assert.equal(reasoningEffort, "medium");
+    return modelResponse({ observation, rejection_reason: null }, ["仮想市 2025年 国勢調査の市人口"]);
+  } });
+  const approved = await (await handle(routeRequest("/api/plan", { question: "仮想市の図書館の年間貸出冊数を推定する" }))).json();
+  const { findings } = await (await handle(routeRequest("/api/research", approved))).json();
+  const target = { ...method.assumptions[0].lookup, unit: "人" };
+  assert.deepEqual(searches, [target, target]);
+  assert.deepEqual(findings[0].observation, observation);
 });
 
 test("対象組織の定員に補正率を掛ける計画は検査で差し戻す", async () => {
@@ -240,11 +294,34 @@ test("問いにない統計値を定数扱いせず調査対象に戻す", async
     }
     return modelResponse(plan);
   } });
-  const reply = await handle(routeRequest("/api/plan", { question: "2025年の市の貸出冊数？" }));
-  assert.equal(reply.status, 200);
-  const result = await reply.json();
-  assert.equal(result.plan.methods[0].assumptions[0].kind, "assumed");
-  assert.deepEqual(researchTargets(result.plan)[0].target, { ...lookup, unit: "人" });
+  for (const quote of ["2025年", "三年分"]) {
+    resident.given_text = quote;
+    const reply = await handle(routeRequest("/api/plan", { question: `${quote}の市の貸出冊数？` }));
+    assert.equal(reply.status, 200);
+    const result = await reply.json();
+    assert.equal(result.plan.methods[0].assumptions[0].kind, "assumed");
+    assert.deepEqual(researchTargets(result.plan)[0].target, { ...lookup, unit: "人" });
+  }
+});
+
+test("漢数字と桁区切りで書かれた与件を、問いに指定された値で固定する", async () => {
+  const plan = libraryPlan();
+  const [resident] = plan.methods[0].assumptions;
+  const handle = createApp({ run: async ({ input, outputSchema }) => {
+    if (outputSchema.properties.issue) {
+      assert.equal(input.unsupported_givens, undefined);
+      return modelResponse({ issue: null, lookups: [] });
+    }
+    return modelResponse(plan);
+  } });
+  for (const [quote, size] of [["三千二百人", 3200], ["1万2千人", 12000], ["1,234,500人", 1234500]]) {
+    Object.assign(resident, { kind: "given", given_text: quote, low: size - 1, base: size, high: size + 1, lookup: null });
+    const response = await handle(routeRequest("/api/plan", { question: `人口${quote}の市の貸出冊数？` }));
+    const { plan: reviewed, error } = await response.json();
+    assert.equal(response.status, 200, `${quote}: ${error}`);
+    const { kind, low, base, high } = reviewed.methods[0].assumptions[0];
+    assert.deepEqual([kind, low, base, high], ["given", size, size, size]);
+  }
 });
 
 test("取得できなかった統計は理由を再計画に渡し、同じ調査を繰り返さない", async () => {
@@ -343,16 +420,149 @@ test("同一画面からの妥当な入力を受け付け、ブラウザから�
   assert.match(html, /<textarea id="question"[^>]*><\/textarea>/);
   assert.match(html, /<script defer src="\.\.\/shared\/calculation-help\.js"><\/script>/);
   assert.match(html, /<calculation-help>\s*<template>\s*<p id="help-summary">/);
-  for (const path of ["/shared/calculation-help.js", "/shared/calculation-help.css"]) {
+  assert.match(html, /id="learning-evidence"/);
+  assert.doesNotMatch(html, /id="learning-data"/);
+  for (const path of ["/shared/calculation-help.js", "/shared/calculation-help.css", "/shared/demo-layout.css", "/fermi-estimation/estimate-state.js"]) {
     assert.equal((await handle(new Request(origin + path))).status, 200);
   }
   assert.equal((await handle(new Request(origin + "/fermi-estimation/serve.cjs"))).status, 404);
 });
 
+test("承認済みの基礎統計から比較先を計画し、対象を伏せた検索で前年・出典なしの行を除外して検証する", async () => {
+  const plan = libraryPlan();
+  plan.unit = "冊";
+  const [method] = plan.methods;
+  method.steps[0].unit = "冊";
+  method.assumptions[1].unit = "冊/人";
+  method.assumptions[1].lookup = { metric: "住民1人あたりの年間貸出冊数", geography: "比較集団", period: "2025年" };
+  const groups = Array.from({ length: 18 }, (_, i) => ({ name: `比較市${i}`, region: "別の州" }));
+  const providedTarget = { name: "仮想市", region: "対象の州" };
+  const lookups = [];
+  let checkedPlan;
+  const handle = createApp({ run: async ({ input, search }) => {
+    if (!search && input.question && !input.plan) return modelResponse(plan);
+    if (!search && input.plan) return modelResponse({ issue: null, lookups: [] });
+    if (!search && input.feature_choices) {
+      checkedPlan = input;
+      return modelResponse({ comparison: { input_id: "books", feature_id: "residents", target_names: ["仮想市"],
+        target_regions: ["対象の州"], feature_metric: "住民数", measurement_metric: "市立図書館の年間貸出冊数",
+        divide_by_feature: false, source_hint: "公共図書館データ", groups: [providedTarget, ...groups] }, note: "" });
+    }
+    if (search && input.metric) {
+      if (input.geography === "比較集団") return modelResponse({ observation: null, rejection_reason: "公開比率はありません。" }, ["比較集団 2025 貸出率"]);
+      return modelResponse({ observation: { value: 14500, unit: "人", geography: "仮想市", period: "2025年",
+        source_title: "人口統計", source_url: "https://example.org/population", source_row: "仮想市 14500人" }, rejection_reason: null }, ["仮想市 2025 人口"]);
+    }
+    assert.ok(search && input.groups);
+    lookups.push(input);
+    const rows = input.groups.map(({ group_id, name }) => {
+      const feature = 1000 + group_id * 1500;
+      const measurement = feature * (2 + group_id);
+      return { group_id, feature, measurement, year: group_id === 0 ? 2024 : 2025, citations: group_id === 1 ? [] : [
+        { field: "both", title: "公開統計", url: "https://example.org/libraries", row: `${name} 住民数 ${feature} 年間貸出冊数 ${measurement}` },
+      ] };
+    });
+    return modelResponse({ rows, note: "" }, ["別の州 公共図書館データ 2025"]);
+  } });
+  const approved = await (await handle(routeRequest("/api/plan", { question: "仮想市の市立図書館の貸出冊数？" }))).json();
+  const evidence = await (await handle(routeRequest("/api/research", approved))).json();
+  assert.equal((await handle(routeRequest("/api/comparisons", { ...approved, ...evidence, findings: [] }))).status, 400);
+  assert.equal(lookups.length, 0);
+  const response = await handle(routeRequest("/api/comparisons", { ...approved, ...evidence }));
+  assert.equal(response.status, 200);
+  const { comparison } = await response.json();
+  assert.equal(checkedPlan.feature_choices[0].value, 14500);
+  assert.equal(comparison.groups.length, 18);
+  assert.equal(comparison.rows.length, 16);
+  assert.equal(comparison.rows[0].value, 4);
+  assert.equal(comparison.feature.observation.value, 14500);
+  assert.ok(comparison.report.totalErrors);
+  const training = comparison.rows.filter(({ group }) => !comparison.report.testGroups.includes(group.toLowerCase()));
+  const pooled = (rows) => rows.reduce((sum, row) => sum + row.measurement, 0) / rows.reduce((sum, row) => sum + row.feature, 0);
+  assert.equal(comparison.referenceRange.base, comparison.report.mean);
+  assert.ok(Math.abs(comparison.referenceRange.base - pooled(training)) < 1e-12);
+  assert.notEqual(comparison.referenceRange.base, pooled(comparison.rows));
+  assert.ok(lookups.every((input) => input.divide_by_feature && input.measurement_unit === "冊"));
+  assert.ok(comparison.report.testGroups.every((name) => !name.includes("仮想市")));
+  assert.ok(lookups.every((input) => !JSON.stringify(input).includes("仮想市") && !JSON.stringify(input).includes("対象の州")));
+});
+
+test("州別表の初回取得が7都市で止まった場合は、対象州を除いた予備の州から集めて検証する", async () => {
+  const plan = libraryPlan();
+  plan.scope = "対象市（California）の2019年の市警察の常勤宣誓警察官数";
+  plan.unit = "人";
+  const [method] = plan.methods;
+  method.steps[0].unit = "人";
+  method.assumptions[0].lookup = { metric: "住民人口", geography: "対象市", period: "2019年" };
+  method.assumptions.splice(1, 1,
+    { id: "reference_officers", label: "比較市の警察官数", unit: "人", kind: "assumed", low: 600, base: 800, high: 1000,
+      note: "比較市の公表統計", lookup: { metric: "警察官数", geography: "比較市", period: "2019年" } },
+    { id: "reference_population", label: "比較市の人口", unit: "人", kind: "assumed", low: 300000, base: 400000, high: 500000,
+      note: "比較市の公表統計", lookup: { metric: "住民人口", geography: "比較市", period: "2019年" } });
+  method.steps.unshift({ id: "books", label: "比較市の警察官人口比", op: "divide", unit: "1", match_periods: true,
+    inputs: ["reference_officers", "reference_population"] });
+  const readStates = [];
+  const fetchedStates = [];
+  const expected = new Map([["Texas", 2], ["Arizona", 3], ["Oregon", 2], ["New York", 8]]);
+  const handle = createApp({ readComparisonTable: async (source) => {
+    const state = [...expected.keys()].find((name) => source.endsWith(`/${name.toLowerCase().replaceAll(" ", "-")}.xls`));
+    assert.ok(state);
+    fetchedStates.push(state);
+    const offset = [...expected.keys()].indexOf(state) * 10;
+    const rows = Array.from({ length: expected.get(state) }, (_, index) => {
+      const population = 17000 * (offset + index + 1);
+      const officers = 40 + (offset + index) * 29;
+      return `<tr><th>架空市${index + offset}</th><td>${population.toLocaleString("en-US")}</td><td>${officers + 12}</td><td>${officers}</td><td>12</td></tr>`;
+    });
+    return `<table><thead><tr><th>City</th><th>Population</th><th>Total law<br>enforcement<br>employees</th><th>Total <br>officers</th><th>Total civilians</th></tr></thead><tbody>
+      <tr><th>対象市</th><td>999,999</td><td>21</td><td>20</td><td>1</td></tr>
+      <tr><th>検算エラー</th><td>999,999</td><td>21</td><td>10</td><td>1</td></tr>
+      ${rows.join("")}</tbody></table>`;
+  }, run: async ({ input, search }) => {
+    if (!search && input.question && !input.plan) return modelResponse(plan);
+    if (!search && input.plan) return modelResponse({ issue: null, lookups: [] });
+    if (!search && input.feature_choices) {
+      assert.equal(input.table_sources[0]?.id, "fbi-ucr-2019-table-78");
+      assert.deepEqual(input.input_choices.find(({ id }) => id === "books").eligible_feature_ids, ["residents"]);
+      return modelResponse({ comparison: { input_id: "books", feature_id: "residents", target_names: ["対象市"],
+        target_regions: ["California"], feature_metric: "管轄人口", measurement_metric: "常勤宣誓警察官数",
+        divide_by_feature: false, source_hint: "FBI UCR Table 78", groups: [],
+        table: { source_id: "fbi-ucr-2019-table-78", target_region: "California", regions: ["Texas", "Arizona", "Oregon", "New York", "Illinois", "California"] } }, note: "" });
+    }
+    if (search && input.metric) {
+      if (input.geography === "対象市") assert.equal(input.metric, "住民人口");
+      const value = input.geography === "対象市" ? 450000 : input.metric === "住民人口" ? 400000 : 800;
+      return modelResponse({ observation: { value, unit: "人", geography: input.geography, period: "2019年",
+        source_title: "公開統計", source_url: "https://example.org/statistics", source_row: `${input.geography} ${value}人` }, rejection_reason: null }, [`${input.geography} 2019 ${input.metric}`]);
+    }
+    assert.ok(search && (expected.has(input.region) || input.region === "Illinois"));
+    assert.doesNotMatch(JSON.stringify(input), /対象市|California/u);
+    assert.match(input.source_url, /^https:\/\/ucr\.fbi\.gov\/.+table-78-state-cuts\/[a-z-]+\.xls$/u);
+    readStates.push(input.region);
+    return modelResponse({ source_url: input.source_url, note: "",
+      rows: [{ city: "転記値の混入を検出", population: 9000000, employees: 900, officers: 899, civilians: 1 }] },
+    [input.region === "Illinois" ? "2019 FBI Table 78 California" : `2019 FBI Table 78 ${input.region}`]);
+  } });
+  const approved = await (await handle(routeRequest("/api/plan", { question: "対象市の常勤宣誓警察官数を推定してください。" }))).json();
+  const evidence = await (await handle(routeRequest("/api/research", approved))).json();
+  const { comparison } = await (await handle(routeRequest("/api/comparisons", { ...approved, ...evidence }))).json();
+  assert.deepEqual(readStates, ["Texas", "Arizona", "Oregon", "New York", "Illinois"]);
+  assert.deepEqual(fetchedStates, readStates.slice(0, -1));
+  assert.ok(comparison.queries.includes("2019 FBI Table 78 California"));
+  assert.equal(comparison.rows.length, 15);
+  assert.equal(comparison.sources.length, 4);
+  assert.equal(comparison.feature.observation.geography, "対象市");
+  assert.equal(comparison.feature.observation.value, 450000);
+  assert.equal(comparison.rows.at(-1).feature, 17000);
+  assert.equal(comparison.report.testGroups.length, 4);
+  assert.ok(Number.isFinite(comparison.report.totalErrors.mae));
+  assert.ok(comparison.rows.every(({ citations }) => citations[0].url.startsWith("https://ucr.fbi.gov/")));
+});
+
 test("フェルミ推定の上部メニューから魔法瓶の魔人を開き、同じオリジンで知識検索を使える", async () => {
   const handle = createApp();
   const menu = await handle(new Request(origin + "/fermi-estimation/index.html"));
-  assert.match(await menu.text(), /<a href="\.\.\/answer-detective\/index\.html">魔法瓶の魔人<\/a>/);
+  assert.match(await menu.text(), /data-demo="fermi-estimation"/);
   const screen = await handle(new Request(origin + "/answer-detective/index.html"));
   assert.equal(screen.status, 200);
   assert.match(await screen.text(), /<title>魔法瓶の魔人/);

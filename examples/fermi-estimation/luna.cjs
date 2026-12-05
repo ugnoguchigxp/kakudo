@@ -7,9 +7,10 @@ const { join } = require("node:path");
 const MODEL = "gpt-6-luna";
 
 class WorkflowError extends Error {
-  constructor(status, message) {
+  constructor(status, message, code) {
     super(message);
     this.status = status;
+    this.code = code;
   }
 }
 

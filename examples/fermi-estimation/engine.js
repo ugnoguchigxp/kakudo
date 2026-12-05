@@ -303,17 +303,70 @@ const fermiEngine = (() => {
     return compile(plan).targets;
   }
 
-  function withObservedValue(plan, inputs, value) {
+  function withInputRange(plan, inputs, { low, base, high }) {
     const updated = structuredClone(plan);
     for (const { methodIndex, assumptionId } of inputs) {
       const item = updated.methods[methodIndex].assumptions.find(({ id }) => id === assumptionId);
-      Object.assign(item, { low: value, base: value, high: value });
+      Object.assign(item, { low, base, high });
     }
     compile(updated);
     return updated;
   }
 
-  return { evaluate, researchTargets, withObservedValue, simulation, limits, operatorNames: Object.keys(operators) };
+  function withObservedValue(plan, inputs, value) {
+    return withInputRange(plan, inputs, { low: value, base: value, high: value });
+  }
+
+  function comparisonInputs(plan) {
+    const [{ method, index, resultId }] = compile(plan).methods;
+    const ratios = method.steps.filter(({ op, id, match_periods }) => op === "divide" && id !== resultId && match_periods);
+    const eligible = [...method.assumptions.filter(({ kind }) => kind === "assumed"), ...ratios];
+    const sources = new Map(method.assumptions.map(({ id }) => [id, [id]]));
+    for (const { id, inputs } of method.steps) sources.set(id, [...new Set(inputs.flatMap((input) => sources.get(input)))]);
+    const values = compute(method, method.assumptions.map(({ base }) => base));
+    return eligible.map(({ id, label, unit }) => {
+      const [low, high] = index.get(id).range;
+      const ratio = ratios.find((step) => step.id === id);
+      const parts = unit.split("/");
+      const denominatorUnit = ratio ? index.get(ratio.inputs[1]).unit : parts.length === 2 ? parts[1] : null;
+      return { id, label, unit, low, base: values.get(id), high, denominatorUnit, sourceInputs: sources.get(id) };
+    });
+  }
+
+  function withComparison(plan, id, range) {
+    const input = comparisonInputs(plan).find((item) => item.id === id);
+    if (!input) throw new Error("比較データで推定できる入力がありません。");
+    if (plan.methods[0].assumptions.some((item) => item.id === id)) {
+      return withInputRange(plan, [{ methodIndex: 0, assumptionId: id }], range);
+    }
+
+    const updated = structuredClone(plan);
+    const method = updated.methods[0];
+    const steps = new Map(method.steps.map((step) => [step.id, step]));
+    const used = new Set();
+    function visit(nodeId) {
+      if (used.has(nodeId)) return;
+      used.add(nodeId);
+      if (nodeId !== id) steps.get(nodeId)?.inputs.forEach(visit);
+    }
+    visit(method.steps.at(-1).id);
+    method.steps = method.steps.filter((step) => used.has(step.id) && step.id !== id);
+    method.assumptions = method.assumptions.filter((item) => used.has(item.id));
+    method.assumptions.push({ id, label: input.label, unit: input.unit, kind: "assumed", note: "他の比較先の実測値から推定。", ...range });
+    compile(updated);
+    return updated;
+  }
+
+  function productUnit(left, right) {
+    return describeUnit(operationUnit({ op: "multiply" }, [left, right].map((unit) => ({ powers: parseUnit(unit) }))));
+  }
+
+  function sameUnit(left, right) {
+    return unitKey(parseUnit(left)) === unitKey(parseUnit(right));
+  }
+
+  return { evaluate, researchTargets, withInputRange, withObservedValue, comparisonInputs, withComparison, productUnit, sameUnit,
+    simulation, limits, operatorNames: Object.keys(operators) };
 })();
 
 if (typeof module !== "undefined") module.exports = fermiEngine;

@@ -2,7 +2,8 @@
   "use strict";
 
   const byId = (id) => document.getElementById(id);
-  const fields = [["low", "下限"], ["base", "中心"], ["high", "上限"]];
+  const { fields, inputKey, stringValues, evidenceCounts, setBasePlan, adoptObservation,
+    applyComparison, saveDraft, resetMethod } = fermiEstimateState;
   const summaryNumber = new Intl.NumberFormat("ja-JP", { maximumSignificantDigits: 2 });
   const detailNumber = new Intl.NumberFormat("ja-JP", { maximumSignificantDigits: 8 });
   const countNumber = new Intl.NumberFormat("ja-JP");
@@ -50,22 +51,23 @@
   }
 
   async function checkConnection() {
-    if (location.protocol === "file:") {
+    const status = await demoConnection.readStatus("/api/status");
+    if (!status?.connected) {
       setHelp(true);
       return;
     }
-    try {
-      const status = await fetch("/api/status", { signal: AbortSignal.timeout(3000) });
-      if (!status.ok || !(await status.json()).connected) return;
-      byId("connection").textContent = "ローカル接続";
-      byId("connection").dataset.mode = "configured";
-      byId("connection-info").textContent = "Codex SDKのLunaで推定計画を作成・検査し、計算に使う基礎統計を調べます。";
-      byId("start-command").hidden = true;
-      byId("open-local").hidden = true;
-      setHelp(false);
-    } catch {
+    byId("open-local").hidden = true;
+    if (status.sdk === "missing") {
+      byId("connection").textContent = "SDK未導入";
+      byId("connection-info").textContent = "ローカルアプリに接続しました。Codex SDKを npm ci で導入してください。";
       setHelp(true);
+      return;
     }
+    byId("connection").textContent = "ローカル接続";
+    byId("connection").dataset.mode = "configured";
+    byId("connection-info").textContent = "ローカルアプリに接続しました。モデルを使えるかは、推定を実行すると確認できます。";
+    byId("start-command").hidden = true;
+    setHelp(false);
   }
 
   async function request(path, body) {
@@ -85,7 +87,14 @@
     } catch {
       throw new Error("ローカルアプリに接続できませんでした。");
     }
-    if (!response.ok) throw new Error(result.error || "リクエストに失敗しました。");
+    if (!response.ok) {
+      if (result.code === "sdk_missing" || result.code === "login_required" || result.code === "model_unavailable") {
+        byId("connection-info").textContent = result.error;
+        if (result.code === "sdk_missing") byId("start-command").hidden = false;
+        setHelp(true);
+      }
+      throw new Error(result.error || "リクエストに失敗しました。");
+    }
     return result;
   }
 
@@ -166,10 +175,6 @@
     }));
   }
 
-  function inputKey(methodIndex, id) {
-    return `${methodIndex}/${id}`;
-  }
-
   function sourceLink(observation) {
     const link = node("a", observation.source_title);
     link.href = observation.source_url;
@@ -178,15 +183,14 @@
     return link;
   }
 
-  function stringValues(assumption) {
-    return Object.fromEntries(fields.map(([name]) => [name, String(assumption[name])]));
-  }
-
   function renderAssumptions() {
     const assumptions = run.plan.methods[selected].assumptions;
     const initial = run.initialPlan.methods[selected].assumptions;
     const draft = run.drafts.get(selected);
     byId("assumption-count").textContent = `${assumptions.length}件`;
+    byId("assumptions-help").textContent = run.learnedPlan && selected === 0
+      ? "基準の式の入力を表示しています。値を編集して再計算すると基準の式で試算します。百分率は小数で入力します。"
+      : "百分率は小数で入力します。例えば、5%は0.05です。";
     byId("edit-status").textContent = draft ? "未反映の変更があります" : "";
     message("edit-error", "");
     byId("assumption-rows").replaceChildren(...assumptions.map((assumption, index) => {
@@ -197,7 +201,8 @@
       const row = node("tr");
       const title = node("th");
       title.scope = "row";
-      const description = node("p", evidence ? `${evidence.source_row}（${evidence.period}）` : note, "assumption-note");
+      const explanation = evidence ? `${evidence.source_row}（${evidence.period}）` : note;
+      const description = node("p", explanation, "assumption-note");
       if (evidence) description.append(" ", sourceLink(evidence));
       title.append(label, node("span", basis, "basis"), description);
       row.append(title, node("td", unitText(unit) || "—"));
@@ -224,21 +229,13 @@
     }));
   }
 
-  function evidenceCounts(state, methodIndex) {
-    const { assumptions } = state.plan.methods[methodIndex];
-    const sourced = (item) => state.sources.has(inputKey(methodIndex, item.id));
-    return {
-      observed: assumptions.filter(sourced).length,
-      missing: assumptions.filter((item) => item.lookup && !sourced(item)).length,
-    };
-  }
-
   function renderSelected() {
     const { value, trace, sensitivity, distribution } = run.result.methods[selected];
     const { unit } = run.plan;
-    const { observed, missing } = evidenceCounts(run, selected);
+    const { observed, learned, missing } = evidenceCounts(run, selected);
     const evidence = [];
     if (observed) evidence.push(`出典付きの入力を${observed}件反映`);
+    if (learned) evidence.push("比較データで1件の入力を推定");
     if (missing) evidence.push(`統計未反映の${missing}件は仮定で試算`);
     byId("results-title").textContent = missing ? "暫定試算" : "推定結果";
     message("evidence-summary", evidence.join(" · "));
@@ -253,10 +250,85 @@
     renderTrace(trace);
     renderSensitivity(sensitivity);
     renderAssumptions();
+    renderLearningReport();
+  }
+
+  function errorMetrics(model, { unit, mae, meanMae, currentMae }, baseline) {
+    return [[model, mae], [baseline, meanMae], ["検証時点の基準式の入力", currentMae]].map(([label, value]) => {
+      const cell = node("div");
+      cell.append(node("dt", label), node("dd", measure(value, unit, true)));
+      return cell;
+    });
+  }
+
+  function renderLearningReport() {
+    const comparison = run.comparison;
+    byId("learning").hidden = !comparison || selected !== 0;
+    byId("open-learning").hidden = byId("learning").hidden;
+    const report = comparison?.report;
+    const applied = Boolean(run.learnedPlan);
+    message("learning-status", comparison?.note ?? "");
+    const reference = run.comparisonMode === "reference" ? comparison.referenceRange : null;
+    const referenceGroups = report ? "学習用の比較先" : "取得済みの比較先";
+    message("learning-reference", reference ? `基準の比率には、${referenceGroups}を合算した ${measure(reference.base, comparison.input.unit, true)} を使いました。` : "");
+    byId("learning-report").hidden = !report;
+    byId("undo-learning").hidden = !applied;
+    const rows = comparison?.rows ?? [];
+    const queries = comparison?.queries ?? [];
+    const showEvidence = rows.length || queries.length || comparison?.notes?.length;
+    byId("learning-evidence").hidden = !showEvidence;
+    if (showEvidence) {
+      byId("learning-count").textContent = comparison.regions ? `${rows.length}件` : `${rows.length}件 / ${comparison.groups.length}件`;
+      byId("learning-cohort").textContent = comparison.regions
+        ? `${comparison.year}年の比較候補として、${comparison.regions.join("、")} の州別表を選びました。各州の人口上位から合計 ${rows.length} 件を取得しました。`
+        : `${comparison.year}年に調べる比較先として、${comparison.groups.join("、")} を選びました。`;
+      byId("learning-queries").replaceChildren(...queries.map((query) => node("li", query)));
+      byId("learning-notes").replaceChildren(...comparison.notes.map((note) => node("li", note)));
+      byId("learning-rows").replaceChildren(...rows.map((row) => {
+        const item = node("li");
+        const heldOut = report?.testGroups.includes(row.group.trim().normalize("NFKC").replace(/\s+/gu, " ").toLowerCase());
+        const use = report ? ` · ${heldOut ? "検証" : "学習"}` : "";
+        item.append(node("h4", `${row.group} · ${row.year}年${use}`),
+          node("p", `${comparison.feature.metric} ${measure(row.feature, comparison.feature.unit, true)} · ${comparison.measurement.metric} ${measure(row.measurement, comparison.measurement.unit, true)}`, "muted"));
+        for (const citation of row.citations) {
+          const source = node("p", null, "source");
+          source.append(sourceLink({ source_url: citation.url, source_title: citation.title }), node("span", citation.row, "muted"));
+          item.append(source);
+        }
+        return item;
+      }));
+    }
+    if (!report) return;
+
+    const { model, unit, current, range, outside } = report;
+    byId("learning-model").textContent = `${comparison.input.label} · ${model}`;
+    if (comparison.stale) {
+      byId("learning-outcome").textContent = "入力を変更する前の検証結果です。現在は変更後の入力で試算しています。";
+    } else if (run.comparisonMode === "model") {
+      byId("learning-outcome").textContent = `${measure(current, unit, true)} から ${measure(range.base, unit, true)} に更新しました。入力の範囲は ${format(range.low, true)} 〜 ${measure(range.high, unit, true)} です。`;
+    } else if (report.missingTarget) {
+      byId("learning-outcome").textContent = "比較先で誤差を検証しました。推定対象の特徴量が未取得のため、基準の式で試算しました。";
+    } else if (outside.length) {
+      byId("learning-outcome").textContent = `対象の「${outside.join("、")}」は学習データの範囲外です。基準の式で試算しました。`;
+    } else if (range) byId("learning-outcome").textContent = "現在は基準の式で試算しています。";
+    else byId("learning-outcome").textContent = "学習値の採用条件を満たさなかったため、基準の式で試算しました。";
+    const baseline = comparison.divideByFeature ? "比較先を合算した比率" : "比較先の平均";
+    byId("learning-metrics").replaceChildren(...errorMetrics(model, report, baseline));
+    byId("learning-totals").hidden = !report.totalErrors;
+    if (report.totalErrors) byId("learning-total-metrics").replaceChildren(...errorMetrics(model, report.totalErrors, baseline));
+    const details = [
+      ["推定対象", report.targetGroup],
+      [comparison.feature.metric, comparison.feature.observation ? measure(comparison.feature.observation.value, comparison.feature.unit, true) : "未取得"],
+      ["学習データ", `${report.trainingGroups}グループ・${report.trainingRows}行`],
+      ["検証データ", `${report.testGroups.length}グループ・${report.testRows}行（${report.testGroups.join("、")}）`],
+      ["モデル選択時の誤差", report.candidates.map(({ name, mae }) => `${name} ${measure(mae, unit, true)}`).join(" ・ ")],
+      ["検証での最大誤差", measure(report.maxError, unit, true)],
+    ];
+    byId("learning-details").replaceChildren(...details.flatMap(([label, value]) => [node("dt", label), node("dd", value)]));
   }
 
   function renderResearch() {
-    const { targets } = run.result;
+    const { targets } = run;
     byId("research").hidden = targets.length === 0;
     byId("open-research").hidden = targets.length === 0;
     byId("research-count").textContent = `${targets.length}項目`;
@@ -292,36 +364,16 @@
     }));
   }
 
-  function updatePlan(plan) {
-    const result = fermiEngine.evaluate(plan);
-    run.plan = plan;
-    run.result = result;
-  }
-
   function redraw() {
     renderMethods();
     renderSelected();
     renderResearch();
   }
 
-  function adoptObservation(state, inputs, observation) {
-    state.plan = fermiEngine.withObservedValue(state.plan, inputs, observation.value);
-    for (const { methodIndex, assumptionId } of inputs) {
-      state.sources.set(inputKey(methodIndex, assumptionId), observation);
-      const draft = state.drafts.get(methodIndex);
-      if (draft) {
-        const assumptions = state.plan.methods[methodIndex].assumptions;
-        const index = assumptions.findIndex(({ id }) => id === assumptionId);
-        draft[index] = stringValues(assumptions[index]);
-      }
-    }
-  }
-
   function applyObservation(inputs, observation) {
     message("research-error", "");
     try {
       adoptObservation(run, inputs, observation);
-      run.result = fermiEngine.evaluate(run.plan);
       redraw();
       byId("research-status").textContent = "統計を反映し、再計算しました。";
     } catch (error) {
@@ -332,14 +384,15 @@
   async function prepareRun(question, unavailable) {
     const { plan, model, approval } = await request("/api/plan", { question, unavailable });
     if (!approval) throw new Error("計画の検査を使うには、ローカルサーバーを更新後のコードで起動してください。");
-    const next = { question, model, approval, plan, initialPlan: plan, drafts: new Map(), sources: new Map(), researchErrors: [] };
     const targets = fermiEngine.researchTargets(plan);
+    const next = { question, model, approval, plan, initialPlan: plan, targets, drafts: new Map(), sources: new Map(), researchErrors: [] };
     if (!targets.length) return next;
 
     message("query-status", `検査した計画の入力統計を${targets.length}項目調べています。`);
     try {
-      const { findings } = await request("/api/research", { plan, approval });
+      const { findings, evidence } = await request("/api/research", { plan, approval });
       next.findings = findings;
+      next.evidence = evidence;
       for (const { target, inputs, observation } of findings) {
         if (!observation) continue;
         try {
@@ -375,6 +428,24 @@
     return first;
   }
 
+  async function collectComparisons() {
+    const { plan, initialPlan, approval, findings, evidence, question } = run;
+    if (!evidence || !fermiEngine.comparisonInputs(plan).length) return;
+    const status = "Lunaが比較先の公開統計を集め、学習モデルを検証しています。";
+    run.comparison = { note: status };
+    renderLearningReport();
+    message("query-status", status);
+    try {
+      const { comparison } = await request("/api/comparisons", { plan: initialPlan, approval, findings, evidence, question });
+      const current = plan === run.plan;
+      run.comparison = !current && comparison.report ? { ...comparison, stale: true } : comparison;
+      if (current) applyComparison(run, comparison);
+    } catch (error) {
+      run.comparison = { ...run.comparison, note: `比較データを反映できませんでした。${error.message}` };
+    }
+    redraw();
+  }
+
   byId("question-form").addEventListener("submit", async (event) => {
     event.preventDefault();
     if (pending) return;
@@ -395,6 +466,7 @@
       byId("empty").hidden = true;
       byId("workspace").hidden = false;
       byId("research").open = false;
+      byId("learning").open = false;
       byId("assumptions").open = false;
       byId("provenance").textContent = model;
       byId("result-question").textContent = question;
@@ -406,12 +478,19 @@
       message("research-error", researchErrors.join(" "));
       redraw();
       byId("results-title").focus({ preventScroll: true });
+      await collectComparisons();
     } catch (error) {
       message("query-error", error.message);
     } finally {
       message("query-status", "");
       setPending();
     }
+  });
+
+  byId("undo-learning").addEventListener("click", () => {
+    setBasePlan(run, run.plan);
+    redraw();
+    byId("learning-summary").focus();
   });
 
   byId("start-research").addEventListener("click", async () => {
@@ -439,19 +518,7 @@
     const draft = run.drafts.get(selected);
     if (!draft) return;
     try {
-      const plan = structuredClone(run.plan);
-      const changed = [];
-      for (const [index, assumption] of plan.methods[selected].assumptions.entries()) {
-        for (const [name, caption] of fields) {
-          if (!draft[index][name].trim()) throw new Error(`「${assumption.label}」の${caption}を入力してください。`);
-          const value = Number(draft[index][name]);
-          if (value !== assumption[name]) changed.push(assumption.id);
-          assumption[name] = value;
-        }
-      }
-      updatePlan(plan);
-      for (const id of changed) run.sources.delete(inputKey(selected, id));
-      run.drafts.delete(selected);
+      saveDraft(run, selected, draft);
       redraw();
       byId("edit-status").textContent = "変更を反映し、再計算しました。";
     } catch (error) {
@@ -460,19 +527,15 @@
   });
 
   byId("reset").addEventListener("click", () => {
-    const plan = structuredClone(run.plan);
-    const assumptions = run.initialPlan.methods[selected].assumptions;
-    plan.methods[selected].assumptions = structuredClone(assumptions);
-    updatePlan(plan);
-    for (const { id } of assumptions) run.sources.delete(inputKey(selected, id));
-    run.drafts.delete(selected);
+    resetMethod(run, selected);
     redraw();
     byId("edit-status").textContent = "この方法の仮定を初期値に戻しました。";
   });
 
   byId("download").addEventListener("click", () => {
-    const { question, model, plan, result, initialPlan, findings, previousFindings } = run;
-    const report = { question, model, initialPlan, plan, result, findings, previousFindings, appliedSources: Object.fromEntries(run.sources) };
+    const { question, model, plan, learnedPlan, result, initialPlan, findings, previousFindings, comparison, comparisonMode } = run;
+    const report = { question, model, initialPlan, plan: learnedPlan ?? plan, baselinePlan: learnedPlan ? plan : undefined,
+      result, findings, previousFindings, appliedSources: Object.fromEntries(run.sources), comparison, comparisonApplied: Boolean(learnedPlan), comparisonMode };
     const url = URL.createObjectURL(new Blob([JSON.stringify(report, null, 2)], { type: "application/json" }));
     const link = node("a");
     link.href = url;
@@ -481,7 +544,7 @@
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   });
 
-  for (const id of ["research", "assumptions"]) {
+  for (const id of ["research", "learning", "assumptions"]) {
     byId(`open-${id}`).addEventListener("click", () => {
       byId(id).open = true;
       byId(`${id}-summary`).focus();

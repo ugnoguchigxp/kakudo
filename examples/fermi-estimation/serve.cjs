@@ -2,19 +2,18 @@
 
 const { createServer } = require("node:http");
 const { createHmac, randomBytes, timingSafeEqual } = require("node:crypto");
-const { readFile } = require("node:fs/promises");
-const { join } = require("node:path");
 const { Readable } = require("node:stream");
+const { createDemoFiles } = require("../shared/serve-demo.cjs");
+const { logModelFailure, sdkState } = require("../shared/codex-status.cjs");
 const { WorkflowError } = require("./luna.cjs");
 const { createPlanner } = require("./planner.cjs");
 const { createResearcher } = require("./research.cjs");
+const { createComparisonResearcher } = require("./comparison.cjs");
 const { limits } = require("./engine.js");
 const { createApp: createAnswerDetectiveApp } = require("../answer-detective/serve.cjs");
 
 const DEFAULT_ORIGIN = "http://127.0.0.1:4178";
 const HOME = "/fermi-estimation/index.html";
-const CONTENT_TYPES = { html: "text/html", css: "text/css", js: "text/javascript" };
-const STATIC_PATH = /^\/([a-z0-9-]+)\/([a-z0-9-]+)\.(html|css|js)$/;
 
 function json(value, status = 200) {
   return Response.json(value, { status, headers: { "Cache-Control": "no-store" } });
@@ -70,30 +69,23 @@ function readUnavailable(body) {
   });
 }
 
-async function staticFile(path, method) {
-  if (path === "/") return new Response(null, { status: 302, headers: { Location: HOME } });
-  const match = STATIC_PATH.exec(path);
-  if (!match || (method !== "GET" && method !== "HEAD")) return new Response("Not found", { status: 404 });
-  const [, directory, filename, extension] = match;
-  const headers = { "Content-Type": `${CONTENT_TYPES[extension]}; charset=utf-8`, "X-Content-Type-Options": "nosniff" };
-  if (directory === "fermi-estimation" && extension === "html") {
-    headers["Content-Security-Policy"] = "default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'";
-  }
-  try {
-    const bytes = await readFile(join(__dirname, "..", directory, `${filename}.${extension}`));
-    return new Response(method === "HEAD" ? null : bytes, { headers });
-  } catch (error) {
-    if (error.code === "ENOENT") return new Response("Not found", { status: 404 });
-    throw error;
-  }
-}
+const staticFile = createDemoFiles(HOME);
 
-function createApp({ origin = DEFAULT_ORIGIN, run } = {}) {
+function createApp({
+  origin = DEFAULT_ORIGIN,
+  run,
+  readComparisonTable,
+  sdk = () => sdkState(require.resolve),
+  reportFailure = logModelFailure,
+} = {}) {
   const planQuestion = createPlanner(run);
   const researchPlan = createResearcher(run);
+  const researchComparisons = createComparisonResearcher(run, readComparisonTable);
   const handleAnswerDetective = createAnswerDetectiveApp({ origin });
   const reviewKey = randomBytes(32);
-  const signPlan = (plan) => createHmac("sha256", reviewKey).update(JSON.stringify(plan)).digest();
+  const sign = (purpose, ...values) => createHmac("sha256", reviewKey).update(JSON.stringify([purpose, ...values])).digest();
+  const matches = (token, digest) => typeof token === "string" && /^[a-f0-9]{64}$/.test(token)
+    && timingSafeEqual(Buffer.from(token, "hex"), digest);
 
   return async function handle(request) {
     const url = new URL(request.url);
@@ -103,27 +95,40 @@ function createApp({ origin = DEFAULT_ORIGIN, run } = {}) {
         return await handleAnswerDetective(request);
       }
       if (url.pathname === "/api/status" && request.method === "GET") {
-        return json({ connected: true });
+        return json({ connected: true, sdk: sdk() });
       }
-      if (request.method === "POST" && (url.pathname === "/api/plan" || url.pathname === "/api/research")) {
+      if (request.method === "POST" && ["/api/plan", "/api/research", "/api/comparisons"].includes(url.pathname)) {
         if (request.headers.get("origin") !== origin) {
           return json({ error: "フェルミ推定の画面から実行してください。" }, 403);
         }
         if (url.pathname === "/api/plan") {
           const body = await readJson(request, 20000);
           const reviewed = await planQuestion(readQuestion(body), request.signal, readUnavailable(body));
-          return json({ ...reviewed, approval: signPlan(reviewed.plan).toString("hex") });
+          return json({ ...reviewed, approval: sign("plan", reviewed.plan).toString("hex") });
         }
         const body = await readJson(request, 96000);
-        if (!body?.plan || typeof body.approval !== "string" || !/^[a-f0-9]{64}$/.test(body.approval)
-          || !timingSafeEqual(Buffer.from(body.approval, "hex"), signPlan(body.plan))) {
+        if (!body?.plan || !matches(body.approval, sign("plan", body.plan))) {
           throw new WorkflowError(400, "調査前に、問いから推定計画を作成して検査してください。");
         }
-        return json({ findings: await researchPlan(body.plan, request.signal) });
+        if (url.pathname === "/api/comparisons") {
+          if (!Array.isArray(body.findings) || !matches(body.evidence, sign("findings", body.plan, body.findings))) {
+            throw new WorkflowError(400, "比較データを調べる前に、式に使う基礎統計を確認してください。");
+          }
+          const sourcePreferences = body.question ? readQuestion(body) : undefined;
+          return json({ comparison: await researchComparisons(body.plan, body.findings, request.signal, sourcePreferences) });
+        }
+        const findings = await researchPlan(body.plan, request.signal);
+        for (const code of new Set(findings.map((finding) => finding.code).filter(Boolean))) {
+          reportFailure("fermi-estimation", "research", code);
+        }
+        return json({ findings, evidence: sign("findings", body.plan, findings).toString("hex") });
       }
       return await staticFile(url.pathname, request.method);
     } catch (error) {
-      if (error instanceof WorkflowError) return json({ error: error.message }, error.status);
+      if (error instanceof WorkflowError) {
+        if (error.code) reportFailure("fermi-estimation", url.pathname.split("/").at(-1), error.code);
+        return json({ error: error.message, ...(error.code ? { code: error.code } : {}) }, error.status);
+      }
       return json({ error: "ローカルアプリでエラーが発生しました。" }, 500);
     }
   };

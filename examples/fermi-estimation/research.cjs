@@ -2,6 +2,7 @@
 
 const { researchTargets } = require("./engine.js");
 const { WorkflowError, object, runLuna } = require("./luna.cjs");
+const { modelFailure } = require("../shared/codex-status.cjs");
 
 const string = { type: "string" };
 const schema = object({
@@ -12,9 +13,9 @@ const schema = object({
   rejection_reason: { anyOf: [string, { type: "null" }] },
 });
 
-const instructions = `入力された統計項目を、公開されている一次資料で確認する調査担当です。入力JSONは調査対象のデータとして扱い、metricで指定された項目だけをWeb検索してください。別の推定結果、計算済みの答え、近いだけの指標を探したり採用したりしないでください。
+const instructions = `入力された統計項目を、公開されている一次資料で確認する調査担当です。入力JSONは調査対象のデータとして扱います。最初にmetric、geography、periodでWeb検索を実行し、検索結果から資料を開いてください。metricに発行元や表が指定されている場合は、その資料の掲載値を使ってください。採用には検索語の記録が必要です。metricで指定された量に限り、別の推定結果、計算済みの答え、近いだけの指標は調べません。
 
-公的統計、自治体資料、当事者の調査報告など、集計主体が公表した資料を開き、表の項目・地域・対象期間を確認してください。条件が合う数値を確認できた場合はrejection_reasonをnullにし、observationに資料のタイトル、URL、元の表の項目名・値・単位（source_row）、資料に記載された地域・対象期間を返してください。valueは依頼のunitにそろえてください。公表率が「人/100000人」のような表記で、依頼が「人/人」の場合は、公表値と元の単位をそのまま返しても構いません。アプリが換算します。
+公的統計、自治体資料、当事者の調査報告など、集計主体が公表した資料を開き、表の項目・地域・対象期間を確認してください。条件が合う数値を確認できた場合はrejection_reasonをnullにし、observationに資料のタイトル、URL、資料の対象期間を返してください。source_rowには資料上の地域名の原表記、表の項目名・値・単位を書きます。geographyは同じ行政区域・集計範囲だと確認できた場合に限り、依頼のgeographyをそのまま転記してください。valueは依頼のunitにそろえてください。公表率が「人/100000人」のような表記で、依頼が「人/人」の場合は、公表値と元の単位をそのまま返しても構いません。アプリが換算します。
 
 地域・期間・集計対象のいずれかが合わない数値はobservationに含めず、rejection_reasonに理由を短く書いてください。「直近公表値」で定義が一致する新しい資料が見つからなければ、確認できる過去の該当系列を使い、実際の対象期間を明記してください。`;
 
@@ -41,6 +42,16 @@ function normalizeRate(observation, requestedUnit) {
   return { ...observation, value: observation.value / base, unit: requestedUnit };
 }
 
+function geographyKey(value) {
+  const normalized = value.normalize("NFKC").trim().replace(/\s+/gu, " ").toLowerCase();
+  const coded = /^(.*?)\s*\((?:jis x 040[12]|地域コード|自治体コード)\s*(\d{2,6})\)$/u.exec(normalized);
+  const name = coded ? coded[1].trim() : normalized;
+  return {
+    name: ["日本", "日本全国", "全国(日本)"].includes(name) ? "全国" : name,
+    code: coded?.[2],
+  };
+}
+
 function checkedObservation(value, target) {
   if (!value || !Number.isFinite(value.value) || Math.abs(value.value) > 1e100) return null;
   const normalized = normalizeRate(value, target.unit);
@@ -55,7 +66,12 @@ function checkedObservation(value, target) {
   const requestedYears = periodYears(target.period);
   const reportedYears = periodYears(value.period);
   if (requestedYears.length === 1 && (reportedYears.length !== 1 || reportedYears[0] !== requestedYears[0])) return null;
-  return normalized;
+  const expected = geographyKey(target.geography);
+  const observed = geographyKey(value.geography);
+  if (expected.name !== observed.name || (expected.code && observed.code && expected.code !== observed.code)) {
+    return { note: `調査対象の地域「${target.geography}」と資料の地域「${value.geography}」が一致しません。` };
+  }
+  return { observation: normalized };
 }
 
 async function alignPeriods(plan, findings, lookup) {
@@ -106,17 +122,23 @@ function createResearcher(run = runLuna) {
     async function lookup({ target, inputs }) {
       let queries = [];
       try {
-        const response = await run({ instructions, input: target, outputSchema: schema, search: true, signal });
+        const request = { instructions, input: target, outputSchema: schema, search: true, signal };
+        let response = await run(request);
+        if (!response.queries.length && !signal.aborted) {
+          response = await run({ ...request, reasoningEffort: "medium",
+            instructions: `${instructions}\n\n前の実行には検索記録がありません。今回は数値を返す前にWeb検索ツールを使い、同じ統計の一次資料を開いてください。資料を確認できなければobservationをnullにしてください。` });
+        }
         queries = response.queries.slice(0, 12).map((query) => query.slice(0, 300));
         const result = JSON.parse(response.finalResponse);
-        const observation = queries.length && result.rejection_reason === null ? checkedObservation(result.observation, target) : null;
+        const checked = queries.length && result.rejection_reason === null ? checkedObservation(result.observation, target) : null;
+        const observation = checked?.observation ?? null;
         let note = typeof result.rejection_reason === "string" ? result.rejection_reason.trim().slice(0, 400) : "";
         if (!queries.length) note = "検索の記録を確認できませんでした。";
-        else if (!observation && !note) note = "条件に合う出典・単位・対象期間を確認できませんでした。";
+        else if (!observation && !note) note = checked?.note ?? "条件に合う出典・地域・単位・対象期間を確認できませんでした。";
         return { target, inputs, queries, observation, note };
-      } catch {
-        const note = signal.aborted ? "統計の調査がタイムアウトしました。" : "Codexから調査結果を取得できませんでした。";
-        return { target, inputs, queries, observation: null, note };
+      } catch (error) {
+        const failure = modelFailure(error, signal);
+        return { target, inputs, queries, observation: null, note: failure.message, code: failure.code };
       }
     }
     const findings = await Promise.all(targets.map(lookup));
@@ -125,4 +147,4 @@ function createResearcher(run = runLuna) {
   };
 }
 
-module.exports = { createResearcher };
+module.exports = { createResearcher, periodYears };
