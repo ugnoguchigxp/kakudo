@@ -1,0 +1,111 @@
+/* 共有トークン（demo-layout.css の --ink/--muted/--rule/--demo-accent 等）に準拠する。
+   独自の色体系は作らず、他のデモと同じ緑基調で統一する。 */
+
+/* セクションをカードとして区切る（workload-analysis の .panel と同水準） */
+.analysis-panel {
+  background: var(--surface);
+  border: 1px solid var(--rule);
+  border-radius: var(--demo-panel-radius);
+  padding: clamp(16px, 3vw, 28px);
+  margin-block: 0 16px;
+}
+.analysis-panel h2 {
+  margin: 0 0 14px;
+  padding-bottom: 8px;
+  border-bottom: 3px solid var(--demo-accent);
+  font-size: 1.25rem;
+  letter-spacing: -.02em;
+}
+.analysis-panel h3 { margin-block: 20px 6px; font-size: 1rem; }
+.analysis-panel p { line-height: 1.6; }
+
+/* 推奨サマリー（cloud-architecture の verdict-panel / KPI と同水準） */
+.verdict-panel { background: linear-gradient(180deg, var(--demo-highlight), var(--surface)); }
+.summary-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin: 12px 0; }
+.kpi { background: var(--surface); border: 1px solid var(--rule); border-radius: 8px; padding: 12px; display: flex; flex-direction: column; gap: 4px; }
+.kpi.hero { grid-column: span 2; border-top: 4px solid var(--demo-accent); }
+.kpi-label { font-size: .75rem; color: var(--muted); font-weight: 700; }
+.kpi strong { font-size: 1.3rem; font-variant-numeric: tabular-nums; }
+.kpi strong.accent { color: var(--demo-accent); }
+.kpi span { font-size: .85rem; color: var(--muted); }
+
+/* 入力コントロール */
+.grid.controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; align-items: end; margin-bottom: 12px; }
+.grid.controls label { display: flex; flex-direction: column; gap: 4px; font-size: .85rem; font-weight: 650; }
+.grid.controls :is(input[type="number"], input[type="file"]) {
+  box-sizing: border-box; min-block-size: 38px; padding: 5px 8px;
+  border: 1px solid var(--demo-control-border); border-radius: 7px;
+  background: var(--surface); color: var(--ink); font: inherit;
+}
+.grid.controls input[type="checkbox"] { inline-size: 20px; block-size: 20px; accent-color: var(--demo-accent); align-self: flex-start; }
+button.primary {
+  min-block-size: var(--demo-control-height); padding: 6px 18px;
+  border: 1px solid var(--demo-accent); border-radius: var(--demo-control-radius);
+  background: var(--demo-accent); color: #fff; font: inherit; font-weight: 700; cursor: pointer;
+}
+button.primary:hover { background: #104638; }
+:is(button, input, select, summary):focus-visible { outline: 2px solid var(--demo-accent); outline-offset: 2px; }
+textarea {
+  width: 100%; box-sizing: border-box; padding: 8px;
+  border: 1px solid var(--demo-control-border); border-radius: 7px;
+  font-family: ui-monospace, monospace; font-size: .78rem; color: var(--ink); background: var(--surface);
+}
+
+/* 表: 横スクロール・数値整列・行の状態表現（他のデモの .table-scroll と同水準） */
+.table-scroll { overflow-x: auto; max-inline-size: 100%; border: 1px solid var(--rule); border-radius: 8px; margin: 0.6rem 0; }
+table { border-collapse: collapse; width: 100%; font-size: .84rem; background: var(--surface); font-variant-numeric: tabular-nums; }
+th, td { padding: 7px 9px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--rule); overflow-wrap: anywhere; }
+thead th { background: #eef4f1; border-bottom: 2px solid var(--rule); white-space: nowrap; }
+tbody tr:hover { background: #f4f8f6; }
+tbody tr:last-child td { border-bottom: 0; }
+tr.best { background: #e8f3ed; font-weight: 650; }
+tr.ng { opacity: .55; }
+.badge { display: inline-block; padding: 1px 9px; border-radius: 10px; font-size: .78rem; font-weight: 700; color: #fff; white-space: nowrap; }
+.badge.ok { background: var(--demo-accent); }
+.badge.ng { background: #902d21; }
+.badge.unknown { background: #8a6d1f; }
+.note { font-size: .86rem; color: var(--muted); line-height: 1.6; }
+
+/* 負荷分離バー */
+.bar-row { display: grid; grid-template-columns: 140px 1fr 170px; gap: 4px 10px; align-items: center; margin: 6px 0; font-size: .86rem; }
+.bar-row > span { font-weight: 650; }
+.bar { height: 13px; border-radius: 3px; min-width: 2px; }
+.bar.before { background: #c2870a; }
+.bar.after { background: var(--demo-accent); }
+.bar-row b { font-weight: 400; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* 構成図: 正本と複製を色でも区別する */
+#diagram { overflow-x: auto; }
+#diagram svg { min-width: 640px; }
+#diagram .box { fill: var(--surface); stroke: var(--demo-control-border); }
+#diagram .box.truth { fill: var(--demo-accent); stroke: var(--demo-accent); }
+#diagram text.on-truth { fill: #e8f3ed; }
+#diagram .box.copy { fill: #eef4f1; }
+#diagram .box.process { fill: var(--surface); stroke-dasharray: 5 3; }
+#diagram .edge { stroke: #788f86; stroke-width: 1.4; }
+#diagram text, #martChart text { font-size: 12px; fill: var(--ink); }
+#diagram .small, #martChart .small { font-size: 10px; fill: var(--muted); }
+#martChart .axis { stroke: var(--rule); }
+#martChart .direct { stroke: #b3261e; stroke-width: 2; }
+#martChart .mart { stroke: var(--demo-accent); stroke-width: 2; }
+#martChart .be { stroke: #788f86; stroke-dasharray: 4; }
+
+/* 選定マップ: 構成ごとに色分けし、凡例と併せて読めるようにする */
+.heatmap td { text-align: center; font-weight: 700; }
+.heatmap td[data-arch="A"] { background: #e8f3ed; }
+.heatmap td[data-arch="B"] { background: #dcefe6; }
+.heatmap td[data-arch="C"] { background: #d7ecf5; }
+.heatmap td[data-arch="D"] { background: #e3e9f7; }
+.heatmap td[data-arch="E"] { background: #f3e8d2; }
+.heatmap td[data-arch="F"] { background: #f7e0e0; }
+.heatmap td[data-arch="適合なし"] { background: #eceff1; color: var(--muted); }
+.map-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: .8rem; color: var(--muted); margin-top: 6px; }
+.map-legend i { display: inline-block; width: 11px; height: 11px; border-radius: 2px; margin-right: 4px; border: 1px solid var(--rule); }
+
+@media (max-width: 640px) {
+  table { font-size: .76rem; }
+  .kpi.hero { grid-column: span 1; }
+  .bar-row { grid-template-columns: 100px 1fr 128px; }
+  .grid.controls { grid-template-columns: 1fr 1fr; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none; } }

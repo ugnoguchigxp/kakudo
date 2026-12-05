@@ -1,0 +1,75 @@
+# Data Architecture Optimization の仮定台帳（合成データ）
+entries:
+  - id: F-001
+    kind: fact
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 入力は Workload Profile（データセット/クエリ単位の JSON）であり、ソースコードの再解析・実DB接続・実データの複製は行わない。既存 Kakudo にテーブル別 Workload Profile スキーマは無かったため、本ドメインで入力契約を定義した。
+    evidence:
+      - document: scenarios.js
+        location: 全シナリオの profile
+  - id: E-001
+    kind: estimate
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: クエリあたりCPU秒は実測値または変更可能な仮定係数であり、QPSだけからCPU使用量を確定しない。
+    basis: 合成シナリオの cpuSecPerExec と DEFAULT_CPU_SEC
+    low: 0.005
+    typical: 0.05
+    high: 5
+    unit: CPU秒/回
+  - id: E-002
+    kind: estimate
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: Data Mart 参照時の計算費用は直接集計の5%とする簡易仮定であり、実測で置き換える対象である。
+    basis: martBreakEven の cRead 仮定
+    low: 0.01
+    typical: 0.05
+    high: 0.2
+    unit: 直接集計に対する比率
+  - id: H-001
+    kind: hypothesis
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 費用単価は全て合成単価（費用単位）であり、Snowflake・AWS・Azure 等の実価格ではない。製品名と論理役割（Live DB/Data Lake/DWH/Mart/Lakehouse）は分離し、同一製品上に複数役割を置く構成を妨げない。
+  - id: H-002
+    kind: hypothesis
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: Live DB の固定容量費（liveFixedPerMonth）は負荷が下がっても直ちには減らない。負荷削減と実際の費用削減は区別して表示する。
+  - id: H-003
+    kind: hypothesis
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: Data Lake に保存するだけでは SQL 分析は実行できず、Lake 構成ではクエリエンジン（lakeQuery）の計算・スキャン費用を別途計上する。定期同期の最大鮮度遅延は I + L（正常動作前提）であり、失敗・再試行はモンテカルロの syncLag で扱う。
+  - id: H-004
+    kind: hypothesis
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: モンテカルロの鮮度達成率・同時充足率は要件に対する試行割合であり、実際のサービス可用性やSLAではない。共通する確率変数（利用者数など）は同じ試行を全構成に共有し、各コンポーネントのP90を加算して総P90にはしない。
+  - id: C-001
+    kind: constraint
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 書込みとトランザクション依存/強整合の読み取りは正本（Live DB）でのみ実行し、古い複製へ移動しない。明細粒度が必要なクエリは集計済み Data Mart へ移動しない。複製禁止・機密データを含むクエリは分離先へ移動しない。
+  - id: Q-001
+    kind: question
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: クエリの必要鮮度・整合性・テーブル別実測頻度は静的解析だけでは確定できない。
+    contact: 対象システム担当
+    question: 各分析クエリの必要鮮度（秒）と整合性、テーブル別の実測容量・頻度はいくつか。
+    fallback: freshnessSec が未確認のクエリは Live DB に残し、移動は未確定の提案として表示する。
+  - id: D-001
+    kind: decision
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 配置の正本は常に Live DB とし、履歴の保持期間超過分の「移動」（Live から削除）と「複製」を区別する。アーカイブ不可のデータは移動せず複製のみとする。初期構築・移行工数は対象外とし、既存の Effort Estimation ドメインへ委譲する前提とする。
+    depends_on: [C-001]
+  - id: H-099
+    kind: hypothesis
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 未知・その他。実案件で見つかった別の要因を追記する。
+    unknown_other: true

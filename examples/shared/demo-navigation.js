@@ -8,6 +8,7 @@
     { id: "mountain-search", label: "山岳捜索" },
     { id: "fermi-estimation", label: "フェルミ推定", hint: "ローカルアプリが必要" },
     { id: "answer-detective", label: "魔法瓶の魔人", hint: "検索にはローカルアプリが必要" },
+    { id: "data-architecture", label: "データ配置・処理分担最適化", documents: ["ledger.yaml", "README.md"] },
   ];
   if (typeof module === "object" && module.exports) {
     module.exports = { demos };

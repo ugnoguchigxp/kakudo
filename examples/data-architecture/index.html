@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="データ特性とクエリ特性からデータ配置・処理分担の構成候補を概算比較するデモ（合成データ）">
+<title>データ配置・処理分担最適化 | Kakudo</title>
+<link rel="stylesheet" href="../shared/demo-layout.css"><link rel="stylesheet" href="styles.css">
+<script defer src="../shared/demo-navigation.js"></script>
+<script defer src="../shared/calculation-help.js"></script>
+<script defer src="engine.js"></script>
+<script defer src="scenarios.js"></script>
+<script defer src="ledger-data.js"></script>
+<script defer src="app.js"></script>
+</head>
+<body>
+<header class="demo-header">
+  <div class="demo-shell demo-header-inner">
+    <span class="demo-brand">Kakudo</span>
+    <calculation-help>
+      <template>
+        <p>Workload Profile（データセット/クエリ単位）を入力に、Live DB・Read Replica・Data Lake・Data Warehouse・Data Mart・Lakehouse の有限候補 A–F を、整合性・鮮度・粒度・保存期間の Hard Constraint、Live DB負荷、月額費用で比較します。単価は合成単価であり、Snowflake/AWS/Azure 等の実価格ではありません。モンテカルロの達成率は SLA・可用性ではありません。</p>
+        <div class="method-grid">
+          <section class="method"><h3>負荷モデル</h3><p>D_live = D_oltp + D_remaining_analytics + D_new_sync。分析を移した削減量だけでなく、CDC/定期同期が Live DB に与える追加負荷も計上します。QPS だけから CPU は確定せず、クエリあたり CPU 係数は仮定または実測値として扱います。</p></section>
+          <section class="method"><h3>Data Mart</h3><p>Direct = Q×C_direct、Mart = Q×C_read + F×C_refresh + 保存/運用。損益分岐 Q = (F×C_refresh + 追加費用) ÷ (C_direct − C_read)。通常の View は事前計算ではないため削減効果を与えません。</p></section>
+        </div>
+        <p class="scope"><a href="ledger.yaml">仮定台帳を開く（YAML）</a> / <a href="README.md">README</a></p>
+      </template>
+    </calculation-help>
+    <details class="demo-nav" data-demo="data-architecture"><summary>デモ一覧</summary><nav aria-label="デモ一覧"><p>デモ一覧を読み込めない場合は、ファイル一式を確認して開き直してください。</p></nav></details>
+  </div>
+</header>
+<main class="demo-shell">
+<div class="demo-intro"><h1 class="demo-title">データ配置・処理分担最適化</h1>
+<p class="demo-description">データの正本と複製、データの配置場所と処理の実行場所を分けて考え、どの基盤に何を担当させるべきかを概算で説明します。すべての数値は合成データです。</p></div>
+
+<section class="analysis-panel"><h2>入力: Workload Profile と条件</h2>
+<div class="grid controls">
+<label>合成シナリオ <select id="scenario"></select></label>
+<label>プロファイルJSON <input id="file" type="file" accept=".json"></label>
+<label>Live DB 履歴保持期間 <select id="retention"><option value="7">7日</option><option value="30">30日</option><option value="90" selected>90日</option><option value="180">180日</option><option value="365">365日</option><option value="36500">全期間</option></select></label>
+<label>同期方式 <select id="sync"><option value="">自動（鮮度要求を満たす最小費用）</option></select></label>
+<label>Cache を追加 <input id="cache" type="checkbox"></label>
+<label>モンテカルロ試行数 <input id="trials" type="number" step="1000" min="100" value="10000"></label>
+<label>シード <input id="seed" type="number" value="42"></label>
+<button id="run" class="primary" type="button">再計算</button>
+</div>
+<textarea id="profileText" rows="8" aria-label="Workload Profile JSON"></textarea>
+<p id="profileSummary" class="note"></p>
+</section>
+
+<section class="analysis-panel verdict-panel"><h2>推奨構成サマリー</h2>
+<div id="summaryCards" class="summary-grid"></div>
+<p id="summaryNote" class="note"></p>
+</section>
+
+<section class="analysis-panel"><h2>1. データ・クエリ分類と推奨配置</h2>
+<div id="classTables"></div>
+</section>
+
+<section class="analysis-panel"><h2>2. データアーキテクチャ構成図</h2>
+<div id="diagram"></div>
+<p class="note">図は推奨構成（最安の適合構成）に採用された基盤だけを表示します。小規模で分析基盤が不要なケースでは Live DB のみが表示されますが、それは「Live DB のみが合理的」という判定結果です。未採用の基盤は比較表で確認できます。</p>
+<table id="archTable"></table>
+<p id="purposeRank" class="note"></p>
+</section>
+
+<section class="analysis-panel"><h2>3. 負荷分離の効果</h2>
+<select id="loadArch" aria-label="表示する構成"></select>
+<div id="loadCompare"></div>
+<div id="mcResult"></div>
+</section>
+
+<section class="analysis-panel"><h2>4. Data Mart の損益分岐</h2>
+<div id="martChart"></div>
+<div id="martTable"></div>
+</section>
+
+<section class="analysis-panel"><h2>5. アーキテクチャ選定マップ</h2>
+<div class="grid controls">
+<label>マップ種別 <select id="mapType"><option value="volumeFreq">データ容量 × 分析クエリ頻度</option><option value="freshFreq">鮮度要求 × 分析クエリ頻度</option><option value="retentionGrowth">履歴保持期間 × データ増加量</option></select></label>
+<button id="runMap" class="primary" type="button">マップを計算</button>
+</div>
+<div id="selectionMap"><p class="note">各セルで実際に全候補を評価し、最安の適合構成を表示します。</p></div>
+</section>
+
+<section class="analysis-panel"><h2>分離後の Workload Profile（Cloud Resource Matching へ）</h2>
+<div id="splitOut"></div>
+</section>
+
+<section class="analysis-panel"><h2>根拠・仮定・未確認事項</h2>
+<div id="evidence"></div>
+</section>
+</main>
+</body>
+</html>
