@@ -1,14 +1,18 @@
 "use strict";
 
 const assert = require("node:assert/strict");
+const { execFileSync } = require("node:child_process");
+const { createHash } = require("node:crypto");
 const test = require("node:test");
-const { mkdtemp, mkdir, rm, writeFile } = require("node:fs/promises");
+const { mkdtemp, mkdir, readFile, rename, rm, writeFile } = require("node:fs/promises");
 const { tmpdir } = require("node:os");
 const { join } = require("node:path");
 const { setTimeout: delay } = require("node:timers/promises");
 const { createApp } = require("../fermi-estimation/serve.cjs");
+const { demoPython } = require("../shared/python-worker.cjs");
 const CloudSizing = require("../cloud-architecture/engine.js");
 const { apiRoutes, defaults, simulate } = require("./simulation.js");
+const { parseMeasurements } = require("./measurements.js");
 
 const origin = "http://127.0.0.1:4178";
 const sample = join(__dirname, "sample");
@@ -61,6 +65,167 @@ function close(actual, expected) {
   assert.ok(Math.abs(actual - expected) <= Math.max(Math.abs(expected), 0.000001) * 1e-10,
     `expected ${expected}; got ${actual}`);
 }
+
+test("外側のディレクトリ付きと直下に展開するZIPは同じ範囲のフォルダ選択と試算が一致する", async () => {
+  const temporary = await mkdtemp(join(tmpdir(), "kakudo-zip-test-"));
+  const wrapped = join(temporary, "renamed.zip");
+  const flat = join(temporary, "flat.zip");
+  try {
+    execFileSync(demoPython(), ["-m", "zipfile", "-c", wrapped, sample]);
+    execFileSync(demoPython(), ["-m", "zipfile", "-c", flat, "src", "db", "pyproject.toml", "tests"], { cwd: sample });
+    let archive;
+    const app = createApp({ workload: { pickDirectory: async () => sample, pickZip: async () => archive } });
+    async function scan(token, root) {
+      const response = await post(app, "scan", { token, root, source: "src", extra_sources: ["db"] });
+      assert.equal(response.status, 200);
+      return (await response.text()).trim().split("\n").map(JSON.parse).at(-1);
+    }
+
+    assert.equal((await post(app, "browse-zip", {}, "https://remote.invalid")).status, 403);
+    assert.equal((await post(app, "browse-zip")).status, 204);
+    const folder = await (await post(app, "browse")).json();
+    const { result: original } = await scan(folder.token);
+    const input = fixedInput(original);
+    input.limits.daily_users = [7200, 8640, 12000];
+    input.limits.input_items = [2, 4, 8];
+    const expected = simulate(original, input);
+    assert.ok(expected.estimates.peak_rps.p90 > expected.estimates.peak_rps.p50);
+
+    for (const [path, root] of [[wrapped, "sample"], [flat, "."]]) {
+      archive = path;
+      const response = await post(app, "browse-zip");
+      assert.equal(response.status, 200);
+      const zip = await response.json();
+      assert.ok(zip.roots.some(option => option.root === root && option.default_source === "src"));
+      assert.equal(zip.default_root, ".");
+      assert.equal(zip.path, undefined);
+      assert.equal((await post(app, "scan", { token: zip.token, root: "..", source: "src" })).status, 400);
+      const { result } = await scan(zip.token, root);
+      const actual = simulate(result, input);
+      assert.deepEqual(result.project.source_directories, ["src", "db"]);
+      assert.deepEqual(actual.processes, expected.processes);
+      assert.deepEqual(actual.scan_coverage, expected.scan_coverage);
+      assert.deepEqual(actual.simulation, expected.simulation);
+      assert.deepEqual(actual.estimates, expected.estimates);
+      assert.deepEqual(actual.trials, expected.trials);
+      assert.deepEqual(actual.project.source_snapshot, { kind: "zip", root,
+        sha256: createHash("sha256").update(await readFile(path)).digest("hex") });
+
+      await writeFile(path, "changed");
+      assert.match((await scan(zip.token, root)).error, /ZIPの内容が変わりました/);
+      assert.equal((await post(app, "browse-zip")).status, 422);
+    }
+  } finally {
+    await rm(temporary, { recursive: true, force: true });
+  }
+});
+
+test("GitHubのブランチと注釈付きタグを固定SHAのZIPで解析し、ローカルZIPと同じ需要を返す", async () => {
+  const temporary = await mkdtemp(join(tmpdir(), "kakudo-github-test-"));
+  const archive = join(temporary, "sample.zip");
+  const trashed = join(temporary, "trashed.zip");
+  const repository = "https://github.com/example/project";
+  const api = "https://api.github.com/repos/example/project";
+  const commit = "a".repeat(40);
+  const tag = "b".repeat(40);
+  const location = `https://codeload.github.com/example/project/legacy.zip/${commit}`;
+  try {
+    execFileSync(demoPython(), ["-m", "zipfile", "-c", archive, sample]);
+    const bytes = await readFile(archive);
+    const called = [];
+    const commitObject = { type: "commit", sha: commit };
+    const responses = new Map([
+      [`${api}/git/ref/heads/releases/v1`, () => Response.json({ ref: "refs/heads/releases/v1", object: commitObject })],
+      [`${api}/git/ref/tags/releases/v1`, () => Response.json({ ref: "refs/tags/releases/v1", object: { type: "tag", sha: tag } })],
+      [`${api}/git/tags/${tag}`, () => Response.json({ object: commitObject })],
+      [`${api}/zipball/${commit}`, () => new Response(null, { status: 302, headers: { Location: location } })],
+      [location, () => new Response(bytes)],
+    ]);
+    const app = createApp({ workload: { pickZip: async () => archive, trashZip: path => rename(path, trashed),
+      fetchGitHub: async (url, options) => {
+        called.push(url);
+        assert.equal(options.redirect, "manual");
+        assert.ok(responses.has(url), url);
+        return responses.get(url)();
+      } } });
+    async function runScan(selection) {
+      const response = await post(app, "scan", { token: selection.token, source: "src", extra_sources: ["db"] });
+      assert.equal(response.status, 200);
+      const report = (await response.text()).trim().split("\n").map(JSON.parse).at(-1);
+      assert.ok(report.result, JSON.stringify(report));
+      return report.result;
+    }
+    const local = await (await post(app, "browse-zip")).json();
+    assert.equal((await post(app, "finish-zip", { token: local.token })).status, 409);
+    const original = await runScan(local);
+    const input = fixedInput(original);
+    input.trials = 1000;
+    input.limits.daily_users = [7200, 8640, 12000];
+    input.limits.input_items = [2, 4, 8];
+    const expected = simulate(original, input);
+    assert.deepEqual(await readFile(archive), bytes);
+    assert.equal((await (await post(app, "finish-zip", { token: local.token })).json()).status, "trashed");
+    assert.equal((await (await post(app, "finish-zip", { token: local.token })).json()).status, "trashed");
+    await assert.rejects(readFile(archive), { code: "ENOENT" });
+    assert.deepEqual(await readFile(trashed), bytes);
+
+    for (const kind of ["branch", "tag"]) {
+      const response = await post(app, "import-github", { url: repository, kind, ref: "releases/v1" });
+      assert.equal(response.status, 200, response.ok ? undefined : await response.text());
+      const selection = await response.json();
+      const scan = await runScan(selection);
+      const profile = simulate(scan, input);
+      assert.equal(selection.default_root, "sample");
+      assert.deepEqual(profile.project.source_snapshot, { kind: "github", repository, ref_kind: kind, ref: "releases/v1",
+        commit_sha: commit, sha256: expected.project.source_snapshot.sha256, root: "sample" });
+      assert.deepEqual(profile.processes, expected.processes);
+      assert.deepEqual(profile.simulation, expected.simulation);
+      assert.deepEqual(profile.estimates, expected.estimates);
+      assert.deepEqual(profile.trials, expected.trials);
+      assert.equal((await (await post(app, "finish-zip", { token: selection.token })).json()).status, "deleted");
+      assert.equal((await post(app, "scan", { token: selection.token, source: "src" })).status, 409);
+    }
+    assert.deepEqual(called, [`${api}/git/ref/heads/releases/v1`, `${api}/zipball/${commit}`, location,
+      `${api}/git/ref/tags/releases/v1`, `${api}/git/tags/${tag}`, `${api}/zipball/${commit}`, location]);
+  } finally {
+    await rm(temporary, { recursive: true, force: true });
+  }
+});
+
+test("GitHub取り込みは公開GitHub URLと固定SHAの配布先だけを取得する", async () => {
+  const commit = "a".repeat(40);
+  const requested = [];
+  const app = createApp({ workload: { fetchGitHub: async (url) => {
+    requested.push(url);
+    return url.endsWith("/commits/HEAD") ? new Response(commit)
+      : new Response(null, { status: 302, headers: { Location: `https://example.invalid/zip/${commit}` } });
+  } } });
+  assert.equal((await post(app, "import-github", { url: "https://github.com.example.invalid/example/project", kind: "branch" })).status, 400);
+  assert.equal((await post(app, "import-github", { url: "https://github.com/example/project", kind: "tag" })).status, 400);
+  assert.equal((await post(app, "import-github", { url: "https://github.com/example/project", kind: "branch" })).status, 502);
+  assert.deepEqual(requested, ["https://api.github.com/repos/example/project/commits/HEAD", `https://api.github.com/repos/example/project/zipball/${commit}`]);
+});
+
+test("ZIPの試算後は選択した時点から置き換わったファイルをゴミ箱に移さない", async () => {
+  const temporary = await mkdtemp(join(tmpdir(), "kakudo-zip-replaced-"));
+  const archive = join(temporary, "sample.zip");
+  try {
+    execFileSync(demoPython(), ["-m", "zipfile", "-c", archive, sample]);
+    const bytes = await readFile(archive);
+    let trashCalls = 0;
+    const app = createApp({ workload: { pickZip: async () => archive, trashZip: async () => { trashCalls++; } } });
+    const { token } = await (await post(app, "browse-zip")).json();
+    const response = await post(app, "scan", { token, source: "src" });
+    assert.ok(JSON.parse((await response.text()).trim().split("\n").at(-1)).result);
+    await rename(archive, join(temporary, "original.zip"));
+    await writeFile(archive, bytes);
+    assert.equal((await post(app, "finish-zip", { token })).status, 409);
+    assert.equal(trashCalls, 0);
+    assert.deepEqual(await readFile(archive), bytes);
+  } finally {
+    await rm(temporary, { recursive: true, force: true });
+  }
+});
 
 test("固定入力のWorkload Profileは手計算と合い、待ち時間はCPUに加わらない", async () => {
   const { scan } = await scanSample();
@@ -125,6 +290,203 @@ test("モンテカルロ試行は再現でき、APIを合算してから分位�
     (firstOnly.estimates.peak_cpu_cores.p90 + secondOnly.estimates.peak_cpu_cores.p90) / 2);
   assert.notDeepEqual(simulate(two, { ...input, seed: 19 }).trials, combined.trials);
   assert.equal(combined.estimates.db_queries_per_day.histogram.reduce((total, bin) => total + bin.count, 0), input.trials);
+});
+
+test("根拠の分類と解析範囲をWorkload Profileに保存し、同じ入力値の試算を変えない", async () => {
+  const { scan } = await scanSample();
+  const [route, second] = apiRoutes(scan);
+  const input = { ...fixedInput(scan), weights: { [route.id]: 2 },
+    calibrations: { [route.process]: { cpu_ms: [4, 8, 20] } },
+    operations: [{ name: "背景集計", trigger: "background", frequency: [12, 24, 48], calibration: { wait_ms: [20, 40, 60] } }],
+    database: { iops: 300, connections: 8 }, note: "監視ログの利用割合と計測環境の記録" };
+  const base = simulate(scan, input);
+  const tagged = simulate(scan, { ...input, input_basis: {
+    distributions: { daily_users: "assumption", cpu_fixed_ms: "default" }, reference_items: "default",
+    api_weights: { [route.id]: "measured" }, api_calibrations: { [route.process]: { cpu_ms: "measured" } },
+    operations: [{ frequency: "assumption", calibration: { wait_ms: "measured" } }], database: { iops: "measured" },
+  } });
+  const exported = JSON.parse(JSON.stringify(tagged));
+  const basis = exported.simulation.input_basis;
+  assert.deepEqual(exported.project.source_directories, ["src"]);
+  assert.deepEqual(exported.scan_coverage.outside_directories, [
+    { path: "db", reason: "outside_scope", analysed_sql_files: 1 }, { path: "tests", reason: "excluded" },
+  ]);
+  assert.equal(basis.distributions.daily_users, "assumption");
+  assert.equal(basis.distributions.cpu_fixed_ms, "default");
+  assert.equal(basis.reference_items, "default");
+  assert.equal(basis.api_weights[route.id], "measured");
+  assert.equal(basis.api_weights[second.id], "default");
+  assert.deepEqual(basis.api_calibrations, { [route.process]: { cpu_ms: "measured" } });
+  assert.deepEqual(basis.operations, [{ frequency: "assumption", calibration: { wait_ms: "measured" } }]);
+  assert.deepEqual(basis.database, { iops: "measured", connections: "assumption" });
+  assert.equal(basis.note, input.note);
+  assert.equal(base.simulation.input_basis.api_calibrations[route.process].cpu_ms, "assumption");
+  assert.deepEqual(tagged.estimates, base.estimates);
+  assert.deepEqual(tagged.trials, base.trials);
+});
+
+test("CSVは固定値・範囲・単位を変換し、計測元と複数行の計測条件を保存する", async () => {
+  const { scan } = await scanSample();
+  const list = scan.processes.find(({ name }) => name === "list_items");
+  const [users, cpu, wait, frequency] = parseMeasurements([
+    "\uFEFFmetric,target,unit,value,low,base,high,source,conditions",
+    'daily_users,,users/day,1200,,,,アクセスログ,"本番, 平日\r\n08:00集計"',
+    'cpu_ms,src/api.py#list_items,s,,0.008,0.01,0.014,プロファイラ,"入力100件、""試験環境"""',
+    "wait_ms,src/api.py#list_items,us,35000,,,,APM,一覧1リクエスト",
+    "frequency,event:夜間集計,回/日,24,,,,スケジューラ,1時間ごと",
+  ].join("\r\n"), "measurements.csv", scan.processes, ["夜間集計"]);
+  assert.deepEqual(users.values, [1200, 1200, 1200]);
+  assert.equal(users.evidence.conditions, "本番, 平日\r\n08:00集計");
+  assert.deepEqual(cpu.values, [8, 10, 14]);
+  assert.equal(cpu.process, list.id);
+  assert.equal(cpu.evidence.csv_line, 4);
+  assert.equal(cpu.evidence.conditions, '入力100件、"試験環境"');
+  assert.deepEqual(wait.values, [35, 35, 35]);
+  assert.equal(frequency.event, 0);
+
+  const manual = { ...fixedInput(scan, { daily_users: 1200 }),
+    calibrations: { [list.id]: { cpu_ms: [8, 10, 14], wait_ms: [35, 35, 35] } } };
+  const imported = simulate(scan, { ...manual, limits: { ...manual.limits, daily_users: users.values },
+    calibrations: { [list.id]: { cpu_ms: cpu.values, wait_ms: wait.values } }, input_basis: {
+      distributions: { daily_users: "measured" }, api_calibrations: { [list.id]: { cpu_ms: "measured", wait_ms: "measured" } },
+      measurements: { "distributions.daily_users": users.evidence, [`api_calibrations.${list.id}.cpu_ms`]: cpu.evidence,
+        [`api_calibrations.${list.id}.wait_ms`]: wait.evidence, "distributions.cpu_fixed_ms": cpu.evidence },
+    } });
+  const exported = JSON.parse(JSON.stringify(imported));
+  assert.deepEqual(exported.simulation.input_basis.measurements, { "distributions.daily_users": users.evidence,
+    [`api_calibrations.${list.id}.cpu_ms`]: cpu.evidence, [`api_calibrations.${list.id}.wait_ms`]: wait.evidence });
+  const expected = simulate(scan, manual);
+  assert.deepEqual(imported.estimates, expected.estimates);
+  assert.deepEqual(imported.trials, expected.trials);
+});
+
+test("CSVは根拠や単位に不備のある行、曖昧な処理、同じ入力への重複を拒否する", () => {
+  const process = { id: "p1", name: "run", file: "src/api.py", line: 10, routes: [{ method: "GET", line: 9 }] };
+  const header = "metric,target,unit,value,source,conditions\n";
+  const read = (contents, processes = [process]) => parseMeasurements(header + contents, "measurements.csv", processes);
+  assert.throws(() => read("daily_users,,人,12,ログ,\n"), /CSV 2行目.*計測条件/);
+  assert.throws(() => read("cpu_ms,src/api.py#run,MiB,12,APM,本番\n"), /CSV 2行目.*単位/);
+  assert.throws(() => read("cpu_ms,src/api.py#run,ms,-12,APM,本番\n"), /CSV 2行目.*範囲/);
+  assert.throws(() => read("cpu_ms,src/api.py#other,ms,12,APM,本番\n"), /CSV 2行目.*target/);
+  assert.throws(() => read("cpu_ms,src/api.py#run,ms,12,APM,本番\n", [process, { ...process, id: "p2", line: 30 }]), /複数の処理/);
+  assert.throws(() => read("cpu_ms,src/api.py#run,ms,12,APM,本番\ncpu_ms,src/api.py#run:10,ms,10,APM,本番"), /CSV 3行目.*複数の行/);
+});
+
+test("件数別CSVの各点を試行ごとに補間・外挿し、計測範囲と根拠を保存する", async () => {
+  const { scan } = await scanSample();
+  const { id } = scan.processes.find(({ name }) => name === "list_items");
+  const csv = ["metric,target,input_items,unit,value,source,conditions",
+    "cpu_ms,src/api.py#list_items,80,ms,15,プロファイラ,入力80件",
+    "wait_ms,src/api.py#list_items,40,us,5000,APM,入力40件",
+    "cpu_ms,src/api.py#list_items,20,s,0.006,プロファイラ,入力20件",
+    "wait_ms,src/api.py#list_items,10,ms,2,APM,入力10件",
+    "cpu_ms,src/api.py#list_items,50,ms,12,プロファイラ,入力50件"].join("\n");
+  const series = parseMeasurements(csv, "size.csv", scan.processes);
+  const calibrations = { [id]: Object.fromEntries(series.map(({ metric, points }) => [metric, { points }])) };
+  const path = `api_calibrations.${id}`;
+  const measurements = Object.fromEntries(series.flatMap(({ metric, points }) =>
+    points.map(({ input_items, evidence }) => [`${path}.${metric}.${input_items}`, evidence])));
+  const input_basis = { api_calibrations: { [id]: { cpu_ms: "measured", wait_ms: "measured" } }, measurements };
+  assert.deepEqual(series[0].points.map(({ input_items, values }) => [input_items, values[1]]), [[20, 6], [50, 12], [80, 15]]);
+
+  for (const [n, cpu, wait] of [[0, 2, 1], [20, 6, 3], [35, 9, 4.5], [80, 15, 9], [200, 27, 21]]) {
+    const profile = simulate(scan, { ...fixedInput(scan, { input_items: n }), calibrations, input_basis });
+    close(profile.estimates.peak_cpu_cores.p50, 0.6 * cpu / 1000);
+    close(profile.estimates.elapsed_ms_per_request.p50, cpu + wait);
+    close(profile.db.qpsAtPeak, 0.6 * (1 + n));
+    const output = JSON.parse(JSON.stringify(profile)).simulation;
+    assert.deepEqual(output.input_basis.measurements, measurements);
+    const { cpu_ms, wait_ms } = output.api_mix.find(({ process }) => process === id).calibration;
+    assert.deepEqual([cpu_ms.base, wait_ms.base], [cpu, wait]);
+    assert.deepEqual(output.input_size_calibrations.map(({ measured_input_items, evaluated_input_items, extrapolated, method }) =>
+      [measured_input_items, evaluated_input_items, extrapolated, method]), [
+      [{ min: 20, max: 80 }, { min: n, max: n }, n < 20 || n > 80, "piecewise_linear"],
+      [{ min: 10, max: 40 }, { min: n, max: n }, n < 10 || n > 40, "piecewise_linear"],
+    ]);
+  }
+
+  const input = { ...fixedInput(scan), calibrations, input_basis };
+  input.limits.input_items = [5, 35, 100];
+  const varying = simulate(scan, input);
+  const sizes = varying.trials.map(({ dbQps }) => Math.round(dbQps / 0.6 - 1));
+  assert.equal(varying.simulation.input_size_calibrations[0].extrapolated, true);
+  assert.deepEqual(varying.simulation.input_size_calibrations[0].evaluated_input_items, { min: Math.min(...sizes), max: Math.max(...sizes) });
+  for (const [index, n] of sizes.entries()) {
+    const cpu = n <= 50 ? 6 + (n - 20) * 0.2 : 12 + (n - 50) * 0.1;
+    close(varying.trials[index].cpuSec, cpu / 1000);
+  }
+  const zeroTraffic = simulate(scan, { ...input, limits: { ...input.limits, daily_users: [0, 0, 0] } });
+  assert.ok(zeroTraffic.simulation.input_size_calibrations.every(item => item.evaluated_input_items === null && !item.extrapolated));
+
+  const bounded = { [id]: { cpu_ms: { points: [{ input_items: 20, values: [1, 2, 10] }, { input_items: 80, values: [5, 5, 7] }] } } };
+  const upper = simulate(scan, { ...fixedInput(scan, { input_items: 200 }), calibrations: bounded });
+  const cost = upper.simulation.api_mix.find(({ process }) => process === id).calibration.cpu_ms;
+  assert.deepEqual([cost.low, cost.base, cost.high], [11, 11, 11]);
+  const lower = simulate(scan, { ...fixedInput(scan, { input_items: 0 }), calibrations: bounded });
+  assert.equal(lower.simulation.api_mix.find(({ process }) => process === id).calibration.cpu_ms.low, 0);
+});
+
+test("件数別CSVは単一点、重複、固定値との混在、未対応の項目を拒否する", () => {
+  const process = { id: "p1", name: "run", file: "src/api.py", line: 10, routes: [{ method: "GET", line: 9 }] };
+  const header = "metric,target,input_items,unit,value,source,conditions\n";
+  const read = (...rows) => parseMeasurements(header + rows.join("\n"), "size.csv", [process], ["集計"]);
+  const cpu = (count, target = "src/api.py#run") => `cpu_ms,${target},${count},ms,5,APM,平日`;
+  assert.throws(() => read(cpu(20)), /CSV 2行目.*2つ以上/);
+  assert.throws(() => read(cpu(20), cpu(20, "src/api.py#run:10")), /CSV 3行目.*同じ入力件数/);
+  assert.throws(() => read(cpu(20), cpu("")), /CSV 3行目.*混在/);
+  assert.throws(() => read(cpu(""), cpu(20)), /CSV 3行目.*混在/);
+  for (const count of [-1, 1.2, 1e9 + 1]) assert.throws(() => read(cpu(count)), /CSV 2行目.*整数/);
+  assert.throws(() => read("daily_users,,20,人,5,APM,平日"), /検出済みAPI/);
+  assert.throws(() => read(cpu(20, "event:集計")), /検出済みAPI/);
+  const [fixed, series] = read("daily_users,,,人,5,ログ,平日", cpu(25), cpu(0));
+  assert.deepEqual(fixed.values, [5, 5, 5]);
+  assert.deepEqual(series.points.map(({ input_items }) => input_items), [0, 25]);
+});
+
+test("API別の遅延分布を度数と計測条件から保存し、件数で分ける", async () => {
+  const { scan } = await scanSample();
+  const header = "metric,target,input_items,unit,value,count,source,conditions\n";
+  const [list, totals] = parseMeasurements(header + [
+    "latency_ms,src/api.py#list_items,80,ms,5,12,APM,一覧80件",
+    "latency_ms,src/api.py#list_items,20,s,0.002,9,APM,一覧20件",
+    "latency_ms,src/api.py#list_items,20,ms,6,,APM,一覧20件",
+    "latency_ms,src/api.py#totals,,us,100,3,APM,集計",
+  ].join("\n"), "latency.csv", scan.processes);
+  assert.deepEqual(list.distributions.map(({ input_items, bins }) => [input_items, bins]),
+    [[20, [{ ms: 2, count: 9 }, { ms: 6, count: 1 }]], [80, [{ ms: 5, count: 12 }]]]);
+  assert.deepEqual(list.distributions[0].measurements.map(({ input_unit, csv_line }) => [input_unit, csv_line]), [["s", 3], ["ms", 4]]);
+  assert.equal(totals.distributions[0].input_items, null);
+  const input = fixedInput(scan);
+  const before = simulate(scan, input);
+  const after = simulate(scan, { ...input, api_latency: { [list.route]: list.distributions, [totals.route]: totals.distributions } });
+  assert.deepEqual(after.estimates, before.estimates);
+  assert.deepEqual(after.trials, before.trials);
+  const { api_latency: latency } = JSON.parse(JSON.stringify(after)).simulation;
+  const api = latency.find(({ route }) => route === list.route);
+  assert.equal(api.label, "GET list_items");
+  assert.deepEqual(api.distributions, list.distributions);
+  assert.equal(api.distributions[0].measurements[0].source, "APM");
+  assert.equal(api.distributions[0].measurements[0].conditions, "一覧20件");
+
+  const read = (...rows) => parseMeasurements(header + rows.join("\n"), "latency.csv", scan.processes, ["集計"]);
+  assert.throws(() => read("latency_ms,src/api.py#list_items,,ms,3,0,APM,計測"), /CSV 2行目.*count/);
+  assert.throws(() => read("latency_ms,event:集計,,ms,3,10,APM,計測"), /CSV 2行目.*検出済みのAPI/);
+  assert.throws(() => read("cpu_ms,src/api.py#list_items,,ms,3,10,APM,計測"), /CSV 2行目.*count/);
+  assert.throws(() => read("latency_ms,src/api.py#list_items,,ms,3,10,APM,計測",
+    "latency_ms,src/api.py#list_items,20,ms,3,10,APM,計測"), /CSV 3行目.*混在/);
+
+  const handler = scan.processes.find(({ name }) => name === "list_items");
+  const [get] = handler.routes;
+  const multiroute = { ...scan, api_count: scan.api_count + 1, processes: scan.processes.map(process => process === handler
+    ? { ...handler, routes: [get, { method: "POST", line: get.line }] } : process) };
+  const readRoutes = (...rows) => parseMeasurements(header + rows.join("\n"), "latency.csv", multiroute.processes);
+  assert.throws(() => readRoutes("latency_ms,src/api.py#list_items,,ms,3,10,APM,計測"), /複数のAPI/);
+  const routes = readRoutes(...["GET", "POST"].map((method, i) =>
+    `latency_ms,src/api.py#list_items@${method}:${get.line},,ms,${i + 1},10,APM,計測`));
+  const api_latency = Object.fromEntries(routes.map(({ route, distributions }) => [route, distributions]));
+  const routeProfile = simulate(multiroute, { ...fixedInput(multiroute), api_latency });
+  assert.deepEqual(routeProfile.simulation.api_latency.map(({ route, process, label }) => [route, process, label]),
+    [[routes[0].route, handler.id, "GET list_items"], [routes[1].route, handler.id, "POST list_items"]]);
 });
 
 test("根拠のない需要を未確認にし、CLIと背景処理をHTTPとは別に計算する", async () => {

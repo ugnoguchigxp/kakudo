@@ -7,6 +7,7 @@
   const { plannedDuration } = node ? require("./scheduler.js") : globalThis.BatchDispatch;
   const { fields, describe } = node ? require("./loads.js") : globalThis.BatchLoads;
   const { quantile } = node ? require("../shared/probability.js") : globalThis.KakudoProbability;
+  const workloadEvidence = node ? require("../shared/workload-profile-evidence.js") : globalThis.WorkloadProfileEvidence;
   const cloud = node ? require("../cloud-architecture/engine.js") : globalThis.CloudSizing;
   const iso = (time) => time == null ? null : new Date(time).toISOString();
 
@@ -16,13 +17,25 @@
   }
 
   function importWorkload(input, profile) {
-    expect(profile?.schema_version === "kakudo.workload-profile.v1", "Workload Profile v1の入力が必要です。");
+    expect(profile?.schema_version === workloadEvidence.VERSION, "Workload Profile v1の入力が必要です。");
     const raw = structuredClone(input);
     const binding = raw.workloadBinding ?? {};
     const source = { name: profile.name ?? null, source: profile.source ?? "user", coverage: profile.coverage ?? null };
     const unknowns = [...(raw.unknowns ?? [])];
     const assumptions = [...(raw.assumptions ?? []), ...(profile.assumptions ?? [])];
+    const workloadReview = workloadEvidence.read(profile);
+    const destinations = [];
+    const known = value => Number.isFinite(value) && value >= 0;
+    function missing(reason, fallback) {
+      unknowns.push(reason);
+      if (known(fallback)) workloadReview.conditions.push(reason + "シナリオの設定値で試算します。");
+      else workloadReview.pending.push(reason);
+    }
     const rows = profile.trials ?? [];
+    const { db } = profile;
+    // 旧プロファイルではピークが未確認でも試行に0が入ることがある。
+    const dbDemandUnknown = db?.qpsAtPeak === null || (db?.mode === "unknown" && db.qpsAtPeak === undefined);
+    const confirmedZeroQps = db?.qpsAtPeak === 0 ? 0 : null;
     const { siteId, aggregateBatchJobId, dbQueriesResource } = binding;
     const countBindings = { dbQueries: dbQueriesResource, dbReads: binding.dbReadQueriesResource,
       dbWrites: binding.dbWriteQueriesResource, externalCalls: binding.apiCallsResource };
@@ -34,6 +47,7 @@
     if (siteId != null) {
       expect(site, siteId + " のWorkload Profile取込先が見つかりません。");
       expect(!site.service?.timeline, "Workload Profileの代表値を既存のService時系列には適用できません。");
+      destinations.push(`Service ${site.name ?? siteId}`);
       const baseRate = profile.peakRps;
       const cpu = median(rows.map((row) => row.independent == null ? null : row.cpuVcpu - row.independent.cpuVcpu)) ??
         (baseRate == null || profile.cpuSecondsPerRequest == null ? null : baseRate * cloud.distBase(profile.cpuSecondsPerRequest));
@@ -44,35 +58,43 @@
         (profile.memory.alreadyIncludesOverhead ? 0 : profile.memory.overheadGB ?? 0);
       const service = { ...(site.service ?? {}), usage: { ...site.service?.usage } };
       const estimated = {
-        cpu, requestMemoryGb: mem, baseMemoryGb: baseMemory, users: profile.users, requestsPerSecond: baseRate,
+        cpu, requestMemoryGb: mem, baseMemoryGb: baseMemory, requestsPerSecond: baseRate,
       };
+      const labels = { cpu: "CPU需要", requestMemoryGb: "同時処理分のメモリ需要", baseMemoryGb: "基礎メモリ需要", requestsPerSecond: "ピーク負荷" };
       for (const [key, value] of Object.entries(estimated)) {
-        if (Number.isFinite(value) && value >= 0) service[key] = value;
-        else unknowns.push(siteId + " の " + key + " をWorkload Profileから取得できません。");
+        if (known(value)) service[key] = value;
+        else missing(`${siteId} の${labels[key]}がWorkload Profileにありません。`, service[key]);
       }
+      if (known(profile.users)) service.users = profile.users;
       if (dbQueriesResource) {
-        const qps = median(rows.map((row) => row.independent == null ? null : row.dbQps - row.independent.dbQps)) ??
-          (baseRate == null || profile.db?.queriesPerRequest == null ? null : baseRate * profile.db.queriesPerRequest);
-        if (qps != null && qps >= 0) service.usage[dbQueriesResource] = qps;
-        else unknowns.push(siteId + " のDBクエリ需要を確認してください。");
+        const requestQps = baseRate != null && db?.queriesPerRequest != null ? baseRate * db.queriesPerRequest : confirmedZeroQps;
+        const qps = dbDemandUnknown ? null : median(rows.map(({ dbQps, independent }) => {
+          if (!Number.isFinite(dbQps) || !Number.isFinite(independent?.dbQps)) return null;
+          return dbQps - independent.dbQps;
+        })) ?? requestQps;
+        if (known(qps)) service.usage[dbQueriesResource] = qps;
+        else missing(siteId + " のDBクエリ需要を確認してください。", service.usage[dbQueriesResource]);
       }
-      site.service = service;
+      if (known(service.cpu) && known(service.baseMemoryGb)) site.service = service;
       assumptions.push(siteId + " のServiceピークをWorkload Analysisから取得し、時間帯配分には拠点設定を使用。");
     }
 
     if (aggregateBatchJobId != null) {
       const target = raw.jobs.find(({ id }) => id === aggregateBatchJobId);
       expect(target, aggregateBatchJobId + " のWorkload Profile取込先が見つかりません。");
+      destinations.push(`Batch ${target.name ?? target.id}`);
       const cpu = median(rows.map((row) => row.independent?.cpuVcpu));
       const memory = median(rows.map((row) => row.independent?.memConcurrentGB));
-      const dbQps = median(rows.map((row) => row.independent?.dbQps));
       const batchWindow = cloud.distBase(profile.simulation?.distributions?.batch_window_seconds ?? 0);
       if (cpu != null) target.cpu = cpu;
-      else unknowns.push("HTTP外のCPU需要をWorkload Profileから取得できません。");
+      else missing("HTTP外のCPU需要をWorkload Profileから取得できません。", target.cpu);
       if (memory != null) target.memoryGb = memory;
-      else unknowns.push("HTTP外のメモリ需要をWorkload Profileから取得できません。");
-      if (dbQueriesResource && dbQps != null && batchWindow > 0) {
-        target.usage = { ...target.usage, [dbQueriesResource]: dbQps * batchWindow };
+      else missing("HTTP外のメモリ需要をWorkload Profileから取得できません。", target.memoryGb);
+      if (dbQueriesResource) {
+        const dbQps = dbDemandUnknown ? null : median(rows.map(({ independent }) => independent?.dbQps)) ?? confirmedZeroQps;
+        if (dbQps === 0 || (dbQps != null && batchWindow > 0)) {
+          target.usage = { ...target.usage, [dbQueriesResource]: dbQps === 0 ? 0 : dbQps * batchWindow };
+        } else missing("HTTP外のDBクエリ需要または実行時間枠を確認してください。", target.usage?.[dbQueriesResource]);
       }
       unknowns.push("HTTP外の集計には常駐処理が含まれ得ます。ジョブ別の外部API呼出し・DB接続・実処理時間を確認してください。");
       assumptions.push(aggregateBatchJobId + " にHTTP外負荷全体を割り当てました。ジョブ定義の処理時間・周期は入力値を使用。");
@@ -84,6 +106,7 @@
       if (targetId == null) continue;
       const job = raw.jobs.find(({ id }) => id === targetId);
       expect(job, targetId + " のジョブ定義が見つかりません。");
+      destinations.push(`Batch ${job.name ?? job.id}`);
       for (const field of ["durationSeconds", "cpu", "memoryGb", "io", "networkGb", "temporaryGb"]) {
         if (item[field] != null) job[field] = item[field];
       }
@@ -96,17 +119,22 @@
       job.usage = { ...job.usage, ...item.usage };
       for (const [field, id] of Object.entries(countBindings)) {
         if (id == null || item[field] === undefined) continue;
-        if (item[field] === null) unknowns.push(item.id + " の " + field + " を確認してください。");
+        if (item[field] === null) missing(`${item.id} の ${id} に対する需要が未確認です。`, job.usage[id]);
         else job.usage[id] = item[field];
       }
       job.workloadSource = { processId: item.id, source: item.source ?? "estimate", file: item.file ?? null, line: item.line ?? null };
       assumptions.push(item.id + " の処理別需要を " + job.id + " に適用。");
     }
+    if (!destinations.length) workloadReview.pending.push("Workload Profileを適用するServiceの拠点またはBatchジョブが未指定です。");
+    if (!dbQueriesResource && (siteId != null || aggregateBatchJobId != null) && (dbDemandUnknown || db?.qpsAtPeak > 0)) {
+      workloadReview.pending.push("DB需要を割り当てる共有リソースが未指定です。");
+    }
+    workloadReview.destination = [...new Set(destinations)].join("、");
     if (source.source === "workload-analysis" && (profile.unknowns ?? []).length) unknowns.push(...profile.unknowns);
     raw.profile = {
       ...raw.profile, runtime: profile.runtime ?? raw.profile?.runtime, needsGpu: profile.needsGpu,
       needsPersistentLocalStorage: profile.needsPersistentLocalStorage, containerized: profile.containerized,
-      storageGB: profile.storageGB, db: profile.db, egressGBPerMonth: profile.egressGBPerMonth, source,
+      storageGB: profile.storageGB, db: profile.db, egressGBPerMonth: profile.egressGBPerMonth, source, workloadReview,
     };
     raw.unknowns = [...new Set(unknowns)];
     raw.assumptions = [...new Set(assumptions)];

@@ -9,6 +9,7 @@
 <script defer src="../shared/calculation-help.js"></script>
 <script defer src="catalog-data.js"></script>
 <script defer src="profile-data.js"></script>
+<script defer src="../shared/workload-profile-evidence.js"></script>
 <script defer src="engine.js"></script>
 <script defer src="app.js"></script>
 </head>
@@ -51,10 +52,12 @@
 <fieldset class="services"><legend>使うCloudサービス（切替）</legend><div id="serviceToggles" class="grid"></div><p id="priceStatus" class="note">価格・性能は一致したSKUに反映します。</p></fieldset>
 <textarea id="profileText" rows="10" aria-label="Workload Profile本文"></textarea>
 <p id="profileSummary" class="note"></p>
+<div id="workload-evidence" class="workload-evidence" hidden></div>
 </section>
 
 <section class="analysis-panel verdict-panel"><h2>最適解サマリー</h2>
 <div id="summaryCards" class="summary-grid"></div>
+<p id="workload-review" class="note" hidden></p>
 <div class="chart-wrap"><canvas id="scatter" width="880" height="320" role="img" aria-label="費用と需要充足率の散布図"></canvas><p class="note">横軸: 月額費用（USD） / 縦軸: 需要充足率。色付きがパレートフロント、★が推奨構成です。右下ほど「安くて満たす」構成です。</p></div>
 </section>
 

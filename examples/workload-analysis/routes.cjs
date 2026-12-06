@@ -2,16 +2,21 @@
 
 const { execFile, spawn } = require("node:child_process");
 const { randomUUID } = require("node:crypto");
+const { mkdir, mkdtemp, rm, writeFile } = require("node:fs/promises");
+const { tmpdir } = require("node:os");
 const { join } = require("node:path");
 const { createInterface } = require("node:readline");
 const { Readable } = require("node:stream");
 const { promisify } = require("node:util");
 const { MODEL, WorkflowError, object, runLuna } = require("../fermi-estimation/luna.cjs");
 const { demoPython } = require("../shared/python-worker.cjs");
+const { finishLocalZip } = require("./archive-cleanup.cjs");
+const { githubProject, MAX_ZIP_BYTES } = require("./github-project.cjs");
 
 const execute = promisify(execFile);
 const worker = join(__dirname, "scan.py");
 const workerArgs = (command) => ["-E", "-s", "-B", worker, command];
+const MAX_RETAINED_ZIP_BYTES = 2 * MAX_ZIP_BYTES;
 
 const features = new Set(["sql", "sql_loop", "n_plus_one", "sql_plan", "bulk", "external", "memory", "parallel", "unknown"]);
 const reviews = ["db_plan", "db_queries", "cpu_baseline", "memory_baseline", "external_wait", "parallelism", "batch_window"];
@@ -19,24 +24,33 @@ const signalCounts = ["database", "repeated_sql", "external", "branch", "unresol
 const reviewSchema = object({ findings: { type: "array", items: object({ id: { type: "integer" },
   concern: { type: "string", enum: reviews }, reason: { type: "string" }, measure: { type: "string" } }) } });
 
-async function nativePicker(python, signal) {
+async function pickPath(python, signal, macDialog, command) {
   if (process.platform === "darwin") {
     try {
       const { stdout } = await execute("/usr/bin/osascript", ["-e",
-        'POSIX path of (choose folder with prompt "Kakudoで解析するプロジェクトを選択")'], { timeout: 120000, signal });
+        `POSIX path of (${macDialog})`], { timeout: 120000, signal });
       return stdout.replace(/\n$/, "");
     } catch (error) {
       if (error.stderr?.includes("(-128)")) return null;
       throw error;
     }
   }
-  const { stdout } = await execute(python, workerArgs("pick"), { timeout: 120000, signal });
+  const { stdout } = await execute(python, workerArgs(command), { timeout: 120000, signal });
   return JSON.parse(stdout);
+}
+
+function nativePicker(python, signal) {
+  return pickPath(python, signal, 'choose folder with prompt "Kakudoで解析するプロジェクトを選択"', "pick");
+}
+
+function nativeZipPicker(python, signal) {
+  return pickPath(python, signal, 'choose file of type {"zip"} with prompt "Kakudoで解析するZIPを選択"', "pick-zip");
 }
 
 async function* workerEvents(python, command, input, signal) {
   const child = spawn(python, workerArgs(command), { stdio: ["pipe", "pipe", "ignore"], signal });
   child.on("error", () => {});
+  const closed = new Promise(resolve => child.once("close", resolve));
   child.stdin.on("error", () => {});
   child.stdin.end(JSON.stringify(input));
   const lines = createInterface({ input: child.stdout, crlfDelay: Infinity });
@@ -45,22 +59,49 @@ async function* workerEvents(python, command, input, signal) {
   } finally {
     lines.close();
     child.kill();
+    await closed;
   }
 }
 
-async function* scanEvents(python, project, source, extraSources, signal, scanTimeout) {
+async function* zipEvents(python, command, zip, input, signal) {
+  const temporary = await mkdtemp(join(tmpdir(), "kakudo-workload-zip-"));
+  try {
+    const staging = join(temporary, "project");
+    await mkdir(staging);
+    const archive = zip.path ?? join(temporary, "source.zip");
+    if (zip.content) await writeFile(archive, zip.content, { flag: "wx", mode: 0o600, signal });
+    yield* workerEvents(python, command, { ...input, archive, staging, sha256: zip.sha256,
+      name: zip.name, snapshot: zip.snapshot }, signal);
+  } finally {
+    await rm(temporary, { recursive: true, force: true });
+  }
+}
+
+async function scanZipLayout(python, zip, signal) {
+  const budget = AbortSignal.any([signal, AbortSignal.timeout(30000)]);
+  for await (const line of zipEvents(python, "inspect-zip", zip, {}, budget)) {
+    const layout = JSON.parse(line);
+    if (layout.error) throw new WorkflowError(422, layout.error);
+    return layout;
+  }
+  throw new WorkflowError(422, "ZIPを開けませんでした。ZIPファイルとPythonの設定を確認してください。");
+}
+
+async function* scanEvents(python, input, zip, signal, scanTimeout, scanned) {
   const deadline = AbortSignal.timeout(scanTimeout);
   const budget = AbortSignal.any([signal, deadline]);
   let last;
   const started = performance.now();
   try {
-    for await (const line of workerEvents(python, "scan", { project, source, extra_sources: extraSources }, budget)) {
+    const events = zip ? zipEvents(python, "scan", zip, input, budget) : workerEvents(python, "scan", input, budget);
+    for await (const line of events) {
       if (line.startsWith('{"checkpoint":')) {
         last = JSON.parse(line).checkpoint;
         continue;
       }
+      if (line.startsWith('{"result":')) scanned();
       yield Buffer.from(line + "\n");
-      if (line.startsWith('{"result":')) return;
+      if (line.startsWith('{"result":') || line.startsWith('{"error":')) return;
     }
   } catch {
     // Worker errors can contain machine-specific paths and should stay local.
@@ -72,10 +113,11 @@ async function* scanEvents(python, project, source, extraSources, signal, scanTi
     last.scan.elapsed_ms = Math.round(performance.now() - started);
     if (status === "interrupted") last.unanalysed = last.unanalysed.map(item =>
       item.reason === "timeout" ? { ...item, reason: status } : item);
+    scanned();
     yield Buffer.from(JSON.stringify({ result: last }) + "\n");
     return;
   }
-  yield Buffer.from(JSON.stringify({ error: "解析を終了できませんでした。選択したディレクトリとPythonの設定を確認してください。" }) + "\n");
+  yield Buffer.from(JSON.stringify({ error: "解析を終了できませんでした。選択したプロジェクトとPythonの設定を確認してください。" }) + "\n");
 }
 
 function readReview(body) {
@@ -119,26 +161,75 @@ Keep each field under 150 characters. Never infer absolute time, throughput, ser
   }
 }
 
-function createWorkloadRoutes({ origin, readJson, run = runLuna, pickDirectory = nativePicker,
+function createWorkloadRoutes({ origin, readJson, run = runLuna, pickDirectory = nativePicker, pickZip = nativeZipPicker, fetchGitHub, trashZip,
   python = demoPython(process.env.KAKUDO_WORKLOAD_PYTHON), reviewTimeout = 20000, scanTimeout = 597000 }) {
   const selections = new Map();
+  let retainedZipBytes = 0;
   const json = (value, status = 200) => Response.json(value, { status, headers: { "Cache-Control": "no-store" } });
+
+  function releaseDownload(selection) {
+    if (selection.zip?.content) {
+      retainedZipBytes -= selection.zip.content.byteLength;
+      delete selection.zip.content;
+    }
+  }
+
+  function register(selection) {
+    const size = selection.zip?.content?.byteLength ?? 0;
+    if (retainedZipBytes + size > MAX_RETAINED_ZIP_BYTES) {
+      for (const previous of selections.values()) {
+        releaseDownload(previous);
+        if (retainedZipBytes + size <= MAX_RETAINED_ZIP_BYTES) break;
+      }
+    }
+    const token = randomUUID();
+    selections.set(token, selection);
+    retainedZipBytes += size;
+    if (selections.size > 24) {
+      const [oldToken, previous] = selections.entries().next().value;
+      releaseDownload(previous);
+      selections.delete(oldToken);
+    }
+    return token;
+  }
+
+  async function registerZip(zip, signal) {
+    const { name, roots, default_root, sha256, identity } = await scanZipLayout(python, zip, signal);
+    signal.throwIfAborted();
+    const root = zip.snapshot ? roots.at(-1).root : default_root;
+    const token = register({ zip: { ...zip, sha256, identity }, roots, root });
+    return json({ token, name: zip.name ?? name, roots, default_root: root, snapshot: zip.snapshot });
+  }
+
   return async function workload(request, path) {
     if (path === "/api/workload/status" && request.method === "GET") return json({ supported: process.platform !== "win32" });
     if (request.method !== "POST") return json({ error: "操作を確認してください。" }, 404);
     if (request.headers.get("origin") !== origin) return json({ error: "ローカルの負荷分析画面から実行してください。" }, 403);
 
+    if (path === "/api/workload/import-github") {
+      const input = await readJson(request, 4096);
+      return registerZip(await githubProject(input, request.signal, fetchGitHub), request.signal);
+    }
+
+    if (path === "/api/workload/browse-zip") {
+      let selected;
+      try {
+        selected = await pickZip(python, request.signal);
+      } catch {
+        throw new WorkflowError(422, "ZIPのファイル選択ダイアログを開けませんでした。");
+      }
+      return selected ? registerZip({ path: selected }, request.signal) : new Response(null, { status: 204 });
+    }
+
     if (path === "/api/workload/browse") {
       try {
-        const directory = await pickDirectory(python, request.signal);
-        if (!directory) return new Response(null, { status: 204 });
+        const selected = await pickDirectory(python, request.signal);
+        if (!selected) return new Response(null, { status: 204 });
         const signal = AbortSignal.any([request.signal, AbortSignal.timeout(5000)]);
-        for await (const line of workerEvents(python, "inspect", directory, signal)) {
+        for await (const line of workerEvents(python, "inspect", selected, signal)) {
           const project = JSON.parse(line);
-          const token = randomUUID();
-          selections.set(token, project);
-          if (selections.size > 24) selections.delete(selections.keys().next().value);
-          return json({ token, name: project.name, sources: project.sources, default_source: project.default_source });
+          const { name, sources, default_source } = project;
+          return json({ token: register({ project }), name, sources, default_source });
         }
       } catch {
         // The operating system picker can fail without a graphical login session.
@@ -147,16 +238,50 @@ function createWorkloadRoutes({ origin, readJson, run = runLuna, pickDirectory =
     }
 
     if (path === "/api/workload/scan") {
-      const { token, source, extra_sources: extraSources = [] } = (await readJson(request, 4096)) ?? {};
-      const project = selections.get(token);
+      const { token, root, source, extra_sources: extraSources = [] } = (await readJson(request, 4096)) ?? {};
+      const selection = selections.get(token);
+      const project = selection?.project ?? selection?.roots?.find(item => item.root === (root ?? selection.root));
       if (!project?.sources.includes(source) || !Array.isArray(extraSources) || extraSources.length > 16 ||
           extraSources.some(item => item === "." || !project.sources.includes(item))) {
-        throw new WorkflowError(400, "Browseで選択したディレクトリと解析対象を確認してください。");
+        throw new WorkflowError(400, "選択したプロジェクトと解析対象を確認してください。");
       }
-      const stream = Readable.from(scanEvents(python, project, source, extraSources, request.signal, scanTimeout));
+      const zip = selection.zip;
+      if (selection.finishing || selection.finished || (zip?.snapshot && !zip.content)) {
+        throw new WorkflowError(409, "ZIPの利用を終了しました。スキャンするには取り込み直してください。");
+      }
+      if (selection.scanning) throw new WorkflowError(409, "進行中のスキャンが完了してから再度実行してください。");
+      const input = { project, source, extra_sources: extraSources };
+      const stream = Readable.from(scanEvents(python, input, zip && { ...zip }, request.signal, scanTimeout, () => {
+        selection.scanned = true;
+      }));
+      if (zip) {
+        selection.scanning = true;
+        stream.once("close", () => { selection.scanning = false; });
+      }
       return new Response(Readable.toWeb(stream), { headers: {
         "Content-Type": "application/x-ndjson; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff",
       } });
+    }
+    if (path === "/api/workload/finish-zip") {
+      const { token } = (await readJson(request, 4096)) ?? {};
+      const selection = selections.get(token);
+      if (!selection?.zip || !selection.scanned || selection.scanning) {
+        throw new WorkflowError(409, "スキャンを完了したZIPの選択を確認してください。");
+      }
+      if (!selection.finished) {
+        if (selection.zip.path) {
+          const finishing = selection.finishing ??= finishLocalZip(selection.zip, trashZip);
+          try {
+            selection.finished = await finishing;
+          } finally {
+            if (selection.finishing === finishing) selection.finishing = undefined;
+          }
+        } else {
+          releaseDownload(selection);
+          selection.finished = "deleted";
+        }
+      }
+      return json({ status: selection.finished });
     }
     if (path === "/api/workload/review") return json(await review(await readJson(request, 8192), run, request.signal, reviewTimeout));
     return json({ error: "操作を確認してください。" }, 404);

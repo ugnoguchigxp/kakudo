@@ -2,7 +2,9 @@ import importlib
 import json
 import os
 from pathlib import Path
+import stat
 import time
+from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 import pytest
 
@@ -35,6 +37,14 @@ def test_scan_sample(scanner):
     assert result["coverage"]["analysed_files"] == 3
     assert result["coverage"]["skipped_files"] == 1
     assert result["coverage"]["excluded_directories"]["excluded"] == 1
+    assert result["project"]["source_directories"] == ["src"]
+    assert result["coverage"]["outside_directories"] == [
+        {"path": "db", "reason": "outside_scope", "analysed_sql_files": 1},
+        {"path": "tests", "reason": "excluded"},
+    ]
+    expanded = scanner.scan_project(project, "src", extra_sources=("db",))
+    assert expanded["project"]["source_directories"] == ["src", "db"]
+    assert expanded["coverage"]["outside_directories"] == [{"path": "tests", "reason": "excluded"}]
     assert result["api_count"] == 3
     assert result["sql_sites"] == 4
     assert result["project"]["runtime"][0]["version"] == ">=3.11"
@@ -74,6 +84,7 @@ def linear(items):
     write(root, "app/invalid.py", "def broken syntax")
     write(root, "app/unsupported.go", "package placeholder")
     write(root, "app/disguised.py", "\0binary")
+    write(root, "app/credentials-project/key.py", "pass")
     external = write(tmp_path, "outside/foreign.py", '@app.get("/outside")\ndef outside(): pass')
     (root / "app" / "linked.py").symlink_to(external)
     (root / "app" / "linked-directory").symlink_to(external.parent, target_is_directory=True)
@@ -89,14 +100,81 @@ def linear(items):
     assert result["coverage"]["skipped_reasons"]["link"] == 2
     assert result["coverage"]["skipped_reasons"]["link_or_special"] == 1
     assert result["coverage"]["skipped_reasons"]["binary"] == 1
+    outside = {item["path"]: item["reason"] for item in result["coverage"]["outside_directories"]}
+    assert outside["other"] == "outside_scope"
+    assert outside["app/node_modules"] == "excluded"
+    assert result["coverage"]["redacted_directory_count"] == 1
     assert {item["file"]: item["reason"] for item in result["unanalysed"]} == {
         "app/invalid.py": "parse_or_analysis_limit", "app/unsupported.go": "unsupported_language",
     }
     payload = json.dumps(result)
     assert "foreign.py" not in payload and "credential-canary" not in payload and "secret-literal" not in payload
     assert "ignored.py" not in payload and str(root) not in payload
+    assert "credentials-project" not in payload
     assert original.read_bytes() == saved
     assert not (root / "app" / "never-created").exists()
+
+
+def test_directory_list_marks_incomplete_inventory(scanner, tmp_path, monkeypatch):
+    write(tmp_path, "src/api.py", "@app.get('/')\ndef main(): pass")
+    write(tmp_path, "services/api.py", "@app.get('/')\ndef other(): pass")
+    project = scanner.inspect_project(tmp_path)
+    monkeypatch.setattr(scanner, "MAX_ENTRIES", 1)
+    result = scanner.scan_project(project, "src")
+    assert result["coverage"]["inventory_incomplete"] is True
+    assert result["coverage"]["status"] == "inventory_limit"
+    assert result["coverage"]["outside_directories"] == []
+
+
+@pytest.mark.parametrize("name", ["../outside.py", "/absolute.py", "C:/outside.py", "src\\outside.py"])
+def test_zip_rejects_unsafe_paths(scanner, tmp_path, name):
+    archive_path = tmp_path / "project.zip"
+    staging = tmp_path / "staging"
+    staging.mkdir()
+    with ZipFile(archive_path, "w") as archive:
+        archive.writestr("src/api.py", "print('never run')")
+        archive.writestr(name, "pass")
+    with pytest.raises(scanner.ZipProjectError, match="展開できないパス"):
+        scanner.inspect_zip(archive_path, staging)
+    assert list(staging.iterdir()) == []
+    assert not (tmp_path / "outside.py").exists()
+
+
+def test_zip_rejects_links_and_conflicting_paths(scanner, tmp_path):
+    archive_path = tmp_path / "project.zip"
+    staging = tmp_path / "staging"
+    staging.mkdir()
+    link = ZipInfo("src/link.py")
+    link.create_system = 3
+    link.external_attr = (stat.S_IFLNK | 0o777) << 16
+    with ZipFile(archive_path, "w") as archive:
+        archive.writestr(link, "../api.py")
+    with pytest.raises(scanner.ZipProjectError, match="リンクまたは特殊ファイル"):
+        scanner.inspect_zip(archive_path, staging)
+
+    with ZipFile(archive_path, "w") as archive:
+        archive.writestr("src", "pass")
+        archive.writestr("src/api.py", "pass")
+    with pytest.raises(scanner.ZipProjectError, match="ファイルとディレクトリのパスが重複"):
+        scanner.inspect_zip(archive_path, staging)
+    assert list(staging.iterdir()) == []
+
+
+def test_zip_applies_compressed_expanded_and_entry_limits(scanner, tmp_path, monkeypatch):
+    archive_path = tmp_path / "project.zip"
+    staging = tmp_path / "staging"
+    staging.mkdir()
+    with ZipFile(archive_path, "w", compression=ZIP_DEFLATED) as archive:
+        archive.writestr("src/api.py", " " * 4096)
+    limits = importlib.import_module("zip_project")
+    for field, limit, message in [("MAX_ARCHIVE_BYTES", 8, "ZIPファイルは"),
+                                  ("MAX_EXPANDED_BYTES", 1024, "ZIPの展開サイズ"),
+                                  ("MAX_ENTRIES", 1, "ファイルとディレクトリ")]:
+        with monkeypatch.context() as config:
+            config.setattr(limits, field, limit)
+            with pytest.raises(scanner.ZipProjectError, match=message):
+                scanner.inspect_zip(archive_path, staging)
+    assert list(staging.iterdir()) == []
 
 
 def test_timeout_returns_already_analysed_file(scanner, tmp_path, monkeypatch):

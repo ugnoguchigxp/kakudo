@@ -77,6 +77,10 @@ JSONの全項目を含む例は [presets.js](presets.js) にあります。ブ�
 
 Workload Analysisの `kakudo.workload-profile.v1` を取り込めます。既存のHTTPとそれ以外の需要は、同一試行の値を使って区別します。変換先をシナリオの `workloadBinding.siteId`、DBクエリ数の取込先を `dbQueriesResource` で指定します。業務カレンダーとデータ生成時刻はシナリオで設定します。
 
+配置対象サービス、解析範囲、計測元・計測条件、バッチ計画での適用先を結果に表示します。適用先が決まっていない場合や解析が未完了の場合は、配置の判定を保留します。適用先を確認できても、計測条件などが未記録なら、候補が成立する場合は条件付きで表示します。
+
+取り込んだDB需要が未確認の場合は、シナリオに設定済みの値を使用し、未確認事項として記録します。需要が0と確認できた場合は `0` を取り込みます。
+
 Workload Analysisが出力する `batchJobs` の処理IDから、`workloadBinding.batchJobs` でシナリオのジョブIDへ対応付けます。処理別の平均CPU秒/回を入力した処理時間で割ってCPUコア相当に換算します。メモリと転送量も取り込み、DBクエリ数と外部API呼出し数は `dbQueriesResource`、`dbReadQueriesResource`、`dbWriteQueriesResource`、`apiCallsResource` に指定したレート資源へ結び付けます。HTTP以外の総量しか得られない場合は、まとめ先を `aggregateBatchJobId` で明示できます。推定を割り付けた箇所、処理時間として残した入力値、分解できない負荷を結果に記録します。
 
 出力のWorkload Profileは既存の [クラウド構成サイジング](../cloud-architecture/index.html) の入力です。UTC時系列、地域別・共用のピークと平均、DB・API資源、稼働時間、同じ試行のCPU・メモリ・DB需要を持ちます。Architecture Decisionは採用・棄却理由、差額、資源不足と未確認事項を返します。業務期限や同期周期はSchedule Profileで下流へ渡せます。

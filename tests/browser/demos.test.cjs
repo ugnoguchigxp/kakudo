@@ -1,7 +1,9 @@
 "use strict";
 
 const assert = require("node:assert/strict");
-const { mkdir, readFile } = require("node:fs/promises");
+const { execFileSync } = require("node:child_process");
+const { mkdir, mkdtemp, readFile, rename, rm, writeFile } = require("node:fs/promises");
+const { tmpdir } = require("node:os");
 const { join, resolve } = require("node:path");
 const { pathToFileURL } = require("node:url");
 const test = require("node:test");
@@ -9,9 +11,35 @@ const { chromium } = require("playwright");
 const { demoGroups, demos } = require("../../examples/shared/demo-navigation.js");
 const { createApp } = require("../../examples/fermi-estimation/serve.cjs");
 
+const { demoPython } = require("../../examples/shared/python-worker.cjs");
+const { loadFixture: loadBatchFixture } = require("../../examples/global-batch-scheduling/test-fixture.cjs");
+
 const origin = "http://127.0.0.1:4178";
 const root = resolve(__dirname, "../../examples");
 const artifacts = join(__dirname, "artifacts");
+
+const workloadExample = {
+  schema_version: "kakudo.workload-profile.v1", name: "注文管理", source: "workload-analysis", estimate_status: "estimated",
+  deployment_service: "注文照会API", project: { name: "注文管理", source_directories: ["src/http", "src/shared"] },
+  scan_coverage: { status: "complete", outside_directories: [{ path: "admin", reason: "outside_scope" }] },
+  runtime: "python", containerized: true, users: 100, avgRps: 0.5, peakRps: 1, monthlyRequests: 100000, hoursPerMonth: 730,
+  cpuSecondsPerRequest: 0.008, elapsedSecondsPerRequest: 0.01,
+  memory: { baseGB: 0.2, perConcurrentGB: 0.002, alreadyIncludesOverhead: true },
+  db: { mode: "none", qpsAtPeak: 0, queriesPerRequest: 0 }, storageGB: 0, egressGBPerMonth: 0,
+  simulation: { api_mix: [{ share: 1 }], input_basis: {
+    note: "ワーカー1台の基準条件", measurements: { "distributions.daily_users": { source: "アクセスログ", conditions: "検証環境の平日12時台" } },
+  } },
+};
+
+const workloadFile = profile => ({ name: "workload-profile.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(profile)) });
+
+async function checkWorkloadEvidence(page) {
+  const evidence = page.locator("#workload-evidence");
+  await evidence.getByText("注文照会API", { exact: true }).waitFor();
+  assert.match(await evidence.innerText(), /配置対象のサービス\s+注文照会API.*ソース解析範囲\s+src\/http、src\/shared.*アクセスログ.*検証環境の平日12時台.*ワーカー1台の基準条件/s);
+  await evidence.locator("summary").press("Enter");
+  assert.match(await evidence.innerText(), /admin · ソース解析の選択範囲外/);
+}
 
 const plan = {
   scope: "仮想市の年間図書貸出数",
@@ -197,6 +225,7 @@ async function checkScenario(page, id) {
     const firstStart = await page.locator("#world-before-start").getAttribute("datetime");
     await page.locator("#world-run").selectOption({ index: 1 });
     assert.notEqual(await page.locator("#world-before-start").getAttribute("datetime"), firstStart);
+    await checkBatchWorkloadProfile(page);
   } else if (id === "answer-detective") {
     const asked = page.locator("#prompt-title");
     const first = await asked.innerText();
@@ -547,16 +576,47 @@ async function checkPerformanceSlo(page) {
   await page.getByRole("button", { name: "サンプルに戻す" }).press("Enter");
   assert.match(await verdict.innerText(), /想定負荷は目標内/);
   assert.equal(await page.locator("#p95").innerText(), "149.79");
+
+  const mixed = { ...workloadExample, elapsedSecondsPerRequest: 0.0518,
+    simulation: { ...workloadExample.simulation, api_mix: [{ share: 0.9 }, { share: 0.1 }] } };
+  await file.setInputFiles(workloadFile(mixed));
+  await checkWorkloadEvidence(page);
+  assert.equal(await page.locator("#verdict-title").innerText(), "判定保留");
+  assert.match(await verdict.innerText(), /複数のHTTP処理をまとめた平均時間.*処理別の構成比と応答時間分布/);
+  assert.equal(await page.locator("#p95").innerText(), "163.66");
+
+  await file.setInputFiles(workloadFile(workloadExample));
+  await page.locator("#verdict-title").filter({ hasText: /^想定負荷は目標内$/ }).waitFor();
+  await arrival.fill("2");
+  assert.equal(await page.locator("#verdict-title").innerText(), "条件付きのSLO試算");
+  assert.match(await verdict.innerText(), /ピーク負荷または平均処理時間に画面で指定した値/);
 }
 
 async function checkHostedWorkload(browser) {
   const id = "workload-analysis";
-  const app = createApp({ workload: { pickDirectory: async () => join(root, id, "sample") } });
+  const sample = join(root, id, "sample");
   const context = await browser.newContext({ viewport: { width: 390, height: 850 } });
+  const temporary = await mkdtemp(join(tmpdir(), "kakudo-zip-browser-"));
+  const archive = join(temporary, "sample.zip");
+  const trashed = join(temporary, "trashed.zip");
+  const repository = "https://github.com/example/project";
+  const api = "https://api.github.com/repos/example/project";
+  const commit = "a".repeat(40);
+  const location = `https://codeload.github.com/example/project/legacy.zip/${commit}`;
+  const fetchGitHub = async (url) => {
+    if (url === `${api}/git/ref/tags/v1`) return Response.json({ ref: "refs/tags/v1", object: { type: "commit", sha: commit } });
+    if (url === `${api}/zipball/${commit}`) return new Response(null, { status: 302, headers: { Location: location } });
+    assert.equal(url, location);
+    return new Response(await readFile(trashed));
+  };
+  let pickedDirectory = sample;
+  const app = createApp({ workload: { pickDirectory: async () => pickedDirectory, pickZip: async () => archive,
+    trashZip: path => rename(path, trashed), fetchGitHub } });
   let waiting = Promise.withResolvers();
   let release = Promise.withResolvers();
   let scans = 0;
   try {
+    execFileSync(demoPython(), ["-m", "zipfile", "-c", archive, sample]);
     await context.route("**/*", async (route) => {
       const request = route.request();
       const url = new URL(request.url());
@@ -607,19 +667,50 @@ async function checkHostedWorkload(browser) {
     assert.equal(standard.simulation.trials, 10000);
     assert.equal(standard.trials.length, 10000);
     assert.equal(standard.api_count, 3);
+    assert.equal(standard.simulation.input_basis.distributions.daily_users, "default");
+    assert.match(await page.locator("#estimate-scope").innerText(), /ソース解析範囲 src/);
+    assert.match(await page.locator("#estimate-outside").innerText(), /db · ソース解析の選択範囲外 · SQL 1件を参照/);
+    assert.match(await page.locator("#estimate-outside").innerText(), /tests · 走査の除外ルール/);
     const coefficients = page.getByText("CPU・メモリ・DB・通信の仮定と試行設定", { exact: true });
     await coefficients.click();
     const calibrated = page.locator("#cpu_at_reference_ms-1");
     await page.locator("#cpu_at_reference_ms-2").fill("150");
     await calibrated.fill("99");
     await coefficients.click();
+    await page.locator("#daily_users-2").fill("9000");
+    await page.locator("#daily_users-1").fill("4000");
+    const usersBasis = page.getByLabel("1日あたりの利用者数の根拠", { exact: true });
+    assert.equal(await usersBasis.inputValue(), "assumption");
+    await usersBasis.selectOption("measured");
+    await page.getByLabel("計測条件・仮定のメモ", { exact: false }).fill("監視ログで確認した日次利用者数");
     await page.getByLabel("プリセット").selectOption("high");
     assert.equal(await calibrated.inputValue(), "99");
+    assert.equal(await page.locator("#daily_users-1").inputValue(), "4000");
+    assert.equal(await usersBasis.inputValue(), "measured");
     await simulate.click();
     const high = await exportProfile();
     assert.ok(high.estimates.peak_cpu_cores.p90 > standard.estimates.peak_cpu_cores.p90);
     assert.ok(high.estimates.db_queries_per_day.p90 > standard.estimates.db_queries_per_day.p90);
+    const grounds = high.simulation.input_basis;
+    assert.equal(grounds.distributions.daily_users, "measured");
+    assert.equal(grounds.distributions.cpu_at_reference_ms, "assumption");
+    assert.equal(grounds.distributions.peak_multiplier, "default");
+    assert.equal(grounds.note, "監視ログで確認した日次利用者数");
+    await page.locator("#basis-title").click();
+    const basisTable = page.getByRole("region", { name: "設定値と根拠", exact: true });
+    for (const [name, label] of [["1日あたりの利用者数", "実測"], ["基準件数での追加CPU時間", "利用者の想定"], ["ピーク負荷倍率", "初期値"]]) {
+      await basisTable.getByRole("row", { name: new RegExp(name) }).getByRole("cell", { name: label, exact: true }).waitFor();
+    }
+    assert.match(await page.locator("#basis-note").innerText(), /監視ログで確認した日次利用者数/);
     assert.equal(scans, 2);
+    const reenterMeasuredUsers = async () => {
+      const { low, base, high: upper } = high.simulation.distributions.daily_users;
+      for (const [index, value] of [low, base, upper].entries()) {
+        await page.locator(`#daily_users-${index}`).fill(String(value));
+      }
+      await usersBasis.selectOption("measured");
+      await page.getByLabel("計測条件・仮定のメモ", { exact: false }).fill(grounds.note);
+    };
     waiting = Promise.withResolvers();
     release = Promise.withResolvers();
     await scan.click();
@@ -630,19 +721,271 @@ async function checkHostedWorkload(browser) {
     assert.equal((await exportProfile()).estimates.peak_cpu_cores.p90, high.estimates.peak_cpu_cores.p90);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
 
+    await page.getByRole("button", { name: "ZIPを開く", exact: true }).click();
+    await page.getByText("sample.zip", { exact: true }).waitFor();
+    const zipRoot = page.getByLabel("ZIP内のプロジェクトルート");
+    assert.equal(await zipRoot.inputValue(), "sample");
+    await zipRoot.selectOption(".");
+    const scope = page.getByLabel("解析対象ディレクトリ");
+    assert.equal(await scope.inputValue(), ".");
+    await zipRoot.selectOption("sample");
+    assert.equal(await scope.inputValue(), "src");
+    await scan.click();
+    await page.getByRole("heading", { name: "スキャン結果" }).waitFor();
+    assert.ok((await readFile(archive)).length > 0);
+    await reenterMeasuredUsers();
+    await simulate.click();
+    const zipped = await exportProfile();
+    assert.equal(zipped.project.source_snapshot.kind, "zip");
+    assert.match(zipped.project.source_snapshot.sha256, /^[a-f0-9]{64}$/);
+    assert.deepEqual(zipped.simulation, high.simulation);
+    assert.deepEqual(zipped.estimates, high.estimates);
+    assert.deepEqual(zipped.trials, high.trials);
+    await assert.rejects(readFile(archive), { code: "ENOENT" });
+    await page.getByText("試算が完了し、ZIPをゴミ箱に移しました。", { exact: true }).waitFor();
+    assert.equal(await scan.isDisabled(), true);
+    await simulate.click();
+    assert.deepEqual((await exportProfile()).trials, zipped.trials);
+
+    await page.getByText("公開GitHubリポジトリを取り込む", { exact: true }).click();
+    await page.getByLabel("リポジトリURL").fill(repository);
+    await page.getByLabel("参照の種類").selectOption("tag");
+    await page.getByLabel("ブランチ・タグ名").fill("v1");
+    await page.getByRole("button", { name: "GitHubから取り込む", exact: true }).click();
+    await page.getByText(`コミット ${commit}`, { exact: true }).waitFor();
+    assert.equal(await zipRoot.inputValue(), "sample");
+    assert.equal(await scope.inputValue(), "src");
+    await scan.click();
+    await page.getByRole("heading", { name: "スキャン結果" }).waitFor();
+    await reenterMeasuredUsers();
+    await simulate.click();
+    const github = await exportProfile();
+    assert.deepEqual(github.simulation, zipped.simulation);
+    assert.deepEqual(github.estimates, zipped.estimates);
+    assert.deepEqual(github.trials, zipped.trials);
+    assert.equal(github.project.source_snapshot.commit_sha, commit);
+    assert.deepEqual(github.scan_coverage.outside_directories, high.scan_coverage.outside_directories);
+    await page.getByText("試算が完了し、取得したZIPを削除しました。", { exact: true }).waitFor();
+    assert.equal(await scan.isDisabled(), true);
+
+    await page.locator("#workloads summary").click();
+    await page.getByRole("button", { name: "処理を追加", exact: true }).click();
+    const operation = page.locator("#operation-rows fieldset");
+    await operation.getByLabel("処理名", { exact: true }).fill("集計");
+    await operation.getByLabel("1日あたりの処理回数", { exact: true }).fill("12");
+    await operation.getByLabel("CPU時間（ms）", { exact: true }).fill("7");
+    await operation.getByLabel("CPU時間（ms）の根拠", { exact: true }).selectOption("measured");
+    await page.locator("#database-settings summary").click();
+    await page.getByLabel("必要IOPS", { exact: true }).fill("300");
+    await page.getByLabel("必要IOPSの根拠", { exact: true }).selectOption("measured");
+    await simulate.click();
+    const supplemented = await exportProfile();
+    assert.deepEqual(supplemented.simulation.input_basis.operations, [{ frequency: "assumption", calibration: { cpu_ms: "measured" } }]);
+    assert.deepEqual(supplemented.simulation.input_basis.database, { iops: "measured" });
+
+    const csvFile = page.getByLabel("実測値CSV", { exact: true });
+    const csvHeader = "metric,target,unit,value,low,base,high,source,conditions\n";
+    const measurements = [
+      'daily_users,,人,,500,1600,3600,アクセスログ,"本番, 平日"',
+      "cpu_ms,src/api.py#list_items,s,0.012,,,,プロファイラ,入力100件",
+      "wait_ms,src/api.py#list_items,ms,35,,,,APM,一覧APIのI/O待ち",
+      "wait_ms,event:集計,ms,18,,,,ホスト監視,実行1回分",
+    ];
+    const measurementFile = { name: "measurements.csv", mimeType: "text/csv", buffer: Buffer.from(csvHeader + measurements.join("\n")) };
+    await page.getByLabel("配置対象のサービス（任意）").fill("一覧API");
+    await csvFile.setInputFiles(measurementFile);
+    await page.getByText("4項目を反映しました。", { exact: true }).waitFor();
+    await page.locator("#csv-title").click();
+    assert.match(await page.locator("#csv-values").innerText(), /プロファイラ\s+入力100件\s+measurements\.csv 3行目/);
+    await simulate.click();
+    const measuredProfile = await exportProfile();
+    assert.equal(measuredProfile.deployment_service, "一覧API");
+    const measuredProcess = measuredProfile.processes.find(({ name }) => name === "list_items").id;
+    const evidence = measuredProfile.simulation.input_basis.measurements;
+    assert.deepEqual(evidence["distributions.daily_users"], { label: "1日あたりの利用者数", csv_file: "measurements.csv", csv_line: 2,
+      source: "アクセスログ", conditions: "本番, 平日", input_unit: "人" });
+    assert.equal(evidence[`api_calibrations.${measuredProcess}.cpu_ms`].input_unit, "s");
+    assert.equal(evidence[`api_calibrations.${measuredProcess}.wait_ms`].source, "APM");
+    assert.equal(evidence["operations.0.calibration.wait_ms"].conditions, "実行1回分");
+    assert.equal(Object.keys(evidence).length, 4);
+    assert.equal(measuredProfile.simulation.distributions.daily_users.base, 1600);
+    const apiMix = measuredProfile.simulation.api_mix.find(({ process }) => process === measuredProcess);
+    assert.equal(apiMix.calibration.cpu_ms.base, 12);
+    assert.equal(apiMix.calibration.wait_ms.base, 35);
+    assert.match(await page.locator("#basis-rows").getByRole("row", { name: /list_items.*CPU時間/ }).innerText(), /実測\s+プロファイラ\s+入力100件/);
+
+    const invalidRows = 'daily_users,,人,999,,,,アクセスログ,本番\nwait_ms,unknown,ms,30,,,,APM,本番';
+    await csvFile.setInputFiles({ name: "invalid.csv", mimeType: "text/csv", buffer: Buffer.from(csvHeader + invalidRows) });
+    await page.locator("#csv-error").filter({ hasText: /CSV 3行目.*target/ }).waitFor();
+    assert.equal(await page.locator("#daily_users-1").inputValue(), "1600");
+    assert.deepEqual((await exportProfile()).simulation.input_basis.measurements, evidence);
+
+    const calibration = operation.last();
+    for (const [control, value] of [[page.locator("#daily_users-1"), "1600"],
+      [calibration.getByLabel("CPU時間（ms）", { exact: true }), "12"],
+      [calibration.getByLabel("処理全体のI/O待ち（ms）", { exact: true }), "35"],
+      [operation.first().getByLabel("処理全体のI/O待ち（ms）", { exact: true }), "18"]]) {
+      await control.fill("0");
+      await control.fill(value);
+    }
+    await simulate.click();
+    const manualProfile = await exportProfile();
+    assert.equal(manualProfile.simulation.input_basis.measurements, undefined);
+    assert.deepEqual(manualProfile.estimates, measuredProfile.estimates);
+    assert.deepEqual(manualProfile.trials, measuredProfile.trials);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+
+    const sizedHeader = "metric,target,input_items,unit,value,source,conditions\n";
+    const sizedRows = ["cpu_ms,src/api.py#list_items,80,ms,18,プロファイラ,一覧80件",
+      "cpu_ms,src/api.py#list_items,20,ms,6,プロファイラ,一覧20件",
+      "wait_ms,src/api.py#list_items,20,ms,4,APM,一覧20件",
+      "wait_ms,src/api.py#list_items,80,ms,10,APM,一覧80件"];
+    const sizedFile = { name: "size.csv", mimeType: "text/csv", buffer: Buffer.from(sizedHeader + sizedRows.join("\n")) };
+    await csvFile.setInputFiles(sizedFile);
+    await page.getByText("2項目を反映しました。", { exact: true }).waitFor();
+    assert.match(await page.locator("#csv-values").innerText(), /CPU時間.*計測範囲 20〜80件.*80件 18 ms.*size.csv 2行目/s);
+    const setInputItems = async (count) => {
+      for (const index of [0, 1, 2]) await page.locator(`#input_items-${index}`).fill(String(count));
+      await simulate.click();
+      return exportProfile();
+    };
+    await setInputItems(50);
+    assert.match(await page.locator("#estimate-input-size-rows").innerText(), /計測範囲 20〜80件 · 試行した入力件数 50件 · 計測範囲内/);
+    const extrapolated = await setInputItems(200);
+    assert.match(await page.locator("#estimate-input-size-rows").innerText(), /CPU時間 · 計測範囲 20〜80件 · 試行した入力件数 200件 · 外挿あり/);
+    assert.match(await page.locator("#basis-rows").getByRole("row", { name: /list_items.*CPU時間（入力20件）/ }).innerText(), /6 ms\s+実測\s+プロファイラ\s+一覧20件/);
+    for (const item of extrapolated.simulation.input_size_calibrations) {
+      assert.deepEqual(item.measured_input_items, { min: 20, max: 80 });
+      assert.deepEqual(item.evaluated_input_items, { min: 200, max: 200 });
+      assert.equal(item.extrapolated, true);
+    }
+    const path = `api_calibrations.${measuredProcess}`;
+    assert.equal(extrapolated.simulation.input_basis.measurements[`${path}.wait_ms.80`].csv_line, 5);
+    assert.equal(extrapolated.simulation.api_mix.find(({ process }) => process === measuredProcess).calibration.cpu_ms.base, 42);
+    await csvFile.setInputFiles({ ...sizedFile, buffer: Buffer.from(sizedHeader + sizedRows[0]) });
+    await page.locator("#csv-error").filter({ hasText: /2つ以上の異なる入力件数/ }).waitFor();
+    assert.deepEqual((await exportProfile()).simulation, extrapolated.simulation);
+
+    const latencyRows = ["latency_ms,src/api.py#list_items,20,ms,10,90,HTTPトレース,一覧20件",
+      "latency_ms,src/api.py#list_items,20,ms,25,10,HTTPトレース,一覧20件",
+      "latency_ms,src/api.py#list_items,80,ms,28,100,HTTPトレース,一覧80件",
+      "latency_ms,src/api.py#totals,,ms,8,200,APM,集計API",
+      "latency_ms,src/api.py#exchange_rates,,ms,30,50,APM,為替API"];
+    const latencyFile = { name: "latency.csv", mimeType: "text/csv",
+      buffer: Buffer.from("metric,target,input_items,unit,value,count,source,conditions\n" + latencyRows.join("\n")) };
+    await csvFile.setInputFiles(latencyFile);
+    await page.getByText("3項目を反映しました。", { exact: true }).waitFor();
+    await simulate.click();
+    const latencyProfile = await exportProfile();
+    assert.deepEqual(latencyProfile.estimates, extrapolated.estimates);
+    const { route, distributions } = latencyProfile.simulation.api_latency.find(({ process }) => process === measuredProcess);
+    assert.equal(route, apiMix.id);
+    assert.deepEqual(distributions.map(({ input_items, bins }) => [input_items, bins]),
+      [[20, [{ ms: 10, count: 90 }, { ms: 25, count: 10 }]], [80, [{ ms: 28, count: 100 }]]]);
+    assert.equal(distributions[1].measurements[0].conditions, "一覧80件");
+    await page.locator("#estimate-api-latency summary").press("Enter");
+    assert.match(await page.locator("#estimate-api-latency-rows").innerText(), /list_items.*入力80件 · 100回計測\s+HTTPトレース\s+一覧80件/s);
+    const interpolatedLatencyProfile = await setInputItems(50);
+    assert.deepEqual(interpolatedLatencyProfile.simulation.api_latency, latencyProfile.simulation.api_latency);
+    await page.getByRole("button", { name: /list_items.*分布を解除/ }).click();
+    await simulate.click();
+    assert.equal((await exportProfile()).simulation.api_latency.length, 2);
+    await csvFile.setInputFiles(latencyFile);
+    await page.getByText("3項目を反映しました。", { exact: true }).waitFor();
+
+    await calibration.getByLabel("CPU時間（ms）", { exact: true }).fill("50");
+    await simulate.click();
+    const overwritten = await exportProfile();
+    assert.equal(overwritten.simulation.input_basis.api_calibrations[measuredProcess].cpu_ms, "assumption");
+    assert.deepEqual(overwritten.simulation.input_size_calibrations.map(({ metric }) => metric), ["wait_ms"]);
+    assert.equal(overwritten.simulation.input_basis.measurements[`${path}.cpu_ms.20`], undefined);
+
+    await csvFile.setInputFiles(measurementFile);
+    await page.getByText("4項目を反映しました。", { exact: true }).waitFor();
+    await simulate.click();
+    assert.equal((await exportProfile()).simulation.input_size_calibrations, undefined);
+    await csvFile.setInputFiles(sizedFile);
+    await page.getByText("2項目を反映しました。", { exact: true }).waitFor();
+    await coefficients.click();
+    await page.locator("#reference").fill("125");
+    await page.getByLabel("基準データ数の根拠", { exact: true }).selectOption("measured");
+    await page.getByRole("checkbox", { name: "クエリ特性を計測済み" }).check();
+    await page.getByLabel("計測条件・仮定のメモ", { exact: false }).fill("切り替え前の計測条件");
+
+    pickedDirectory = join(temporary, "another-project");
+    await mkdir(join(pickedDirectory, "src"), { recursive: true });
+    await writeFile(join(pickedDirectory, "src", "api.py"), '@app.get("/status")\ndef status():\n    return {"ok": True}\n');
+    await page.getByRole("button", { name: "Browse", exact: true }).click();
+    await page.getByText("another-project", { exact: true }).waitFor();
+    await scan.click();
+    await page.getByRole("heading", { name: "スキャン結果" }).waitFor();
+    assert.equal(await page.locator("#daily_users-1").inputValue(), "10000");
+    assert.equal(await usersBasis.inputValue(), "default");
+    assert.equal(await page.locator("#csv-applied").isHidden(), true);
+    assert.equal(await operation.count(), 0);
+    assert.equal(await page.locator("#database-iops").inputValue(), "");
+    assert.equal(await page.locator("#reference").inputValue(), "100");
+    await simulate.click();
+    const switched = await exportProfile();
+    assert.equal(switched.project.name, "another-project");
+    assert.equal(switched.deployment_service, undefined);
+    assert.equal(switched.simulation.distributions.daily_users.base, 10000);
+    assert.equal(switched.simulation.input_basis.distributions.daily_users, "default");
+    assert.equal(switched.simulation.input_basis.reference_items, "default");
+    assert.deepEqual(switched.simulation.input_basis.database, {});
+    assert.deepEqual(switched.simulation.input_basis.api_calibrations, {});
+    assert.equal(switched.simulation.input_basis.measurements, undefined);
+    assert.equal(switched.simulation.input_size_calibrations, undefined);
+    assert.equal(switched.simulation.api_latency, undefined);
+    assert.equal(switched.simulation.input_basis.note, undefined);
+    assert.equal(switched.simulation.database.complexity, "unknown");
+
     await page.getByRole("link", { name: "性能の事前推定・SLO評価", exact: true }).click();
     await page.waitForURL(`${origin}/performance-slo/index.html`);
-    const profileFile = { name: "workload-profile.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(high)) };
+    const profileFile = workloadFile(measuredProfile);
     await page.locator("#profile-file").setInputFiles(profileFile);
-    await page.getByText("sample", { exact: true }).waitFor();
-    assert.equal(Number(await page.locator("#arrival-rps").inputValue()), high.peakRps);
-    assert.equal(Number(await page.locator("#service-ms").inputValue()), high.elapsedSecondsPerRequest.base * 1000);
+    await page.locator("#profile-name").filter({ hasText: measuredProfile.name }).waitFor();
+    assert.equal(await page.locator("#profile-name").innerText(), measuredProfile.name);
+    assert.equal(Number(await page.locator("#arrival-rps").inputValue()), measuredProfile.peakRps);
+    assert.equal(Number(await page.locator("#service-ms").inputValue()), measuredProfile.elapsedSecondsPerRequest.base * 1000);
+    assert.match(await page.locator("#workload-evidence").innerText(), /配置対象のサービス\s+一覧API.*ソース解析範囲\s+src.*list_items.*CPU時間.*プロファイラ.*入力100件/s);
     await page.getByRole("img", { name: "負荷と p95 応答時間" }).waitFor();
+    await page.locator("#profile-file").setInputFiles(workloadFile(extrapolated));
+    await page.locator("#workload-evidence").getByText(/入力件数 200件 · 外挿あり/).first().waitFor();
+    assert.match(await page.locator("#verdict-detail").innerText(), /計測範囲外の入力件数でCPU時間またはI\/O待ちを外挿/);
+
+    await page.locator("#profile-file").setInputFiles(workloadFile(latencyProfile));
+    await page.locator("#latency-mix summary").press("Enter");
+    assert.match(await page.locator("#latency-mix-rows").innerText(), /list_items 33\.33%（100回計測）/);
+    assert.match(await page.locator("#workload-evidence").innerText(), /list_items.*入力80件.*HTTPトレース.*一覧80件/);
+    assert.match(await page.locator("#verdict-detail").innerText(), /入力80件の計測値から200件へ外挿/);
+    assert.equal(await page.locator("#verdict-title").innerText(), "条件付きのSLO試算");
+    await page.locator("#profile-file").setInputFiles(workloadFile(interpolatedLatencyProfile));
+    const interpolated = page.locator("#verdict-detail").filter({ hasText: /入力20件と80件の計測分布から50件へ補間/ });
+    await interpolated.waitFor();
+    assert.doesNotMatch(await interpolated.innerText(), /外挿/);
+    assert.match(await page.locator("#latency-mix-rows").innerText(), /list_items 33\.33%（補間元の計測200回）/);
+    const incomplete = { ...latencyProfile, simulation: { ...latencyProfile.simulation,
+      api_latency: latencyProfile.simulation.api_latency.filter(({ process }) => process !== measuredProcess) } };
+    await page.locator("#profile-file").setInputFiles(workloadFile(incomplete));
+    await page.locator("#verdict-title").filter({ hasText: /^判定保留$/ }).waitFor();
+    assert.match(await page.locator("#verdict-detail").innerText(), /list_itemsの遅延分布が未計測/);
 
     await page.goto(`${origin}/cloud-architecture/index.html`);
     await page.locator("#file").setInputFiles(profileFile);
-    await page.locator("#profileSummary").filter({ hasText: "sample / 利用者" }).waitFor();
+    await page.locator("#profileSummary").filter({ hasText: `${measuredProfile.name} / 利用者` }).waitFor();
     assert.match(await page.locator("#profileSummary").innerText(), /workload-analysis/);
+    assert.match(await page.locator("#workload-evidence").innerText(), /配置対象のサービス\s+一覧API.*ソース解析範囲\s+src.*プロファイラ.*入力100件/s);
+
+    const conditional = { ...workloadExample, simulation: { ...workloadExample.simulation, input_basis: {} } };
+    await page.locator("#file").setInputFiles(workloadFile(conditional));
+    await page.locator("#workload-review").filter({ hasText: /計測条件が記録されていません/ }).waitFor();
+    await page.locator("#summaryCards").getByText(/条件付き推奨/).waitFor();
+
+    await page.locator("#file").setInputFiles(workloadFile({ ...workloadExample, cpuSecondsPerRequest: null }));
+    await page.locator("#workload-review").filter({ hasText: /CPU処理時間が未確認/ }).waitFor();
+    await page.locator("#summaryCards").getByText("判定保留", { exact: true }).waitFor();
+    assert.equal(await page.locator("#candidates .best").count(), 0);
     assert.deepEqual(pageErrors, []);
   } catch (error) {
     const page = context.pages()[0];
@@ -651,7 +994,32 @@ async function checkHostedWorkload(browser) {
   } finally {
     release.resolve();
     await context.close();
+    await rm(temporary, { recursive: true, force: true });
   }
+}
+
+async function checkBatchWorkloadProfile(page) {
+  const { input, job } = loadBatchFixture();
+  input.jobs = [job("集計")];
+  const config = page.locator("#configuration");
+  if (await config.getAttribute("open") === null) await config.locator("summary").press("Enter");
+  const editor = page.locator("#scenario-json");
+  const apply = page.locator("#apply-input");
+  await editor.fill(JSON.stringify(input));
+  await apply.press("Enter");
+  await page.locator("#run-status").filter({ hasText: /試算完了.*1 拠点/ }).waitFor();
+  await page.locator("#workload-file").setInputFiles(workloadFile(workloadExample));
+  await checkWorkloadEvidence(page);
+  await page.locator("#recommendation").filter({ hasText: /^判定保留$/ }).waitFor();
+  assert.match(await page.locator("#recommendation-reason").innerText(), /適用するServiceの拠点またはBatchジョブが未指定/);
+  assert.match(await page.locator("#workload-evidence").innerText(), /バッチ計画での適用先\s+未設定/);
+
+  const missingConditions = { ...workloadExample, simulation: { ...workloadExample.simulation, input_basis: {} } };
+  await editor.fill(JSON.stringify({ ...input, workloadBinding: { siteId: "a" }, workloadProfile: missingConditions }));
+  await apply.press("Enter");
+  await page.locator("#recommendation").filter({ hasText: /^条件付き/ }).waitFor();
+  assert.match(await page.locator("#recommendation-reason").innerText(), /計測条件が記録されていません/);
+  assert.match(await page.locator("#workload-evidence").innerText(), /バッチ計画での適用先\s+Service a/);
 }
 
 async function checkDataPlacementInput(page) {

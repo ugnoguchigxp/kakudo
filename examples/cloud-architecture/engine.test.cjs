@@ -175,4 +175,16 @@ assert.equal(imp.price.status, "official-import"); assert.equal(imp.price.source
 assert.equal(applied.catalog.entries.find(e => e.sku === "m7g.xlarge").price.status, "synthetic");
 const evImp = E.evaluateCandidates(profile, applied.catalog, { trialCount: 200, seed: 3, services: ["ECS on Fargate"] });
 assert.ok(evImp.candidates.filter(c => c.sku === "fargate-1-2").every(c => c.priceStatus === "official-import")); assert.ok(evImp.candidates.filter(c => c.sku !== "fargate-1-2").every(c => c.priceStatus === "synthetic"));
+const reviewedProfile = { ...profile, schema_version: "kakudo.workload-profile.v1", deployment_service: "注文API",
+  project: { source_directories: ["src"] }, scan_coverage: { status: "complete" } };
+const conditionalProfile = E.evaluateCandidates(reviewedProfile, catalog, { trialCount: 200 });
+assert.match(conditionalProfile.profileReview.conditions.join(" "), /計測条件が記録されていません/);
+assert.equal(E.selectForTarget(conditionalProfile.candidates, 0.8)?.fitness, "CONDITIONAL");
+const incompleteProfile = E.evaluateCandidates({ ...reviewedProfile, scan_coverage: { status: "timeout" } }, catalog, { trialCount: 200 });
+assert.match(incompleteProfile.profileReview.pending.join(" "), /解析が完了していない/);
+assert.equal(E.selectForTarget(incompleteProfile.candidates, 0.8), null);
+const missingDemand = E.evaluateCandidates(E.scaleProfile({ ...reviewedProfile, peakRps: null, cpuSecondsPerRequest: null },
+  { userFactor: 2 }), catalog, { trialCount: 200 });
+assert.deepEqual(missingDemand.candidates, []);
+assert.match(missingDemand.profileReview.pending.join(" "), /CPU処理時間.*ピーク負荷/);
 console.log("cloud-architecture extensions: all ok", { k8sNodes: kn.nodes, appliedPrices: applied.applied });

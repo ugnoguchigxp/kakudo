@@ -4,6 +4,12 @@ const yen = v => v == null ? "未算出" : `$${v.toFixed(2)}`;
 const pct = v => v == null ? "未評価" : `${(v * 100).toFixed(1)}%`;
 const escaped = text => String(text).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 let catalog = null, baseProfile = null;
+let profileImported = false;
+
+function demandFactors() {
+  return { userFactor: +$("userFactor").value || 1, cpuTimeFactor: +$("cpuFactor").value || 1,
+    memoryFactor: +$("memFactor").value || 1 };
+}
 
 async function loadDefaults() {
   catalog = globalThis.CloudCatalog || await (await fetch("catalog.json")).json();
@@ -16,10 +22,11 @@ function currentProfile() {
   let p;
   try { p = CloudSizing.parseProfile($("profileText").value); baseProfile = p; }
   catch (e) { $("profileSummary").textContent = `読み込みエラー: ${e.message}`; return null; }
-  return CloudSizing.scaleProfile(p, { userFactor: +$("userFactor").value || 1, cpuTimeFactor: +$("cpuFactor").value || 1, memoryFactor: +$("memFactor").value || 1 });
+  return CloudSizing.scaleProfile(p, demandFactors());
 }
 function enabledServices() { const boxes = [...document.querySelectorAll("#serviceToggles input:checked")]; return boxes.length ? boxes.map(b => b.value) : undefined; }
-function opts() { return { targetCpuUtilization: +$("util").value || 0.7, trialCount: +$("trials").value || 10000, seed: +$("seed").value || 42, provider: $("provider").value || undefined, services: enabledServices(), availabilityTarget: +$("availTarget").value || undefined, dr: $("dr").value }; }
+function opts() { return { targetCpuUtilization: +$("util").value || 0.7, trialCount: +$("trials").value || 10000, seed: +$("seed").value || 42, provider: $("provider").value || undefined, services: enabledServices(), availabilityTarget: +$("availTarget").value || undefined, dr: $("dr").value,
+  profileImported, profileAdjusted: Object.values(demandFactors()).some(value => value !== 1) }; }
 function buildServiceToggles() { const names = [...new Set(catalog.entries.filter(e => ["vm","container","function","webapp","k8s"].includes(e.kind)).map(e => `${e.provider}::${e.service}`))]; $("serviceToggles").innerHTML = names.map(n => { const [pr, sv] = n.split("::"); return `<label><input type="checkbox" value="${sv}" data-provider="${pr}" checked> ${pr} ${sv}</label>`; }).join(""); document.querySelectorAll("#serviceToggles input").forEach(b => b.addEventListener("change", render)); }
 
 
@@ -51,7 +58,12 @@ function table(el, head, rows) {
   el.innerHTML = `<table><thead><tr>${head.map(h => `<th>${h}</th>`).join("")}</tr></thead><tbody>${rows.join("")}</tbody></table>`;
 }
 function render() {
-  const profile = currentProfile(); if (!profile || !catalog) return;
+  const profile = currentProfile();
+  if (!profile || !catalog) {
+    WorkloadProfileEvidence.render($("workload-evidence"), null);
+    $("workload-review").hidden = true;
+    return;
+  }
   const basis = { analysis_only: "需要未確認", partial: "確認できた処理の部分推定", scenario: "条件付きの試算", estimated: "スキャンに基づく試算" };
   $("profileSummary").textContent = `${profile.name || "名称未設定"} / 利用者 ${profile.users ?? "未確認"} / 平均 ${profile.avgRps ?? "未確認"} RPS / ピーク ${profile.peakRps ?? "未確認"} RPS / 月間 ${profile.monthlyRequests?.toLocaleString() ?? "未確認"} req / 処理イベント ${profile.monthlyOperations?.toLocaleString() ?? "未確認"} 件/月 / ${basis[profile.estimate_status] ?? "入力プロファイル"} / 出典 ${profile.source || "UNKNOWN"} / カバレッジ ${profile.coverage ?? "UNKNOWN"} / 仮定: ${(profile.assumptions || []).join("、") || "なし"} / 未確認: ${(profile.unknowns || []).join("、") || "なし"}`;
   if (profile.source === "data-architecture" && Number.isFinite(profile.dataPlacement?.cpuSecPerDay)) {
@@ -59,12 +71,16 @@ function render() {
     const format = (value) => Number.isFinite(value) ? value.toLocaleString("ja-JP", { maximumFractionDigits: 2 }) : "未確認";
     $("profileSummary").append(` / 分離後の需要 ${format(cpuSecPerDay)} CPU秒/日・${format(queriesPerDay)} クエリ/日・保存 ${format(storageGB)} GB`);
   }
-  const { candidates, evaluatedScope } = CloudSizing.evaluateCandidates(profile, catalog, opts());
+  const { candidates, evaluatedScope, profileReview } = CloudSizing.evaluateCandidates(profile, catalog, opts());
+  WorkloadProfileEvidence.render($("workload-evidence"), profileReview);
+  const reasons = [...(profileReview?.pending ?? []), ...(profileReview?.conditions ?? [])];
+  $("workload-review").textContent = reasons.join(" ");
+  $("workload-review").hidden = reasons.length === 0;
   $("scopeNote").textContent = `評価範囲: ${evaluatedScope}。全クラウドサービスの最適解ではありません。性能係数が1のSKUは同等性能の仮定です。`;
   const sorted = [...candidates].sort((a, b) => (a.monthlyCost ?? Infinity) - (b.monthlyCost ?? Infinity));
   const presetList = CloudSizing.presets(candidates, [0.5, 0.8, 0.9], { availabilityTarget: +$("availTarget").value || undefined });
   const recommended = presetList[1].candidate;
-  const waiting = profile.estimate_status === "analysis_only" || candidates.some(c => c.fitness === "UNKNOWN");
+  const waiting = profileReview?.pending.length || profile.estimate_status === "analysis_only" || candidates.some(c => c.fitness === "UNKNOWN");
   $("summaryCards").innerHTML = recommended ? `
     <div class="kpi hero"><span class="kpi-label">${recommended.fitness === "CONDITIONAL" ? "条件付き推奨" : "推奨構成"}（充足率80%目標・最小費用）</span><strong>${recommended.provider} ${recommended.service}</strong><span>${recommended.sku} × ${recommended.replicas}${recommended.kind === "k8s" ? "ノード" : ""}</span></div>
     <div class="kpi"><span class="kpi-label">月額見積</span><strong class="money">${yen(recommended.monthlyCost)}</strong><span>年額 ${yen(recommended.yearlyCost)}</span></div>
@@ -79,17 +95,26 @@ function render() {
   const front = CloudSizing.paretoFront(candidates);
   drawScatter(candidates, front, recommended);
   table($("pareto"), ["月額", "需要充足率", "構成"], front.map(c => `<tr><td>${yen(c.monthlyCost)}</td><td>${pct(c.satisfaction.rate)}</td><td>${c.provider} ${c.service} ${c.sku} × ${c.replicas}</td></tr>`));
-  renderMap(profile);
+  renderMap(profile, profileReview);
 }
-function renderMap(profile) {
-  const p = profile || currentProfile(); if (!p || !catalog) return;
-  if (p.estimate_status === "analysis_only") { $("heatmap").textContent = "需要が未確認です。"; return; }
+function renderMap(p, profileReview) {
+  if (profileReview?.pending.length || p.estimate_status === "analysis_only") {
+    $("heatmap").textContent = profileReview?.pending.join(" ") || "需要が未確認です。";
+    return;
+  }
   const map = CloudSizing.heatmap(p, catalog, { ...opts(), provider: $("mapProvider").value || undefined, trialCount: 2000 });
   const cell = (uf, cf) => map.cells.find(c => c.userFactor === uf && c.cpuFactor === cf);
   const cls = f => f.includes("Lambda") ? "fn" : f.includes("Fargate") || f.includes("Container") ? "ct" : f.includes("EC2") || f.includes("Virtual") ? "vm" : f.includes("Beanstalk") || f.includes("App Service") ? "web" : f.includes("EKS") || f.includes("AKS") ? "k8s" : "none";
   $("heatmap").innerHTML = `<table><thead><tr><th>CPU時間倍率 ＼ 利用者倍率</th>${map.userFactors.map(u => `<th>×${u}（${cell(u, map.cpuFactors[0]).users}人）</th>`).join("")}</tr></thead><tbody>${map.cpuFactors.map(cf => `<tr><th>×${cf}</th>${map.userFactors.map(uf => { const c = cell(uf, cf); return `<td class="cell ${cls(c.family)}">${c.family}<br>${c.sku ? `${c.sku} × ${c.replicas}<br>${yen(c.monthlyCost)} / ${pct(c.satisfaction)}` : ""}</td>`; }).join("")}</tr>`).join("")}</tbody></table>`;
 }
-$("file").addEventListener("change", async e => { const f = e.target.files[0]; if (f) { $("profileText").value = await f.text(); render(); } });
+$("file").addEventListener("change", async e => {
+  const file = e.target.files[0];
+  if (!file) return;
+  $("profileText").value = await file.text();
+  profileImported = true;
+  render();
+});
+$("profileText").addEventListener("input", () => { profileImported = true; });
 $("priceFile").addEventListener("change", async e => {
   const file = e.target.files[0]; if (!file) return;
   try {
@@ -104,6 +129,6 @@ $("priceFile").addEventListener("change", async e => {
 });
 $("availTarget").addEventListener("change", render); $("dr").addEventListener("change", render);
 $("run").addEventListener("click", render);
-$("runMap").addEventListener("click", () => renderMap());
-$("mapProvider").addEventListener("change", () => renderMap());
+$("runMap").addEventListener("click", render);
+$("mapProvider").addEventListener("change", render);
 loadDefaults().catch(e => { $("profileSummary").textContent = `初期データ読み込み失敗: ${e.message}（file:// の場合はJSONを貼り付けて再計算してください）`; });

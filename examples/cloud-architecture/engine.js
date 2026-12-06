@@ -1,4 +1,5 @@
 "use strict";
+const workloadEvidence = typeof module === "object" && module.exports ? require("../shared/workload-profile-evidence.js") : globalThis.WorkloadProfileEvidence;
 /* クラウド構成サイジングエンジン（合成データ対応）。ブラウザと Node の両方で動く。
    候補集合は catalog.json の有限集合のみ。大域的最適解は主張しない。 */
 function mulberry32(seed) { let a = (seed >>> 0) || 1; return function () { a |= 0; a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
@@ -13,8 +14,19 @@ function gibToGb(gib) { return gib / GB_IN_GIB; }
 
 /* 試行生成。相関はガウス・コピュラで保持する。profile.trials があれば相関を保ったままそのまま使う。 */
 function generateTrials(profile, n = 10000, seed = 42) {
+  const { db } = profile;
+  const dbDemandUnknown = db?.qpsAtPeak === null || (db?.mode === "unknown" && db.qpsAtPeak === undefined);
+  const peakDbQps = db?.qpsAtPeak ?? 0;
   if (Array.isArray(profile.trials) && profile.trials.length) {
-    return profile.trials.map(t => ({ ...t, memFixedGB: t.memFixedGB ?? (profile.memory?.baseGB ?? 0), memConcurrentGB: t.memConcurrentGB ?? (t.memoryGB ?? 0), dbQps: t.dbQps ?? profile.db?.qpsAtPeak ?? 0, elapsedSec: t.elapsedSec ?? distBase(profile.elapsedSecondsPerRequest ?? 0), cpuSec: t.cpuSec ?? distBase(profile.cpuSecondsPerRequest ?? 0), memPerInvocationGB: t.memPerInvocationGB ?? profile.memory?.perConcurrentGB ?? 0 }));
+    return profile.trials.map(t => ({
+      ...t, memFixedGB: t.memFixedGB ?? profile.memory?.baseGB ?? 0,
+      memConcurrentGB: t.memConcurrentGB ?? t.memoryGB ?? 0,
+      dbQps: dbDemandUnknown ? null : (t.dbQps === undefined ? peakDbQps : t.dbQps),
+      elapsedSec: t.elapsedSec ?? distBase(profile.elapsedSecondsPerRequest ?? 0),
+      cpuSec: t.cpuSec ?? distBase(profile.cpuSecondsPerRequest ?? 0),
+      memPerInvocationGB: t.memPerInvocationGB ?? profile.memory?.perConcurrentGB ?? 0,
+      ...(dbDemandUnknown && t.independent ? { independent: { ...t.independent, dbQps: null } } : {}),
+    }));
   }
   const rng = mulberry32(seed); const gauss = makeGauss(rng);
   const rho = Math.max(-0.95, Math.min(0.95, profile.correlation ?? 0));
@@ -30,7 +42,7 @@ function generateTrials(profile, n = 10000, seed = 42) {
       cpuVcpu: profile.peakRps * cpuSec,
       memFixedGB: (mem.baseGB || 0) + (mem.alreadyIncludesOverhead ? 0 : (mem.overheadGB || 0)),
       memConcurrentGB: concurrency * (mem.perConcurrentGB || 0),
-      dbQps: (profile.db?.qpsAtPeak || 0) * (cpuBase ? cpuSec / cpuBase : 1),
+      dbQps: dbDemandUnknown ? null : peakDbQps * (cpuBase ? cpuSec / cpuBase : 1),
       elapsedSec: elapsed, cpuSec, memPerInvocationGB: mem.perConcurrentGB || 0,
     });
   }
@@ -56,6 +68,7 @@ function pointMemoryGB(profile) {
 
 const SEVERITY = { FIT: 0, CONDITIONAL: 1, UNKNOWN: 2, NOT_FIT: 3 };
 const known = (value) => Number.isFinite(value) && value >= 0;
+const medianDbQps = (trials) => trials.every(({ dbQps }) => known(dbQps)) ? trialMedian(trials, ({ dbQps }) => dbQps) : null;
 const databaseMode = (profile) => profile.db?.mode ?? (profile.db ? (profile.db.engine === "sqlite" ? "embedded" : "managed") : "none");
 
 function databaseFitness(entry, profile, embedded = false) {
@@ -241,13 +254,28 @@ function applyPriceTable(catalog, table) {
 }
 
 function evaluateCandidates(profile, catalog, opts = {}) {
-  if (profile.estimate_status === "analysis_only") {
-    return { candidates: [], trials: 0, requiredVcpu: null, evaluatedScope: "需要が未確認のため構成の評価を保留" };
+  const imported = workloadEvidence && (opts.profileImported || profile.schema_version === workloadEvidence.VERSION || profile.source === "workload-analysis");
+  const profileReview = imported ? workloadEvidence.read(profile) : null;
+  const missingDemand = [];
+  if (profileReview && profile.estimate_status !== "analysis_only" && !(opts.trials?.length || profile.trials?.length)) {
+    const cpu = profile.cpuSecondsPerRequest;
+    if (!(known(cpu) || cpu && [cpu.low, cpu.base, cpu.high].every(known) && cpu.low <= cpu.base && cpu.base <= cpu.high)) {
+      missingDemand.push("CPU処理時間が未確認です。");
+    }
+    if (!known(profile.peakRps)) missingDemand.push("ピーク負荷が未確認です。");
+    if (!known(profile.memory?.baseGB) || !known(profile.memory?.perConcurrentGB)) {
+      profileReview.conditions.push("基礎メモリまたは同時処理あたりのメモリ需要が未確認です。");
+    }
+  }
+  if (opts.profileAdjusted && profileReview) profileReview.conditions.push("入力プロファイルの需要に画面で指定した倍率を適用しています。");
+  if (profile.estimate_status === "analysis_only" || missingDemand.length) {
+    profileReview?.pending.push(...missingDemand);
+    return { candidates: [], trials: 0, requiredVcpu: null, evaluatedScope: "需要が未確認のため構成の評価を保留", profileReview };
   }
   const trials = opts.trials || generateTrials(profile, opts.trialCount || 10000, opts.seed || 42);
   const demand = opts.trials?.length ? { ...profile, trials } : profile;
   if (opts.trials?.length && known(demand.db?.qpsAtPeak)) {
-    demand.db = { ...demand.db, qpsAtPeak: trialMedian(trials, trial => trial.dbQps) };
+    demand.db = { ...demand.db, qpsAtPeak: medianDbQps(trials) };
   }
   const U = opts.targetCpuUtilization ?? 0.7;
   const req = requiredVcpu(demand, { targetCpuUtilization: U, perfFactor: 1 });
@@ -259,6 +287,8 @@ function evaluateCandidates(profile, catalog, opts = {}) {
     if (opts.services && !opts.services.includes(entry.service)) continue; // 使うサービスの切替
     const drLevel = DR_LEVELS[opts.dr] || DR_LEVELS.single;
     const fitness = judgeFitness(entry, profile, opts);
+    if (profileReview?.pending.length && fitness.status !== "NOT_FIT") fitness.status = "UNKNOWN";
+    else if (profileReview?.conditions.length && fitness.status === "FIT") fitness.status = "CONDITIONAL";
     const isFn = entry.kind === "function";
     let repList; let k8s = null;
     if (entry.kind === "k8s") { k8s = k8sNodes(entry, demand, opts); repList = [k8s.nodes, k8s.nodes + 1].filter(r => r <= (entry.maxReplicas || 10) + 5); }
@@ -321,7 +351,8 @@ function evaluateCandidates(profile, catalog, opts = {}) {
       });
     }
   }
-  return { candidates: out, trials: trials.length, requiredVcpu: req, evaluatedScope: `${catalog.entries.filter(e => ["vm", "container", "function", "webapp", "k8s"].includes(e.kind)).length} SKU × レプリカ候補（カタログ有限集合）` };
+  return { candidates: out, trials: trials.length, requiredVcpu: req, profileReview,
+    evaluatedScope: `${catalog.entries.filter(e => ["vm", "container", "function", "webapp", "k8s"].includes(e.kind)).length} SKU × レプリカ候補（カタログ有限集合）` };
 }
 
 function selectable(c) { return ["FIT", "CONDITIONAL"].includes(c.fitness) && !c.incomplete && c.monthlyCost != null && c.satisfaction.rate !== null; }
@@ -346,11 +377,13 @@ function scaleProfile(profile, f = {}, { includeTrials = true } = {}) {
   const user = f.userFactor ?? 1, peak = f.peakFactor ?? 1;
   if (includeTrials && Object.values(f).every(factor => factor == null || factor === 1)) return structuredClone(profile);
   p.users = Math.round((p.users || 0) * user);
-  p.avgRps *= user; p.peakRps *= user * peak; p.monthlyRequests *= user;
+  if (known(p.avgRps)) p.avgRps *= user;
+  if (known(p.peakRps)) p.peakRps *= user * peak;
+  if (known(p.monthlyRequests)) p.monthlyRequests *= user;
   const scaleDist = (d, k) => typeof d === "number" ? d * k : { ...d, low: d.low * k, base: d.base * k, high: d.high * k };
-  if (f.cpuTimeFactor) p.cpuSecondsPerRequest = scaleDist(p.cpuSecondsPerRequest, f.cpuTimeFactor);
-  if (f.elapsedFactor) p.elapsedSecondsPerRequest = scaleDist(p.elapsedSecondsPerRequest, f.elapsedFactor);
-  if (f.memoryFactor && p.memory) p.memory.perConcurrentGB *= f.memoryFactor; // baseGB は不変
+  if (f.cpuTimeFactor && p.cpuSecondsPerRequest != null) p.cpuSecondsPerRequest = scaleDist(p.cpuSecondsPerRequest, f.cpuTimeFactor);
+  if (f.elapsedFactor && p.elapsedSecondsPerRequest != null) p.elapsedSecondsPerRequest = scaleDist(p.elapsedSecondsPerRequest, f.elapsedFactor);
+  if (f.memoryFactor && known(p.memory?.perConcurrentGB)) p.memory.perConcurrentGB *= f.memoryFactor; // baseGB は不変
   if (known(p.db?.qpsAtPeak)) p.db.qpsAtPeak *= user * peak * (f.dbQueryFactor ?? 1);
   if (f.dataFactor) {
     if (known(p.storageGB)) p.storageGB *= f.dataFactor;
@@ -361,7 +394,7 @@ function scaleProfile(profile, f = {}, { includeTrials = true } = {}) {
   if (includeTrials && trials?.length) {
     const scaled = scaleTrials(generateTrials(profile), profile, f);
     p.trials = scaled;
-    if (known(p.db?.qpsAtPeak)) p.db.qpsAtPeak = trialMedian(scaled, t => t.dbQps);
+    if (known(p.db?.qpsAtPeak)) p.db.qpsAtPeak = medianDbQps(scaled);
     if (known(p.monthlyOperations) && scaled.every(t => known(t.operationsPerDay))) {
       p.monthlyOperations = trialMedian(scaled, t => t.operationsPerDay) * (p.simulation?.days_per_month ?? 30);
     }
@@ -379,13 +412,14 @@ function scaleTrials(trials, _profile, f = {}) {
     const fixed = t.independent ?? { cpuVcpu: 0, memConcurrentGB: 0, dbQps: 0, operationsPerDay: 0 };
     const traffic = user * peak;
     const ratio = t.elapsedSec > 0 ? elapsedSec / t.elapsedSec : 1;
+    const dbQps = known(t.dbQps) && known(fixed.dbQps) ? ((t.dbQps - fixed.dbQps) * traffic + fixed.dbQps) * db : null;
     return { ...t, cpuVcpu: ((t.cpuVcpu - fixed.cpuVcpu) * traffic + fixed.cpuVcpu) * cpu,
       cpuSec, elapsedSec, memPerInvocationGB: t.memPerInvocationGB * memory,
       memConcurrentGB: ((t.memConcurrentGB - fixed.memConcurrentGB) * traffic * ratio + fixed.memConcurrentGB) * memory,
-      dbQps: ((t.dbQps - fixed.dbQps) * traffic + fixed.dbQps) * db,
+      dbQps,
       ...(known(t.operationsPerDay) ? { operationsPerDay: (t.operationsPerDay - fixed.operationsPerDay) * user + fixed.operationsPerDay } : {}),
       ...(t.independent ? { independent: { ...fixed, cpuVcpu: fixed.cpuVcpu * cpu, memConcurrentGB: fixed.memConcurrentGB * memory,
-        dbQps: fixed.dbQps * db } } : {}),
+        dbQps: known(fixed.dbQps) ? fixed.dbQps * db : null } } : {}),
     };
   });
 }

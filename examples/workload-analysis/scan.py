@@ -16,6 +16,7 @@ from analysis import analyze_python, complexity, formula, sql_statements
 if __name__ == "__main__":
     sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
 from kakudo.project_files import ScanDeadline, SECRET_NAME, deadline_alarm, directory, inspect_root, read_file
+from zip_project import ZipProjectError, extract_project_zip
 
 
 MAX_SECONDS = 585
@@ -35,9 +36,13 @@ TEST_FILE = re.compile(r"^test_|(?:_test|\.test|\.spec)\.[^.]+$")
 PRIORITY_PATH = re.compile(r"api|route|view|controller|endpoint|model|db|sql|repo|task|worker|batch", re.I)
 
 
+def sensitive_name(name):
+    return SECRET_NAME.search(name) or any(ord(char) < 32 for char in name)
+
+
 def excluded(name, is_dir=False):
     name = name.casefold()
-    return (name.startswith(".") or SECRET_NAME.search(name) or any(ord(char) < 32 for char in name)
+    return (name.startswith(".") or sensitive_name(name)
             or (name in EXCLUDED_DIRS if is_dir else TEST_FILE.search(name)))
 
 
@@ -64,18 +69,44 @@ def inspect_project(path):
     return {**project, "sources": sorted(sources), "default_source": "src" if "src" in sources else "."}
 
 
-def pick_directory():
+def stage_zip(archive, staging, expected_sha256=None):
+    try:
+        with deadline_alarm(25):
+            return extract_project_zip(archive, staging, expected_sha256)
+    except ScanDeadline as error:
+        raise ZipProjectError("ZIPの展開が時間内に完了しませんでした。") from error
+
+
+def inspect_zip(archive, staging):
+    digest, identity = stage_zip(archive, staging)
+    entries = [path for path in staging.iterdir()
+               if path.name not in {"__MACOSX", ".DS_Store"} and not path.name.startswith("._")]
+    roots = ["."]
+    if len(entries) == 1 and entries[0].is_dir():
+        roots.append(entries[0].name)
+    projects = []
+    for root in roots:
+        project = inspect_project(staging / root)
+        projects.append({"root": root, "sources": project["sources"], "default_source": project["default_source"]})
+    return {"name": archive.name, "sha256": digest, "identity": identity, "roots": projects,
+            "default_root": archive.stem if archive.stem in roots else "."}
+
+
+def pick_path(zip_file=False):
     from tkinter import Tk, filedialog
 
     window = Tk()
     window.withdraw()
     try:
+        if zip_file:
+            return filedialog.askopenfilename(parent=window, title="Kakudoで解析するZIPを選択",
+                                              filetypes=[("ZIP", "*.zip")]) or None
         return filedialog.askdirectory(parent=window, mustexist=True, title="Kakudoで解析するプロジェクトを選択") or None
     finally:
         window.destroy()
 
 
-def inventory(root, sources, device, until, files, skipped, directories, progress):
+def inventory(root, sources, device, until, files, skipped, directories, outside, progress):
     whole_project = sources == ["."]
     primary = deque([()] if whole_project else [(source,) for source in sources])
     remaining = deque([] if whole_project else [()])
@@ -86,6 +117,7 @@ def inventory(root, sources, device, until, files, skipped, directories, progres
             with directory(root, parts) as fd, os.scandir(fd) as entries:
                 if os.fstat(fd).st_dev != device:
                     directories["cross_device"] += 1
+                    outside[PurePosixPath(*parts)] = "cross_device"
                     continue
                 for entry in entries:
                     visited += 1
@@ -100,7 +132,11 @@ def inventory(root, sources, device, until, files, skipped, directories, progres
                     elif entry.is_dir(follow_symlinks=False):
                         if excluded(entry.name, True):
                             directories["excluded"] += 1
+                            if not sensitive_name(entry.name):
+                                outside[path] = "excluded"
                         else:
+                            if not parts and not in_scope:
+                                outside[path] = "outside_scope"
                             (primary if in_scope else remaining).append(path.parts)
                     elif excluded(entry.name):
                         skipped["excluded"] += 1
@@ -116,6 +152,7 @@ def inventory(root, sources, device, until, files, skipped, directories, progres
                         progress(phase="inventory", found=len(files), done=0)
         except OSError:
             directories["unreadable"] += 1
+            outside[PurePosixPath(*parts)] = "directory_unreadable"
     return "directory_unreadable" if directories["unreadable"] else None
 
 
@@ -200,6 +237,7 @@ def scan_project(project, source, *, extra_sources=(), max_seconds=MAX_SECONDS, 
     started = time.monotonic()
     files, analyzed = [], []
     skipped, directories = Counter(), Counter()
+    outside = {}
     outcomes = {}
     partial = None
     inventory_incomplete = False
@@ -239,16 +277,28 @@ def scan_project(project, source, *, extra_sources=(), max_seconds=MAX_SECONDS, 
         eligible = len(analyzed) + len(missing)
         sql_sites = {(item["file"], event["line"], event.get("column", 0)) for item in processes for event in item["events"]
                      if event["kind"] in {"read", "write", "other"}}
+        sql_by_directory = Counter(path.parts[0] for path in completed if len(path.parts) > 1 and path.suffix.lower() == ".sql")
+        outside_directories = []
+        for path, reason in sorted(outside.items()):
+            item = {"path": str(path), "reason": reason}
+            if reason == "outside_scope":
+                item["analysed_sql_files"] = sql_by_directory[str(path)]
+            outside_directories.append(item)
+        redacted = directories["excluded"] - sum(reason == "excluded" for reason in outside.values())
+        project_summary = {"name": project["name"], "source": sources[0], "source_directories": sources,
+                           "primary_language": project_languages[0]["name"] if project_languages else None,
+                           "languages": project_languages, "runtime": versions}
+        if "source_snapshot" in project:
+            project_summary["source_snapshot"] = project["source_snapshot"]
         return {
-            "project": {"name": project["name"], "source": sources[0], "source_directories": sources,
-                        "primary_language": project_languages[0]["name"] if project_languages else None,
-                        "languages": project_languages, "runtime": versions},
+            "project": project_summary,
             "api_count": sum(len(item["routes"]) for item in processes), "sql_sites": len(sql_sites),
             "processes": processes, "manifest_evidence": manifest, "unanalysed": missing,
             "coverage": {"status": status or ("incomplete" if missing else "complete"), "inventory_incomplete": inventory_incomplete,
                          "eligible_files": eligible, "analysed_files": len(analyzed), "skipped_files": sum(skipped_files.values()),
                          "source_files": source_count, "analysed_source_files": source_analysed,
-                         "skipped_reasons": dict(skipped_files), "excluded_directories": dict(directories), "bytes_read": scanned_bytes,
+                         "skipped_reasons": dict(skipped_files), "excluded_directories": dict(directories),
+                         "outside_directories": outside_directories, "redacted_directory_count": redacted, "bytes_read": scanned_bytes,
                          "analysed_fraction": len(analyzed) / eligible if eligible else None},
             "scan": {"elapsed_ms": round((time.monotonic() - started) * 1000, 2), "budget_seconds": max_seconds,
                      "engine": "Python AST" + (f" / TypeScript {parser_version} AST" if parser_version else ""),
@@ -273,7 +323,7 @@ def scan_project(project, source, *, extra_sources=(), max_seconds=MAX_SECONDS, 
                 if checkpoint:
                     checkpoint(report("timeout"))
                 partial = inventory(root, sources, info.st_dev, started + min(20, max_seconds * 0.25),
-                                    files, skipped, directories, progress)
+                                    files, skipped, directories, outside, progress)
                 inventory_incomplete = partial is not None
                 files.sort(key=lambda path: (path.name not in MANIFESTS and path.suffix.lower() != ".sql"
                                              and not PRIORITY_PATH.search(str(path)), str(path)))
@@ -342,16 +392,30 @@ def emit(payload):
 def main():
     command = sys.argv[1]
     try:
-        if command == "pick":
-            emit(pick_directory())
+        if command in {"pick", "pick-zip"}:
+            emit(pick_path(zip_file=command == "pick-zip"))
         elif command == "inspect":
             emit(inspect_project(json.load(sys.stdin)))
+        elif command == "inspect-zip":
+            body = json.load(sys.stdin)
+            emit(inspect_zip(Path(body["archive"]), Path(body["staging"])))
         elif command == "scan":
             body = json.load(sys.stdin)
-            result = scan_project(body["project"], body["source"], extra_sources=body.get("extra_sources", []),
+            project = body["project"]
+            if "archive" in body:
+                archive = Path(body["archive"])
+                staging = Path(body["staging"])
+                root = project["root"]  # Selected from the roots validated during import.
+                digest, _ = stage_zip(archive, staging, body["sha256"])
+                project = inspect_project(staging / root)
+                project["name"] = body.get("name") or (archive.stem if root == "." else root)
+                project["source_snapshot"] = {**body.get("snapshot", {"kind": "zip"}), "sha256": digest, "root": root}
+            result = scan_project(project, body["source"], extra_sources=body.get("extra_sources", []),
                                   progress=lambda **values: emit({"progress": values}),
                                   checkpoint=lambda result: emit({"checkpoint": result}))
             emit({"result": result})
+    except ZipProjectError as error:
+        emit({"error": str(error)})
     except Exception:
         # Syntax errors and filesystem failures may contain source text or absolute paths.
         sys.exit(1)

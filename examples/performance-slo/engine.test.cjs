@@ -2,7 +2,7 @@
 
 const assert = require("node:assert/strict");
 const test = require("node:test");
-const { evaluate, readProfile, responseCurve, PROFILE_VERSION, MAX_WORKERS } = require("./engine.js");
+const { evaluate, readProfile, reviewProfile, responseCurve, PROFILE_VERSION, MAX_WORKERS } = require("./engine.js");
 
 const conditions = { arrivalRps: 80, workers: 1, serviceMs: 10, targetMs: 200 };
 
@@ -75,4 +75,106 @@ test("Workload Profile の代表値と範囲を秒からミリ秒へ変換し、
   assert.throws(() => readProfile({ schema_version: PROFILE_VERSION, peakRps: "80" }), /peakRps/);
   assert.throws(() => readProfile({ schema_version: PROFILE_VERSION,
     elapsedSecondsPerRequest: { low: 0, base: 0.02, high: 0.01 } }), /elapsedSecondsPerRequest/);
+});
+
+test("SLO評価は実行されるHTTP処理と解析範囲から保留を判断する", () => {
+  const profile = { schema_version: PROFILE_VERSION, deployment_service: "一覧API", api_count: 2,
+    project: { source: "src" }, scan_coverage: { status: "complete" },
+    simulation: { api_mix: [{ share: 1 }, { share: 0 }], input_basis: { note: "入力100件" } } };
+  const single = reviewProfile(profile);
+  assert.deepEqual(single.directories, ["src"]);
+  assert.deepEqual(single.conditions, []);
+  assert.deepEqual(single.pending, []);
+  const mixed = reviewProfile({ ...profile, simulation: { ...profile.simulation,
+    operations: [{ trigger: "http", frequency: { high: 1 } }] } });
+  assert.match(mixed.pending.join(" "), /複数のHTTP処理.*応答時間分布/);
+  const partial = reviewProfile({ ...profile, scan_coverage: { ...profile.scan_coverage, inventory_incomplete: true } });
+  assert.match(partial.pending.join(" "), /解析が完了していない/);
+  assert.match(reviewProfile({ schema_version: PROFILE_VERSION }).conditions.join(" "), /配置対象のサービス.*ソース解析範囲.*計測条件/);
+});
+
+const histogram = (input_items, ms, count) => ({ input_items, bins: [{ ms, count }], measurements: [{ source: "APM", conditions: "ワーカー1台" }] });
+
+test("API構成比を混ぜたp95が観測件数の偏りを受けず、待ち行列にも反映される", () => {
+  const raw = { schema_version: PROFILE_VERSION, peakRps: 1, elapsedSecondsPerRequest: 0.0518,
+    simulation: { seed: 42, api_mix: [{ id: "fast", process: "handler", label: "単品", share: 0.9 }, { id: "slow", process: "handler", label: "一覧", share: 0.1 }],
+      api_latency: [{ route: "fast", distributions: [histogram(null, 2, 1000)] },
+        { route: "slow", distributions: [histogram(null, 500, 1)] }] } };
+  const parsed = readProfile(raw);
+  const estimate = (arrivalRps, workers, next = parsed) => evaluate({ arrivalRps, workers, serviceMs: next.service.base,
+    targetMs: 200, latencyModel: next.latency.model });
+  assert.deepEqual(reviewProfile(raw, parsed).pending, []);
+  close(parsed.service.base, 51.8);
+  close(estimate(0, 1).p95Ms, 500);
+  close(estimate(0, 1).onTimeRatio, 0.9);
+  assert.equal(estimate(1, 1).status, "unattainable");
+  const loaded = estimate(15, 1);
+  assert.ok(loaded.p95Ms > estimate(15, 2).p95Ms);
+  assert.equal(loaded.p95Ms, estimate(15, 1).p95Ms);
+  assert.equal(estimate(20, 1).status, "saturated");
+  const curve = responseCurve(loaded);
+  assert.ok(curve.every((point, index) => Number.isFinite(point.p95Ms) && (index === 0 || point.p95Ms >= curve[index - 1].p95Ms)));
+
+  const lighter = { ...raw, simulation: { ...raw.simulation, api_mix: [{ id: "fast", share: 0.97 }, { id: "slow", share: 0.03 }] } };
+  close(estimate(0, 1, readProfile(lighter)).p95Ms, 2);
+  const missing = { ...raw, simulation: { ...raw.simulation, api_latency: raw.simulation.api_latency.slice(0, 1) } };
+  assert.equal(readProfile(missing).latency.model, null);
+  assert.match(reviewProfile(missing).pending.join(" "), /一覧の遅延分布が未計測/);
+  const withoutSlow = { ...missing, simulation: { ...missing.simulation, api_mix: [{ id: "fast", share: 1 }, { id: "slow", share: 0 }] } };
+  close(estimate(0, 1, readProfile(withoutSlow)).p95Ms, 2);
+});
+
+test("入力件数に一致する分布を使い、範囲外では既存の件数別時間係数で補正する", () => {
+  const profile = { schema_version: PROFILE_VERSION, peakRps: 1, simulation: {
+    distributions: { input_items: { low: 200, base: 200, high: 200 } },
+    api_mix: [{ id: "list", label: "一覧", share: 1, calibration: { cpu_ms: { base: 22, points: [{}, {}] }, wait_ms: { base: 8 } } }],
+    api_latency: [{ route: "list", distributions: [histogram(20, 4, 10), histogram(80, 10, 10)] }],
+  } };
+  const extrapolated = readProfile(profile);
+  close(extrapolated.service.base, 30);
+  assert.match(reviewProfile(profile, extrapolated).conditions.join(" "), /入力80件.*200件へ外挿/);
+  const at80 = { ...profile, simulation: { ...profile.simulation, distributions: { input_items: { low: 80, base: 80, high: 80 } } } };
+  close(readProfile(at80).service.base, 10);
+  assert.doesNotMatch(reviewProfile(at80).conditions.join(" "), /外挿/);
+  const noCoefficients = { ...profile, simulation: { ...profile.simulation,
+    api_mix: [{ id: "list", label: "一覧", share: 1 }], api_latency: [{ route: "list", distributions: [histogram(20, 4, 10)] }] } };
+  assert.equal(readProfile(noCoefficients).latency.model, null);
+  assert.match(reviewProfile(noCoefficients).pending.join(" "), /入力件数に適用できる遅延分布または時間係数/);
+});
+
+test("件数が計測点の間なら隣接する分布の同じ分位を補間する", () => {
+  const profile = { schema_version: PROFILE_VERSION, peakRps: 0, simulation: {
+    distributions: { input_items: { low: 200, base: 200, high: 200 } },
+    api_mix: [{ id: "list", label: "一覧", share: 1, calibration: { cpu_ms: { base: 77, points: [{}, {}] }, wait_ms: { base: 7 } } }],
+    api_latency: [{ route: "list", distributions: [
+      { ...histogram(250, 4, 18), bins: [{ ms: 60, count: 2 }, { ms: 4, count: 18 }] },
+      histogram(300, 200, 10),
+      { ...histogram(150, 2, 95), bins: [{ ms: 2, count: 95 }, { ms: 20, count: 5 }] },
+    ] }],
+  } };
+  const estimate = (raw, targetMs) => {
+    const parsed = readProfile(raw);
+    return evaluate({ arrivalRps: 0, workers: 1, serviceMs: parsed.service.base, targetMs, latencyModel: parsed.latency.model });
+  };
+  const result = estimate(profile, 32);
+  // The interpolated bins have 90% at 3 ms, 5% at 31 ms, and 5% at 40 ms.
+  close(result.serviceMs, 6.25);
+  close(result.p95Ms, 31);
+  close(result.onTimeRatio, 0.95);
+  close(estimate(profile, 30).onTimeRatio, 0.90);
+  const review = reviewProfile(profile);
+  assert.match(review.conditions.join(" "), /入力150件と250件の計測分布から200件へ補間/);
+  assert.doesNotMatch(review.conditions.join(" "), /外挿/);
+
+  const at175 = { ...profile, simulation: { ...profile.simulation,
+    distributions: { input_items: { low: 175, base: 175, high: 175 } } } };
+  const nearerLower = estimate(at175, 32);
+  close(nearerLower.serviceMs, 4.575);
+  close(nearerLower.p95Ms, 16.5);
+
+  const api = profile.simulation.api_latency[0];
+  const exact = { ...profile, simulation: { ...profile.simulation, api_latency: [{ ...api,
+    distributions: [...api.distributions, histogram(200, 12, 20)] }] } };
+  close(estimate(exact, 32).p95Ms, 12);
+  assert.doesNotMatch(reviewProfile(exact).conditions.join(" "), /補間|外挿/);
 });

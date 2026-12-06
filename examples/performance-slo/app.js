@@ -1,7 +1,7 @@
 (() => {
   "use strict";
 
-  const { PROFILE_VERSION, readProfile, evaluate, responseCurve } = globalThis.PerformanceSlo;
+  const { PROFILE_VERSION, readProfile, reviewProfile, evaluate, responseCurve } = globalThis.PerformanceSlo;
   const $ = (id) => document.getElementById(id);
   const fields = {
     arrivalRps: $("arrival-rps"), workers: $("workers"), serviceMs: $("service-ms"), targetMs: $("target-ms"),
@@ -25,7 +25,7 @@
     if (value !== 0 && (Math.abs(value) < 0.01 || Math.abs(value) >= 1e7)) return value.toExponential(2);
     return numberFormat.format(value);
   };
-  let profile;
+  let profile, profileReview;
   let chartData;
   let importVersion = 0;
 
@@ -65,11 +65,12 @@
     const inputs = Object.fromEntries(Object.entries(fields).map(([key, field]) => [key, field.valueAsNumber]));
     let result;
     try {
-      result = evaluate(inputs);
+      result = evaluate({ ...inputs, latencyModel: profile.latency?.model });
     } catch (error) {
       chartData = null;
       $("result-body").hidden = true;
-      setVerdict("pending", "入力を確認してください", error.message);
+      setVerdict("pending", profileReview ? "判定保留" : "入力を確認してください",
+        [error.message, ...(profileReview?.pending ?? []), ...(profileReview?.conditions ?? [])].join(" "));
       return;
     }
     const [state, title] = verdicts[result.status];
@@ -79,14 +80,22 @@
     } else if (result.status === "unattainable") {
       detail = `待ち時間がない条件でも、p95 は ${format(result.unloadedP95Ms)} ms です。`;
     }
-    setVerdict(state, title, detail);
+    const pending = profileReview?.pending ?? [];
+    const conditions = [...(profileReview?.conditions ?? [])];
+    if (profileReview && (inputs.arrivalRps !== profile.peakRps || inputs.serviceMs !== profile.service?.base)) {
+      conditions.push("ピーク負荷または平均処理時間に画面で指定した値を使っています。");
+    }
+    if (pending.length) setVerdict("pending", "判定保留", [...pending, ...conditions, "待ち行列モデルの参考値を表示しています。"].join(" "));
+    else if (conditions.length) setVerdict("conditional", "条件付きのSLO試算", [...conditions, `モデル上の結果は「${title}」です。`, detail].join(" "));
+    else setVerdict(state, title, detail);
     $("p95").textContent = format(result.p95Ms);
     $("p95-unit").hidden = !Number.isFinite(result.p95Ms);
     $("slo-limit").textContent = format(result.sloLimitRps);
     $("slo-limit-unit").hidden = result.sloLimitRps === null;
     $("utilization").textContent = format(result.utilization * 100);
     $("service-limit").textContent = format(result.serviceLimitMs);
-    $("model-description").textContent = `1つの待ち行列と ${result.workers} 個の同等なワーカーを仮定します。到着はポアソン過程、処理時間は指数分布で、到着順に処理します。`;
+    $("model-description").textContent = `1つの待ち行列と ${result.workers} 個の同等なワーカーを仮定し、ポアソン過程で到着した要求を到着順に処理します。` +
+      (result.latencyModel ? "API別の実測分布を構成比で混ぜて処理時間を割り当て、待ち時間込みの応答時間をシミュレーションします。" : "処理時間は指数分布を仮定します。");
     const p95 = result.p95Ms === null ? "飽和" : `p95 ${format(result.p95Ms)} ms`;
     $("chart-caption").textContent = `想定負荷 ${format(result.arrivalRps)} 件/秒で ${p95}。目標は ${format(result.targetMs)} ms、飽和境界は ${format(result.capacityRps)} 件/秒です。`;
     $("result-body").hidden = false;
@@ -100,12 +109,22 @@
     $("profile-error").hidden = !message;
   }
 
-  function applyProfile(parsed, reference) {
+  function applyProfile(parsed, reference, review = null) {
     profile = parsed;
+    profileReview = review;
+    WorkloadProfileEvidence.render($("workload-evidence"), review);
     $("profile-name").textContent = parsed.name || reference;
     const peak = parsed.peakRps === null ? "ピーク負荷は未確認" : `${format(parsed.peakRps)} 件/秒`;
     const time = parsed.service === null ? "処理時間は未確認" : `平均処理時間 ${format(parsed.service.base)} ms`;
     $("profile-values").textContent = `${peak} ／ ${time}`;
+    const routes = parsed.latency?.model ? parsed.latency.routes : [];
+    $("latency-mix").hidden = !routes.length;
+    $("latency-mix-rows").replaceChildren(...routes.map(({ label, share, samples, interpolated }) => {
+      const item = document.createElement("li");
+      const sampleText = interpolated ? `補間元の計測${format(samples)}回` : `${format(samples)}回計測`;
+      item.textContent = `${label} ${format(share * 100)}%（${sampleText}）`;
+      return item;
+    }));
     fields.arrivalRps.value = parsed.peakRps ?? "";
     fields.serviceMs.value = parsed.service?.base ?? "";
     showProfileError("");
@@ -122,7 +141,11 @@
     try {
       if (file.size > 64 * 1024 * 1024) throw new RangeError("64 MiB 以下の Workload Profile を選んでください。");
       const text = await file.text();
-      if (version === importVersion) applyProfile(readProfile(JSON.parse(text)), file.name);
+      if (version === importVersion) {
+        const raw = JSON.parse(text);
+        const parsed = readProfile(raw);
+        applyProfile(parsed, file.name, reviewProfile(raw, parsed));
+      }
     } catch (error) {
       if (version === importVersion) {
         showProfileError(error instanceof SyntaxError ? "選んだファイルを JSON として読み取れませんでした。" : error.message);

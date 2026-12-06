@@ -9,6 +9,9 @@
   <link rel="stylesheet" href="styles.css">
   <script defer src="../shared/demo-navigation.js"></script>
   <script defer src="../shared/calculation-help.js"></script>
+  <script defer src="../shared/workload-profile-evidence.js"></script>
+  <script defer src="../shared/probability.js"></script>
+  <script defer src="empirical.js"></script>
   <script defer src="engine.js"></script>
   <script defer src="chart.js"></script>
   <script defer src="app.js"></script>
@@ -19,7 +22,7 @@
       <span class="demo-brand">Kakudo</span>
       <calculation-help>
         <template>
-          <p id="help-summary">到着したリクエストが空いたワーカーを待ち、処理を終えるまでの時間を M/M/c 待ち行列モデルで求めます。p95 は、リクエストの95%がこの時間以内に終わると推定する値です。</p>
+          <p id="help-summary">リクエストがワーカーを待ち、処理を終えるまでの時間を見積もります。p95 は、リクエストの95%がこの時間以内に終わると推定する値です。API別の計測分布がある場合は構成比を使い、平均処理時間から試算する場合は M/M/c 待ち行列モデルを使います。</p>
           <h3>SLO 内の負荷上限</h3>
           <p>到着率を上げながら、指定した p95 目標を満たす最大のリクエスト数を求めます。想定負荷を固定して、必要な平均処理時間も逆算します。</p>
           <p><a href="#model">計算の前提を確認</a> · <a href="ledger.yaml">仮定台帳</a> · <a href="README.md">操作と計算式</a></p>
@@ -53,6 +56,8 @@
             <button type="button" class="demo-button" id="load-sample">サンプルに戻す</button>
           </div>
           <p id="profile-error" class="slo-error" role="alert" hidden></p>
+          <div id="workload-evidence" class="workload-evidence" hidden></div>
+          <details id="latency-mix" hidden><summary>p95試算に使ったAPI構成比</summary><ul id="latency-mix-rows"></ul></details>
           <p class="slo-note"><a href="../workload-analysis/index.html">負荷推定で Workload Profile を作る</a></p>
         </div>
 

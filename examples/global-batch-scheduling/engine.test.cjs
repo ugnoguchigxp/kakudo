@@ -432,6 +432,82 @@ test("Workload Profile bindings reuse Service and per-batch estimates without in
   assert.ok(report.workload.resources.api.total > 0);
 });
 
+test("batch placement distinguishes a conditional profile from one without an application target", () => {
+  const { input, job, catalog } = loadFixture();
+  input.jobs = [job("summary")];
+  const workloadProfile = { schema_version: "kakudo.workload-profile.v1", deployment_service: "参照API",
+    project: { source_directories: ["src"] }, scan_coverage: { status: "complete" }, peakRps: 2, users: 20,
+    memory: { baseGB: 1, perConcurrentGB: 0.1 }, cpuSecondsPerRequest: 0.02, elapsedSecondsPerRequest: 0.1,
+    db: { mode: "none", qpsAtPeak: 0 } };
+  const read = { ...input, workloadProfile };
+  const held = evaluate(read, { ...options, catalog }).decision;
+  assert.equal(held.status, "unknown");
+  assert.equal(held.recommendation, null);
+  assert.match(held.reasons.join(" "), /取込先|拠点またはBatchジョブが未指定/);
+
+  const bound = { ...read, workloadBinding: { siteId: "a" } };
+  const conditional = evaluate(bound, { ...options, catalog }).decision;
+  assert.equal(conditional.status, "conditional");
+  assert.ok(conditional.recommendation);
+  assert.equal(conditional.workloadReview.destination, "Service a");
+  assert.match(conditional.workloadReview.conditions.join(" "), /計測条件が記録されていません/);
+
+  const complete = { ...workloadProfile, simulation: { input_basis: { note: "検証環境の平日負荷" } } };
+  assert.equal(evaluate({ ...bound, workloadProfile: complete }, { ...options, catalog }).decision.status, "fit");
+  const partial = { ...complete, scan_coverage: { status: "incomplete" } };
+  assert.equal(evaluate({ ...bound, workloadProfile: partial }, { ...options, catalog }).decision.recommendation, null);
+});
+
+test("Workload Profile import preserves configured DB usage for unknown demand and accepts verified zero", () => {
+  const { input, job } = loadFixture();
+  input.sites[0].service = { offHoursFactor: 1, usage: { queries: 25 } };
+  input.jobs = [job("batch", { usage: { queries: 120 } })];
+  input.resources = [{ id: "queries", kind: "db", mode: "rate", capacity: 100, unit: "queries/s" }];
+  input.workloadBinding = { siteId: "a", dbQueriesResource: "queries", aggregateBatchJobId: "batch" };
+  const scan = { project: { name: "db-fixture", runtime: [], primary_language: null },
+    coverage: { status: "complete", analysed_fraction: 1 }, manifest_evidence: [], processes: [] };
+  const settings = { trials: 3, seed: 42, reference_items: 100, limits: workloadEngine.defaults(),
+    operations: [{ name: "HTTP処理", trigger: "http", frequency: [1, 1, 1] }] };
+
+  for (const database of [{ mode: "auto" }, { mode: "managed", engine: "postgres" }]) {
+    const unknown = JSON.parse(JSON.stringify(workloadEngine.simulate(scan, { ...settings, database })));
+    const mapped = importWorkload(input, unknown);
+    assert.equal(mapped.sites[0].service.usage.queries, 25);
+    assert.equal(mapped.jobs[0].usage.queries, 120);
+    assert.equal(checkInput(mapped).loads.resources.queries.peak, 26);
+    assert.ok(mapped.unknowns.includes("a のDBクエリ需要を確認してください。"));
+    assert.equal(unknown.db.qpsAtPeak, null);
+    assert.equal(unknown.db.queriesPerRequest, null);
+    assert.ok(unknown.trials.every(({ dbQps, independent }) => dbQps === null && independent.dbQps === null));
+
+    const legacy = { ...unknown, db: { ...unknown.db, queriesPerRequest: 0 },
+      trials: unknown.trials.map(trial => ({ ...trial, dbQps: 0, independent: { ...trial.independent, dbQps: 0 } })) };
+    const mappedLegacy = importWorkload(input, legacy);
+    assert.equal(mappedLegacy.sites[0].service.usage.queries, 25);
+    assert.equal(mappedLegacy.jobs[0].usage.queries, 120);
+    assert.deepEqual(cloud.generateTrials(legacy), unknown.trials);
+    const scaled = cloud.scaleProfile(unknown, { userFactor: 2 });
+    assert.equal(scaled.db.qpsAtPeak, null);
+    assert.ok(scaled.trials.every(({ dbQps, independent }) => dbQps === null && independent.dbQps === null));
+  }
+
+  const zero = workloadEngine.simulate(scan, { ...settings, database: { mode: "managed", engine: "postgres" },
+    operations: [{ ...settings.operations[0], calibration: { sql_reads: [0, 0, 0], sql_writes: [0, 0, 0] } }],
+    input_basis: { operations: [{ calibration: { sql_reads: "measured", sql_writes: "measured" } }] } });
+  assert.equal(zero.db.qpsAtPeak, 0);
+  assert.equal(zero.db.queriesPerRequest, 0);
+  assert.ok(zero.trials.every(({ dbQps, independent }) => dbQps === 0 && independent.dbQps === 0));
+  const mapped = importWorkload(input, zero);
+  assert.equal(mapped.sites[0].service.usage.queries, 0);
+  assert.equal(mapped.jobs[0].usage.queries, 0);
+  assert.equal(checkInput(mapped).loads.resources.queries.peak, 0);
+  assert.ok(!mapped.unknowns.includes("a のDBクエリ需要を確認してください。"));
+  const summaryOnly = importWorkload(input, { ...zero, trials: [], db: { mode: "none", qpsAtPeak: 0 } });
+  assert.equal(summaryOnly.sites[0].service.usage.queries, 0);
+  assert.equal(summaryOnly.jobs[0].usage.queries, 0);
+  assert.equal(input.sites[0].service.usage.queries, 25);
+});
+
 test("Workload Analysis per-run estimates reach the scheduler and the existing cloud matcher", () => {
   const { input, job } = loadFixture();
   const scan = { project: { name: "batch-fixture", runtime: [{ name: "Python" }], primary_language: "Python" },

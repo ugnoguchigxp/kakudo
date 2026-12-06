@@ -203,10 +203,19 @@ main.demo-shell details > summary {
 }
 main.demo-shell details > summary:hover { text-decoration: underline; text-underline-offset: .18em; }
 
+.workload-evidence { margin-block: 12px; font-size: .85rem; overflow-wrap: anywhere; }
+.workload-evidence dl { display: grid; gap: 4px 12px; grid-template-columns: auto minmax(0, 1fr); margin: 0; }
+.workload-evidence dt { font-weight: 650; }
+.workload-evidence dd { margin: 0; }
+.workload-evidence ul { margin: 0; padding-inline-start: 1.2em; }
+.workload-evidence details { margin-block-start: 6px; }
+
 @media (max-width: 460px) {
   .demo-header-inner { min-block-size: 60px; }
   .demo-brand { font-size: 1.1rem; }
   .demo-nav > summary { padding-inline: 10px; }
+  .workload-evidence dl { grid-template-columns: minmax(0, 1fr); }
+  .workload-evidence dt:not(:first-child) { margin-block-start: 5px; }
 }
 
 @media (forced-colors: active) {

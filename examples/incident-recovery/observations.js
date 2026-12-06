@@ -4,6 +4,7 @@
   const node = typeof module === "object";
   const { identifier, requireThat } = node ? require("./topology.js") : globalThis.IncidentTopology;
   const { toUtc } = node ? require("../global-batch-scheduling/calendar.js") : globalThis.BatchTime;
+  const { csvRows } = node ? require("../shared/csv.js") : globalThis.KakudoCsv;
   const iso = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})(\.\d{1,3})?(Z|[+-]\d{2}:\d{2})?$/i;
   const severities = ["DEBUG", "INFO", "WARN", "ERROR", "CRITICAL", "UNKNOWN"];
 
@@ -71,51 +72,6 @@
     const base = { eventType, message, reliability: 0.6 };
     if (!header || !iso.test(header[1])) return base;
     return { ...base, occurredAt: header[1], componentId: header[2], severity: header[3] };
-  }
-
-  function csvRows(input) {
-    const rows = [];
-    let fields = [], field = "", quoted = false, closed = false, rowStart = 1, line = 1;
-    function endField() {
-      fields.push(field);
-      field = "";
-      closed = false;
-    }
-    function endRow() {
-      endField();
-      if (fields.some((cell) => cell.trim())) rows.push({ fields, line: rowStart });
-      fields = [];
-    }
-    for (let index = 0; index < input.length; index++) {
-      const char = input[index];
-      if (quoted) {
-        if (char === '"' && input[index + 1] === '"') {
-          field += '"';
-          index++;
-        } else if (char === '"') {
-          quoted = false;
-          closed = true;
-        } else {
-          field += char;
-          if (char === "\n") line++;
-        }
-      } else if (char === ",") {
-        endField();
-      } else if (char === "\n" || char === "\r") {
-        if (char === "\r" && input[index + 1] === "\n") index++;
-        endRow();
-        rowStart = ++line;
-      } else if (char === '"' && !field && !closed) {
-        quoted = true;
-      } else if (char === '"' || closed) {
-        throw new Error("CSV " + line + "行目の引用符を確認してください。");
-      } else {
-        field += char;
-      }
-    }
-    requireThat(!quoted, "CSVの引用符が閉じられていません。");
-    endRow();
-    return rows;
   }
 
   function parseFile(content, filename, receivedAt) {

@@ -69,7 +69,7 @@ body { margin: 0; }
 }
 .slo-verdict strong { font-size: 1rem; }
 .slo-verdict[data-state="within"] { background: var(--demo-highlight); color: #124935; border-color: #c4dfd2; }
-.slo-verdict[data-state="warning"] { background: #fff5e3; color: #6a420f; border-color: #ead7b6; }
+.slo-verdict:is([data-state="warning"], [data-state="conditional"]) { background: #fff5e3; color: #6a420f; border-color: #ead7b6; }
 .slo-metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 12px 0; }
 .slo-metrics > div {
   display: grid;

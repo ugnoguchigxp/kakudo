@@ -242,7 +242,11 @@
     yield { stage: "simulation", completed: 0, total: model.trials };
     const { summaries, samples, coldSamples, detail } = yield* simulate(model, calendar, catalog, outcomes, candidates);
     const compared = candidates.map((candidate) => topology(model, candidate, summaries[candidate.key]));
-    const { recommended, status } = placement.pick(compared.slice(1));
+    const choice = placement.pick(compared.slice(1));
+    const workloadReview = input.workloadProfile ? model.profile.workloadReview : null;
+    const held = workloadReview?.pending.length > 0;
+    const recommended = held ? null : choice.recommended;
+    const status = held ? "unknown" : recommended && workloadReview?.conditions.length ? "conditional" : choice.status;
     const selectedContext = recommended?.id === "onDemand" ? cold : warm;
     const { peaks } = selectedContext.loads;
     const separate = peaks.service.peaks.cpu + peaks.batch.peaks.cpu;
@@ -252,7 +256,7 @@
     const difference = recommended?.monthlyCost != null && before.monthlyCost != null ? before.monthlyCost - recommended.monthlyCost : null;
     const pending = [...new Set([...(recommended?.unknowns ?? model.unknowns),
       ...ledger.entries.filter(({ kind, status }) => kind === "question" && status !== "withdrawn").map(({ statement }) => statement)])];
-    const reasons = recommended ? [
+    const reasons = held ? workloadReview.pending : recommended ? [
       "開始・依存関係・鮮度・完了期限と入力された共有容量を満たしました。",
       "同時充足条件を満たす候補のうち月額が最小です。",
       "ServiceとBatchを共用した場合のピークは " + pooling.sharedPeak.toFixed(2) + " コア相当、個別ピークの合計は " +
@@ -265,6 +269,7 @@
     const decision = {
       schema_version: "kakudo.architecture-decision.v1", status, recommendation: recommended?.id ?? null,
       separation: recommended?.separation ?? null, reasons, compared, difference,
+      ...(workloadReview ? { workloadReview } : {}),
       currency: catalog.currency ?? "USD", pooling, requiredReliability: model.config.targetReliability,
       risks: [{ id: "shared-dependencies", resources: Object.keys(warm.loads.resources),
         statement: "配置を分けた構成でも、同じDB・API・ネットワークを共有する範囲では障害と容量制約が共通です。" },

@@ -1,7 +1,9 @@
 (() => {
   "use strict";
 
-  const PROFILE_VERSION = "kakudo.workload-profile.v1";
+  const evidence = typeof module === "object" && module.exports ? require("../shared/workload-profile-evidence.js") : globalThis.WorkloadProfileEvidence;
+  const empirical = typeof module === "object" && module.exports ? require("./empirical.js") : globalThis.EmpiricalSlo;
+  const PROFILE_VERSION = evidence.VERSION;
   const MAX_WORKERS = 256;
   const TAIL = 0.05;
   const UNLOADED_P95 = -Math.log(TAIL);
@@ -30,8 +32,33 @@
       }
       if (base > 0) service = durations;
     }
+    const latency = empirical.read(profile);
+    if (latency?.model) {
+      const base = latency.model.meanMs;
+      // Keep the profile's scenario width while using the weighted measured mean as its representative value.
+      service = service ? { low: base * (service.low / service.base), base, high: base * (service.high / service.base) } : { low: base, base, high: base };
+    }
     const name = typeof profile.name === "string" ? profile.name.trim().slice(0, 160) : "";
-    return { name, peakRps: peakRps ?? null, service };
+    return { name, peakRps: peakRps ?? null, service, ...(latency ? { latency } : {}) };
+  }
+
+  function reviewProfile(profile, parsed) {
+    const review = evidence.read(profile);
+    const latency = parsed?.latency ?? empirical.read(profile);
+    if (latency) {
+      review.pending.push(...latency.pending);
+      review.conditions.push(...latency.conditions);
+      return review;
+    }
+    const mix = profile.simulation?.api_mix;
+    const routeCount = Array.isArray(mix) && mix.every(route => nonnegative(route?.share)) ?
+      mix.filter(({ share }) => share > 0).length : profile.api_count ?? 0;
+    const operations = profile.simulation?.operations;
+    const httpCount = Array.isArray(operations) ? operations.filter(item => item?.trigger === "http" && item.frequency?.high > 0).length : 0;
+    if (routeCount + httpCount > 1) {
+      review.pending.push("複数のHTTP処理をまとめた平均時間だけではp95を判定できません。処理別の構成比と応答時間分布が必要です。");
+    }
+    return review;
   }
 
   function queueAt(workers, utilization) {
@@ -72,7 +99,7 @@
     return serviceMs * lastPassing(UNLOADED_P95, high, (time) => responseTail(time, queue) > TAIL);
   }
 
-  function evaluate({ arrivalRps, workers, serviceMs, targetMs }) {
+  function evaluate({ arrivalRps, workers, serviceMs, targetMs, latencyModel }) {
     if (!nonnegative(arrivalRps)) throw new RangeError("想定ピーク負荷は0以上の数値を入力してください。");
     if (!Number.isInteger(workers) || workers < 1 || workers > MAX_WORKERS) {
       throw new RangeError(`並列ワーカー数は1〜${MAX_WORKERS}の整数を入力してください。`);
@@ -85,6 +112,7 @@
     if (!positive(capacityRps) || !positive(unloadedP95Ms)) {
       throw new RangeError("平均処理時間を計算可能な範囲で入力してください。");
     }
+    if (latencyModel) return empirical.evaluate({ arrivalRps, workers, serviceMs, targetMs, latencyModel }, capacityRps);
     const utilization = arrivalRps / capacityRps;
     const queue = utilization < 1 ? queueAt(workers, utilization) : null;
     const target = targetMs / serviceMs;
@@ -111,7 +139,9 @@
     };
   }
 
-  function responseCurve({ workers, serviceMs, capacityRps }) {
+  function responseCurve(result) {
+    if (result.latencyModel) return empirical.responseCurve(result);
+    const { workers, serviceMs, capacityRps } = result;
     return Array.from({ length: 101 }, (_, index) => {
       const utilization = index / 100 * 0.9999;
       return {
@@ -121,7 +151,7 @@
     });
   }
 
-  const api = { PROFILE_VERSION, MAX_WORKERS, readProfile, evaluate, responseCurve };
+  const api = { PROFILE_VERSION, MAX_WORKERS, readProfile, reviewProfile, evaluate, responseCurve };
   if (typeof module === "object" && module.exports) module.exports = api;
   else globalThis.PerformanceSlo = api;
 })();

@@ -114,13 +114,19 @@
     $("comparison-basis").textContent = "全拠点・評価期間全体の代表値。" +
       (api.after && trials && apiRisk != null ? " 調整後のAPI上限超過は " + trials + " 試行中 " + Math.round(apiRisk * trials) + " 回。" : "");
     const winner = decision.compared.find(({ key }) => key === decision.recommendation);
-    $("recommendation").textContent = winner?.label ?? (decision.status === "unknown" ? "情報の確認が必要" : "成立する構成なし");
+    const review = decision.workloadReview;
+    const conditional = review?.conditions.length > 0;
+    $("recommendation").textContent = winner ? (conditional ? "条件付き · " : "") + winner.label :
+      decision.status === "unknown" ? (review ? "判定保留" : "情報の確認が必要") : conditional ? "条件付きの試算" : "成立する構成なし";
     $("recommendation-cost").textContent = winner ?
       price(winner.monthlyCost) + " / 月　" + (decision.priceStatuses.includes("synthetic") ? "合成価格" : decision.currency) : "";
     const reason = decision.difference > 0 && winner ?
       "現行＋共用VMの試算から " + price(decision.difference) + " 減 / 月" +
       (decision.limits.baselineFeasible ? "。" : "。現行は制約超過があります。") : decision.reasons[0];
-    $("recommendation-reason").textContent = reason;
+    const unknowns = review && decision.status === "unknown" && !review.pending.length ?
+      [...new Set(decision.compared.filter(candidate => candidate.status === "unknown").flatMap(candidate => candidate.unknowns))].slice(0, 4) : [];
+    $("recommendation-reason").textContent = [...new Set([...(review?.pending ?? []), ...(review?.conditions ?? []), ...unknowns, reason])].join(" ");
+    WorkloadProfileEvidence.render($("workload-evidence"), review, review?.destination);
     items("summary-bar", [
       ["Batch ピークCPU（コア相当）", compareLabel(baseline.peaks.batch.peaks.cpu, workload.assessment.peaks.batch.peaks.cpu)],
       ["Batch 完了期限達成", format(validation.deadlineMet, 0) + " / " + format(validation.target, 0) + " 件"],
@@ -384,6 +390,8 @@
 
   function renderPlacements() {
     const { decision, simulation } = result;
+    const review = decision.workloadReview;
+    const fitLabel = review?.pending.length ? "参考試算" : review?.conditions.length ? "条件付き" : statusText.fit;
     $("placement-note").textContent = (simulation.trialCount ?
       "同時充足率の目標 " + percent(decision.requiredReliability) + "。" : "代表条件で比較。") +
       " Service性能は容量不足時間で評価しています。";
@@ -391,7 +399,7 @@
       const button = element("button", candidate.label);
       button.type = "button";
       button.addEventListener("click", () => placementDetails(candidate.key));
-      return [button, statusText[candidate.status], format(candidate.vcpu, 1), format(candidate.memoryGb, 1), format(candidate.vmCount, 0),
+      return [button, candidate.status === "fit" ? fitLabel : statusText[candidate.status], format(candidate.vcpu, 1), format(candidate.memoryGb, 1), format(candidate.vmCount, 0),
         candidate.paidHours == null ? "—" : format(candidate.paidHours, 1), price(candidate.monthlyCost),
         percent(candidate.simulation?.serviceShortageProbability), percent(candidate.simulation?.deadlineRate ?? candidate.protection.deadlineRate),
         percent(candidate.simulation?.jointSatisfaction)];
@@ -450,6 +458,8 @@
 
   function renderMap() {
     const { cells, axis } = result.map, kinds = BatchPlacement.kinds;
+    const review = result.decision.workloadReview;
+    const basis = review && result.decision.status === "unknown" ? "判定保留中の参考試算。 " : review?.conditions.length ? "条件付きの試算。 " : "";
     const label = (cell) => cell.selected ?? (cell.status === "unknown" ? "情報不足" : "成立なし");
     const rows = axis.map((_, y) => {
       const row = cells.slice(y * axis.length, (y + 1) * axis.length);
@@ -464,7 +474,7 @@
     const grid = table("map-table", ["Batch ＼ Service（コア相当）", ...cells.slice(0, axis.length).map(({ serviceCpu }) => format(serviceCpu))], rows);
     for (const [index, cell] of cells.entries()) grid.tBodies[0].rows[Math.floor(index / axis.length)].cells[index % axis.length + 1].dataset.layout = cell.layout;
     function showCell(cell) {
-      $("map-detail").textContent = "Service " + format(cell.serviceCpu) + "、Batch " + format(cell.batchCpu) + " コア相当。 " +
+      $("map-detail").textContent = basis + "Service " + format(cell.serviceCpu) + "、Batch " + format(cell.batchCpu) + " コア相当。 " +
         (kinds[cell.layout] ? kinds[cell.layout] + "　" + price(cell.monthlyCost) + " / 月" : label(cell));
     }
     showCell(cells.find((cell) => cell.serviceFactor === 1 && cell.batchFactor === 1));

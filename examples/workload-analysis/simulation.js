@@ -79,11 +79,12 @@
   }
 
   function apiRoutes(scan) {
-    const routes = scan.processes.flatMap((process) => process.routes.map((route, index) => ({
-      id: `${process.id}:${index + 1}`, process: process.id, label: `${route.method} ${process.name}`,
-      file: process.file, line: route.line,
-    })));
-    return routes;
+    return scan.processes.flatMap(process => process.routes.map(({ method, line }, index) => {
+      const repeatedMethod = process.routes.some((route, other) => other !== index && route.method === method);
+      const label = `${method} ${process.name}` + (repeatedMethod ? `（${line}行目）` : "");
+      return { id: `${process.id}:${index + 1}`, process: process.id, label, file: process.file, line,
+        csvTarget: `${process.file}#${process.name}@${method}:${line}` };
+    }));
   }
 
   const calibrationFields = {
@@ -91,6 +92,59 @@
     wait_ms: ["処理全体のI/O待ち", "ms"], external_calls: ["外部API", "回/処理"],
     sql_reads: ["SQL読み取り", "回/処理"], sql_writes: ["SQL書き込み", "回/処理"],
   };
+  const inputSizeMetrics = new Set(["cpu_ms", "wait_ms"]);
+  const isInputItemCount = value => Number.isSafeInteger(value) && value >= 0 && value <= 1e9;
+  const basisLabels = { default: "初期値", assumption: "利用者の想定", measured: "実測" };
+
+  function basisKind(value, fallback = "assumption") {
+    return typeof value === "string" && Object.hasOwn(basisLabels, value) ? value : fallback;
+  }
+
+  function inputBasis(input, distributions, mix, operations, database, note) {
+    const kinds = input.input_basis ?? {};
+    const measurements = {};
+    function recordBasis(kind, path, inputItems) {
+      const origin = basisKind(kind);
+      const evidence = kinds.measurements?.[path];
+      if (origin === "measured" && evidence && typeof evidence.csv_file === "string" && Number.isSafeInteger(evidence.csv_line) &&
+          evidence.csv_line > 1 && typeof evidence.source === "string" && typeof evidence.conditions === "string" && typeof evidence.input_unit === "string") {
+        const { label, csv_file, csv_line, source, conditions, input_unit } = evidence;
+        measurements[path] = { csv_file, csv_line, source, conditions, input_unit,
+          ...(inputItems == null ? {} : { input_items: inputItems }),
+          ...(typeof label === "string" && label.trim() ? { label: label.trim() } : {}) };
+      }
+      return origin;
+    }
+    const fieldBasis = (values, sources, path) => Object.fromEntries(Object.entries(values).map(([key, value]) => {
+      const kind = sources?.[key];
+      const field = `${path}.${key}`;
+      if (!value.points) return [key, recordBasis(kind, field)];
+      for (const { input_items: count } of value.points) recordBasis(kind, `${field}.${count}`, count);
+      return [key, basisKind(kind)];
+    }));
+    const api_calibrations = {};
+    for (const { process, calibration } of mix) {
+      if (Object.keys(calibration).length && !Object.hasOwn(api_calibrations, process)) {
+        api_calibrations[process] = fieldBasis(calibration, kinds.api_calibrations?.[process], `api_calibrations.${process}`);
+      }
+    }
+    const basis = {
+      distributions: fieldBasis(distributions, kinds.distributions, "distributions"),
+      reference_items: basisKind(kinds.reference_items),
+      api_weights: Object.fromEntries(mix.map(({ id }) =>
+        [id, basisKind(kinds.api_weights?.[id], input.weights?.[id] == null ? "default" : "assumption")])),
+      api_calibrations,
+      operations: operations.map(({ calibration }, index) => ({
+        frequency: recordBasis(kinds.operations?.[index]?.frequency, `operations.${index}.frequency`),
+        calibration: fieldBasis(calibration, kinds.operations?.[index]?.calibration, `operations.${index}.calibration`),
+      })),
+      database: Object.fromEntries(["iops", "connections"].filter(key => database[key] != null)
+        .map(key => [key, basisKind(kinds.database?.[key])])),
+      ...(note ? { note } : {}),
+    };
+    if (Object.keys(measurements).length) basis.measurements = measurements;
+    return basis;
+  }
 
   function distributionInput(values, label, unit, min = 0, max = 1e9) {
     const [low, base, high] = values ?? [];
@@ -100,9 +154,55 @@
     return { distribution: "triangular", low, base, high, unit };
   }
 
-  function calibration(values = {}, label = "処理") {
+  function timeAtInputSize(points, count) {
+    const index = points.findIndex(point => point.input_items >= count);
+    if (points[index]?.input_items === count) return points[index];
+    const right = index < 0 ? points.length - 1 : Math.max(1, index);
+    const [a, b] = [points[right - 1], points[right]];
+    const fraction = (count - a.input_items) / (b.input_items - a.input_items);
+    const linear = key => a[key] + (b[key] - a[key]) * fraction;
+    const base = Math.max(0, linear("base"));
+    return { low: Math.max(0, Math.min(base, linear("low"))), base, high: Math.max(base, linear("high")) };
+  }
+
+  function calibration(values = {}, label = "処理", inputItems) {
     return Object.fromEntries(Object.entries(calibrationFields).filter(([key]) => values[key] != null)
-      .map(([key, [name, unit]]) => [key, distributionInput(values[key], `${label}の${name}`, unit)]));
+      .map(([key, [name, unit]]) => {
+        const field = `${label}の${name}`;
+        const value = values[key];
+        if (value.points === undefined) return [key, distributionInput(value, field, unit)];
+        if (inputItems == null || !inputSizeMetrics.has(key) || !Array.isArray(value.points) || value.points.length < 2) {
+          throw new RangeError(`${field}の件数別計測には、APIのCPU時間またはI/O待ちと2点以上の計測値が必要です。`);
+        }
+        const points = value.points.map(point => {
+          if (!isInputItemCount(point?.input_items)) throw new RangeError(`${field}の入力件数は0〜10億の整数で指定してください。`);
+          return { input_items: point.input_items, ...distributionInput(point.values, field, unit) };
+        }).sort((a, b) => a.input_items - b.input_items);
+        if (points.some((point, index) => index > 0 && point.input_items === points[index - 1].input_items)) {
+          throw new RangeError(`${field}に重複する入力件数があります。`);
+        }
+        const { low, base, high } = timeAtInputSize(points, inputItems);
+        return [key, { distribution: "triangular", low, base, high, unit, points }];
+      }));
+  }
+
+  function apiLatency(input, mix) {
+    const routes = new Map(mix.map(route => [route.id, route]));
+    return Object.entries(input ?? {}).map(([route, distributions]) => {
+      const api = routes.get(route);
+      if (!api || !Array.isArray(distributions) || !distributions.length) throw new RangeError("API別の遅延分布の対象を確認してください。");
+      const sizes = new Set();
+      for (const histogram of distributions) {
+        const { input_items, bins } = histogram ?? {};
+        if ((input_items !== null && !isInputItemCount(input_items)) || sizes.has(input_items) ||
+            (input_items === null && distributions.length > 1) || !Array.isArray(bins) || !bins.length ||
+            bins.some(bin => !Number.isFinite(bin?.ms) || bin.ms < 0 || bin.ms > 1e9 || !Number.isSafeInteger(bin.count) || bin.count < 1 || bin.count > 1e9)) {
+          throw new RangeError(`${api.label}の遅延分布の入力件数・処理時間・観測回数を確認してください。`);
+        }
+        sizes.add(input_items);
+      }
+      return { route, process: api.process, label: api.label, distributions };
+    });
   }
 
   function parameters(input, scan) {
@@ -114,8 +214,8 @@
     for (const [key, [label, unit]] of Object.entries(ranges)) {
       distributions[key] = distributionInput(limits[key], label, unit, bounds[key], maxima[key]);
     }
-    const mix = apiRoutes(scan).map((route) => ({ ...route, weight: weights?.[route.id] ?? 1,
-      calibration: calibration(input.calibrations?.[route.process], route.label) }));
+    const mix = apiRoutes(scan).map(({ csvTarget, ...route }) => ({ ...route, weight: weights?.[route.id] ?? 1,
+      calibration: calibration(input.calibrations?.[route.process], route.label, Math.round(distributions.input_items.base)) }));
     const total = mix.reduce((sum, route) => sum + route.weight, 0);
     if (mix.some(({ weight }) => !Number.isFinite(weight) || weight < 0 || weight > 1e9)) {
       throw new RangeError("APIの重みは0以上で指定してください。");
@@ -142,9 +242,13 @@
     const database = { mode, engine: mode === "embedded" ? "sqlite" : db.engine ?? null,
       iops: db.iops ?? null, connections: db.connections ?? null,
       complexity: ["observed", "estimated"].includes(db.complexity) ? db.complexity : "unknown" };
+    const note = typeof input.note === "string" ? input.note.trim().slice(0, 1000) : "";
+    const latency = apiLatency(input.api_latency, mix);
     return { trials, seed, reference_items: reference, days_per_month: month, distributions, operations, database,
       api_mix: mix.map((route) => ({ ...route, share: total ? route.weight / total : 0 })),
-      notes: [...assumptions, ...(typeof input.note === "string" && input.note.trim() ? [input.note.trim().slice(0, 1000)] : [])] };
+      ...(latency.length ? { api_latency: latency } : {}),
+      input_basis: inputBasis(input, distributions, mix, operations, database, note),
+      notes: note ? [...assumptions, note] : [...assumptions] };
   }
 
   const database = new Set(["read", "write", "other"]);
@@ -212,7 +316,11 @@
       statements[event.kind] += count;
       addWait(waits, event.parallel, count * (external ? values.external_wait_ms : values.db_wait_ms));
     }
-    const sample = (key, fallback = 0) => calibrated(key) ? triangular(process.values[key], random()) : fallback;
+    const sample = (key, fallback = 0) => {
+      const value = process.values[key];
+      if (value == null) return fallback;
+      return triangular(value.points ? timeAtInputSize(value.points, sizes.n) : value, random());
+    };
     const reads = dbMode === "none" ? 0 : sample("sql_reads", statements.read);
     const writes = dbMode === "none" ? 0 : sample("sql_writes", statements.write);
     const extraDb = !ignored.other && process.unknown ? values.unknown_sql : 0;
@@ -371,6 +479,7 @@
 
   function sizingProfile(scan, model, estimates, trials, sizingInputs, capabilities, unverified, dbMode) {
     const point = (key) => estimates[key]?.p50 ?? null;
+    const qpsAtPeak = point("peak_db_qps");
     const median = (values) => quantile(values.sort((a, b) => a - b), 0.5);
     const seconds = (key) => estimates[key] ? { type: "triangular", low: estimates[key].min / 1000, base: point(key) / 1000,
       high: estimates[key].max / 1000 } : 0;
@@ -388,7 +497,7 @@
       memory: { baseGB: median(trials.map(({ memFixedGB }) => memFixedGB)),
         perConcurrentGB: median(trials.map(({ memPerInvocationGB }) => memPerInvocationGB)), alreadyIncludesOverhead: true },
       db: { mode: dbMode, engine: dbMode === "embedded" ? "sqlite" : model.database.engine,
-        qpsAtPeak: point("peak_db_qps"), queriesPerRequest: point("monthly_requests") > 0 && dbMode !== "unknown" ? median(sizingInputs.requestQueries) : null,
+        qpsAtPeak, queriesPerRequest: point("monthly_requests") > 0 && qpsAtPeak !== null ? median(sizingInputs.requestQueries) : null,
         readRatio: point("db_queries_per_day") ? point("db_reads_per_day") / point("db_queries_per_day") : null,
         dataGB: point("storage_gib") === null ? null : point("storage_gib") * gbPerGib,
         connections: model.database.connections, complexity: model.database.complexity, requiredIops: model.database.iops },
@@ -399,8 +508,24 @@
     };
   }
 
+  function inputSizeCalibrations(mix) {
+    const apis = new Map(mix.map(route => [route.process, route]));
+    return [...apis.values()].flatMap(({ process, label, calibration }) => Object.entries(calibration)
+      .filter(([, value]) => value.points).map(([metric, { points }]) => ({ process, metric,
+        label: `${label}の${calibrationFields[metric][0]}`, method: "piecewise_linear",
+        measured_input_items: { min: points[0].input_items, max: points.at(-1).input_items },
+        evaluated_input_items: null, extrapolated: false,
+      })));
+  }
+
   function simulate(scan, input) {
     const model = parameters(input, scan);
+    const sizeCalibrations = inputSizeCalibrations(model.api_mix);
+    if (sizeCalibrations.length) model.input_size_calibrations = sizeCalibrations;
+    const activeApis = new Set(model.api_mix.filter(({ share }) => share > 0).map(({ process }) => process));
+    const evaluatedCalibrations = sizeCalibrations.filter(({ process }) => activeApis.has(process));
+    const service = typeof input.deployment_service === "string" ? input.deployment_service.trim().slice(0, 160) : "";
+    const deployment = service ? { deployment_service: service } : {};
     const processById = new Map(scan.processes.map((process) => [process.id, process]));
     const routes = mixture(model.api_mix, processById);
     const batches = model.distributions.batch_runs_per_day.high ? scan.processes.filter(({ kind }) => kind === "batch")
@@ -411,7 +536,7 @@
     if (!routes.length && !batches.length && !operations.length) {
       const { coverage, ...evidence } = scan;
       const issue = "需要を試算できる処理がありません。解析範囲や処理イベントの仮定を確認してください。";
-      return { schema_version: "kakudo.workload-profile.v1", ...evidence, name: scan.project.name,
+      return { schema_version: "kakudo.workload-profile.v1", ...evidence, ...deployment, name: scan.project.name,
         source: "workload-analysis", estimate_status: "analysis_only", coverage: coverage.analysed_fraction,
         scan_coverage: coverage, simulation: model, trials: [], requirements: requirements(scan),
         estimates: Object.fromEntries(Object.keys(metrics).map((key) => [key, null])), unknowns: [issue],
@@ -431,9 +556,14 @@
     const results = Object.fromEntries(Object.keys(metrics).map((key) => [key, []]));
     const trials = [];
     const sizingInputs = { requestQueries: [] };
+    const evaluatedItems = { min: Infinity, max: -Infinity };
     for (let index = 0; index < model.trials; index++) {
       const values = Object.fromEntries(sampled.map(([key, range]) => [key, triangular(range, random())]));
       const sizes = { n: Math.round(values.input_items) };
+      if (evaluatedCalibrations.length && values.daily_users > 0 && values.operations_per_user > 0 && values.api_calls_per_operation > 0) {
+        evaluatedItems.min = Math.min(evaluatedItems.min, sizes.n);
+        evaluatedItems.max = Math.max(evaluatedItems.max, sizes.n);
+      }
       axes.forEach((axis, index) => { sizes[axis] = Math.round(index === 0 ? values.secondary_items :
         triangular(model.distributions.secondary_items, random())); });
       const run = trial(values, sizes, model.reference_items, routes, batches, operations, random, dbMode);
@@ -441,8 +571,18 @@
         if (!Number.isFinite(value)) throw new RangeError("推定値が計算範囲を超えました。入力件数と基準件数を確認してください。");
         results[key].push(value);
       }
+      if (dbCountsUnknown) {
+        run.sizing.dbQps = null;
+        run.sizing.independent.dbQps = null;
+      }
       trials.push(run.sizing);
       sizingInputs.requestQueries.push(run.requestQueries);
+    }
+    if (Number.isFinite(evaluatedItems.min)) {
+      for (const series of evaluatedCalibrations) {
+        series.evaluated_input_items = evaluatedItems;
+        series.extrapolated = evaluatedItems.min < series.measured_input_items.min || evaluatedItems.max > series.measured_input_items.max;
+      }
     }
     const estimates = Object.fromEntries(Object.entries(results).map(([key, values]) => [key, distribution(values, metrics[key][1])]));
     if (!routes.length && !operations.some(({ trigger }) => trigger === "http")) {
@@ -478,13 +618,14 @@
         dbQueries: countsKnown ? mean("dbQueries") : null,
         externalCalls: compiled.unknown ? null : mean("externalCalls"), networkGb: compiled.unknown ? null : mean("networkGb") };
     });
-    return { schema_version: "kakudo.workload-profile.v1", ...evidence, scan_coverage: coverage,
+    return { schema_version: "kakudo.workload-profile.v1", ...evidence, ...deployment, scan_coverage: coverage,
       estimate_status: coverage.status !== "complete" ? "partial" : operations.length ? "scenario" : "estimated",
       ...sizingProfile(scan, model, estimates, trials, sizingInputs, capabilities, unverified, dbMode),
       requirements: capabilities, simulation: model, estimates, batchJobs, uncertainties, unverified };
   }
 
-  const api = { ranges, bounds, maxima, calibrationFields, presetKeys: Object.keys(presets.high), defaults, metrics, apiRoutes, simulate };
+  const api = { ranges, bounds, maxima, calibrationFields, basisLabels, presetKeys: Object.keys(presets.high), defaults, metrics, apiRoutes,
+    distributionInput, inputSizeMetrics, isInputItemCount, simulate };
   if (typeof module === "object" && module.exports) module.exports = api;
   else globalThis.WorkloadAnalysis = api;
 })();

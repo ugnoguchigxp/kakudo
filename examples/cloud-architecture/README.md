@@ -13,6 +13,8 @@ Workload Profile を入力に、AWS/Azure の代表 SKU から構成候補を列
 
 ## Workload Profile 入力契約
 
+読み込んだプロファイルの配置対象サービス、ソース解析範囲、計測元・計測条件を結果に表示します。対象や計測条件が未記録のときは条件付きで候補を比較します。解析が未完了の場合や、試行データとCPU処理時間・ピーク負荷の情報が足りない場合は、推奨を保留して理由を表示します。
+
 入力例は [profile.json](profile.json) です。`monthlyRequests` はHTTPリクエスト、`monthlyOperations` はCLIや背景処理を含む処理イベント数です。`db.mode` は外部DB、組み込みDB、DBなし、未確認を区別します。`estimate_status` が `analysis_only` のプロファイルは需要未確認として表示します。部分推定は確認できた負荷を表示し、構成の推奨を保留します。
 
 [データ配置・処理分担最適化](../data-architecture/README.md#cloud-resource-matching-との接続) で保存した JSON も読み込めます。コンポーネントの日次 CPU 需要、クエリ数、保存容量を表示し、ピーク需要やメモリが未確認の間は SKU の推奨を保留します。

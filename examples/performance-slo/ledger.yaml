@@ -15,12 +15,26 @@ entries:
     evidence:
       - document: https://classes.engineering.wustl.edu/cse538-online/images/0/0f/Adan_and_Resing_Queueing_Theory.pdf#page=43
         location: Adan・Resing Queueing Theory 第5章
+  - id: F-003
+    kind: fact
+    author: デモ設計
+    recorded_on: 2026-12-06
+    statement: Workload Profile はAPI別の実測分布、計測条件、リクエスト構成比を記録できる。
+    evidence:
+      - document: ../workload-analysis/README.md
+        location: Workload Profile の simulation.api_latency と simulation.api_mix
   - id: H-001
     kind: hypothesis
     author: デモ設計
     recorded_on: 2026-12-05
-    statement: 到着はポアソン過程、ワーカーの占有時間は指数分布とし、同等なワーカーが共有の待ち行列から到着順に処理する。
+    statement: 平均処理時間を使う試算では、到着はポアソン過程、ワーカーの占有時間は指数分布とし、同等なワーカーが共有の待ち行列から到着順に処理する。
     depends_on: [F-002]
+  - id: H-002
+    kind: hypothesis
+    author: デモ設計
+    recorded_on: 2026-12-06
+    statement: API別の実測分布を構成比で混ぜてワーカーの占有時間を生成し、ポアソン到着と到着順処理を仮定する。計測点の間は隣り合う分布の同じ分位に対応する時間を補間し、範囲外では最も近い計測分布を平均時間に合わせて補正する。
+    depends_on: [F-003]
   - id: E-001
     kind: estimate
     author: デモ設計
@@ -38,9 +52,9 @@ entries:
     recorded_on: 2026-12-05
     statement: 負荷が上がると、CPU の競合、DB の容量、再試行が占有時間を変える場合がある。
     contact: 対象システム担当
-    question: 想定ピークで、入力した平均処理時間を維持できるか。
+    question: 想定ピークで、試算に使った処理時間を維持できるか。
     fallback: 処理時間の幅で目標への影響を比較し、容量を決める際の確認事項に残す。
-    depends_on: [H-001]
+    depends_on: [H-001, H-002]
   - id: H-099
     kind: hypothesis
     author: デモ設計
