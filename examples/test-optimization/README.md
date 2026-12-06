@@ -4,17 +4,15 @@ Kakudo がローカルの Python、JavaScript、TypeScript プロジェクトを
 
 ## 起動と操作
 
-リポジトリのルートで依存関係を導入し、既存のローカルアプリを起動します。ローカル解析には Git と Python 3.11 以上、ブラウザには Node.js 22 以上が必要です。Browse は macOS のフォルダ選択または Linux のグラフィカルセッション上の `tkinter` を使います。
+uv を用意し、リポジトリのルートで起動します。ローカルプロジェクトの解析には Git が必要です。Browse は macOS のフォルダ選択または Linux のグラフィカルセッション上の `tkinter` を使います。
 
 ```sh
-uv sync --locked
-npm ci --ignore-scripts --prefix examples/fermi-estimation
-node examples/fermi-estimation/serve.cjs
+uv run dev
 ```
 
 [テスト集合の最適化](http://127.0.0.1:4178/test-optimization/index.html)を開きます。「5件の重み付き集合被覆」では 185 秒から 20 秒になる例を確認できます。「ローカルプロジェクト」を選んだ場合は Browse で対象を選び、比較基準とモードを設定して「計画を作成」を押します。任意の計測レポートは、選択したフォルダからの相対パスで指定します。初回の計画後、同じフォルダで再度計画するとキャッシュの再利用件数を確認できます。
 
-上の npm コマンドは JavaScript・TypeScript の構文解析に使う Kakudo 側の依存関係を導入します。構文解析が使えない場合も、明示的に検出したランナーについて、テストファイル名から保守的に計画を作ります。インストール済みの Python パッケージから利用する場合は、必要に応じて `KAKUDO_TYPESCRIPT_MODULE` に信頼できる TypeScript コンパイラーの `lib/typescript.js` の絶対パスを指定できます。
+JavaScript・TypeScript の構文解析器は起動時に準備します。構文解析が使えない場合も、明示的に検出したランナーについて、テストファイル名から保守的に計画を作ります。インストール済みの Python パッケージから利用する場合は、必要に応じて `KAKUDO_TYPESCRIPT_MODULE` に信頼できる TypeScript コンパイラーの `lib/typescript.js` の絶対パスを指定できます。
 
 画面または CLI が生成したコマンドは、対象のプロジェクトルートで実行します。計画生成時は、対象のモジュールや設定を実行せず、ソースはローカルで解析します。組合せ生成は設定の候補を出力します。各ケースに期待結果を設定してから既存のテストに適用してください。
 

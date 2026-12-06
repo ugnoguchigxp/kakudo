@@ -4,15 +4,13 @@
 
 ## 起動と操作
 
-Node.js 22以上、Python 3.11以上を使います。macOSではOSのフォルダ選択を、Linuxではグラフィカルセッション上の `tkinter` を使います。リポジトリのルートで既存のローカルアプリを起動します。
+uv を用意し、リポジトリのルートで起動します。Browse は macOS のフォルダ選択または Linux のグラフィカルセッション上の `tkinter` を使います。
 
 ```sh
-node examples/fermi-estimation/serve.cjs
+uv run dev
 ```
 
-PythonはKakudoの `.venv/bin/python` があれば優先し、次に `python3` を探します。別のPythonを使う場合は `KAKUDO_WORKLOAD_PYTHON` に実行ファイルを指定してください。
-
-TypeScript・JavaScriptの解析には、Kakudo側で `npm ci --ignore-scripts --prefix examples/fermi-estimation` を実行してください。TypeScriptの構文解析器はファイルのテキストだけをローカルプロセスで処理します。
+解析には uv が選んだ Python を使います。別の Python を使う場合は `KAKUDO_WORKLOAD_PYTHON` に実行ファイルを指定してください。TypeScript・JavaScript の構文解析器は起動時に準備し、ファイルのテキストだけをローカルプロセスで処理します。
 
 1. [負荷推定画面](http://127.0.0.1:4178/workload-analysis/index.html)で **Browse** を押し、対象のフォルダを選択します。最初はこのディレクトリ内の [sample](sample/) で試せます。
 2. **Scan** を押します。`src/` があれば既定に選ばれます。実行入口やDB操作が別の子ディレクトリにある場合は「解析対象ディレクトリを追加」で選びます。
@@ -22,7 +20,7 @@ TypeScript・JavaScriptの解析には、Kakudo側で `npm ci --ignore-scripts -
 
 スキャンは読み取り専用です。ソースとASTはローカルPythonプロセスのメモリで扱い、ブラウザへは相対ファイル名・行番号と抽出結果を返します。リンク、テスト、依存ディレクトリ、秘密情報を置く名前のファイル、対象外の拡張子を除外します。スキップされたファイル数には列挙できたファイルを数え、走査を省いたディレクトリは別の数で表示します。
 
-任意のAI補足には既存のCodex SDKを使います。ローカルアプリの依存関係の導入とCodexへのログインを済ませ、画面で送信に同意してください。モデルに渡す内容はSQL・反復・並列などの検出種別と箇所数です。返された計測の理由と手順を根拠の位置とともに表示します。
+任意のAI補足には既存のCodex SDKを使います。Codexにログインし、画面で送信に同意してください。モデルに渡す内容はSQL・反復・並列などの検出種別と箇所数です。返された計測の理由と手順を根拠の位置とともに表示します。
 
 ## 解析の範囲
 

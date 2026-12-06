@@ -52,8 +52,10 @@ uv run --locked --extra ranking-eval python examples/semantic-integration/run_si
 
 ### 3. ローカルブラウザデモの表示
 
-`examples/semantic-integration/index.html` を直接開くか、ローカルサーバーを起動します。
+画面で保存済みのシミュレーション結果を確認できます。ローカル版は他のデモと共通のコマンドで起動します。
 
 ```sh
-PYTHONPATH=src .venv/bin/python examples/semantic-integration/server.py --port 8765
+uv run dev
 ```
+
+再最適化と仮想実行の API も同じポートで使えます。`POST /api/reoptimize` と `POST /api/execute` に JSON を送る際は、`Origin` にサーバーと同じオリジン（既定は `http://127.0.0.1:4178`）を指定します。[異種システムIF連携設計のローカル版](http://127.0.0.1:4178/semantic-integration/index.html)

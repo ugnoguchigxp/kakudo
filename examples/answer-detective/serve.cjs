@@ -65,7 +65,8 @@ function searchWithinDeadline(run, requestSignal, timeoutMs) {
 function createApp({
   origin = defaultOrigin,
   model = DEFAULT_MODEL,
-  search = searchKnowledge,
+  loadSdk,
+  search = (query, options) => searchKnowledge(query, { ...options, loadSdk }),
   timeoutMs = SEARCH_TIMEOUT_MS,
   sdk = () => sdkState(require.resolve),
   reportFailure = logModelFailure,

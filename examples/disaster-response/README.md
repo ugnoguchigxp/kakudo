@@ -49,11 +49,10 @@
 
 同時配分は症例ごとの実行可能な工程を列挙し、一人一経路と、時刻ごとの担当者・ベッド・手術室・モニター・血液備蓄を制約にする整数最適化です。同梱の HiGHS WebAssembly をワーカー内で実行し、結果を JavaScript で検査します。最適を確認したときは列挙範囲の最大値、探索上限に達したときは得られた期待値と上限を表示します。全搬入と合成反応を見通した訓練上の比較です。[HiGHS JavaScript版](https://github.com/ERGO-Code/highs-js)
 
-[仮定台帳](ledger.yaml)に既定値と入力範囲があります。「仮定と計算方法」から、設定と症例シードをYAMLで保存できます。既存のフェルミ推定デモを起動すると、[ローカル版](http://127.0.0.1:4178/disaster-response/index.html)で救急ベッド数と搬入前の遅れをAIと確認できます。
+[仮定台帳](ledger.yaml)に既定値と入力範囲があります。「仮定と計算方法」から、設定と症例シードをYAMLで保存できます。Codex にログインし、リポジトリのルートで起動すると、救急ベッド数と搬入前の遅れを AI と確認できます。[救急トリアージのローカル版](http://127.0.0.1:4178/disaster-response/index.html)
 
 ```sh
-npm ci --prefix examples/fermi-estimation
-npm start --prefix examples/fermi-estimation
+uv run dev
 ```
 
 ```sh

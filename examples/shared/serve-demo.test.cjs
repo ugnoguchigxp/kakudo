@@ -64,3 +64,28 @@ test("双方のローカル版でデータ配置の HTML に CSP を適用する
     }
   }
 });
+
+test("共通のローカル版で異種システム連携の再最適化と仮想実行を行える", async () => {
+  const origin = "http://127.0.0.1:4178";
+  const app = fermi();
+  const post = (action, body, from = origin) => app(new Request(`${origin}/api/${action}`, {
+    method: "POST", headers: { origin: from, "content-type": "application/json" }, body: JSON.stringify(body),
+  }));
+
+  assert.equal((await post("reoptimize", {}, "https://example.org")).status, 403);
+  assert.equal((await post("execute", [])).status, 400);
+  assert.equal((await post("reoptimize", { weights: { nonexistent: true } })).status, 400);
+
+  const optimization = await post("reoptimize", { allow_confirmations: false });
+  assert.equal(optimization.status, 200);
+  const optimized = await optimization.json();
+  assert.equal(optimized.status, "PARTIAL");
+  assert.equal(optimized.optimality_proof, "PROVEN_OPTIMAL");
+
+  const execution = await post("execute", { order_no: "ORD-2026-0001" });
+  assert.equal(execution.status, 200);
+  const replay = await execution.json();
+  assert.equal(replay.success, true);
+  assert.equal(replay.outbound_id, "OUT-2026-0001");
+  assert.deepEqual(replay.transformed_payload.lines.map((line) => line.quantity_pcs), [36, 12]);
+});

@@ -8,7 +8,6 @@ const test = require("node:test");
 const { chromium } = require("playwright");
 const { demoGroups, demos } = require("../../examples/shared/demo-navigation.js");
 const { createApp } = require("../../examples/fermi-estimation/serve.cjs");
-const { createApp: createAnswerDetectiveApp } = require("../../examples/answer-detective/serve.cjs");
 
 const origin = "http://127.0.0.1:4178";
 const root = resolve(__dirname, "../../examples");
@@ -751,12 +750,13 @@ async function checkHostedAnswerDetective(browser) {
   };
   let searchCount = 0;
   try {
-    const app = createAnswerDetectiveApp({ origin, sdk: () => "installed", search: async (query) => {
+    const search = async (query) => {
       searchCount += 1;
       requested.resolve(query);
       await releaseSearch.promise;
       return { candidates: [candidate], questions: [], searchCount: 1 };
-    } });
+    };
+    const app = createApp({ origin, sdk: () => "installed", answerDetective: { search } });
     await context.route(`${origin}/**`, async (route) => {
       const request = route.request();
       const response = await app(new Request(request.url(), { method: request.method(), headers: await request.allHeaders(),

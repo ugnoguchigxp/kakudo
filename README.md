@@ -19,7 +19,15 @@ uv run --locked kakudo design examples/order-shipping/comparison.json --compare
 
 ## ブラウザデモ
 
-リポジトリを手元に置き、各デモの `index.html` をブラウザで開きます。ヘッダーの「デモ一覧」から開発スイートと応用デモに移動でき、「計算方法」で前提や計算手順を確認できます。負荷推定、テスト集合の最適化、フェルミ推定、魔法瓶の魔人の Web 検索、救急トリアージの AI 相談にはローカルアプリが必要です。起動方法は表の各手順を参照してください。
+リポジトリのルートで実行します。
+
+```sh
+uv run dev
+```
+
+初回は Node.js、npm など必要な依存関係を自動で取得します。起動後は「デモ一覧」から選びます。ポートの変更は `--port 4180`、停止は `Ctrl+C` です。[ローカル版を開く](http://127.0.0.1:4178/)
+
+各デモの `index.html` もブラウザで直接開けます。負荷推定、テスト集合の最適化、フェルミ推定、魔法瓶の魔人の Web 検索、工数見積と救急トリアージの AI 機能はローカル版を使います。
 
 ### 開発スイート
 
@@ -272,11 +280,10 @@ uv run --locked python examples/mountain-search/sync_ledger.py --check
 
 計画の検査後に、Lunaへ統計の項目名・地域・期間・単位を個別に渡して調べます。条件に合う出典付きの値を試算に反映します。主要な統計が見つからない場合は、その情報を使って別の基礎量から一度組み直します。統計を仮定で補った結果は「暫定試算」と表示します。調査した項目、検索語句、出典、仮定で試算した箇所を画面で確認できます。四則演算と単位の検査で中心値を求め、5,000回のモンテカルロ試算で推定の幅を表示します。仮定を変更して再計算でき、計画、式、調査結果はJSONで保存できます。
 
-Node.js 22 以上と、`gpt-6-luna` を利用できる Codex のログインが必要です。リポジトリのルートで起動します。[Codex SDK](https://learn.chatgpt.com/docs/codex-sdk)
+`gpt-6-luna` を利用できる Codex にログインし、リポジトリのルートで起動します。[Codex SDK](https://learn.chatgpt.com/docs/codex-sdk)
 
 ```sh
-npm ci --prefix examples/fermi-estimation
-npm start --prefix examples/fermi-estimation
+uv run dev
 ```
 
 起動後にブラウザで問いを入力します。[フェルミ推定のローカル版](http://127.0.0.1:4178/)
@@ -295,14 +302,13 @@ npm start --prefix examples/fermi-estimation
 - ローカル版では、手掛かりがそろい、候補や質問の根拠が必要になるとCodex SDKの `gpt-6-luna` が検索します。検索中は吹き出しで待機を案内し、結果が届いてから回答と照合します。候補ごとの一致・矛盾・未確認の件数と、検索に使った回答も確認できます。
 - 候補の重みは、読み込んだ候補の合計を1とした値です。内蔵候補の重みが十分に高まると答え合わせに進みます。矛盾のない候補が1件だけで、その候補が3種類以上の手掛かりすべてに一致する場合は、重みが75%以上で提示します。出典のある手掛かりで検索候補を特定した場合も答え合わせに進みます。「はい」でクリアし、「いいえ」ならその候補を外して推理を続けます。検索で得た候補と出典は、同じブラウザの次のプレイにも使えます。
 
-Web 検索つきで遊ぶ場合は、Node.js 24 以上と `gpt-6-luna` を利用できる Codex のログインを用意し、リポジトリのルートから起動します。[Codex SDK](https://learn.chatgpt.com/docs/codex-sdk)
+Web 検索つきで遊ぶ場合は、`gpt-6-luna` を利用できる Codex にログインし、リポジトリのルートから起動します。[Codex SDK](https://learn.chatgpt.com/docs/codex-sdk)
 
 ```sh
-npm ci --prefix examples/answer-detective
-npm start --prefix examples/answer-detective
+uv run dev
 ```
 
-[ローカルのデモ](http://127.0.0.1:4179/) を開くと自動検索が有効になります。検索を中止した場合は「検索を再開」で続けられます。`npm ci --prefix examples/answer-detective` を済ませていれば、[フェルミ推定側のローカル版](http://127.0.0.1:4178/answer-detective/index.html)でも同じように遊べます。検証は `npm test --prefix examples/answer-detective` で実行できます。
+「デモ一覧」から魔法瓶の魔人を選ぶと自動検索が有効になります。検索を中止した場合は「検索を再開」で続けられます。検証は `npm test --prefix examples/answer-detective` で実行できます。[魔法瓶の魔人のローカル版](http://127.0.0.1:4178/answer-detective/index.html)
 
 `node benchmarks/answer-detective/run.cjs` では、合成候補100件に対し、「わからない」を0〜2件含めた判定を両方の接続モードで再現できます。
 

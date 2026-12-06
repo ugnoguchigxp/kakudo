@@ -19,6 +19,7 @@ dependencies = [
 
 [project.scripts]
 kakudo = "kakudo.__main__:main"
+dev = "kakudo.demo_server:main"
 
 [project.optional-dependencies]
 ranking-eval = ["sentence-transformers>=5,<6"]

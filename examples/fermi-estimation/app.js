@@ -59,7 +59,7 @@
     byId("open-local").hidden = true;
     if (status.sdk === "missing") {
       byId("connection").textContent = "SDK未導入";
-      byId("connection-info").textContent = "ローカルアプリに接続しました。Codex SDKを npm ci で導入してください。";
+      byId("connection-info").textContent = "Codex SDKが見つかりません。ターミナルでアプリを停止し、表示のコマンドで起動してください。";
       setHelp(true);
       return;
     }

@@ -1,42 +1,15 @@
 "use strict";
 
-const { spawn } = require("node:child_process");
 const { randomUUID } = require("node:crypto");
-const { existsSync } = require("node:fs");
 const { join } = require("node:path");
 const { WorkflowError } = require("../fermi-estimation/luna.cjs");
+const { demoPython, runWorker } = require("../shared/python-worker.cjs");
 const { nativePicker } = require("../workload-analysis/routes.cjs");
 
 const worker = join(__dirname, "worker.py");
-const venv = join(__dirname, "..", "..", ".venv", "bin", "python");
 const modes = new Set(["quick", "standard", "optimized", "deep", "full"]);
 const evidenceFields = ["coverage", "junit", "history", "collection", "policy"];
-const MAX_RESPONSE = 96 * 1024 * 1024;
 const json = (value, status = 200) => Response.json(value, { status, headers: { "Cache-Control": "no-store" } });
-
-async function runWorker(python, command, input, signal) {
-  const child = spawn(python, ["-I", "-B", worker, command], { stdio: ["pipe", "pipe", "ignore"], signal });
-  child.on("error", () => {});
-  child.stdin.on("error", () => {});
-  child.stdin.end(JSON.stringify(input));
-  const chunks = [];
-  let size = 0;
-  try {
-    for await (const data of child.stdout) {
-      size += data.length;
-      if (size > MAX_RESPONSE) throw new WorkflowError(413, "結果が画面の上限を超えました。CLIでJSONを出力してください。");
-      chunks.push(data);
-    }
-    const payload = JSON.parse(Buffer.concat(chunks).toString("utf8"));
-    if (payload.error) throw new WorkflowError(422, payload.error);
-    return payload.result;
-  } catch (error) {
-    if (error instanceof WorkflowError) throw error;
-    throw new WorkflowError(signal.aborted ? 504 : 502, "解析を完了できませんでした。KakudoのPython環境を確認してください。");
-  } finally {
-    child.kill();
-  }
-}
 
 function options(body) {
   if (!modes.has(body.mode)) throw new WorkflowError(400, "モードを選択してください。");
@@ -60,7 +33,7 @@ function readEvidence(body) {
 }
 
 function createTestOptimizationRoutes({ origin, readJson, pickDirectory = nativePicker,
-  python = process.env.KAKUDO_TEST_OPTIMIZATION_PYTHON || (existsSync(venv) ? venv : "python3"), cacheDir }) {
+  python = demoPython(process.env.KAKUDO_TEST_OPTIMIZATION_PYTHON), cacheDir }) {
   const projects = new Map();
   let busy = false;
   return async function route(request, path) {
@@ -77,7 +50,7 @@ function createTestOptimizationRoutes({ origin, readJson, pickDirectory = native
         try {
           const directory = await pickDirectory(python, signal(125000));
           if (!directory) return new Response(null, { status: 204 });
-          const project = await runWorker(python, "inspect", directory, signal(5000));
+          const project = await runWorker(python, worker, "inspect", directory, signal(5000));
           const token = randomUUID();
           projects.set(token, project);
           if (projects.size > 24) projects.delete(projects.keys().next().value);
@@ -90,11 +63,11 @@ function createTestOptimizationRoutes({ origin, readJson, pickDirectory = native
       const body = await readJson(request, 128 * 1024);
       if (!body || typeof body !== "object" || Array.isArray(body)) throw new WorkflowError(400, "入力を確認してください。");
       if (path === "/api/test-optimization/cover") {
-        return json(await runWorker(python, "cover", { model: body.model, max_rows: body.max_rows }, signal(30_000)));
+        return json(await runWorker(python, worker, "cover", { model: body.model, max_rows: body.max_rows }, signal(30_000)));
       }
       if (path === "/api/test-optimization/demo") {
         if (typeof body.scenario !== "string" || body.scenario.length > 40) throw new WorkflowError(400, "合成データを選択してください。");
-        return json(await runWorker(python, "demo", { scenario: body.scenario, ...options(body) }, signal(30_000)));
+        return json(await runWorker(python, worker, "demo", { scenario: body.scenario, ...options(body) }, signal(30_000)));
       }
       if (path === "/api/test-optimization/plan") {
         const project = projects.get(body.token);
@@ -106,7 +79,7 @@ function createTestOptimizationRoutes({ origin, readJson, pickDirectory = native
             (body.semantic_query != null && (typeof body.semantic_query !== "string" || body.semantic_query.length > 400))) {
           throw new WorkflowError(400, "基準コミット、推定秒数、意味検索の入力を確認してください。");
         }
-        return json(await runWorker(python, "plan", {
+        return json(await runWorker(python, worker, "plan", {
           project, baseline, fallback, cache_dir: cacheDir, evidence: readEvidence(body),
           semantic_query: body.semantic_query || null, ...options(body),
         }, signal(625_000)));

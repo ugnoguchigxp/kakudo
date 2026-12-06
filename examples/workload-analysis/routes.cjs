@@ -2,16 +2,15 @@
 
 const { execFile, spawn } = require("node:child_process");
 const { randomUUID } = require("node:crypto");
-const { existsSync } = require("node:fs");
 const { join } = require("node:path");
 const { createInterface } = require("node:readline");
 const { Readable } = require("node:stream");
 const { promisify } = require("node:util");
 const { MODEL, WorkflowError, object, runLuna } = require("../fermi-estimation/luna.cjs");
+const { demoPython } = require("../shared/python-worker.cjs");
 
 const execute = promisify(execFile);
 const worker = join(__dirname, "scan.py");
-const venv = join(__dirname, "..", "..", ".venv", "bin", "python");
 const workerArgs = (command) => ["-E", "-s", "-B", worker, command];
 
 const features = new Set(["sql", "sql_loop", "n_plus_one", "sql_plan", "bulk", "external", "memory", "parallel", "unknown"]);
@@ -121,7 +120,7 @@ Keep each field under 150 characters. Never infer absolute time, throughput, ser
 }
 
 function createWorkloadRoutes({ origin, readJson, run = runLuna, pickDirectory = nativePicker,
-  python = process.env.KAKUDO_WORKLOAD_PYTHON || (existsSync(venv) ? venv : "python3"), reviewTimeout = 20000, scanTimeout = 597000 }) {
+  python = demoPython(process.env.KAKUDO_WORKLOAD_PYTHON), reviewTimeout = 20000, scanTimeout = 597000 }) {
   const selections = new Map();
   const json = (value, status = 200) => Response.json(value, { status, headers: { "Cache-Control": "no-store" } });
   return async function workload(request, path) {

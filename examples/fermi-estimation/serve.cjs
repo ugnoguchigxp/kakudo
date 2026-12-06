@@ -2,10 +2,12 @@
 
 const { createServer } = require("node:http");
 const { createHmac, randomBytes, timingSafeEqual } = require("node:crypto");
+const { join } = require("node:path");
 const { Readable } = require("node:stream");
 const { pipeline } = require("node:stream/promises");
 const { createDemoFiles } = require("../shared/serve-demo.cjs");
 const { logModelFailure, sdkState } = require("../shared/codex-status.cjs");
+const { demoPython, runWorker } = require("../shared/python-worker.cjs");
 const { WorkflowError } = require("./luna.cjs");
 const { createPlanner } = require("./planner.cjs");
 const { createResearcher } = require("./research.cjs");
@@ -20,6 +22,8 @@ const { createTestOptimizationRoutes } = require("../test-optimization/routes.cj
 const DEFAULT_ORIGIN = "http://127.0.0.1:4178";
 const HOME = "/fermi-estimation/index.html";
 const INTAKE_PATH = "/api/disaster-response/intake";
+const SEMANTIC_ACTIONS = new Map([["/api/reoptimize", "reoptimize"], ["/api/execute", "execute"]]);
+const SEMANTIC_WORKER = join(__dirname, "../semantic-integration/worker.py");
 
 function json(value, status = 200) {
   return Response.json(value, { status, headers: { "Cache-Control": "no-store" } });
@@ -86,15 +90,19 @@ function createApp({
   workload,
   testOptimization,
   effortInterview,
+  answerDetective,
 } = {}) {
   const planQuestion = createPlanner(run);
   const researchPlan = createResearcher(run);
   const researchComparisons = createComparisonResearcher(run, readComparisonTable);
   const askAboutAssumptions = createIntake(run);
   const interviewEffort = createEffortInterview(run, effortInterview);
-  const handleAnswerDetective = createAnswerDetectiveApp({ origin });
+  const handleAnswerDetective = createAnswerDetectiveApp({
+    origin, sdk, loadSdk: () => import("@openai/codex-sdk"), ...answerDetective,
+  });
   const handleWorkload = createWorkloadRoutes({ origin, readJson, run, ...workload });
   const handleTestOptimization = createTestOptimizationRoutes({ origin, readJson, ...testOptimization });
+  const python = demoPython();
   const reviewKey = randomBytes(32);
   const sign = (purpose, ...values) => createHmac("sha256", reviewKey).update(JSON.stringify([purpose, ...values])).digest();
   const matches = (token, digest) => typeof token === "string" && /^[a-f0-9]{64}$/.test(token)
@@ -108,6 +116,16 @@ function createApp({
       if (url.pathname.startsWith("/api/test-optimization/")) return await handleTestOptimization(request, url.pathname);
       if (url.pathname.startsWith("/answer-detective/") || url.pathname.startsWith("/api/knowledge/")) {
         return await handleAnswerDetective(request);
+      }
+      const semanticAction = SEMANTIC_ACTIONS.get(url.pathname);
+      if (request.method === "POST" && semanticAction) {
+        if (request.headers.get("origin") !== origin) return json({ error: "ローカルのアプリURLから実行してください。" }, 403);
+        const body = await readJson(request, 1_048_576);
+        if (!body || typeof body !== "object" || Array.isArray(body)) {
+          throw new WorkflowError(400, "JSON body must be an object");
+        }
+        const signal = AbortSignal.any([request.signal, AbortSignal.timeout(30_000)]);
+        return json(await runWorker(python, SEMANTIC_WORKER, semanticAction, body, signal));
       }
       if (url.pathname === "/api/status" && request.method === "GET") {
         return json({ connected: true, sdk: sdk(), capabilities: { disasterIntake: true, effortInterview: true, effortInterviewDetails: true } });
@@ -160,9 +178,13 @@ function createApp({
 
 function startServer() {
   const port = Number(process.env.FERMI_PORT ?? new URL(DEFAULT_ORIGIN).port);
-  if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error("FERMI_PORTには1〜65535を指定してください。");
+  if (!Number.isInteger(port) || port < 1 || port > 65535) {
+    process.stderr.write("ポートには 1〜65535 の整数を指定してください。\n");
+    process.exitCode = 1;
+    return;
+  }
   const { origin, host } = new URL(`http://127.0.0.1:${port}`);
-  const handle = createApp({ origin });
+  const handle = createApp({ origin, answerDetective: { model: process.env.KAKUDO_SEARCH_MODEL?.trim() || undefined } });
   const server = createServer(async (incoming, outgoing) => {
     if (incoming.headers.host !== host || !incoming.url?.startsWith("/")) {
       outgoing.writeHead(403).end();
@@ -190,7 +212,12 @@ function startServer() {
       if (!outgoing.destroyed && !outgoing.headersSent) outgoing.writeHead(400).end();
     }
   });
-  server.listen(port, "127.0.0.1", () => process.stdout.write(`Kakudo フェルミ推定 ${origin}${HOME}\n`));
+  server.on("error", (error) => {
+    if (error.code !== "EADDRINUSE") throw error;
+    process.stderr.write(`ポート ${port} は使用中です。--port で空いている番号を指定してください。\n`);
+    process.exitCode = 1;
+  });
+  server.listen(port, "127.0.0.1", () => process.stdout.write(`Kakudo デモ ${origin}/\n`));
 }
 
 if (require.main === module) startServer();

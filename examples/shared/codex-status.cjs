@@ -19,7 +19,7 @@ function modelFailure(error, signal) {
     return { code: "canceled", status: 499, message: "処理を中止しました。" };
   }
   if (error?.code === "ERR_MODULE_NOT_FOUND" || error?.code === "MODULE_NOT_FOUND") {
-    return { code: "sdk_missing", status: 503, message: "Codex SDKが見つかりません。デモのディレクトリで npm ci を実行してください。" };
+    return { code: "sdk_missing", status: 503, message: "Codex SDKが見つかりません。リポジトリのルートで uv run dev を実行して起動してください。" };
   }
   const message = typeof error?.message === "string" ? error.message : "";
   if (error?.status === 401 || /(?:\b401\b|unauthorized|not logged in|authentication required|(?:access|refresh) token.{0,80}(?:expired|refresh))/i.test(message)) {

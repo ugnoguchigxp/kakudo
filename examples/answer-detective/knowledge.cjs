@@ -322,8 +322,8 @@ function readLookup(turn, { themeId, clues, knownNames, rejectedNames, adaptive,
   return { candidates: results, questions: usable, searchCount };
 }
 
-async function createCodex() {
-  const { Codex } = await import("@openai/codex-sdk");
+async function createCodex(loadSdk) {
+  const { Codex } = await loadSdk();
   return new Codex({
     config: {
       model_provider: "openai",
@@ -346,13 +346,13 @@ async function createCodex() {
   });
 }
 
-async function searchKnowledge(request, { model = DEFAULT_MODEL, signal, client } = {}) {
+async function searchKnowledge(request, { model = DEFAULT_MODEL, signal, client, loadSdk = () => import("@openai/codex-sdk") } = {}) {
   const timeout = AbortSignal.timeout(SEARCH_TIMEOUT_MS);
   const turnSignal = signal ? AbortSignal.any([timeout, signal]) : timeout;
   const workingDirectory = await mkdtemp(join(tmpdir(), "kakudo-knowledge-"));
   try {
     const input = { adaptive: false, questions: [], candidateNames: [], rejectedNames: [], knownNames: [], purpose: "search", askedQuestions: [], playerHints: [], ...request };
-    const codex = client ?? await createCodex();
+    const codex = client ?? await createCodex(loadSdk);
     turnSignal.throwIfAborted();
     const thread = codex.startThread({
       model,

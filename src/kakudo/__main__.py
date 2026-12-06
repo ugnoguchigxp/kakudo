@@ -6,6 +6,7 @@ from pathlib import Path
 
 import yaml
 
+from kakudo import demo_server
 from kakudo.ledger import Reassessment, ReassessmentReason, load_ledger
 
 
@@ -67,6 +68,7 @@ def main() -> int:
     design.add_argument("--format", choices=("markdown", "json"), default="markdown", help="Output format")
     design.add_argument("--compare", action="store_true", help="Compare disputed mappings and estimate ranges")
     design.add_argument("--suggest", action="store_true", help="Suggest reference mappings using locally cached ruri models")
+    demo_server.configure(commands.add_parser("serve", help="Start the local browser demos"))
     optimization = commands.add_parser("test-optimization", help="Generate and compare test execution plans")
     from kakudo.test_optimization.cli import configure, run
 
@@ -76,6 +78,9 @@ def main() -> int:
     if args.command is None:
         parser.print_help()
         return 0
+
+    if args.command == "serve":
+        return demo_server.run(args)
 
     try:
         if args.command == "test-optimization":
