@@ -41,6 +41,8 @@ uv run --locked --extra ranking-eval python examples/semantic-integration/run_si
   --ruri-embedding-model cl-nagoya/ruri-v3-30m --local-files-only
 ```
 
+ローカルキャッシュにモデルがない場合は、`--local-files-only` を `--no-local-files-only` に替えて取得できます。
+
 （Ruri スナップショットを再生して高速に実行する場合は `--use-snapshot` を指定します。）
 
 ### 2. 仮定台帳の検証・同期

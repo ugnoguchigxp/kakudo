@@ -178,3 +178,46 @@ test("件数が計測点の間なら隣接する分布の同じ分位を補間�
   close(estimate(exact, 32).p95Ms, 12);
   assert.doesNotMatch(reviewProfile(exact).conditions.join(" "), /補間|外挿/);
 });
+
+test("CSVの到着間隔の並びを再生し、ポアソン到着でも処理時間の標本をそろえる", () => {
+  const profile = { schema_version: PROFILE_VERSION, peakRps: 500, simulation: {
+    seed: 2026, api_mix: [{ id: "list", share: 1 }], api_latency: [{ route: "list", distributions: [histogram(null, 1, 10)] }],
+    arrival_intervals: { intervals_ms: [0, 0, 0, 4, 4, 4], measurements: [{ source: "アクセスログ", conditions: "平日ピーク" }] },
+  } };
+  const parsed = readProfile(profile);
+  const { measuredModel, poissonModel, measuredRps } = parsed.arrivals;
+  assert.equal(measuredRps, 500);
+  assert.equal(measuredModel.durations, poissonModel.durations);
+  assert.deepEqual(Array.from(measuredModel.gaps.slice(-6)), [0, 0, 0, 2, 2, 2]);
+  const predict = (latencyModel, arrivalRps = 500) => evaluate({ arrivalRps, workers: 1, serviceMs: parsed.service.base,
+    targetMs: 3, latencyModel });
+  close(predict(measuredModel).p95Ms, 4);
+  assert.notEqual(predict(poissonModel).p95Ms, predict(measuredModel).p95Ms);
+  const evenSpacing = { ...profile, simulation: { ...profile.simulation,
+    arrival_intervals: { ...profile.simulation.arrival_intervals, intervals_ms: [0, 4, 0, 4, 0, 4] } } };
+  close(predict(readProfile(evenSpacing).arrivals.measuredModel).p95Ms, 2);
+  close(predict(measuredModel, 250).p95Ms, 4);
+  close(predict(measuredModel, 0).p95Ms, 1);
+  assert.equal(predict(measuredModel, 1000).status, "saturated");
+  assert.ok(responseCurve(predict(measuredModel)).every(({ p95Ms }) => Number.isFinite(p95Ms)));
+  assert.ok(reviewProfile(profile, parsed).measurements.some(row => row.label === "到着間隔" && row.conditions === "平日ピーク"));
+});
+
+test("処理時間分布が未指定でも実測到着間隔を使い、無効な到着間隔は理由を表示する", () => {
+  const intervals_ms = Array(12001).fill(1);
+  intervals_ms[12000] = 3;
+  const profile = { schema_version: PROFILE_VERSION, peakRps: 100, elapsedSecondsPerRequest: 0.001,
+    simulation: { arrival_intervals: { intervals_ms } } };
+  const parsed = readProfile(profile);
+  assert.equal(parsed.latency, undefined);
+  const { measuredModel, poissonModel, meanMs } = parsed.arrivals;
+  assert.equal(measuredModel.durations, poissonModel.durations);
+  assert.equal(measuredModel.gaps.length, intervals_ms.length + 2000);
+  close(measuredModel.gaps.at(-1), 3 / meanMs);
+  const result = evaluate({ arrivalRps: 100, workers: 1, serviceMs: parsed.service.base, targetMs: 20, latencyModel: measuredModel });
+  assert.ok(Number.isFinite(result.p95Ms));
+  assert.match(reviewProfile(profile, parsed).conditions.join(" "), /計測元または計測条件が欠けた/);
+  const invalid = { ...profile, simulation: { arrival_intervals: { intervals_ms: [0, 0] } } };
+  assert.equal(readProfile(invalid).arrivals, undefined);
+  assert.match(reviewProfile(invalid).conditions.join(" "), /実測到着間隔を読み取れないため、ポアソン到着/);
+});

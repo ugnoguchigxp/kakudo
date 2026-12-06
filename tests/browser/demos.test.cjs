@@ -2,7 +2,7 @@
 
 const assert = require("node:assert/strict");
 const { execFileSync } = require("node:child_process");
-const { mkdir, mkdtemp, readFile, rename, rm, writeFile } = require("node:fs/promises");
+const { cp, mkdir, mkdtemp, readFile, rename, rm, writeFile } = require("node:fs/promises");
 const { tmpdir } = require("node:os");
 const { join, resolve } = require("node:path");
 const { pathToFileURL } = require("node:url");
@@ -10,7 +10,6 @@ const test = require("node:test");
 const { chromium } = require("playwright");
 const { demoGroups, demos } = require("../../examples/shared/demo-navigation.js");
 const { createApp } = require("../../examples/fermi-estimation/serve.cjs");
-
 const { demoPython } = require("../../examples/shared/python-worker.cjs");
 const { loadFixture: loadBatchFixture } = require("../../examples/global-batch-scheduling/test-fixture.cjs");
 
@@ -108,6 +107,9 @@ async function checkScenario(page, id) {
     await checkDataPlacementInput(page);
   } else if (id === "performance-slo") {
     await checkPerformanceSlo(page);
+  } else if (id === "cloud-architecture") {
+    await checkRecommendationHelp(page);
+    await checkCloudSizing(page);
   } else if (id === "incident-recovery") {
     const status = page.locator("#report-status");
     await status.filter({ hasText: "合成ケースを読み込みました" }).waitFor();
@@ -483,22 +485,58 @@ async function checkCalculationHelp(page) {
     ?.matches('.help-trigger[aria-expanded="false"]'));
 }
 
+async function checkRecommendationHelp(page) {
+  const trigger = page.getByRole("button", { name: "提案アルゴリズム", exact: true });
+  const dialog = page.getByRole("dialog", { name: "提案アルゴリズム", exact: true });
+  const close = dialog.getByRole("button", { name: "閉じる", exact: true });
+  assert.equal(await trigger.innerText(), "?");
+  await trigger.press("Enter");
+  await dialog.waitFor();
+  assert.equal(await trigger.getAttribute("aria-expanded"), "true");
+  assert.deepEqual(await dialog.getByRole("heading", { level: 3 }).allTextContents(),
+    ["構成候補を作る", "需要充足率を求める", "月額費用を積み上げる", "推奨の対象を絞る", "表示中の試算条件"]);
+  assert.deepEqual(await dialog.locator("#recommendation-conditions dd").allTextContents(),
+    ["80%", "70%", "指定なし", "単一AZ", "10,000回"]);
+  assert.equal(await close.evaluate(button => button.getRootNode().activeElement === button), true);
+  await page.keyboard.press("Escape");
+  await dialog.waitFor({ state: "hidden" });
+  await page.waitForFunction(() => document.getElementById("recommendation-help").shadowRoot.activeElement
+    ?.matches('.help-trigger[aria-expanded="false"]'));
+
+  await trigger.click();
+  await close.click();
+  await dialog.waitFor({ state: "hidden" });
+}
+
 async function checkHostedFermi(browser) {
   let service = "missing";
   let failure = { status: 401, text: "login fixture" };
   const diagnostics = [];
+  const releaseActual = Promise.withResolvers();
+  const requests = [];
+  const target = { metric: "年間図書貸出数", geography: "仮想市", period: "2025年", answer_terms: [], geography_aliases: [] };
+  const checkedPlan = { ...plan, target };
   const app = createApp({ sdk: () => service, reportFailure: (...event) => diagnostics.push(event),
     run: async ({ search, outputSchema }) => {
       if (failure) throw Object.assign(new Error(failure.text), { status: failure.status });
-      if (outputSchema.properties.issue) return { finalResponse: JSON.stringify({ issue: null, lookups: [] }), queries: [] };
+      if (outputSchema.properties.issue) return { finalResponse: JSON.stringify({ issue: null, lookups: [], method_checks: [{
+        method_index: 0, factor: "住民数と年間利用頻度", node_ids: ["population", "rate"], explanation: "住民一人あたりの頻度を市内人口に掛ける。",
+      }] }), queries: [] };
+      if (outputSchema.properties.records) {
+        await releaseActual.promise;
+        const record = { ...target, value: 42500, unit: "冊/年", source_title: "実績のテスト用年報",
+          source_url: "https://example.org/report", source_row: "仮想市 2025年 年間図書貸出数 42,500冊" };
+        return { finalResponse: JSON.stringify({ records: [record], note: "" }), queries: ["仮想市 図書館 貸出数 2025 年報"] };
+      }
       if (search) return { finalResponse: JSON.stringify({ observation: null, rejection_reason: "資料がありません。" }), queries: [] };
-      return { finalResponse: JSON.stringify(plan), queries: [] };
+      return { finalResponse: JSON.stringify(checkedPlan), queries: [] };
     } });
   const context = await browser.newContext({ viewport: { width: 390, height: 850 } });
   try {
     await context.route("**/*", async (route) => {
       const request = route.request();
       if (new URL(request.url()).origin !== origin) return route.abort();
+      if (request.method() === "POST") requests.push(new URL(request.url()).pathname);
       const body = request.postDataBuffer();
       const result = await app(new Request(request.url(), { method: request.method(), headers: await request.allHeaders(),
         body: body?.length ? body : undefined }));
@@ -528,6 +566,22 @@ async function checkHostedFermi(browser) {
     await page.locator("#estimate").press("Enter");
     await page.getByRole("heading", { name: "暫定試算" }).waitFor();
     assert.equal(await question.inputValue(), questionText);
+    await page.getByText("確定時の推定", { exact: true }).waitFor();
+    assert.equal(await page.getByText("公表実績", { exact: true }).count(), 0);
+    assert.match(await page.locator("#method-checks").innerText(), /住民数と年間利用頻度/);
+    releaseActual.resolve();
+    await page.getByRole("link", { name: "実績のテスト用年報" }).waitFor();
+    assert.deepEqual(requests.slice(-2), ["/api/estimate", "/api/actual"]);
+    const metrics = page.locator("#actual-metrics");
+    assert.match(await metrics.innerText(), /確定時の推定\s+40,000/);
+    assert.match(await metrics.innerText(), /公表実績\s+42,500/);
+    assert.match(await metrics.innerText(), /推定 − 実績\s+-2,500/);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    await page.locator("#open-assumptions").press("Enter");
+    await page.getByRole("spinbutton", { name: "住民当たりの貸出冊数 中心" }).fill("5");
+    await page.getByRole("button", { name: "再計算", exact: true }).press("Enter");
+    assert.equal(await page.locator("#estimate-value").innerText(), "50,000");
+    assert.match(await metrics.innerText(), /確定時の推定\s+40,000/);
     await page.locator(".demo-nav summary").press("Enter");
     await page.getByRole("link", { name: /山岳捜索/ }).press("Enter");
     await page.getByRole("heading", { level: 1, name: "手がかりで変わる捜索計画" }).waitFor();
@@ -536,6 +590,7 @@ async function checkHostedFermi(browser) {
     if (page) await page.screenshot({ path: join(artifacts, "chromium-fermi-http.png") }).catch(() => {});
     throw error;
   } finally {
+    releaseActual.resolve();
     await context.close();
   }
 }
@@ -594,9 +649,16 @@ async function checkPerformanceSlo(page) {
 
 async function checkHostedWorkload(browser) {
   const id = "workload-analysis";
-  const sample = join(root, id, "sample");
   const context = await browser.newContext({ viewport: { width: 390, height: 850 } });
   const temporary = await mkdtemp(join(tmpdir(), "kakudo-zip-browser-"));
+  const sample = join(temporary, "sample");
+  const outputFolders = [
+    ["dist-web", "build_output", "ビルド成果物"],
+    ["src/verification-reports", "verification_output", "検証成果物"],
+  ];
+  const distribution = { path: "src/public/flatten.min.js", reason: "third_party_minified", distribution: "lodash-es@4.17.21",
+    source: "https://cdn.jsdelivr.net/npm/lodash-es@4.17.21/flatten.min.js" };
+  const distributionLabel = `${distribution.path} · 外部配布の圧縮済みJavaScript · ${distribution.distribution} · ${distribution.source}`;
   const archive = join(temporary, "sample.zip");
   const trashed = join(temporary, "trashed.zip");
   const repository = "https://github.com/example/project";
@@ -616,6 +678,15 @@ async function checkHostedWorkload(browser) {
   let release = Promise.withResolvers();
   let scans = 0;
   try {
+    await cp(join(root, id, "sample"), sample, { recursive: true });
+    for (const [folder] of outputFolders) {
+      await mkdir(join(sample, folder));
+      await writeFile(join(sample, folder, "generated.py"), '@app.get("/generated")\ndef generated(): pass\n');
+    }
+    await mkdir(join(sample, "src/public"), { recursive: true });
+    await writeFile(join(sample, distribution.path), '/*! Minified by jsDelivr using Terser v5.39.0.\n' +
+      ' * Original file: /npm/lodash-es@4.17.21/flatten.js\n * https://www.jsdelivr.com/using-sri-with-dynamic-files\n */\n' +
+      'app.get("/generated", () => 1);');
     execFileSync(demoPython(), ["-m", "zipfile", "-c", archive, sample]);
     await context.route("**/*", async (route) => {
       const request = route.request();
@@ -650,6 +721,12 @@ async function checkHostedWorkload(browser) {
 
     await scan.click();
     await page.getByRole("heading", { name: "スキャン結果" }).waitFor();
+    await page.locator("#scan-outside-title").click();
+    for (const [folder, , label] of outputFolders) {
+      await page.locator("#scan-outside").getByText(`${folder} · ${label}`, { exact: true }).waitFor();
+    }
+    await page.locator("#scan-excluded-files-title").click();
+    await page.locator("#scan-excluded-file-rows").getByText(distributionLabel, { exact: true }).waitFor();
     const items = page.getByRole("row").filter({ hasText: "list_items" });
     assert.match(await items.innerText(), /SQL\s+1 \+ n/);
     assert.match(await items.innerText(), /N\+1候補/);
@@ -671,6 +748,12 @@ async function checkHostedWorkload(browser) {
     assert.match(await page.locator("#estimate-scope").innerText(), /ソース解析範囲 src/);
     assert.match(await page.locator("#estimate-outside").innerText(), /db · ソース解析の選択範囲外 · SQL 1件を参照/);
     assert.match(await page.locator("#estimate-outside").innerText(), /tests · 走査の除外ルール/);
+    for (const [folder, reason, label] of outputFolders) {
+      assert.deepEqual(standard.scan_coverage.outside_directories.find(({ path }) => path === folder), { path: folder, reason });
+      await page.locator("#estimate-outside").getByText(`${folder} · ${label}`, { exact: true }).waitFor();
+    }
+    assert.deepEqual(standard.scan_coverage.excluded_files, [distribution]);
+    await page.locator("#estimate-excluded-file-rows").getByText(distributionLabel, { exact: true }).waitFor();
     const coefficients = page.getByText("CPU・メモリ・DB・通信の仮定と試行設定", { exact: true });
     await coefficients.click();
     const calibrated = page.locator("#cpu_at_reference_ms-1");
@@ -741,6 +824,8 @@ async function checkHostedWorkload(browser) {
     assert.deepEqual(zipped.simulation, high.simulation);
     assert.deepEqual(zipped.estimates, high.estimates);
     assert.deepEqual(zipped.trials, high.trials);
+    assert.deepEqual(zipped.scan_coverage.outside_directories, high.scan_coverage.outside_directories);
+    assert.deepEqual(zipped.scan_coverage.excluded_files, high.scan_coverage.excluded_files);
     await assert.rejects(readFile(archive), { code: "ENOENT" });
     await page.getByText("試算が完了し、ZIPをゴミ箱に移しました。", { exact: true }).waitFor();
     assert.equal(await scan.isDisabled(), true);
@@ -765,6 +850,7 @@ async function checkHostedWorkload(browser) {
     assert.deepEqual(github.trials, zipped.trials);
     assert.equal(github.project.source_snapshot.commit_sha, commit);
     assert.deepEqual(github.scan_coverage.outside_directories, high.scan_coverage.outside_directories);
+    assert.deepEqual(github.scan_coverage.excluded_files, high.scan_coverage.excluded_files);
     await page.getByText("試算が完了し、取得したZIPを削除しました。", { exact: true }).waitFor();
     assert.equal(await scan.isDisabled(), true);
 
@@ -893,6 +979,25 @@ async function checkHostedWorkload(browser) {
     await csvFile.setInputFiles(latencyFile);
     await page.getByText("3項目を反映しました。", { exact: true }).waitFor();
 
+    const arrivalsFile = { name: "arrivals.csv", mimeType: "text/csv", buffer: Buffer.from(
+      "metric,unit,value,source,conditions\n" + [0, 0, 0, 8].map(value => `arrival_interval_ms,ms,${value},ゲートウェイ,平日ピーク`).join("\n")) };
+    const importArrivals = async () => {
+      await csvFile.setInputFiles(arrivalsFile);
+      await page.getByText("1項目を反映しました。", { exact: true }).waitFor();
+    };
+    await importArrivals();
+    await simulate.click();
+    const arrivalProfile = await exportProfile();
+    assert.deepEqual(arrivalProfile.simulation.arrival_intervals, { intervals_ms: [0, 0, 0, 8], measured_rps: 500,
+      measurements: [{ label: "到着間隔", csv_file: "arrivals.csv", csv_line: 2,
+        source: "ゲートウェイ", conditions: "平日ピーク", input_unit: "ms" }] });
+    await page.locator("#estimate-arrival-intervals summary").press("Enter");
+    assert.match(await page.locator("#estimate-arrival-interval-rows").innerText(), /4間隔.*500 件\/秒\s+ゲートウェイ\s+平日ピーク/s);
+    await page.getByRole("button", { name: "到着間隔を解除", exact: true }).click();
+    await simulate.click();
+    assert.equal((await exportProfile()).simulation.arrival_intervals, undefined);
+    await importArrivals();
+
     await calibration.getByLabel("CPU時間（ms）", { exact: true }).fill("50");
     await simulate.click();
     const overwritten = await exportProfile();
@@ -913,10 +1018,19 @@ async function checkHostedWorkload(browser) {
     await page.getByLabel("計測条件・仮定のメモ", { exact: false }).fill("切り替え前の計測条件");
 
     pickedDirectory = join(temporary, "another-project");
-    await mkdir(join(pickedDirectory, "src"), { recursive: true });
-    await writeFile(join(pickedDirectory, "src", "api.py"), '@app.get("/status")\ndef status():\n    return {"ok": True}\n');
+    for (const folder of ["apps/api/src/server", "src"]) await mkdir(join(pickedDirectory, folder), { recursive: true });
+    await writeFile(join(pickedDirectory, "package.json"), JSON.stringify({ workspaces: ["apps/*"],
+      scripts: { start: "npm run start:api", "start:api": "npm run start --workspace=@fixture/api" } }));
+    await writeFile(join(pickedDirectory, "apps/api/package.json"), JSON.stringify({ name: "@fixture/api", type: "module",
+      scripts: { start: "node dist/index.cjs", build: "tsup src/server/index.ts --out-dir dist --format cjs" } }));
+    await writeFile(join(pickedDirectory, "apps/api/src/server/index.ts"), 'app.get("/status", () => ({ ok: true }));');
+    await writeFile(join(pickedDirectory, "apps/api/src/embed.tsx"), 'import { createRoot } from "react-dom/client";' +
+      'createRoot(document.getElementById("app")).render(<main />);');
+    await writeFile(join(pickedDirectory, "src", "browser.min.js"), 'app.get("/client-route", () => 0);');
     await page.getByRole("button", { name: "Browse", exact: true }).click();
     await page.getByText("another-project", { exact: true }).waitFor();
+    assert.equal(await scope.inputValue(), "apps/api/src");
+    await page.locator("#server-entry").filter({ hasText: "apps/api/src/server/index.ts" }).waitFor();
     await scan.click();
     await page.getByRole("heading", { name: "スキャン結果" }).waitFor();
     assert.equal(await page.locator("#daily_users-1").inputValue(), "10000");
@@ -928,6 +1042,16 @@ async function checkHostedWorkload(browser) {
     await simulate.click();
     const switched = await exportProfile();
     assert.equal(switched.project.name, "another-project");
+    assert.deepEqual(switched.project.source_directories, ["apps/api/src"]);
+    assert.equal(switched.project.server_entry, "apps/api/src/server/index.ts");
+    assert.equal(switched.api_count, 1);
+    assert.equal(switched.coverage, 1);
+    assert.equal(switched.scan_coverage.source_files, 1);
+    assert.deepEqual(switched.scan_coverage.outside_directories, [{ path: "src", reason: "outside_scope", analysed_sql_files: 0 }]);
+    assert.deepEqual(switched.scan_coverage.excluded_files, [
+      { path: "apps/api/src/embed.tsx", reason: "browser_runtime", evidence: "react-dom/client のDOMマウント" },
+    ]);
+    await page.locator("#estimate-excluded-file-rows").getByText("apps/api/src/embed.tsx · ブラウザ実行用 · react-dom/client のDOMマウント", { exact: true }).waitFor();
     assert.equal(switched.deployment_service, undefined);
     assert.equal(switched.simulation.distributions.daily_users.base, 10000);
     assert.equal(switched.simulation.input_basis.distributions.daily_users, "default");
@@ -937,6 +1061,7 @@ async function checkHostedWorkload(browser) {
     assert.equal(switched.simulation.input_basis.measurements, undefined);
     assert.equal(switched.simulation.input_size_calibrations, undefined);
     assert.equal(switched.simulation.api_latency, undefined);
+    assert.equal(switched.simulation.arrival_intervals, undefined);
     assert.equal(switched.simulation.input_basis.note, undefined);
     assert.equal(switched.simulation.database.complexity, "unknown");
 
@@ -949,6 +1074,12 @@ async function checkHostedWorkload(browser) {
     assert.equal(Number(await page.locator("#arrival-rps").inputValue()), measuredProfile.peakRps);
     assert.equal(Number(await page.locator("#service-ms").inputValue()), measuredProfile.elapsedSecondsPerRequest.base * 1000);
     assert.match(await page.locator("#workload-evidence").innerText(), /配置対象のサービス\s+一覧API.*ソース解析範囲\s+src.*list_items.*CPU時間.*プロファイラ.*入力100件/s);
+    await page.locator("#workload-evidence summary").filter({ hasText: "対象外のディレクトリ" }).click();
+    for (const [folder, , label] of outputFolders) {
+      await page.locator("#workload-evidence").getByText(`${folder} · ${label}`, { exact: true }).waitFor();
+    }
+    await page.locator("#workload-evidence summary").filter({ hasText: "対象外のファイル" }).click();
+    await page.locator("#workload-evidence").getByText(distributionLabel, { exact: true }).waitFor();
     await page.getByRole("img", { name: "負荷と p95 応答時間" }).waitFor();
     await page.locator("#profile-file").setInputFiles(workloadFile(extrapolated));
     await page.locator("#workload-evidence").getByText(/入力件数 200件 · 外挿あり/).first().waitFor();
@@ -971,21 +1102,26 @@ async function checkHostedWorkload(browser) {
     await page.locator("#verdict-title").filter({ hasText: /^判定保留$/ }).waitFor();
     assert.match(await page.locator("#verdict-detail").innerText(), /list_itemsの遅延分布が未計測/);
 
+    await page.locator("#profile-file").setInputFiles(workloadFile(arrivalProfile));
+    await page.locator("#arrival-summary").filter({ hasText: "4間隔 · 計測時の到着率 500 件/秒" }).waitFor();
+    const mode = page.getByLabel("到着間隔のモデル", { exact: true });
+    assert.equal(await mode.inputValue(), "measured");
+    const measuredP95 = await page.locator("#p95").innerText();
+    assert.match(await page.locator("#model-description").innerText(), /実測の到着間隔を記録順に再生/);
+    assert.match(await page.locator("#workload-evidence").innerText(), /到着間隔 · ゲートウェイ · 平日ピーク/);
+    await mode.selectOption("poisson");
+    assert.notEqual(await page.locator("#p95").innerText(), measuredP95);
+    assert.match(await page.locator("#model-description").innerText(), /ポアソン過程/);
+    await mode.selectOption("measured");
+    assert.equal(await page.locator("#p95").innerText(), measuredP95);
+
     await page.goto(`${origin}/cloud-architecture/index.html`);
+    await page.getByRole("tab", { name: "JSON / YAML を読み込む" }).click();
     await page.locator("#file").setInputFiles(profileFile);
+    await page.locator(".profile-details summary").press("Enter");
     await page.locator("#profileSummary").filter({ hasText: `${measuredProfile.name} / 利用者` }).waitFor();
     assert.match(await page.locator("#profileSummary").innerText(), /workload-analysis/);
     assert.match(await page.locator("#workload-evidence").innerText(), /配置対象のサービス\s+一覧API.*ソース解析範囲\s+src.*プロファイラ.*入力100件/s);
-
-    const conditional = { ...workloadExample, simulation: { ...workloadExample.simulation, input_basis: {} } };
-    await page.locator("#file").setInputFiles(workloadFile(conditional));
-    await page.locator("#workload-review").filter({ hasText: /計測条件が記録されていません/ }).waitFor();
-    await page.locator("#summaryCards").getByText(/条件付き推奨/).waitFor();
-
-    await page.locator("#file").setInputFiles(workloadFile({ ...workloadExample, cpuSecondsPerRequest: null }));
-    await page.locator("#workload-review").filter({ hasText: /CPU処理時間が未確認/ }).waitFor();
-    await page.locator("#summaryCards").getByText("判定保留", { exact: true }).waitFor();
-    assert.equal(await page.locator("#candidates .best").count(), 0);
     assert.deepEqual(pageErrors, []);
   } catch (error) {
     const page = context.pages()[0];
@@ -996,6 +1132,141 @@ async function checkHostedWorkload(browser) {
     await context.close();
     await rm(temporary, { recursive: true, force: true });
   }
+}
+
+async function checkCloudSizing(page) {
+  const summary = page.locator("#summaryCards");
+  const manual = page.getByRole("tab", { name: "画面で入力" });
+  const imported = page.getByRole("tab", { name: "JSON / YAML を読み込む" });
+  const run = page.getByRole("button", { name: "試算する", exact: true });
+  const reset = page.getByRole("button", { name: "入力例に戻す" });
+  const monthly = page.getByLabel("月間リクエスト（万件）");
+  const dr = page.getByLabel("災害対策（DR）");
+  const ingress = page.getByLabel("HTTP公開経路");
+  const provider = page.getByLabel("比較対象");
+  const profileFile = page.locator("#file");
+  const metrics = () => summary.locator(".result-metrics dd").allTextContents();
+  assert.equal(await manual.getAttribute("aria-selected"), "true");
+  assert.deepEqual(await page.locator("#users, #peakRps, #monthlyRequests, #cpu-low, #cpu-base, #cpu-high").evaluateAll(fields => fields.map(field => field.value)),
+    ["100", "2", "10", "0.05", "0.2", "1"]);
+  assert.equal(await page.getByLabel("ランタイム").inputValue(), "bun");
+  assert.equal(await page.getByLabel("DB構成").inputValue(), "sqlite");
+  assert.equal(await dr.inputValue(), "single");
+  assert.match(await summary.innerText(), /t4g\.small.*EBS gp3 20 GiB/);
+  assert.deepEqual(await metrics(), ["$16.69", "100.0%"]);
+  assert.equal(await page.evaluate(() => performance.getEntriesByType("resource").some(({ name }) => /\/profile\.(json|ya?ml)$/.test(name))), false);
+
+  await page.locator(".compare-controls summary").press("Enter");
+  await ingress.selectOption("api-gateway");
+  await monthly.fill("20");
+  assert.match(await page.locator("#result-status").innerText(), /前回の試算結果/);
+  assert.deepEqual(await metrics(), ["$16.69", "100.0%"]);
+  await run.press("Enter");
+  assert.deepEqual(await metrics(), ["$17.39", "100.0%"]);
+  await reset.press("Enter");
+  assert.equal(await monthly.inputValue(), "10");
+  assert.deepEqual(await metrics(), ["$17.04", "100.0%"]);
+
+  await page.locator("#cpu-high").fill("0.01");
+  await run.press("Enter");
+  await page.getByRole("alert").filter({ hasText: "CPU処理時間は下限、代表値、上限" }).waitFor();
+  assert.deepEqual(await metrics(), ["$17.04", "100.0%"]);
+  await reset.press("Enter");
+  await ingress.selectOption("auto");
+
+  await manual.press("ArrowRight");
+  assert.equal(await imported.getAttribute("aria-selected"), "true");
+  assert.equal(await monthly.isVisible(), false);
+  await profileFile.setInputFiles(join(root, "cloud-architecture", "profile.json"));
+  await page.locator(".profile-details summary").press("Enter");
+  await page.locator("#profileSummary").filter({ hasText: "小規模Web API（Bun＋SQLite）" }).waitFor();
+  assert.deepEqual(await metrics(), ["$16.69", "100.0%"]);
+
+  const yaml = "name: YAMLの確認用\nruntime: node\nusers: 100\npeakRps: 10\nmonthlyRequests: 1000000\ncpuSecondsPerRequest:\n  low: 0.02\n  base: 0.05\n  high: 0.12";
+  await profileFile.setInputFiles({ name: "profile.yaml", mimeType: "application/yaml", buffer: Buffer.from(yaml) });
+  await page.locator("#profileSummary").filter({ hasText: "YAMLの確認用" }).waitFor();
+  assert.deepEqual(await metrics(), ["$26.14", "85.4%"]);
+  await imported.press("ArrowLeft");
+  await run.press("Enter");
+  assert.deepEqual(await metrics(), ["$16.69", "100.0%"]);
+
+  await dr.selectOption("multiaz");
+  await run.press("Enter");
+  await summary.getByText("マルチAZの推奨は保留", { exact: true }).waitFor();
+  await page.getByRole("button", { name: "提案アルゴリズム", exact: true }).press("Enter");
+  const algorithm = page.getByRole("dialog", { name: "提案アルゴリズム", exact: true });
+  assert.equal(await algorithm.locator("#recommendation-dr").innerText(), "マルチAZ");
+  await page.keyboard.press("Escape");
+  await algorithm.waitFor({ state: "hidden" });
+  const reference = page.getByRole("region", { name: "単一AZの参考構成" });
+  assert.deepEqual(await reference.locator(".result-metrics dd").allTextContents(), ["$16.69", "100.0%"]);
+
+  const heavyPath = join(root, "cloud-architecture", "profile-high-load.json");
+  const heavyProfile = JSON.parse(await readFile(heavyPath, "utf8"));
+  await manual.press("ArrowRight");
+  await profileFile.setInputFiles(heavyPath);
+  await page.locator("#profileSummary").filter({ hasText: heavyProfile.name }).waitFor();
+  assert.deepEqual(await metrics(), ["$298.27", "99.7%"]);
+
+  await page.locator("#profile-editor summary").press("Enter");
+  const profileText = page.getByLabel("Workload Profile本文");
+  await provider.selectOption("Azure");
+  await profileText.fill(JSON.stringify({ ...heavyProfile, monthlyRequests: 40_000_000 }));
+  await run.press("Enter");
+  assert.deepEqual(await metrics(), ["$461.80", "99.8%"]);
+  await profileFile.setInputFiles(heavyPath);
+  await summary.getByText("$323.80", { exact: true }).waitFor();
+  assert.deepEqual(await metrics(), ["$323.80", "99.8%"]);
+
+  await provider.selectOption("");
+  const heavyBun = { ...heavyProfile, runtime: "bun" };
+  await profileText.fill(JSON.stringify(heavyBun));
+  await run.press("Enter");
+  assert.deepEqual(await metrics(), ["$298.27", "99.7%"]);
+  const sqlite = { ...heavyBun.db, mode: "embedded", engine: "sqlite", capacityBasis: "disk-io-estimate",
+    ioUnitsPerStatement: 10, requiredMiBPerSecond: 4.6875 };
+  await profileText.fill(JSON.stringify({ ...heavyBun, db: sqlite }));
+  await run.press("Enter");
+  await summary.getByText("マルチAZの推奨は保留", { exact: true }).waitFor();
+  assert.match(await reference.innerText(), /AWS EC2 c7g\.2xlarge × 1台\s+EBS gp3 100 GiB/);
+  assert.deepEqual(await reference.locator(".result-metrics dd").allTextContents(), ["$274.00", "100.0%"]);
+  await reference.getByText("月額費用の内訳", { exact: true }).press("Enter");
+  assert.deepEqual(await reference.locator(".cost-details dd").allTextContents(), ["$219.00", "$10.00", "$45.00"]);
+  assert.equal(await page.getByLabel("災害対策（DR）").inputValue(), "multiaz");
+  await reference.getByRole("button", { name: "単一AZで試算" }).press("Enter");
+  assert.equal(await page.getByLabel("災害対策（DR）").inputValue(), "single");
+  assert.equal(await reference.isVisible(), false);
+  assert.match(await summary.innerText(), /条件付き推奨.*\s+AWS EC2\s+c7g\.2xlarge/);
+  assert.deepEqual(await metrics(), ["$274.00", "100.0%"]);
+
+  await page.getByRole("link", { name: "すべての候補を見る" }).press("Enter");
+  await page.waitForURL(/#candidate-title$/);
+  assert.ok(await page.locator("#candidates tbody tr").count() > 2);
+  const small = page.getByRole("row").filter({ has: page.getByRole("cell", { name: /^EC2\s+m7g\.large × 1$/ }) });
+  assert.match(await small.innerText(), /7\.5%.*推奨目標80%未達.*\$120\.70/s);
+  const medium = page.getByRole("row").filter({ has: page.getByRole("cell", { name: /^EC2\s+m7g\.xlarge × 1$/ }) });
+  assert.match(await medium.innerText(), /64\.5%.*推奨目標80%未達.*\$186\.40/s);
+
+  await ingress.selectOption("both");
+  await run.press("Enter");
+  assert.deepEqual(await metrics(), ["$364.00", "100.0%"]);
+  await summary.getByText("月額費用の内訳", { exact: true }).press("Enter");
+  assert.deepEqual(await summary.locator(".cost-details dd").allTextContents(), ["$219.00", "$10.00", "$45.00", "$20.00", "$70.00"]);
+
+  await profileFile.setInputFiles(workloadFile({ ...workloadExample, scan_coverage: { ...workloadExample.scan_coverage, status: "incomplete" } }));
+  await checkWorkloadEvidence(page);
+  await summary.getByText("判定保留", { exact: true }).waitFor();
+  assert.match(await summary.innerText(), /解析が完了していない箇所/);
+  assert.equal(await page.locator("#candidates .best").count(), 0);
+
+  await profileFile.setInputFiles(workloadFile({ ...workloadExample, simulation: { ...workloadExample.simulation, input_basis: {} } }));
+  await summary.getByText("計測条件が記録されていません。", { exact: true }).waitFor();
+  assert.match(await summary.innerText(), /条件付き推奨/);
+
+  await profileFile.setInputFiles(workloadFile({ ...workloadExample, cpuSecondsPerRequest: null }));
+  await summary.getByText("CPU処理時間が未確認です。", { exact: true }).waitFor();
+  assert.match(await summary.innerText(), /判定保留/);
+  assert.equal(await page.locator("#workload-evidence").getByText("注文照会API", { exact: true }).isVisible(), true);
 }
 
 async function checkBatchWorkloadProfile(page) {
@@ -1094,8 +1365,10 @@ async function checkHostedDataPlacement(browser) {
     assert.deepEqual(await page.evaluate(() => window.cspViolations), []);
 
     await page.goto(`${origin}/cloud-architecture/index.html`);
+    await page.getByRole("tab", { name: "JSON / YAML を読み込む" }).click();
     await page.locator("#file").setInputFiles({ name: download.suggestedFilename(), mimeType: "application/json",
       buffer: Buffer.from(JSON.stringify(workload)) });
+    await page.locator(".profile-details summary").press("Enter");
     await page.locator("#profileSummary").filter({ hasText: "分離後の需要" }).waitFor();
     await page.locator("#summaryCards").getByText("判定保留", { exact: true }).waitFor();
     assert.deepEqual(pageErrors, []);

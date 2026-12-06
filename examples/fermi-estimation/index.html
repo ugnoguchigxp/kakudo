@@ -30,7 +30,7 @@
                 <dt>分解</dt>
                 <dd>入力された問いに合わせて、対象範囲、必要な量、仮定、計算式を組み立てます。</dd>
                 <dt>検査</dt>
-                <dd>もう一度 Luna を呼び出し、独立した入力値から答えを求める式になっているか確認します。計画と検査は検索なしで行います。</dd>
+                <dd>別の呼び出しで、答えに依存する入力や式に欠けた主要因を点検します。計画と検査は検索なしで行います。</dd>
               </dl>
             </section>
             <section class="method">
@@ -67,6 +67,10 @@
           <section class="priority">
             <h3>他の比較先の実績から学習</h3>
             <p>Lunaが検索前に比較先を決め、基礎統計と同じ年・定義の実績を集めます。距離加重k近傍法とランダムフォレストを比較し、学習に使っていないグループで基準より誤差が小さければ、学習した値を式に反映します。</p>
+          </section>
+          <section class="priority">
+            <h3>確定した推定と実績を比較</h3>
+            <p>推定値を確定してから対象の実績を検索します。定義・地域・時期が一致する公表値があれば、推定との差と、推定の幅に入るかを表示します。</p>
           </section>
         </template>
       </calculation-help>
@@ -110,7 +114,7 @@
       <ol>
         <li><strong>問いを分解</strong><span>答えを求めるための量と式を組み立てる</span></li>
         <li><strong>入力統計を調べる</strong><span>独立した基礎量を公開資料で探す</span></li>
-        <li><strong>式で試算</strong><span>使った値と出典、途中の計算を確かめる</span></li>
+        <li><strong>試算して実績と照合</strong><span>確定した推定が公表値とどのくらい違うか確かめる</span></li>
       </ol>
     </section>
 
@@ -145,6 +149,18 @@
         </div>
       </div>
 
+      <section id="answer-check" class="card answer-check" aria-labelledby="answer-check-title" hidden>
+        <h3 id="answer-check-title">実績との比較</h3>
+        <p id="actual-status" class="muted" role="status" hidden></p>
+        <dl id="actual-metrics" class="learning-metrics" hidden></dl>
+        <ul id="actual-sources" class="research-list" hidden></ul>
+        <details id="actual-search-log" class="queries" hidden>
+          <summary>実績検索の記録</summary>
+          <ul id="actual-queries"></ul>
+        </details>
+        <button type="button" id="retry-actual" class="secondary" hidden>実績を再検索</button>
+      </section>
+
       <div class="insight-grid">
         <article class="card trace-card" aria-labelledby="trace-title">
           <h3 id="trace-title">計算の内訳</h3>
@@ -152,6 +168,10 @@
           <ol id="trace" class="trace"></ol>
         </article>
         <div class="side-cards">
+          <article id="method-review" class="card checks-card" aria-labelledby="method-review-title" hidden>
+            <h3 id="method-review-title">推定計画の検査</h3>
+            <ul id="method-checks" class="research-list"></ul>
+          </article>
           <article class="card sensitivity-card" aria-labelledby="sensitivity-title">
             <h3 id="sensitivity-title">結果を左右する仮定</h3>
             <p class="muted">仮定を一つずつ下限から上限に変えたときの結果です。</p>

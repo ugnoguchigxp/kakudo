@@ -2,9 +2,8 @@
   "use strict";
 
   const { randomGenerator } = typeof module === "object" && module.exports ? require("../shared/probability.js") : globalThis.KakudoProbability;
-  const observations = 12000;
+  const minimumObservations = 12000;
   const warmup = 2000;
-  const p95Rank = observations * 0.95;
   const nonnegative = value => Number.isFinite(value) && value >= 0;
   const positive = value => Number.isFinite(value) && value > 0;
 
@@ -74,7 +73,11 @@
     return { ...weightedHistogram(nearest, mean), extrapolatedFrom: nearest.inputItems };
   }
 
-  function modelFor(bins, meanMs, seed) {
+  function observationCount(intervalCount) {
+    return intervalCount ? intervalCount * Math.ceil(minimumObservations / intervalCount) : minimumObservations;
+  }
+
+  function modelFor(bins, meanMs, seed, observations) {
     const ordered = bins.toSorted((a, b) => a.ms - b.ms);
     const cumulative = new Float64Array(ordered.length);
     let sum = 0;
@@ -99,7 +102,11 @@
       return low ? cumulative[low - 1] / sum : 0;
     }
 
-    const random = randomGenerator(seed);
+    return { meanMs, ...sampleService(durationAt, shareWithin, seed, observations) };
+  }
+
+  function sampleService(durationAt, shareWithin, seed, observations) {
+    const random = randomGenerator(Number.isInteger(seed) ? seed : 2026);
     const durations = new Float64Array(warmup + observations);
     // Stratify the retained service times, then shuffle to preserve the mixture and simulate queueing bursts.
     for (let i = 0; i < warmup; i++) durations[i] = durationAt(random());
@@ -109,11 +116,20 @@
       [durations[i], durations[j]] = [durations[j], durations[i]];
     }
     const gaps = Float64Array.from(durations, () => -Math.log1p(-random()));
-    return { meanMs, unloadedP95: durationAt(0.95), shareWithin, durations, gaps,
+    return { unloadedP95: durationAt(0.95), shareWithin, durations, gaps,
       maxGap: durations.reduce((total, value) => total + value, 0) };
   }
 
-  function read(profile) {
+  function arrivalModels(empiricalService, intervals, meanIntervalMs, seed) {
+    const poissonModel = empiricalService ?? sampleService(
+      fraction => -Math.log1p(-fraction), target => -Math.expm1(-target), seed, observationCount(intervals.length));
+    // Make the retained requests span whole recording cycles. Warm up from the end of the same sequence.
+    const offset = (intervals.length - warmup % intervals.length) % intervals.length;
+    const gaps = Float64Array.from(poissonModel.durations, (_, index) => intervals[(index + offset) % intervals.length] / meanIntervalMs);
+    return { poissonModel, measuredModel: { ...poissonModel, gaps } };
+  }
+
+  function read(profile, intervalCount = 0) {
     const { api_latency: latency, api_mix: mix, operations, distributions, seed } = profile.simulation ?? {};
     if (latency == null) return null;
     const pending = [], conditions = [], routes = [], bins = [];
@@ -165,7 +181,7 @@
       for (const bin of histogram.bins) bins.push({ ms: bin.ms, share: share * bin.share });
     }
     if (!pending.length && (!positive(mean) || bins.some(bin => !nonnegative(bin.ms / mean)))) pending.push("APIの平均処理時間を確認してください。");
-    if (!pending.length) result.model = modelFor(bins, mean, Number.isInteger(seed) ? seed : 2026);
+    if (!pending.length) result.model = modelFor(bins, mean, seed, observationCount(intervalCount));
     return result;
   }
 
@@ -196,13 +212,17 @@
       if (response <= target) within++;
       if (responses) responses[i - warmup] = response;
     }
-    return within / observations;
+    return within / (durations.length - warmup);
+  }
+
+  function sampleP95(model, samples) {
+    return Math.max(model.unloadedP95, samples.sort()[Math.ceil(samples.length * 0.95) - 1]);
   }
 
   function positiveLoadP95(model, workers, load) {
-    const samples = new Float64Array(observations);
+    const samples = new Float64Array(model.durations.length - warmup);
     runQueue(model, workers, load, Infinity, samples);
-    return Math.max(model.unloadedP95, samples.sort()[p95Rank - 1]);
+    return sampleP95(model, samples);
   }
 
   function lastPassing(high, pass) {
@@ -231,9 +251,9 @@
     let onTimeRatio = model.shareWithin(target);
     if (saturated) p95Ms = onTimeRatio = null;
     else if (utilization > 0) {
-      const samples = new Float64Array(observations);
+      const samples = new Float64Array(model.durations.length - warmup);
       onTimeRatio = runQueue(model, workers, utilization, target, samples);
-      p95Ms = serviceMs * Math.max(model.unloadedP95, samples.sort()[p95Rank - 1]);
+      p95Ms = serviceMs * sampleP95(model, samples);
     }
     const status = saturated ? "saturated" : sloLimitRps === null ? "unattainable" : p95Ms <= targetMs ? "within" : "exceeds";
     return { arrivalRps, workers, serviceMs, targetMs, capacityRps, utilization, status, unloadedP95Ms, p95Ms,
@@ -248,7 +268,7 @@
     });
   }
 
-  const api = { read, evaluate, responseCurve };
+  const api = { read, arrivalModels, evaluate, responseCurve };
   if (typeof module === "object" && module.exports) module.exports = api;
   else globalThis.EmpiricalSlo = api;
 })();

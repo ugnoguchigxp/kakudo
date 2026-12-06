@@ -30,13 +30,28 @@ GitHubは `https://github.com/所有者/リポジトリ` を指定します。�
 
 ## 解析の範囲
 
+サーバー需要の試算では、API・サーバー側レンダリング・サーバーで呼び出す共用処理を含むディレクトリを選びます。`package.json` の `scripts.start` が `node`、`bun` または `bun run` で `api`・`backend`・`server` 配下のソースを直接起動する場合、そのトップレベルディレクトリを初期の解析範囲に選びます。
+
+`npm run` のスクリプト参照と `--workspace`・`-w` による単一のワークスペース指定は、ルートの `workspaces`、ワークスペースの `name` と `scripts` を読み取ってたどります。ワークスペースの指定には宣言済みの相対パスや名前を使えます。ワークスペースの宣言はリテラルのパスと、階層ごとの `*` に対応します。起動先が生成ファイルの場合、`tsup` の明示された入力・出力先・形式から対応する元ファイルを一意に特定できれば、ワークスペース内のソースディレクトリを初期選択します。起動・ビルドコマンドは設定として読み取り、循環参照や対応が不明な場合は通常の解析範囲を表示します。
+
+起動先と別の場所で実行されるサーバー処理は解析対象ディレクトリに追加できます。ブラウザ側での実行コストと、ブラウザへ配信するときの通信量は別の負荷です。
+
+`react-dom/client` でDOMに直接マウントする処理だけを公開するモジュールと、モジュール直下でマウントするブラウザの起動ファイルを除外します。同じファイルにSSR・HTTP・サーバー用の処理がある場合は解析対象です。
+
 - PythonはASTで解析します。FastAPI・Flaskでよく使うルートデコレータ、反復、データ構造の展開やソート、SQL発行、SQLAlchemy・Django ORMの代表的なパターン、HTTPクライアント、バッチ候補を検出します。単純な分岐と早期終了、同一ファイルの直接呼び出し1段、変数で参照したDjango QuerySetの評価を扱います。
-- TypeScript・JavaScriptはASTで、BunのHTTP・CLIの入口、タイマー、SQLiteのSQL発行、外部APIの候補などを検出します。実行頻度は処理イベントとして設定します。
+- TypeScript・JavaScriptはASTで、BunのHTTP・CLIの入口、Honoのインラインハンドラーを持つ連結ルート、タイマー、SQLiteのSQL発行、外部APIの候補などを検出します。実行頻度は処理イベントとして設定します。
 - SQLファイルはルート配下で探し、文の種別と `JOIN`・`GROUP BY` などを記録します。ファイル内のSQLは定義・テンプレートとして扱い、APIからの実行回数はPythonコードで関連を確認できた箇所から推定します。設定ではランタイムや常駐処理の候補を探します。
 - 他言語のソースは言語と未解析ファイルを記録します。間接呼び出し、動的に組まれたSQL、未対応のフレームワーク、実行時の分岐やORMの遅延評価は、検出結果の不明点または `UNKNOWN` を参照してください。
-- 先に選択したソースを列挙し、API・SQL・DB・バッチに関わる名前や設定を優先して解析します。1ファイル256 KiB、読み取り合計16 MiB、初期列挙30,000項目までを目安にしています。585秒で解析を打ち切ります。ワーカーの停止時も、最後に受信した途中結果と未解析範囲を返します。AI補足には独立した20秒の予算があります。
+- 先に選択したソースを列挙します。ソースが200ファイル以上か、読み取り対象の合計が約4 MiB以上の場合は、選択範囲全体を走査し、検出したAPI・バッチ・常駐・CLIの入口やモジュール直下を詳細解析します。Pythonの入口から同じファイルの関数を直接呼び出す場合は、その呼び出し先も通常と同じように1段解析します。
+- 1ファイル256 KiB、読み取り合計64 MiB、初期列挙30,000項目、保持する解析レコード100,000件を上限とします。1つの処理から収集するイベントは2,000件までで、上限に達した処理は入口を残して需要を未確認とし、同じファイルの他の処理を解析します。585秒で解析を打ち切ります。ワーカーの停止時も、最後に受信した途中結果と未解析範囲を返します。AI補足には独立した20秒の予算があります。
 
 スキャン結果と推定結果にソースの解析範囲と対象外のディレクトリを表示します。選択範囲外でもSQL定義を解析できたディレクトリには、そのファイル数を表示します。読み取り不能や列挙の打ち切りがあった場合、対象外の一覧は列挙できた範囲です。秘密情報を置く名前のディレクトリは件数で表示します。
+
+ビルド成果物の `build`・`dist`・`dist-web`・`target`、検証成果物の `coverage`・`playwright-report`・`test-results`・`verification-reports`、実行・生成成果物の `artifacts` は既定で走査対象外です。ディレクトリ名の一致で判定し、大文字と小文字は区別しません。成果物を調べる場合は、そのディレクトリ自体をプロジェクトとして開きます。
+
+`public` または `static` 配下では、jsDelivrの圧縮ヘッダーで配布元の固定バージョンまたはGitHubコミットSHAを特定でき、元ファイル名と圧縮ファイル名が対応するJavaScriptを除外します。Live2D Cubism Core は配布ファイル名と先頭の再配布ライセンス表記で判定します。判定にはファイルの先頭2 KiB以内を使います。自作の `.min.js` や、ライセンス表記だけを含むファイルも解析対象です。
+
+入口に絞った場合は、一般処理の詳細を省いた件数を表示し、検出できた入口に基づく条件付きの試算にします。一般処理を独立したCLIやバッチとして実行する場合や、別ファイルの呼び出し先に需要がある場合は、処理イベントや実測値で補えます。
 
 ## 実測値をCSVから取り込む
 
@@ -73,7 +88,16 @@ latency_ms,src/api.py#list_items,20,ms,0.30,95,APM,ワーカー1台・処理開�
 latency_ms,src/api.py#list_items,20,ms,0.70,5,APM,ワーカー1台・処理開始から応答完了まで
 ```
 
-上限は1 MiBと500行です。全行が有効な場合に対象の値を上書きし、「実測」に設定します。反映した項目は入力画面と結果の「数値の根拠」で確認できます。遅延分布は結果の「API別の遅延分布と計測条件」で確認でき、入力画面で解除できます。取り込み後に設定値を手で変更すると、その項目のCSVの計測根拠を外します。
+到着間隔の実測値は `metric` を `arrival_interval_ms` にし、全APIのリクエストを到着順に並べたときの、連続する到着時刻の差を `value` に1行ずつ指定します。`target`・`input_items`・`count` は空欄にします。同時到着は `0` で登録でき、間隔全体の平均は正の値が必要です。行順がSLOの試算に使われます。
+
+```csv
+metric,unit,value,source,conditions
+arrival_interval_ms,ms,1.21,入口のアクセスログ,ピーク時の連続リクエスト
+arrival_interval_ms,ms,0,入口のアクセスログ,ピーク時の連続リクエスト
+arrival_interval_ms,ms,1.82,入口のアクセスログ,ピーク時の連続リクエスト
+```
+
+上限は1ファイル8 MiB、到着間隔50,000行、その他の実測値500行です。全行が有効な場合に対象の値を上書きします。入力画面で取り込んだ値を確認でき、遅延分布と到着間隔はそれぞれ解除できます。取り込み後に設定値を手で変更すると、その項目のCSVの計測根拠を外します。
 
 ## 計算の前提
 
@@ -111,6 +135,16 @@ ZIPから作ったプロファイルは、`project.source_snapshot` に元のZIP
 
 `project.source_directories` は選択したソースの範囲です。`scan_coverage.outside_directories` は対象外の相対パスと理由を持ち、未選択のディレクトリには解析したSQLファイル数も付きます。`scan_coverage.inventory_incomplete` で一覧が途中かを確認できます。
 
+対象範囲に `package.json` から確認できた起動点が含まれる場合は、`project.server_entry` に対応するソースの相対パスを記録します。
+
+成果物の除外理由は `build_output`（ビルド成果物）、`verification_output`（検証成果物）、`artifact_output`（実行・生成成果物）で記録します。
+
+外部配布の圧縮済みJavaScriptは `scan_coverage.excluded_files` に相対パス、除外理由 `third_party_minified`、配布物名を記録します。jsDelivrの圧縮ヘッダーから判定した場合は、配布元URLも保存します。
+
+ブラウザのDOMマウントから判定したファイルも `scan_coverage.excluded_files` に保存し、除外理由 `browser_runtime` と根拠を記録します。
+
+`scan_coverage.analysis_detail` が `entry_points` の場合は入口に絞った詳細解析です。`omitted_processes` は詳細を省略した一般処理、`limited_processes` は処理内の解析上限に達した件数です。構成選定・SLO評価・バッチ計画は、これらを条件または保留理由として表示します。
+
 `simulation.input_basis` は分布、基準データ数、APIの重み、処理別の頻度や係数、DBの入力値の根拠を `default`（初期値）、`assumption`（利用者の想定）、`measured`（実測）で保持します。メモを入力した場合は `note` に保存します。分類とメモは試算の数値に影響しません。
 
 CSVの計測根拠は `simulation.input_basis.measurements` に、`distributions.daily_users` や `api_calibrations.p2.cpu_ms` などの入力項目をキーとして保存します。各項目には `label`（表示名）、`source`（計測元）、`conditions`（計測条件）、`csv_file`・`csv_line`（CSV名と行番号）、`input_unit`（元の単位）が含まれます。
@@ -118,6 +152,8 @@ CSVの計測根拠は `simulation.input_basis.measurements` に、`distributions
 件数別の根拠は `api_calibrations.p2.cpu_ms.20` のように件数を末尾に付け、`input_items` も保存します。`simulation.api_mix` の各係数には計測点 `points` と標準件数で求めた値が入り、`simulation.input_size_calibrations` には各項目の計測範囲、試行範囲、`extrapolated` が入ります。試算に使わなかった項目の試行範囲は `null` です。
 
 API別の遅延分布は `simulation.api_latency` に保存し、`route` で `simulation.api_mix` の `id` と対応づけます。分布ごとに計測時の入力件数、ミリ秒と観測回数の組、計測元・条件・CSV名・行番号を持ちます。SLO評価は `simulation.api_mix` の構成比を使ってこれらの分布を合成します。
+
+到着間隔は `simulation.arrival_intervals` に保存します。計測順の間隔 `intervals_ms` と、その平均から求めた計測時の到着率 `measured_rps`、計測元・条件・CSV名などの `measurements` を持ちます。到着間隔はSLO評価で使用します。負荷推定の利用者数やピーク負荷には、指定済みの条件を使います。
 
 `requirements` の `candidate` は静的な根拠が見つかった項目、`unknown` は構成の確認が必要な項目です。`db.dataGB` は索引などを含むDBストレージ需要で、`db.requiredIops` は必要IOPSを入力した場合に出力します。
 

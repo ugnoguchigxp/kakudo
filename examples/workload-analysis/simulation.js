@@ -3,6 +3,8 @@
 
   const { randomGenerator, triangular, quantile } = typeof module === "object" && module.exports
     ? require("../shared/probability.js") : globalThis.KakudoProbability;
+  const { summarizeIntervals } = typeof module === "object" && module.exports
+    ? require("../shared/arrival-intervals.js") : globalThis.KakudoArrivalIntervals;
   const day = 86400;
   const month = 30;
   const kibPerGib = 1024 ** 2;
@@ -244,9 +246,14 @@
       complexity: ["observed", "estimated"].includes(db.complexity) ? db.complexity : "unknown" };
     const note = typeof input.note === "string" ? input.note.trim().slice(0, 1000) : "";
     const latency = apiLatency(input.api_latency, mix);
+    const arrivals = input.arrival_intervals;
+    const arrivalSummary = arrivals && summarizeIntervals(arrivals.intervals_ms);
+    if (arrivals && !arrivalSummary) throw new RangeError("到着間隔の計測値を確認してください。");
     return { trials, seed, reference_items: reference, days_per_month: month, distributions, operations, database,
       api_mix: mix.map((route) => ({ ...route, share: total ? route.weight / total : 0 })),
       ...(latency.length ? { api_latency: latency } : {}),
+      ...(arrivalSummary ? { arrival_intervals: { intervals_ms: arrivals.intervals_ms, measured_rps: arrivalSummary.measuredRps,
+        measurements: arrivals.measurements ?? [] } } : {}),
       input_basis: inputBasis(input, distributions, mix, operations, database, note),
       notes: note ? [...assumptions, note] : [...assumptions] };
   }
@@ -599,6 +606,8 @@
     if (dbCountsUnknown) unverified.push("対象処理のSQL発行回数は未確認です。");
     else if (dbUnresolved && dbMode !== "none") unverified.push("DB件数は、検出または指定できた発行分の概算です。");
     if (scan.coverage.status !== "complete") unverified.push("未解析箇所の負荷は確認できていません。解析カバレッジを参照してください。");
+    if (scan.coverage.omitted_processes > 0) unverified.push("入口に絞って詳細を解析しました。一般処理を個別に実行する場合は需要を確認してください。");
+    if (scan.coverage.limited_processes > 0) unverified.push("個別の解析上限に達した処理の需要は未確認です。");
     if (scan.processes.some((process) => process.time.category === "UNKNOWN" || process.space.category === "UNKNOWN")) {
       unverified.push("UNKNOWNの処理は確認できた項だけでスケールし、未確認分を概算係数に含めています。");
     }
@@ -619,7 +628,7 @@
         externalCalls: compiled.unknown ? null : mean("externalCalls"), networkGb: compiled.unknown ? null : mean("networkGb") };
     });
     return { schema_version: "kakudo.workload-profile.v1", ...evidence, ...deployment, scan_coverage: coverage,
-      estimate_status: coverage.status !== "complete" ? "partial" : operations.length ? "scenario" : "estimated",
+      estimate_status: coverage.status !== "complete" ? "partial" : operations.length || coverage.omitted_processes > 0 ? "scenario" : "estimated",
       ...sizingProfile(scan, model, estimates, trials, sizingInputs, capabilities, unverified, dbMode),
       requirements: capabilities, simulation: model, estimates, batchJobs, uncertainties, unverified };
   }

@@ -2,14 +2,14 @@
 <html lang="ja">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="description" content="Workload ProfileからAWS/Azureの構成候補・需要充足率・月額費用を概算するデモ（合成データ）">
+<meta name="description" content="画面入力やWorkload ProfileからAWS/Azureの構成候補・需要充足率・月額費用を概算するデモ">
 <title>クラウド構成サイジング | Kakudo</title>
 <link rel="stylesheet" href="../shared/demo-layout.css"><link rel="stylesheet" href="styles.css">
 <script defer src="../shared/demo-navigation.js"></script>
 <script defer src="../shared/calculation-help.js"></script>
+<script defer src="../shared/workload-profile-evidence.js"></script>
 <script defer src="catalog-data.js"></script>
 <script defer src="profile-data.js"></script>
-<script defer src="../shared/workload-profile-evidence.js"></script>
 <script defer src="engine.js"></script>
 <script defer src="app.js"></script>
 </head>
@@ -19,61 +19,220 @@
     <span class="demo-brand">Kakudo</span>
     <calculation-help>
       <template>
-        <p id="help-summary">Workload Profile（前段のWorkload Analysisの出力）を入力に、AWS/Azureの代表SKUから構成候補を列挙し、モンテカルロ需要充足率と月額費用で比較します。候補集合はカタログの有限集合であり、大域的最適解ではありません。需要充足率はSLA・可用性ではありません。</p>
+        <p id="help-summary">画面で入力した負荷条件、またはWorkload Profileをもとに、AWS/Azureの代表SKUをモンテカルロ需要充足率と月額費用で比較します。比較範囲はカタログ内の構成です。需要充足率と可用性は別々に試算します。</p>
         <div class="method-grid">
           <section class="method"><h3>計算方法</h3><p>必要vCPU = ピークRPS×CPU秒/req ÷（目標利用率×性能係数）。各試行で CPU・メモリを同時に満たす割合が需要充足率です。相関はガウス・コピュラまたは提供された試行データで保持します。費用は価格が不明な項目を未算出とし、完全な月額として順位付けしません。</p></section>
           <section class="method"><h3>価格について</h3><p>初期カタログの価格は合成値です。公式価格の取り込み手順は README の価格インポートを参照してください。初期リージョンは AWS東京 / Azure東日本です。</p></section>
         </div>
-        <p class="scope"><a href="ledger.yaml">仮定台帳を開く（YAML）</a> / <a href="README.md">README</a></p>
+        <p class="scope"><a href="README.md#初期値の根拠">初期値の根拠</a> / <a href="ledger.yaml">仮定台帳を開く（YAML）</a> / <a href="README.md">README</a></p>
       </template>
     </calculation-help>
     <details class="demo-nav" data-demo="cloud-architecture"><summary>デモ一覧</summary><nav aria-label="デモ一覧"><p>デモ一覧を読み込めない場合は、ファイル一式を確認して開き直してください。</p></nav></details>
   </div>
 </header>
 <main class="demo-shell">
-<div class="demo-intro"><h1 class="demo-title">確率的クラウド構成サイジング</h1>
-<p class="demo-description">Workload Profileを読み込み、サービス適合性、SKUと台数、需要充足率、月額費用を比較します。初期カタログは合成値です。価格とストレージの公開仕様を取り込めます。</p></div>
-
-<section class="analysis-panel"><h2>1. Workload Profile</h2>
-<div class="grid controls">
-<label>プロファイル（JSON/YAML）<input id="file" type="file" accept=".json,.yaml,.yml"></label>
-<label>目標CPU利用率 <input id="util" type="number" step="0.05" min="0.1" max="1" value="0.7"></label>
-<label>試行数 <input id="trials" type="number" step="1000" value="10000"></label>
-<label>シード <input id="seed" type="number" value="42"></label>
-<label>対象 <select id="provider"><option value="">AWS+Azure</option><option value="AWS">AWSのみ</option><option value="Azure">Azureのみ</option></select></label>
-<label>利用者倍率 <input id="userFactor" type="number" step="0.5" min="0.1" value="1"></label>
-<label>CPU時間倍率 <input id="cpuFactor" type="number" step="0.5" min="0.1" value="1"></label>
-<label>メモリ倍率（同時処理分のみ） <input id="memFactor" type="number" step="0.5" min="0.1" value="1"></label>
-<label>可用性目標 <select id="availTarget"><option value="">指定なし</option><option value="0.99">99%</option><option value="0.999">99.9%</option><option value="0.9995">99.95%</option><option value="0.9999">99.99%</option></select></label>
-<label>災害対策（DR） <select id="dr"><option value="single">単一AZ</option><option value="multiaz" selected>マルチAZ</option><option value="multiregion">マルチリージョン（待機系）</option></select></label>
-<label>カタログ補足JSON（価格・ストレージ性能）<input id="priceFile" type="file" accept=".json"></label>
-<button id="run" type="button">再計算</button>
+<div class="demo-intro">
+  <h1 class="demo-title">確率的クラウド構成サイジング</h1>
+  <p class="demo-description">負荷の条件から構成候補と月額費用を比較します。</p>
 </div>
-<fieldset class="services"><legend>使うCloudサービス（切替）</legend><div id="serviceToggles" class="grid"></div><p id="priceStatus" class="note">価格・性能は一致したSKUに反映します。</p></fieldset>
-<textarea id="profileText" rows="10" aria-label="Workload Profile本文"></textarea>
-<p id="profileSummary" class="note"></p>
-<div id="workload-evidence" class="workload-evidence" hidden></div>
-</section>
 
-<section class="analysis-panel verdict-panel"><h2>最適解サマリー</h2>
-<div id="summaryCards" class="summary-grid"></div>
-<p id="workload-review" class="note" hidden></p>
-<div class="chart-wrap"><canvas id="scatter" width="880" height="320" role="img" aria-label="費用と需要充足率の散布図"></canvas><p class="note">横軸: 月額費用（USD） / 縦軸: 需要充足率。色付きがパレートフロント、★が推奨構成です。右下ほど「安くて満たす」構成です。</p></div>
-</section>
+<div class="sizing-workspace">
+  <form id="sizing-form" class="sizing-panel sizing-form" aria-label="試算条件" novalidate>
+    <div class="input-tabs" role="tablist" aria-label="負荷条件の入力方法">
+      <button type="button" role="tab" id="tab-manual" aria-controls="input-manual" aria-selected="true">画面で入力</button>
+      <button type="button" role="tab" id="tab-import" aria-controls="input-import" aria-selected="false" tabindex="-1">JSON / YAML を読み込む</button>
+    </div>
+    <div id="input-manual" class="mode-panel" role="tabpanel" aria-labelledby="tab-manual">
+      <div class="sample-row">
+        <span>入力例 <strong>小規模Web API（Bun＋SQLite）</strong></span>
+        <button id="reset-sample" type="button" class="demo-button">入力例に戻す</button>
+      </div>
+      <h2>負荷と実行環境</h2>
+      <div class="field-grid">
+        <label for="users">利用者数<span class="number-field"><input id="users" type="number" min="0" required aria-describedby="users-help"><span aria-hidden="true">人</span></span></label>
+        <label for="peakRps">ピーク時リクエスト<span class="number-field"><input id="peakRps" type="number" min="0" step="any" required aria-label="ピーク時リクエスト（件/秒）"><span aria-hidden="true">件/秒</span></span></label>
+        <label for="monthlyRequests">月間リクエスト<span class="number-field"><input id="monthlyRequests" type="number" min="0" step="0.0001" required aria-label="月間リクエスト（万件）"><span aria-hidden="true">万件</span></span></label>
+        <label>ランタイム<select id="runtime"><option value="node">Node.js</option><option value="python">Python</option><option value="bun">Bun</option><option value="other">その他（確認済み）</option><option value="">未確認</option></select></label>
+        <label for="baseGB">基礎メモリ<span class="number-field"><input id="baseGB" type="number" min="0" step="any" required aria-label="基礎メモリ（GB）"><span aria-hidden="true">GB</span></span></label>
+        <label>DB構成<select id="database"><option value="postgres">外部DB（PostgreSQL）</option><option value="mysql">外部DB（MySQL）</option><option value="sqlserver">外部DB（SQL Server）</option><option value="sqlite">組み込みSQLite</option><option value="none">DBなし</option><option value="unknown">未確認</option></select></label>
+      </div>
+      <fieldset class="time-range">
+        <legend>CPU処理時間（ms/件）</legend>
+        <div class="range-fields">
+          <label>下限<input id="cpu-low" type="number" min="0" step="any" required></label>
+          <label>代表値<input id="cpu-base" type="number" min="0" step="any" required></label>
+          <label>上限<input id="cpu-high" type="number" min="0" step="any" required></label>
+        </div>
+      </fieldset>
+      <details class="sizing-details">
+        <summary>負荷・DB・通信の詳細</summary>
+        <div class="detail-fields">
+          <p id="users-help" class="note">利用者数はサービス選定マップの基準です。負荷はリクエスト数で指定します。</p>
+          <fieldset class="time-range">
+            <legend>経過時間（待ち時間込み、ms/件）</legend>
+            <div class="range-fields">
+              <label>下限<input id="elapsed-low" type="number" min="0" step="any" required></label>
+              <label>代表値<input id="elapsed-base" type="number" min="0" step="any" required></label>
+              <label>上限<input id="elapsed-high" type="number" min="0" step="any" required></label>
+            </div>
+          </fieldset>
+          <div class="field-grid">
+            <label>同時処理1件あたりのメモリ（GB）<input id="perConcurrentGB" type="number" min="0" step="any" required></label>
+            <label>追加オーバーヘッド（GB）<input id="overheadGB" type="number" min="0" step="any" required></label>
+            <label>CPUと経過時間の相関<input id="correlation" type="number" min="-0.95" max="0.95" step="any" required></label>
+            <label>最大実行時間（秒）<input id="longestExecutionSec" type="number" min="0" step="any" required></label>
+            <label>月間稼働時間（時間）<input id="hoursPerMonth" type="number" min="1" step="any" required></label>
+            <label>保存容量（GB）<input id="storageGB" type="number" min="0" step="any" required></label>
+            <label>外部向け通信量（GB/月）<input id="egressGBPerMonth" type="number" min="0" step="any" required></label>
+          </div>
+          <fieldset class="check-fields">
+            <legend>実行環境の要件</legend>
+            <div class="check-grid">
+              <label><input id="containerized" type="checkbox">コンテナ化済み</label>
+              <label><input id="needsResident" type="checkbox">常駐プロセスが必要</label>
+              <label><input id="needsPersistentLocalStorage" type="checkbox">ローカル永続領域が必要</label>
+              <label><input id="needsGpu" type="checkbox">GPUが必要</label>
+              <label><input id="scheduledBatch" type="checkbox">定期バッチあり</label>
+            </div>
+          </fieldset>
+          <fieldset id="db-details">
+            <legend>DBの需要</legend>
+            <div class="field-grid">
+              <label>ピーク時DBクエリ（件/秒）<input id="qpsAtPeak" type="number" min="0" step="any" placeholder="未確認"></label>
+              <label>DB容量（GB）<input id="dataGB" type="number" min="0" step="any" placeholder="未確認"></label>
+              <label>必要IOPS<input id="requiredIops" type="number" min="0" step="any" placeholder="未確認"></label>
+              <label id="db-connections">必要接続数<input id="connections" type="number" min="0" placeholder="未確認"></label>
+              <label>クエリ特性<select id="complexity"><option value="unknown">未確認</option><option value="synthetic-indexed">インデックス利用を想定</option><option value="measured">計測済み</option></select></label>
+            </div>
+            <p id="sqlite-io-note" class="note" hidden>SQLiteのディスク負荷は、ピーク時のクエリ数と4 KiB換算の必要IOPSから概算します。</p>
+          </fieldset>
+        </div>
+      </details>
+    </div>
+    <div id="input-import" class="mode-panel import-panel" role="tabpanel" aria-labelledby="tab-import" hidden>
+      <label for="file">Workload Profileのファイル</label>
+      <p class="note">JSONまたはYAML（1段の入れ子まで）。読み込み後に自動で試算します。</p>
+      <input id="file" type="file" accept=".json,.yaml,.yml">
+      <p id="file-status" class="note" role="status"></p>
+      <details class="sizing-details" id="profile-editor">
+        <summary>プロファイル本文を貼り付け・編集</summary>
+        <div class="detail-fields"><textarea id="profileText" rows="10" aria-label="Workload Profile本文" spellcheck="false"></textarea></div>
+      </details>
+    </div>
+    <section class="compare-controls" aria-labelledby="compare-title">
+      <h2 id="compare-title">比較条件</h2>
+      <div class="field-grid two-fields">
+        <label>比較対象<select id="provider"><option value="">AWS + Azure</option><option value="AWS">AWSのみ</option><option value="Azure">Azureのみ</option></select></label>
+        <label>災害対策（DR）<select id="dr"><option value="single" selected>単一AZ</option><option value="multiaz">マルチAZ</option><option value="multiregion">マルチリージョン（待機系）</option></select></label>
+      </div>
+      <details class="sizing-details">
+        <summary>比較の詳細設定</summary>
+        <div class="detail-fields">
+          <div class="field-grid">
+            <label>目標CPU利用率（%）<input id="util" type="number" min="10" max="100" step="any" value="70" required></label>
+            <label>試行数<input id="trials" type="number" min="1" value="10000" required></label>
+            <label>シード<input id="seed" type="number" value="42" required></label>
+            <label>利用者倍率<input id="userFactor" type="number" min="0.1" step="any" value="1" required></label>
+            <label>CPU時間倍率<input id="cpuFactor" type="number" min="0.1" step="any" value="1" required></label>
+            <label>メモリ倍率（同時処理分）<input id="memFactor" type="number" min="0.1" step="any" value="1" required></label>
+            <label>可用性目標<select id="availTarget"><option value="">指定なし</option><option value="0.99">99%</option><option value="0.999">99.9%</option><option value="0.9995">99.95%</option><option value="0.9999">99.99%</option></select></label>
+          </div>
+          <div class="ingress-field">
+            <label for="ingress">HTTP公開経路</label>
+            <select id="ingress" aria-describedby="ingress-help">
+              <option value="auto">自動（単一AZのVM1台は直接公開）</option>
+              <option value="direct">追加サービスなし</option>
+              <option value="load-balancer">ロードバランサー</option>
+              <option value="api-gateway">API Gateway</option>
+              <option value="both">ロードバランサー＋API Gateway</option>
+            </select>
+            <p id="ingress-help" class="note">自動では、HTTPリクエストがある他の構成にロードバランサーとAPI Gatewayの費用を計上します。</p>
+          </div>
+          <fieldset class="check-fields"><legend>使うクラウドサービス</legend><div id="serviceToggles" class="check-grid"></div></fieldset>
+          <div class="catalog-input">
+            <label>カタログ補足JSON（価格・ストレージ性能）<input id="priceFile" type="file" accept=".json"></label>
+            <p id="priceStatus" class="note" role="status">価格・性能は一致したSKUに反映します。</p>
+          </div>
+        </div>
+      </details>
+    </section>
+    <div class="form-actions">
+      <p id="input-error" role="alert"></p>
+      <button id="run" type="submit" class="demo-button primary-button" disabled>試算する</button>
+    </div>
+  </form>
 
-<section class="analysis-panel"><h2>2. クラウド構成比較</h2>
+  <section class="sizing-panel result-panel" aria-labelledby="result-title">
+    <div class="result-heading">
+      <div class="result-title-group">
+        <h2 id="result-title" tabindex="-1">試算結果</h2>
+        <calculation-help id="recommendation-help" dialog-title="提案アルゴリズム" trigger-text="?">
+          <template>
+            <p id="help-summary">必要な条件を満たした構成の中から、月額費用が最も低いものを推奨します。</p>
+            <div class="method-grid">
+              <section class="method">
+                <h3>構成候補を作る</h3>
+                <p>選択したクラウドとサービスのカタログから、SKUと台数を組み合わせます。ピーク時のCPU・メモリ負荷や災害対策から台数の目安を求め、常駐処理、永続ストレージ、DB容量などの要件と照合します。</p>
+              </section>
+              <section class="method">
+                <h3>需要充足率を求める</h3>
+                <p>CPU処理時間と経過時間の分布から、モンテカルロ法で負荷を試行します。読み込んだプロファイルに試行データがあれば、その試行を使います。CPU・メモリ・必要なDB QPSを同時に満たした試行数を全試行数で割ります。</p>
+              </section>
+              <section class="method">
+                <h3>月額費用を積み上げる</h3>
+                <p>コンピュートの稼働時間や実行量から費用を求め、構成に応じてDB、ストレージ、インターネット向け通信、HTTP公開経路の費用を加えます。</p>
+              </section>
+              <section class="method">
+                <h3>推奨の対象を絞る</h3>
+                <p>適合または条件付き適合のうち、需要充足率の目標と指定した可用性目標を満たし、月額費用を算出できる構成を選定対象にします。</p>
+              </section>
+            </div>
+            <section id="recommendation-conditions" class="method priority" hidden>
+              <h3>表示中の試算条件</h3>
+              <dl>
+                <dt>需要充足率の目標</dt><dd id="recommendation-demand-target"></dd>
+                <dt>目標CPU利用率</dt><dd id="recommendation-cpu-target"></dd>
+                <dt>可用性目標</dt><dd id="recommendation-availability"></dd>
+                <dt>災害対策</dt><dd id="recommendation-dr"></dd>
+                <dt>使用した試行数</dt><dd id="recommendation-trials"></dd>
+              </dl>
+            </section>
+          </template>
+        </calculation-help>
+      </div>
+      <span id="price-basis">合成価格</span>
+    </div>
+    <p id="result-status" class="note" role="status"></p>
+    <div id="summaryCards"></div>
+    <div id="workload-evidence" class="workload-evidence" hidden></div>
+    <section id="single-az-reference" class="reference-card" aria-labelledby="single-az-title" hidden>
+      <h3 id="single-az-title">単一AZの参考構成</h3>
+      <div id="single-az-config"></div>
+      <button id="try-single-az" class="demo-button" type="button">単一AZで試算</button>
+    </section>
+    <div id="candidate-preview" hidden>
+      <h3>構成候補</h3>
+      <div id="shortlist" class="table-scroll"></div>
+    </div>
+    <a id="candidate-link" href="#candidate-title" hidden>すべての候補を見る <span aria-hidden="true">↓</span></a>
+  </section>
+</div>
+
+<section class="sizing-panel analysis-panel" aria-labelledby="candidate-title"><h2 id="candidate-title" tabindex="-1">クラウド構成比較</h2>
+<details class="sizing-details profile-details"><summary>試算に使ったプロファイル</summary><p id="profileSummary" class="note detail-fields"></p></details>
 <p id="scopeNote" class="note"></p>
 <div id="candidates" class="table-scroll" role="region" aria-label="構成候補一覧" tabindex="0"></div>
 </section>
 
-<section class="analysis-panel"><h2>3. 費用と規模の分析</h2>
+<section class="sizing-panel analysis-panel"><h2>費用と規模の分析</h2>
 <div id="presetCards" class="cards"></div>
+<div class="chart-wrap"><canvas id="scatter" width="880" height="320" role="img" aria-label="費用と需要充足率の散布図"></canvas><p class="note">横軸が月額費用（USD）、縦軸が需要充足率です。左上ほど低費用で充足率が高く、★は推奨構成です。</p></div>
 <div id="pareto" class="table-scroll" role="region" aria-label="費用と需要充足率のパレートフロント" tabindex="0"></div>
-<p class="note">需要充足率の目標（最小50% / 推奨80% / 余裕90%）は比較用プリセットです。本番の目標は業務要件で別途設定してください。推奨構成がない場合は「推奨構成なし」と表示します。</p>
+<p class="note">需要充足率の目標（最小50% / 推奨80% / 余裕90%）は比較用プリセットです。本番の目標は業務要件で別途設定してください。</p>
 </section>
 
-<section class="analysis-panel"><h2>4. サービス選定マップ</h2>
-<div class="grid controls"><label>マップ対象 <select id="mapProvider"><option value="">両者比較</option><option value="AWS">AWSのみ</option><option value="Azure">Azureのみ</option></select></label><button id="runMap" type="button">マップを再計算</button></div>
+<section class="sizing-panel analysis-panel"><h2>サービス選定マップ</h2>
+<div class="map-controls"><label>マップ対象 <select id="mapProvider"><option value="">両者比較</option><option value="AWS">AWSのみ</option><option value="Azure">Azureのみ</option></select></label><button id="runMap" type="button" class="demo-button">マップを再計算</button></div>
 <div id="heatmap" class="table-scroll" role="region" aria-label="サービス選定ヒートマップ" tabindex="0"></div>
 <p class="note">各セルは共通試行データを変換して再利用し、目標80%を満たす最小費用構成のサービス系統で色分けしています。</p>
 </section>

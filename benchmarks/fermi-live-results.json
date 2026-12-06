@@ -1,0 +1,645 @@
+{
+  "verifiedAt": "2026-12-06T03:24:16.509Z",
+  "estimateFile": "benchmarks/fermi-live-estimates.json",
+  "frozenAt": "2026-12-06T03:13:34.707Z",
+  "estimateSha256": "cb7c6582b14a89e920e5853dbfa72845f4070bd07f2239711b1942471b29510d",
+  "procedure": "推定式と出典は実績検索前の記録を使用。公表値はこのチャットで実際に検索し、集計主体の資料を開いて、指標・地域・期間・単位を照合。確認した値をアプリの実績照合関数に渡して差分を検算した。",
+  "errorDefinition": "符号付き誤差(%) = (推定中心値 − 公表値) ÷ 公表値 × 100。範囲内は確定済みのp10以上p90以下。",
+  "summary": {
+    "questions": 10,
+    "matchedPublicValues": 10,
+    "insideCentral80Range": 8,
+    "underestimated": 7,
+    "meanAbsolutePercentageError": 11.54374733584584,
+    "medianAbsolutePercentageError": 8.820416974782145,
+    "meanSignedPercentageError": -9.302736691427807
+  },
+  "componentChecks": {
+    "amtrakRouteGroups": {
+      "unit": "百万人回",
+      "source": "https://www.amtrak.com/content/dam/projects/dotcom/english/public/documents/corporate/monthlyperformancereports/2024/Amtrak-Monthly-Performance-Report-September-2024.pdf#page=6",
+      "routeGroups": [
+        {
+          "routeGroup": "北東回廊",
+          "estimate": 12.6,
+          "published": 14.038,
+          "relativePercent": -10.243624447927058
+        },
+        {
+          "routeGroup": "州支援路線",
+          "estimate": 10.331999999999999,
+          "published": 14.5,
+          "relativePercent": -28.7448275862069
+        },
+        {
+          "routeGroup": "長距離",
+          "estimate": 4.1579999999999995,
+          "published": 4.271,
+          "relativePercent": -2.645750409740122
+        }
+      ],
+      "stateRouteShareOfTotalGapPercent": 72.86713286713285,
+      "note": "公表された路線群別乗車数と総数はそれぞれ千回単位に丸められている。"
+    },
+    "usDomesticWaterPerPerson": {
+      "unit": "米ガロン/(人*日)",
+      "source": "https://pubs.usgs.gov/circ/1441/circ1441.pdf#page=30",
+      "estimate": 59.00000000000001,
+      "atHighestOutdoorAssumption": 73,
+      "published": 82,
+      "note": "屋外用水・漏水を上限に変える感度計算では他の仮定を中心値に据えた。"
+    },
+    "usAirAssumptionScenarios": {
+      "unit": "百万人回",
+      "source": "https://www.transtats.bts.gov/Data_Elements.aspx?Data=6#CarrierList",
+      "published": 852.143197,
+      "frozenEstimate": 789.2173443243597,
+      "frozenRelativePercent": -7.384422347930834,
+      "variants": [
+        {
+          "assumption": "年に国内線を利用する住民の割合",
+          "unit": "1",
+          "frozenValue": 0.5,
+          "changedValue": 1,
+          "centralEstimate": 1578.4346886487194,
+          "relativePercent": 85.23115530413833
+        },
+        {
+          "assumption": "利用者あたり往復換算旅行数",
+          "unit": "往復/人",
+          "frozenValue": 1.9,
+          "changedValue": 1,
+          "centralEstimate": 415.37754964439995,
+          "relativePercent": -51.254959130489894
+        }
+      ],
+      "note": "実績確認後に個別の仮定だけを変更した比較用試算。確定した10問の集計には含めない。"
+    }
+  },
+  "cases": [
+    {
+      "id": "amtrak",
+      "question": "Amtrakの2024会計年度（2023年10月〜2024年9月）の全路線の乗車は延べ何百万回か？",
+      "estimate": {
+        "name": "路線群ごとの列車本数と編成あたりの乗車を積み上げる",
+        "value": 27.09,
+        "p10": 24.95977966631879,
+        "p90": 34.87001919537584
+      },
+      "actual": {
+        "geography": "Amtrak全路線",
+        "period": "2024会計年度",
+        "metric": "Amtrakの全路線乗車回数",
+        "unit": "百万人回",
+        "value": 32.81,
+        "source_title": "Amtrak, Monthly Performance Report FY24 (September), Table 6",
+        "source_url": "https://www.amtrak.com/content/dam/projects/dotcom/english/public/documents/corporate/monthlyperformancereports/2024/Amtrak-Monthly-Performance-Report-September-2024.pdf#page=6",
+        "source_row": "2023年10月〜2024年9月の全路線 Total Ridership は32,810千人回（32.810 百万人回）。"
+      },
+      "original": {
+        "value": 32810,
+        "unit": "千人回",
+        "multiplierToEstimateUnit": 0.001,
+        "definition": "北東回廊・州支援路線・長距離列車を合算する全路線の延べ乗車。"
+      },
+      "searchQueries": [
+        "site:amtrak.com FY 2024 ridership 32.8 million Amtrak passenger trips fiscal year 2024 Amtrak annual report"
+      ],
+      "gap": {
+        "difference": -5.720000000000002,
+        "relativePercent": -17.43370923498934,
+        "inRange": true
+      },
+      "methodReview": {
+        "observation": "列車本数×一列車あたり延べ乗車を路線群別に検証できる。公表内訳との照合では州支援路線が差の約73%を占めた。",
+        "mostSensitiveAssumptions": [
+          {
+            "id": "nec_load",
+            "label": "北東回廊系の一列車あたり延べ乗車",
+            "atLow": 22.59,
+            "atHigh": 33.39
+          },
+          {
+            "id": "state_load",
+            "label": "州支援路線の一列車あたり延べ乗車",
+            "atLow": 22.805999999999997,
+            "atHigh": 33.39
+          },
+          {
+            "id": "state_trains",
+            "label": "州支援路線の平均列車本数",
+            "atLow": 24.506999999999998,
+            "atHigh": 30.410999999999998
+          }
+        ]
+      }
+    },
+    {
+      "id": "usps",
+      "question": "USPSが2024会計年度（2023年10月〜2024年9月）に取り扱ったFirst-Class Mailは何百万通か？",
+      "estimate": {
+        "name": "家計向けの郵便から、企業や官公庁宛を含む全通数に広げる",
+        "value": 45794.31536999999,
+        "p10": 33874.04897024492,
+        "p90": 61307.472199607706
+      },
+      "actual": {
+        "geography": "USPS全体",
+        "period": "2024会計年度",
+        "metric": "USPS First-Class Mailの取扱通数",
+        "unit": "百万通",
+        "value": 44467.113,
+        "source_title": "USPS, Final Revenue, Pieces, and Weight by Classes of Mail and Special Services for FY 2024",
+        "source_url": "https://about.usps.com/what/financials/revenue-pieces-weight-reports/fy2024.pdf#page=1",
+        "source_row": "FY2024の郵便クラス別取扱量のTotal First-Class Mailは44,467,113千通（44,467.113 百万通）。"
+      },
+      "original": {
+        "value": 44467113,
+        "unit": "千通",
+        "multiplierToEstimateUnit": 0.001,
+        "definition": "郵便クラス別集計のTotal First-Class Mailを採用。国際のFirst-Class対象分を含む。財務報告の営業区分では国際郵便が別行に分かれる。"
+      },
+      "searchQueries": [
+        "site:about.usps.com FY 2024 First Class Mail volume millions 2024 annual report total First-Class Mail volume pieces 2024"
+      ],
+      "gap": {
+        "difference": 1327.2023699999918,
+        "relativePercent": 2.9846830173121246,
+        "inRange": true
+      },
+      "methodReview": {
+        "observation": "月に受け取る請求書・通知・個人郵便の頻度と、全体に占める家庭宛の比率を確認する。同じ手紙の差出と受取の両方を数えると二重計上になる。",
+        "mostSensitiveAssumptions": [
+          {
+            "id": "home_monthly",
+            "label": "一世帯が月に受け取るFirst-Class Mail",
+            "atLow": 23892.686279999998,
+            "atHigh": 71678.05883999998
+          },
+          {
+            "id": "home_share",
+            "label": "全体のうち家庭宛の割合",
+            "atLow": 53875.66514117646,
+            "atHigh": 40706.058106666664
+          }
+        ]
+      }
+    },
+    {
+      "id": "us_air",
+      "question": "2024暦年に米国の航空会社が運航した米国内定期便の有償旅客搭乗は何百万人回か？",
+      "estimate": {
+        "name": "人口を年間搭乗者、往復頻度、乗り継ぎ区間で分ける",
+        "value": 789.2173443243597,
+        "p10": 625.0188544539312,
+        "p90": 978.1031165038194
+      },
+      "actual": {
+        "geography": "米国内定期便（米国航空会社）",
+        "period": "2024年",
+        "metric": "米国航空会社の国内定期便有償搭乗回数",
+        "unit": "百万人回",
+        "value": 852.143197,
+        "source_title": "BTS TranStats, Air Carrier Passengers, T-100 Market",
+        "source_url": "https://www.transtats.bts.gov/Data_Elements.aspx?Data=6#CarrierList",
+        "source_row": "All U.S. Carriers、All Airportsを選択。2024 TOTALのDOMESTIC欄は852,143,197人回（852.143197 百万人回）。"
+      },
+      "original": {
+        "value": 852143197,
+        "unit": "人回",
+        "multiplierToEstimateUnit": 0.000001,
+        "definition": "米国航空会社・全空港で絞り込んだBTS T-100 Marketの定期便実数。初期表示は外国航空会社も含むため、All U.S. Carriersを選択して確認した。"
+      },
+      "searchQueries": [
+        "site:bts.gov 2024 traffic full year U.S. airlines scheduled domestic passengers 2024 enplaned domestic revenue passengers calendar year 2024"
+      ],
+      "gap": {
+        "difference": -62.92585267564027,
+        "relativePercent": -7.384422347930834,
+        "inRange": true
+      },
+      "methodReview": {
+        "observation": "年に一度以上利用する人の割合、利用者の往復頻度、乗継を含む搭乗区間を個別に検証できる。人数や旅程数を延べ搭乗回数に変換する。",
+        "mostSensitiveAssumptions": [
+          {
+            "id": "trips",
+            "label": "利用者あたり往復換算旅行数",
+            "atLow": 560.7596920199398,
+            "atHigh": 1017.6749966287798
+          },
+          {
+            "id": "flyers",
+            "label": "年に国内線を利用する住民の割合",
+            "atLow": 568.236487913539,
+            "atHigh": 1010.1982007351805
+          },
+          {
+            "id": "segments",
+            "label": "片道あたり有償搭乗回数",
+            "atLow": 722.3345185341599,
+            "atHigh": 882.8533004306398
+          }
+        ]
+      }
+    },
+    {
+      "id": "us_power",
+      "question": "2024暦年の米国の住宅部門向け小売電力販売量は何TWhか？",
+      "estimate": {
+        "name": "電力用途別の購入量を世帯規模へ積み上げる",
+        "value": 1184.3977912219125,
+        "p10": 1080.9555296367894,
+        "p90": 1419.9134936262012
+      },
+      "actual": {
+        "geography": "米国",
+        "period": "2024年",
+        "metric": "住宅部門への小売電力販売量",
+        "unit": "TWh",
+        "value": 1482.874,
+        "source_title": "EIA, Electric Power Annual, Table 1.2, Sales to Ultimate Customers",
+        "source_url": "https://www.eia.gov/electricity/annual/html/epa_01_02.html",
+        "source_row": "米国2024年の最終需要家への販売量、住宅部門は1,482,874千MWh（1,482.874 TWh）。"
+      },
+      "original": {
+        "value": 1482874,
+        "unit": "千MWh",
+        "multiplierToEstimateUnit": 0.001,
+        "definition": "米国の住宅部門への小売販売量で照合。全需要部門や発電量とは集計項目が異なる。"
+      },
+      "searchQueries": [
+        "site:eia.gov 2024 electricity residential total retail sales million kilowatthours 2024 Table 2.2 residential total 2024 annual"
+      ],
+      "gap": {
+        "difference": -298.47620877808754,
+        "relativePercent": -20.12822456783837,
+        "inRange": false
+      },
+      "methodReview": {
+        "observation": "照明・家電、冷房、暖房の順に感度が高い。最大感度の照明・家電を上限にしても約1,394 TWh。用途の構成と居住世帯・小売契約の対象差を確かめる。",
+        "mostSensitiveAssumptions": [
+          {
+            "id": "daily_load",
+            "label": "照明・部分家電・調理・乾燥",
+            "atLow": 1046.5734941014625,
+            "atHigh": 1393.5152094589625
+          },
+          {
+            "id": "cool",
+            "label": "冷房世帯あたりの購入電力量",
+            "atLow": 1040.7231043915126,
+            "atHigh": 1363.9911497599123
+          },
+          {
+            "id": "heat",
+            "label": "電気暖房世帯あたりの購入電力量",
+            "atLow": 1058.3286957512223,
+            "atHigh": 1353.9774594656724
+          }
+        ]
+      }
+    },
+    {
+      "id": "us_water",
+      "question": "2015年のUSGS集計範囲における家庭用水の1日平均使用量は何百万米ガロンか？ 公営給水と自家取水を含める。",
+      "estimate": {
+        "name": "世帯内外の用途別の使用量を人口に掛ける",
+        "value": 19176.18,
+        "p10": 17562.740529895134,
+        "p90": 23086.639426188907
+      },
+      "actual": {
+        "geography": "米国・プエルトリコ・米領バージン諸島",
+        "period": "2015年",
+        "metric": "家庭用水使用量の日平均（公営給水・自家取水の合計）",
+        "unit": "百万ガロン/日",
+        "value": 26600,
+        "source_title": "USGS Circular 1441, Estimated Use of Water in the United States in 2015, Table 6",
+        "source_url": "https://pubs.usgs.gov/circ/1441/circ1441.pdf#page=30",
+        "source_row": "2015年の米国・プエルトリコ・米領バージン諸島のTOTALは26,600 Mgal/d（26,600 百万ガロン/日）。"
+      },
+      "original": {
+        "value": 26600,
+        "unit": "百万米ガロン/日",
+        "multiplierToEstimateUnit": 1,
+        "definition": "公営給水と自家取水を合わせた家庭用水のUSGS公表推計。表の値は丸められているため公表合計の欄を採用。"
+      },
+      "searchQueries": [
+        "site:usgs.gov 2015 domestic water use 2015 United States public supply deliveries self supplied total domestic 2015 millions gallons per day USGS Circular 1441"
+      ],
+      "gap": {
+        "difference": -7423.82,
+        "relativePercent": -27.9090977443609,
+        "inRange": false
+      },
+      "methodReview": {
+        "observation": "中心値は1人1日59ガロン。公表値は約82ガロン。屋外用水・漏水を仮定の上限まで増やす単独試算は73ガロンで、屋内用途の頻度や水量も検査対象。",
+        "mostSensitiveAssumptions": [
+          {
+            "id": "outdoor",
+            "label": "散水・屋外洗浄・宅内漏水等",
+            "atLow": 15925.98,
+            "atHigh": 23726.46
+          },
+          {
+            "id": "toilet",
+            "label": "トイレ",
+            "atLow": 17551.079999999998,
+            "atHigh": 21126.3
+          },
+          {
+            "id": "faucet",
+            "label": "調理・手洗い・蛇口等",
+            "atLow": 17551.079999999998,
+            "atHigh": 21126.3
+          }
+        ]
+      }
+    },
+    {
+      "id": "netflix",
+      "question": "2024年末のNetflix米国・カナダ地域の有料会員数は何百万件か？",
+      "estimate": {
+        "name": "米加世帯を視聴可能世帯と有料契約者に分ける",
+        "value": 80.43269110203602,
+        "p10": 68.28045720527855,
+        "p90": 92.42953945425609
+      },
+      "actual": {
+        "geography": "Netflix米国・カナダ地域（UCAN）",
+        "period": "2024-12-31",
+        "metric": "Netflix米国・カナダ地域の期末有料会員数",
+        "unit": "百万件",
+        "value": 89.625,
+        "source_title": "Netflix 2024 Form 10-K, United States and Canada (UCAN)",
+        "source_url": "https://www.sec.gov/Archives/edgar/data/1065280/000106528025000044/R27.htm",
+        "source_row": "2024年12月31日の米国・カナダ地域、期末有料会員は89,625千件（89.625 百万件）。"
+      },
+      "original": {
+        "value": 89625,
+        "unit": "千件",
+        "multiplierToEstimateUnit": 0.001,
+        "definition": "有料契約件数の期末残高。利用者や視聴プロフィールの数とは集計項目が異なる。"
+      },
+      "searchQueries": [
+        "site:sec.gov Netflix form 10-k 2024 year ended December 31 2024 United States Canada UCAN paid memberships at end period"
+      ],
+      "gap": {
+        "difference": -9.192308897963983,
+        "relativePercent": -10.256411601633454,
+        "inRange": true
+      },
+      "methodReview": {
+        "observation": "配信を使える世帯のうち有料契約をする比率が支配的。利用可能世帯、視聴世帯、有料契約件数に分ける。",
+        "mostSensitiveAssumptions": [
+          {
+            "id": "paid",
+            "label": "利用可能世帯のうちNetflixを直接契約する割合",
+            "atLow": 58.244362522163996,
+            "atHigh": 99.847478609424
+          },
+          {
+            "id": "access",
+            "label": "配信を利用できる世帯割合",
+            "atLow": 74.245561017264,
+            "atHigh": 85.735945460412
+          },
+          {
+            "id": "multiplier",
+            "label": "一契約世帯あたりの有料会員件数",
+            "atLow": 77.278467921564,
+            "atHigh": 86.74113746298
+          }
+        ]
+      }
+    },
+    {
+      "id": "us_cement",
+      "question": "2024暦年に米国が消費したセメントの見かけ消費量（USGSのcement）は何千トンか？",
+      "estimate": {
+        "name": "建設用途別のコンクリート体積にセメント原単位を掛ける",
+        "value": 90930.66848347828,
+        "p10": 75161.04057366507,
+        "p90": 113517.95245002945
+      },
+      "actual": {
+        "geography": "米国",
+        "period": "2024年",
+        "metric": "セメントの見かけ消費量",
+        "unit": "千トン",
+        "value": 110000,
+        "source_title": "USGS Mineral Commodity Summaries 2026, Cement, Salient Statistics—United States",
+        "source_url": "https://pubs.usgs.gov/periodicals/mcs2026/mcs2026.pdf#page=66",
+        "source_row": "米国2024年のConsumption, apparentは110,000 千メートルトン（USGS推計）。"
+      },
+      "original": {
+        "value": 110000,
+        "unit": "千メートルトン",
+        "multiplierToEstimateUnit": 1,
+        "definition": "消費量の定義はUSGSの見かけ消費量。生産量や出荷量の行とは区別。2026年版の2024年列は公表推計値。"
+      },
+      "searchQueries": [
+        "site:usgs.gov 2024 cement apparent consumption 2024 2026 mineral commodity summary cement thousands metric tons United States 2024"
+      ],
+      "gap": {
+        "difference": -19069.33151652172,
+        "relativePercent": -17.335755924110654,
+        "inRange": true
+      },
+      "methodReview": {
+        "observation": "コンクリートとセメントを分け、道路以外の土木・改修の体積と単位体積あたりのセメント量を優先して検証する。",
+        "mostSensitiveAssumptions": [
+          {
+            "id": "other",
+            "label": "道路舗装以外の土木・改修・外構のコンクリート",
+            "atLow": 69028.49457043478,
+            "atHigh": 116202.40761391306
+          },
+          {
+            "id": "binder",
+            "label": "コンクリート1m³あたりのセメント",
+            "atLow": 70397.9368904348,
+            "atHigh": 111463.40007652175
+          },
+          {
+            "id": "road_fraction",
+            "label": "年内にコンクリート施工に当たる車線延長の割合",
+            "atLow": 82213.25217626088,
+            "atHigh": 98855.59239913043
+          }
+        ]
+      }
+    },
+    {
+      "id": "jp_waste",
+      "question": "日本の2023年度の一般廃棄物のごみ総排出量（集団回収を含む）は何万トンか？",
+      "estimate": {
+        "name": "生活ごみと事業系一般廃棄物を住民規模に換算する",
+        "value": 4050.6420479999997,
+        "p10": 3664.585227527048,
+        "p90": 4648.993142118602
+      },
+      "actual": {
+        "geography": "日本",
+        "period": "2023年度",
+        "metric": "一般廃棄物のごみ総排出量（集団回収を含む）",
+        "unit": "万トン",
+        "value": 3897,
+        "source_title": "環境省 一般廃棄物処理事業実態調査の結果（令和５年度）",
+        "source_url": "https://www.env.go.jp/content/000301183.pdf#page=1",
+        "source_row": "日本全国の令和5年度のごみ総排出量は3,897 万トン。計画収集量・直接搬入量・集団回収量の合計。"
+      },
+      "original": {
+        "value": 3897,
+        "unit": "万トン",
+        "multiplierToEstimateUnit": 1,
+        "definition": "2023年4月〜2024年3月。資料記載の万トン単位。調査上、国庫補助による災害廃棄物処理量を除く。"
+      },
+      "searchQueries": [
+        "site:env.go.jp 令和5年度 一般廃棄物処理事業実態調査 ごみ総排出量 3897 万トン 2023年度 環境省"
+      ],
+      "gap": {
+        "difference": 153.6420479999997,
+        "relativePercent": 3.9425724403387146,
+        "inRange": true
+      },
+      "methodReview": {
+        "observation": "家庭の生ごみ、その他の生活ごみ、事業系一般廃棄物や資源回収を重ねずに積み上げられるかを点検する。",
+        "mostSensitiveAssumptions": [
+          {
+            "id": "misc",
+            "label": "住民一人一日あたりの残りの生活ごみ",
+            "atLow": 3595.513728,
+            "atHigh": 4596.796032
+          },
+          {
+            "id": "food",
+            "label": "住民一人一日あたりの家庭生ごみ",
+            "atLow": 3641.026559999999,
+            "atHigh": 4551.2832
+          },
+          {
+            "id": "business",
+            "label": "事業系一般廃棄物の住民あたり換算",
+            "atLow": 3641.02656,
+            "atHigh": 4551.2832
+          }
+        ]
+      }
+    },
+    {
+      "id": "jp_housing",
+      "question": "日本全国の2024暦年の新設住宅着工戸数は何戸か？",
+      "estimate": {
+        "name": "居住住宅の更新と新規世帯需要から着工を推定する",
+        "value": 826083.5000000001,
+        "p10": 701793.8253361275,
+        "p90": 1024279.7357563814
+      },
+      "actual": {
+        "geography": "日本",
+        "period": "2024年",
+        "metric": "新設住宅着工戸数",
+        "unit": "戸",
+        "value": 792195,
+        "source_title": "国土交通省 建築着工統計調査報告（令和6年計、訂正後）",
+        "source_url": "https://www.mlit.go.jp/report/press/content/001887250.pdf#page=2",
+        "source_row": "訂正後の令和6年1月〜12月の日本全国の新設住宅着工は792,195戸。"
+      },
+      "original": {
+        "value": 792195,
+        "unit": "戸",
+        "multiplierToEstimateUnit": 1,
+        "definition": "2024暦年の住戸数。初回公表792,098戸に対し訂正後の値を採用。2025年計報告の時系列表とも照合した。"
+      },
+      "searchQueries": [
+        "site:mlit.go.jp 建築着工統計調査報告 令和6年計 2024年 新設住宅 着工 792098 全国 令和6年"
+      ],
+      "gap": {
+        "difference": 33888.50000000012,
+        "relativePercent": 4.277797764439326,
+        "inRange": true
+      },
+      "methodReview": {
+        "observation": "既存住宅の更新率と世帯形成による需要を分ける。着工・完成・住宅ストックおよび年度と暦年を取り違えない。",
+        "mostSensitiveAssumptions": [
+          {
+            "id": "renewal",
+            "label": "居住住宅の更新に由来する年内着工割合",
+            "atLow": 611773.25,
+            "atHigh": 1101625.25
+          },
+          {
+            "id": "new_demand",
+            "label": "世帯形成による新設需要",
+            "atLow": 683083.5,
+            "atHigh": 991083.5000000001
+          },
+          {
+            "id": "vacancy",
+            "label": "空室・供給先行分を含める補正",
+            "atLow": 758494.85,
+            "atHigh": 916201.7
+          }
+        ]
+      }
+    },
+    {
+      "id": "jp_eggs",
+      "question": "日本の2024暦年の鶏卵生産量は何トンか？",
+      "estimate": {
+        "name": "成鶏めすの羽数と一羽あたりの産卵日数・頻度・重量を積み上げる",
+        "value": 2386774.8986400003,
+        "p10": 2073902.88240871,
+        "p90": 2568050.7368981917
+      },
+      "actual": {
+        "geography": "日本",
+        "period": "2024年",
+        "metric": "鶏卵生産量",
+        "unit": "トン",
+        "value": 2480663,
+        "source_title": "農林水産省 令和6年鶏卵流通統計調査結果",
+        "source_url": "https://www.maff.go.jp/j/tokei/kouhyou/tikusan_ryutu/pdf/keiran_24.pdf#page=1",
+        "source_row": "日本の2024年（令和6年）全国の鶏卵生産量は2,480,663トン。"
+      },
+      "original": {
+        "value": 2480663,
+        "unit": "トン",
+        "multiplierToEstimateUnit": 1,
+        "definition": "暦年の国内生産重量。集出荷や年度で公表される他系列とは区別。"
+      },
+      "searchQueries": [
+        "site:maff.go.jp 令和6年 鶏卵生産量 2024年 畜産物流通統計 鶏卵 生産量 年 計 トン"
+      ],
+      "gap": {
+        "difference": -93888.10135999974,
+        "relativePercent": -3.7847987155046754,
+        "inRange": true
+      },
+      "methodReview": {
+        "observation": "飼養羽数、稼働日数、稼働中に産む割合、1個の重量を分ける。年を通じた羽数の変化と産卵率の分母を確かめる。",
+        "mostSensitiveAssumptions": [
+          {
+            "id": "laying",
+            "label": "稼働日に一羽が産む個数",
+            "atLow": 2061305.59428,
+            "atHigh": 2630876.87691
+          },
+          {
+            "id": "productive_days",
+            "label": "一羽あたりの年間稼働日数",
+            "atLow": 2075456.4336,
+            "atHigh": 2532056.848992
+          },
+          {
+            "id": "weight",
+            "label": "殻込み鶏卵の平均重量",
+            "atLow": 2187876.99042,
+            "atHigh": 2625452.3885040004
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -4,10 +4,26 @@ entries:
     kind: fact
     author: デモ設計
     recorded_on: 2026-12-05
-    statement: 入力はWorkload AnalysisドメインのWorkload Profile（profile.json形式）であり、ソースコードは再解析しない。既存KakudoにWorkload Profileスキーマは無かったため、本ドメインで入力契約を定義した。
+    statement: 画面で入力した負荷条件、またはWorkload Profileを入力に構成を比較する。Workload Profileのサンプルはprofile.jsonにあり、画面入力の初期値にも使用する。ソースコードの解析はWorkload Analysisで行う。
     evidence:
       - document: profile.json
         location: 全体
+  - id: F-002
+    kind: fact
+    author: デモ設計
+    recorded_on: 2026-12-06
+    statement: Apple M4とBun 1.4.4で、SQLiteの主キー検索90%と1行更新10%を含む処理を同一プロセス内で計測した。5,000件ずつ5回の各回平均はCPU時間0.008〜0.011 ms/件だった。
+    evidence:
+      - document: README.md
+        location: 初期値の根拠
+      - document: measure-sqlite.mjs
+        location: 計測コード
+  - id: H-005
+    kind: hypothesis
+    author: デモ設計
+    recorded_on: 2026-12-06
+    statement: 小規模Web APIの初期値は月10万件とし、20営業日・1日8時間の平均の10倍を切り上げてピーク2件/秒とする。CPU処理時間はローカル計測を参考にHTTP処理や実行環境の余裕を加え、下限0.05・代表値0.2・上限1 ms/件を使う。
+    depends_on: [F-002]
   - id: H-001
     kind: hypothesis
     author: デモ設計

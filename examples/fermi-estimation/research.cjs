@@ -1,6 +1,7 @@
 "use strict";
 
 const { researchTargets } = require("./engine.js");
+const { searchesForAnswer } = require("./evidence-policy.cjs");
 const { WorkflowError, object, runLuna } = require("./luna.cjs");
 const { modelFailure } = require("../shared/codex-status.cjs");
 
@@ -129,6 +130,9 @@ function createResearcher(run = runLuna) {
             instructions: `${instructions}\n\n前の実行には検索記録がありません。今回は数値を返す前にWeb検索ツールを使い、同じ統計の一次資料を開いてください。資料を確認できなければobservationをnullにしてください。` });
         }
         queries = response.queries.slice(0, 12).map((query) => query.slice(0, 300));
+        if (response.queries.some((query) => searchesForAnswer(query, target.geography, plan.target))) {
+          return { target, inputs, queries, observation: null, note: "推定対象の実績を探す検索が含まれたため、この結果は式に使いません。" };
+        }
         const result = JSON.parse(response.finalResponse);
         const checked = queries.length && result.rejection_reason === null ? checkedObservation(result.observation, target) : null;
         const observation = checked?.observation ?? null;
@@ -147,4 +151,4 @@ function createResearcher(run = runLuna) {
   };
 }
 
-module.exports = { createResearcher, periodYears };
+module.exports = { createResearcher, periodYears, checkedObservation };

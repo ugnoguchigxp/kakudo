@@ -1,10 +1,15 @@
 "use strict";
 
 // Parse text received from the read-only scanner. No project module is loaded.
+const { isBuiltin } = require("node:module");
 const { createInterface } = require("node:readline");
 const { ts, parseSource } = require("../../src/kakudo/project_typescript.cjs");
 
 const methods = new Set(["get", "post", "put", "patch", "delete", "options", "head"]);
+const honoChainMethods = new Set([...methods, "use", "route", "basePath", "on", "all", "onError", "notFound"]);
+const timerMethods = new Set(["setInterval", "setTimeout", "setTimer", "serveForever"]);
+const MAX_PROCESS_EVENTS = 2000;
+class ProcessLimit extends Error {}
 const callable = (node) => ts.isFunctionLike(node) && node.body;
 const member = (node) => ts.isPropertyAccessExpression(node) ? node.name.text : ts.isIdentifier(node) ? node.text : "";
 const parts = (node) => ts.isPropertyAccessExpression(node) ? [...parts(node.expression), node.name.text]
@@ -53,6 +58,12 @@ function sqlSignal(node, queryNodes) {
   return tags;
 }
 
+function cliInput(node, chain, method) {
+  return chain.join(".").startsWith("process.stdin") || method === "createInterface" && node.arguments[0] &&
+    ts.isObjectLiteralExpression(node.arguments[0]) && node.arguments[0].properties.some(prop =>
+      ts.isPropertyAssignment(prop) && prop.name && member(prop.name) === "input" && parts(prop.initializer).join(".") === "process.stdin");
+}
+
 function inspect(source, body, role) {
   const events = [];
   const axes = new Map();
@@ -65,6 +76,7 @@ function inspect(source, body, role) {
     return { ...scope, path: [...scope.path, [`${line}:${column}`, choice]] };
   }
   function add(node, kind, tags, scope) {
+    if (events.length >= MAX_PROCESS_EVENTS) throw new ProcessLimit();
     events.push({ ...place(source, node), kind, tags, factors: scope.factors,
       multiplier: scope.count, path: scope.path, conditional: !!scope.path.length, parallel: scope.parallel });
   }
@@ -107,12 +119,10 @@ function inspect(source, body, role) {
         add(node, kind, [...sql, ...(scope.factors?.length ? ["ループ内SQL"] : [])], scope);
       } else if (method === "fetch" || method === "callModel" || method === "complete" && chain.some(p => /^(llm|model|judge)$/i.test(p))) {
         add(node, "external", [method === "fetch" ? "HTTP" : "LLM候補"], scope);
-      } else if (["setInterval", "setTimeout", "setTimer", "serveForever"].includes(method)) {
+      } else if (timerMethods.has(method)) {
         add(node, "signal", ["常駐処理", "タイマー"], scope);
         role.worker = true;
-      } else if (chain.join(".").startsWith("process.stdin") || method === "createInterface" && node.arguments[0] &&
-                 ts.isObjectLiteralExpression(node.arguments[0]) && node.arguments[0].properties.some(prop =>
-                   ts.isPropertyAssignment(prop) && prop.name && member(prop.name) === "input" && parts(prop.initializer).join(".") === "process.stdin")) {
+      } else if (cliInput(node, chain, method)) {
         add(node, "signal", ["CLI入力"], scope);
         role.cli = true;
       } else if (method === "sort" || method === "reduce") {
@@ -136,7 +146,6 @@ function inspect(source, body, role) {
     } else ts.forEachChild(node, child => visit(child, scope));
   }
   visit(body, { factors: [], count: 1, path: [], parallel: [] });
-  if (events.length > 500) throw new Error("process limit");
   if (unknown) notes.add("間接呼び出しと型に依存する処理は未確認");
   const order = timeTerm.length ? `O(${timeTerm.join("×")})` : "O(1)";
   return { events, notes: [...notes], inputs: Object.fromEntries([...axes].map(([name, axis]) => [axis, name])),
@@ -145,54 +154,213 @@ function inspect(source, body, role) {
     cpu_trend: unknown ? "unknown" : timeTerm.length ? "grows" : "bounded", memory_trend: "unknown" };
 }
 
-function analyze(text, suffix) {
+function limitedProcess(line) {
+  const unknown = { visible: "O(1)", expression: "UNKNOWN", category: "UNKNOWN", terms: [[]] };
+  return { events: [{ line, column: 0, kind: "unknown", tags: ["解析上限"], factors: null, multiplier: 0,
+    conditional: false, path: [], parallel: [] }], inputs: {}, notes: ["処理内の解析上限に達したため、需要は要確認"],
+    time: unknown, space: unknown, cpu_trend: "unknown", memory_trend: "unknown", detail_limited: true };
+}
+
+function unwrap(node) {
+  while (node && (ts.isParenthesizedExpression(node) || ts.isNonNullExpression(node) || ts.isAsExpression(node))) {
+    node = node.expression;
+  }
+  return node;
+}
+
+function documentElement(expression) {
+  const node = unwrap(expression);
+  return node && ts.isCallExpression(node) && !ts.isCallChain(node) &&
+    ["document.getElementById", "document.querySelector"].includes(parts(node.expression).join("."));
+}
+
+function browserMount(expression, roots, containers) {
+  const node = unwrap(expression);
+  if (!node || !ts.isCallExpression(node) || ts.isCallChain(node)) return false;
+  const callee = node.expression;
+  if (roots.has(parts(callee).join("."))) {
+    const container = unwrap(node.arguments[0]);
+    return documentElement(container) || (container && ts.isIdentifier(container) && containers.has(container.text));
+  }
+  return ts.isPropertyAccessExpression(callee) && browserMount(callee.expression, roots, containers);
+}
+
+function returnsFromBody(node) {
+  if (ts.isReturnStatement(node)) return true;
+  if (ts.isFunctionLike(node)) return false;
+  return ts.forEachChild(node, child => returnsFromBody(child) || undefined) === true;
+}
+
+function mountsBrowser(statements, roots) {
+  const containers = new Set();
+  for (const statement of statements) {
+    if (ts.isVariableStatement(statement)) {
+      for (const declaration of statement.declarationList.declarations) {
+        if (browserMount(declaration.initializer, roots, containers)) return true;
+        if (statement.declarationList.flags & ts.NodeFlags.Const && ts.isIdentifier(declaration.name) && documentElement(declaration.initializer)) {
+          containers.add(declaration.name.text);
+        }
+      }
+    } else if ((ts.isExpressionStatement(statement) || ts.isReturnStatement(statement)) && browserMount(statement.expression, roots, containers)) {
+      return true;
+    }
+    if (returnsFromBody(statement)) return false;
+  }
+  return false;
+}
+
+function runtimeExport(statement) {
+  if (ts.isExportAssignment(statement)) return true;
+  if (ts.isExportDeclaration(statement)) {
+    const clause = statement.exportClause;
+    return !statement.isTypeOnly && (!clause || !ts.isNamedExports(clause) || clause.elements.some(item => !item.isTypeOnly));
+  }
+  return !ts.isTypeAliasDeclaration(statement) && !ts.isInterfaceDeclaration(statement) &&
+    statement.modifiers?.some(modifier => modifier.kind === ts.SyntaxKind.ExportKeyword);
+}
+
+function browserModule(source) {
+  const roots = new Set();
+  for (const statement of source.statements) {
+    if (!ts.isImportDeclaration(statement) || statement.importClause?.isTypeOnly) continue;
+    const name = string(statement.moduleSpecifier);
+    if (!name) continue;
+    if (isBuiltin(name) || name.startsWith("bun:") || name.startsWith("react-dom/server") || ["jsdom", "happy-dom"].includes(name)) return false;
+    if (name !== "react-dom/client") continue;
+    const clause = statement.importClause;
+    const bindings = clause?.namedBindings;
+    const namespace = bindings && ts.isNamespaceImport(bindings) ? bindings.name : undefined;
+    for (const binding of [clause?.name, namespace]) {
+      if (!binding) continue;
+      roots.add(`${binding.text}.createRoot`);
+      roots.add(`${binding.text}.hydrateRoot`);
+    }
+    if (bindings && ts.isNamedImports(bindings)) {
+      for (const binding of bindings.elements) {
+        if (!binding.isTypeOnly && ["createRoot", "hydrateRoot"].includes((binding.propertyName ?? binding.name).text)) {
+          roots.add(binding.name.text);
+        }
+      }
+    }
+  }
+  if (!roots.size) return false;
+  const exports = source.statements.filter(runtimeExport);
+  if (!exports.length) return mountsBrowser(source.statements, roots);
+  const declarationsOnly = source.statements.every(statement => ts.isImportDeclaration(statement) || ts.isFunctionDeclaration(statement) ||
+    ts.isInterfaceDeclaration(statement) || ts.isTypeAliasDeclaration(statement) ||
+    ts.isExportDeclaration(statement) && !runtimeExport(statement));
+  return declarationsOnly && exports.every(statement => ts.isFunctionDeclaration(statement) && statement.body && mountsBrowser(statement.body.statements, roots));
+}
+
+function honoConstructors(source) {
+  const constructors = new Set();
+  for (const statement of source.statements) {
+    if (!ts.isImportDeclaration(statement) || statement.importClause?.isTypeOnly || string(statement.moduleSpecifier) !== "hono") continue;
+    const bindings = statement.importClause?.namedBindings;
+    if (!bindings) continue;
+    if (ts.isNamespaceImport(bindings)) {
+      constructors.add(`${bindings.name.text}.Hono`);
+    } else {
+      for (const binding of bindings.elements) {
+        if (!binding.isTypeOnly && (binding.propertyName ?? binding.name).text === "Hono") constructors.add(binding.name.text);
+      }
+    }
+  }
+  return constructors;
+}
+
+function honoReceiver(callee, constructors) {
+  if (!constructors.size || !ts.isPropertyAccessExpression(callee)) return false;
+  let receiver = unwrap(callee.expression);
+  while (ts.isCallExpression(receiver) && ts.isPropertyAccessExpression(receiver.expression) &&
+         honoChainMethods.has(receiver.expression.name.text)) {
+    receiver = unwrap(receiver.expression.expression);
+  }
+  return ts.isNewExpression(receiver) && constructors.has(parts(unwrap(receiver.expression)).join("."));
+}
+
+function analyze(text, suffix, focused, excludeBrowser) {
   const source = parseSource(text, suffix);
   if (source.parseDiagnostics.length) return { reason: "parse_or_analysis_limit" };
+  const constructors = honoConstructors(source);
   const routes = new Map();
+  const runtimeCalls = new Map();
   const signals = [];
   const functions = [];
   let nodes = 0;
-  function collect(node) {
+  let serverCall = false;
+  function collect(node, owner) {
     if (++nodes > 25000) throw new Error("file limit");
-    if (callable(node)) functions.push(node);
+    if (callable(node)) {
+      functions.push(node);
+      owner = node;
+    }
     if (ts.isImportDeclaration(node) && string(node.moduleSpecifier) === "bun:sqlite") signals.push([place(source, node).line, "組み込みSQLite"]);
     if (ts.isCallExpression(node)) {
       const chain = parts(node.expression);
       const method = chain.at(-1);
-      if (chain.length > 1 && methods.has(method) && /app|router|server/i.test(chain[0]) && string(node.arguments[0])?.startsWith("/")) {
+      const invocation = chain.join(".");
+      serverCall ||= invocation === "Bun.serve" || invocation === "Deno.serve";
+      const worker = timerMethods.has(method);
+      const cli = cliInput(node, chain, method);
+      if (worker || cli) {
+        const role = runtimeCalls.get(owner) ?? {};
+        if (worker) role.worker = true;
+        if (cli) role.cli = true;
+        runtimeCalls.set(owner, role);
+      }
+      if (methods.has(method) && string(node.arguments[0])?.startsWith("/") &&
+          (chain.length > 1 && /app|router|server/i.test(chain[0]) || honoReceiver(node.expression, constructors))) {
+        serverCall = true;
         const handler = node.arguments.at(-1);
         if (callable(handler)) routes.set(handler, [{ method: method.toUpperCase(), line: place(source, node).line }]);
       }
-      if (chain.join(".") === "Bun.serve" && node.arguments[0] && ts.isObjectLiteralExpression(node.arguments[0])) {
+      if (invocation === "Bun.serve" && node.arguments[0] && ts.isObjectLiteralExpression(node.arguments[0])) {
         const fetch = node.arguments[0].properties.find(prop => prop.name && member(prop.name) === "fetch");
         const handler = fetch && ts.isPropertyAssignment(fetch) ? fetch.initializer : fetch;
         if (handler && callable(handler)) routes.set(handler, [{ method: "HTTP", line: place(source, node).line }]);
       }
     }
-    ts.forEachChild(node, collect);
+    ts.forEachChild(node, child => collect(child, owner));
   }
-  collect(source);
+  collect(source, source);
+  if (excludeBrowser && !serverCall && ![...runtimeCalls.values()].some(role => role.cli) && browserModule(source)) {
+    return { excluded_browser: "react-dom/client のDOMマウント" };
+  }
   const processes = [];
+  let omitted = 0;
   for (const node of [source, ...functions]) {
-    const role = {};
-    const found = inspect(source, node === source ? node : node.body, role);
     const endpoints = routes.get(node) ?? [];
-    if (node === source && !found.events.some(event => event.kind !== "unknown")) continue;
-    const name = node === source ? "モジュール直下" : node.name && ts.isIdentifier(node.name) ? node.name.text
+    const isModule = node === source;
+    if (focused && !isModule && !endpoints.length && !runtimeCalls.has(node)) {
+      omitted++;
+      continue;
+    }
+    const line = isModule ? 1 : place(source, node).line;
+    const role = {};
+    let found;
+    try {
+      found = inspect(source, isModule ? node : node.body, role);
+    } catch (error) {
+      if (!(error instanceof ProcessLimit)) throw error;
+      found = limitedProcess(line);
+      Object.assign(role, runtimeCalls.get(node));
+    }
+    if (isModule && !found.detail_limited && !found.events.some(event => event.kind !== "unknown")) continue;
+    const name = isModule ? "モジュール直下" : node.name && ts.isIdentifier(node.name) ? node.name.text
       : node.parent.name && ts.isIdentifier(node.parent.name) ? node.parent.name.text : "無名関数";
-    processes.push({ ...found, name, line: node === source ? 1 : place(source, node).line, routes: endpoints,
-      kind: endpoints.length ? "api" : role.cli ? "cli" : role.worker ? "worker" : node === source ? "module" : "function" });
-    if (processes.length > 250) throw new Error("file limit");
+    processes.push({ ...found, name, line, routes: endpoints,
+      kind: endpoints.length ? "api" : role.cli ? "cli" : role.worker ? "worker" : isModule ? "module" : "function" });
   }
-  return { processes, signals };
+  return { processes, signals, omitted };
 }
 
 const input = createInterface({ input: process.stdin, crlfDelay: Infinity });
 process.stdout.write(JSON.stringify({ parser: ts.version }) + "\n");
 input.on("line", (line) => {
   try {
-    const { text, suffix } = JSON.parse(line);
-    process.stdout.write(JSON.stringify(analyze(text, suffix)) + "\n");
+    const { text, suffix, focused, exclude_browser } = JSON.parse(line);
+    process.stdout.write(JSON.stringify(analyze(text, suffix, focused, exclude_browser)) + "\n");
   } catch {
     process.stdout.write('{"reason":"parse_or_analysis_limit"}\n');
   }

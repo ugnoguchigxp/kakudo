@@ -470,7 +470,7 @@ test("承認済みの基礎統計から比較先を計画し、対象を伏せ�
   assert.equal(lookups.length, 0);
   const response = await handle(routeRequest("/api/comparisons", { ...approved, ...evidence }));
   assert.equal(response.status, 200);
-  const { comparison } = await response.json();
+  const { comparison, adjustment, comparisonProof } = await response.json();
   assert.equal(checkedPlan.feature_choices[0].value, 14500);
   assert.equal(comparison.groups.length, 18);
   assert.equal(comparison.rows.length, 16);
@@ -485,6 +485,12 @@ test("承認済みの基礎統計から比較先を計画し、対象を伏せ�
   assert.ok(lookups.every((input) => input.divide_by_feature && input.measurement_unit === "冊"));
   assert.ok(comparison.report.testGroups.every((name) => !name.includes("仮想市")));
   assert.ok(lookups.every((input) => !JSON.stringify(input).includes("仮想市") && !JSON.stringify(input).includes("対象の州")));
+  const changed = { ...adjustment, range: { low: 1, base: 2, high: 3 } };
+  assert.equal((await handle(routeRequest("/api/estimate", { ...approved, ...evidence, adjustment: changed, comparisonProof }))).status, 400);
+  const finalized = await handle(routeRequest("/api/estimate", { ...approved, ...evidence, adjustment, comparisonProof }));
+  assert.equal(finalized.status, 200);
+  const { estimate } = await finalized.json();
+  assert.equal(estimate.methods[0].value, 14500 * adjustment.range.base);
 });
 
 test("州別表の初回取得が7都市で止まった場合は、対象州を除いた予備の州から集めて検証する", async () => {

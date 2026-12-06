@@ -12,7 +12,9 @@ const { WorkflowError } = require("./luna.cjs");
 const { createPlanner } = require("./planner.cjs");
 const { createResearcher } = require("./research.cjs");
 const { createComparisonResearcher } = require("./comparison.cjs");
-const { limits } = require("./engine.js");
+const { createAnswerChecker, finalizeEstimate } = require("./actual.cjs");
+const { limits, researchTargets } = require("./engine.js");
+const { comparisonAdjustment } = require("./estimate-state.js");
 const { createIntake } = require("../disaster-response/intake.cjs");
 const { INTERVIEW_PATH, createEffortInterview } = require("../effort-estimation/interview.cjs");
 const { createApp: createAnswerDetectiveApp } = require("../answer-detective/serve.cjs");
@@ -95,6 +97,7 @@ function createApp({
   const planQuestion = createPlanner(run);
   const researchPlan = createResearcher(run);
   const researchComparisons = createComparisonResearcher(run, readComparisonTable);
+  const checkAnswer = createAnswerChecker(run);
   const askAboutAssumptions = createIntake(run);
   const interviewEffort = createEffortInterview(run, effortInterview);
   const handleAnswerDetective = createAnswerDetectiveApp({
@@ -138,7 +141,7 @@ function createApp({
         if (request.headers.get("origin") !== origin) return json({ error: "災害対応のデモ画面から実行してください。" }, 403);
         return json(await askAboutAssumptions(await readJson(request, 8192), request.signal));
       }
-      if (request.method === "POST" && ["/api/plan", "/api/research", "/api/comparisons"].includes(url.pathname)) {
+      if (request.method === "POST" && ["/api/plan", "/api/research", "/api/comparisons", "/api/estimate", "/api/actual"].includes(url.pathname)) {
         if (request.headers.get("origin") !== origin) {
           return json({ error: "フェルミ推定の画面から実行してください。" }, 403);
         }
@@ -148,6 +151,14 @@ function createApp({
           return json({ ...reviewed, approval: sign("plan", reviewed.plan).toString("hex") });
         }
         const body = await readJson(request, 96000);
+        if (url.pathname === "/api/actual") {
+          if (!body?.estimate || !matches(body.estimateProof, sign("estimate", body.estimate))) {
+            throw new WorkflowError(400, "実績を調べる前に推定値を確定してください。");
+          }
+          const answerCheck = await checkAnswer(body.estimate, request.signal);
+          if (answerCheck.code) reportFailure("fermi-estimation", "actual", answerCheck.code);
+          return json({ answerCheck });
+        }
         if (!body?.plan || !matches(body.approval, sign("plan", body.plan))) {
           throw new WorkflowError(400, "調査前に、問いから推定計画を作成して検査してください。");
         }
@@ -156,7 +167,22 @@ function createApp({
             throw new WorkflowError(400, "比較データを調べる前に、式に使う基礎統計を確認してください。");
           }
           const sourcePreferences = body.question ? readQuestion(body) : undefined;
-          return json({ comparison: await researchComparisons(body.plan, body.findings, request.signal, sourcePreferences) });
+          const comparison = await researchComparisons(body.plan, body.findings, request.signal, sourcePreferences);
+          const adjustment = comparisonAdjustment(comparison);
+          const comparisonProof = adjustment && sign("comparison", body.plan, body.findings, adjustment).toString("hex");
+          return json({ comparison, adjustment, comparisonProof });
+        }
+        if (url.pathname === "/api/estimate") {
+          const { plan, evidence, comparisonProof, findings = [], adjustment = null } = body;
+          if (!Array.isArray(findings) || ((findings.length || researchTargets(plan).length)
+            && !matches(evidence, sign("findings", plan, findings)))) {
+            throw new WorkflowError(400, "推定値の確定前に、式に使う基礎統計を調べてください。");
+          }
+          if (adjustment !== null && !matches(comparisonProof, sign("comparison", plan, findings, adjustment))) {
+            throw new WorkflowError(400, "推定に使った比較データを確認できませんでした。");
+          }
+          const estimate = finalizeEstimate(plan, findings, adjustment);
+          return json({ estimate, estimateProof: sign("estimate", estimate).toString("hex") });
         }
         const findings = await researchPlan(body.plan, request.signal);
         for (const code of new Set(findings.map((finding) => finding.code).filter(Boolean))) {

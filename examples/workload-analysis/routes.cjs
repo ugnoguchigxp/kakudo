@@ -126,7 +126,7 @@ function readReview(body) {
     !["api", "batch", "function", "worker", "module", "cli"].includes(item?.kind) || !Array.isArray(item.flags) ||
     item.flags.length > features.size || !item.flags.every((flag) => features.has(flag)) ||
     signalCounts.some(key => item.counts?.[key] != null &&
-      (!Number.isInteger(item.counts[key]) || item.counts[key] < 0 || item.counts[key] > 500)))) {
+      (!Number.isInteger(item.counts[key]) || item.counts[key] < 0 || item.counts[key] > 2000)))) {
     throw new WorkflowError(400, "補足する解析情報を確認してください。");
   }
   return signals.map(({ kind, flags, counts }, id) => ({ id, kind, flags, counts: Object.fromEntries(signalCounts
@@ -228,8 +228,8 @@ function createWorkloadRoutes({ origin, readJson, run = runLuna, pickDirectory =
         const signal = AbortSignal.any([request.signal, AbortSignal.timeout(5000)]);
         for await (const line of workerEvents(python, "inspect", selected, signal)) {
           const project = JSON.parse(line);
-          const { name, sources, default_source } = project;
-          return json({ token: register({ project }), name, sources, default_source });
+          const { name, sources, default_source, server_entry } = project;
+          return json({ token: register({ project }), name, sources, default_source, server_entry });
         }
       } catch {
         // The operating system picker can fail without a graphical login session.

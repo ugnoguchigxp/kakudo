@@ -192,7 +192,16 @@ globalThis.CloudCatalog = {
         "source": "synthetic-catalog",
         "checkedOn": "2026-12-05"
       },
-      "perfFactor": 1
+      "perfFactor": 1,
+      "embeddedStorage": {
+        "label": "EBS gp3 20 GiB",
+        "capacityGiB": 20,
+        "instanceIops": 1000,
+        "volumeIops": 3000,
+        "instanceMiBPerSecond": 20,
+        "volumeMiBPerSecond": 125,
+        "monthlyAmount": 2
+      }
     },
     {
       "provider": "AWS",
@@ -247,7 +256,16 @@ globalThis.CloudCatalog = {
         "source": "synthetic-catalog",
         "checkedOn": "2026-12-05"
       },
-      "perfFactor": 1
+      "perfFactor": 1,
+      "embeddedStorage": {
+        "label": "EBS gp3 100 GiB",
+        "capacityGiB": 100,
+        "instanceIops": 3600,
+        "volumeIops": 3000,
+        "instanceMiBPerSecond": 75,
+        "volumeMiBPerSecond": 125,
+        "monthlyAmount": 10
+      }
     },
     {
       "provider": "AWS",
@@ -274,7 +292,16 @@ globalThis.CloudCatalog = {
         "source": "synthetic-catalog",
         "checkedOn": "2026-12-05"
       },
-      "perfFactor": 1
+      "perfFactor": 1,
+      "embeddedStorage": {
+        "label": "EBS gp3 100 GiB",
+        "capacityGiB": 100,
+        "instanceIops": 6000,
+        "volumeIops": 3000,
+        "instanceMiBPerSecond": 149,
+        "volumeMiBPerSecond": 125,
+        "monthlyAmount": 10
+      }
     },
     {
       "provider": "AWS",
@@ -301,7 +328,16 @@ globalThis.CloudCatalog = {
         "source": "synthetic-catalog",
         "checkedOn": "2026-12-05"
       },
-      "perfFactor": 1.1
+      "perfFactor": 1.1,
+      "embeddedStorage": {
+        "label": "EBS gp3 100 GiB",
+        "capacityGiB": 100,
+        "instanceIops": 12000,
+        "volumeIops": 3000,
+        "instanceMiBPerSecond": 298,
+        "volumeMiBPerSecond": 125,
+        "monthlyAmount": 10
+      }
     },
     {
       "provider": "AWS",

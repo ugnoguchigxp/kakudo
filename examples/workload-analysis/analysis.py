@@ -14,6 +14,15 @@ SQL_VERBS = dict.fromkeys(("SELECT",), "read") | dict.fromkeys(("INSERT", "UPDAT
 HTTP_METHODS = {"GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS", "HEAD", "TRACE", "CONNECT"}
 DB_HANDLES = {"db", "conn", "connection", "cur", "cursor", "session", "db_session", "engine", "pool"}
 TRANSACTIONS = {"begin", "transaction", "atomic", "commit", "rollback", "begin_nested"}
+MAX_PROCESS_EVENTS = 2000
+
+
+class ProcessLimit(Exception):
+    pass
+
+
+def worker_call(method, canonical):
+    return method in {"serve_forever", "run_forever", "run_worker"} or canonical[:2] in {("uvicorn", "run"), ("app", "run")}
 
 
 def sql_statements(text):
@@ -185,9 +194,14 @@ class ProcessAnalysis(ast.NodeVisitor):
         if self.loop_depth and kind in {"read", "write", "other"}:
             tags = (*tags, "ループ内SQL")
         bounded_only = self.uncertain_iterations and kind in {"read", "write", "other", "external"}
-        self.events.append({"line": node.lineno, "column": node.col_offset, "kind": kind, "tags": sorted(set(tags)),
+        self.record_event({"line": node.lineno, "column": node.col_offset, "kind": kind, "tags": sorted(set(tags)),
                             "factors": None if bounded_only else self.factors, "multiplier": self.multiplier,
                             "conditional": self.conditional, "path": self.path, "parallel": self.parallel})
+
+    def record_event(self, event):
+        if len(self.events) >= MAX_PROCESS_EVENTS:
+            raise ProcessLimit
+        self.events.append(event)
 
     def parts(self, node):
         parts = name_parts(node)
@@ -482,7 +496,7 @@ class ProcessAnalysis(ast.NodeVisitor):
         elif method in {"ThreadPoolExecutor", "ProcessPoolExecutor", "Thread", "Process", "gather", "create_task"}:
             self.add_event(node, "signal", "並列処理候補")
             self.opaque(node)
-        elif method in {"serve_forever", "run_forever", "run_worker"} or canonical[:2] in {("uvicorn", "run"), ("app", "run")}:
+        elif worker_call(method, canonical):
             self.add_event(node, "signal", "常駐処理")
         elif isinstance(node.func, ast.Name) and method in self.helpers:
             self.inline_helper(node, self.helpers[method])
@@ -526,7 +540,7 @@ class ProcessAnalysis(ast.NodeVisitor):
         key = f"{call.lineno}:{call.col_offset}/"
         for event in visitor.events:
             factors = remap(event["factors"])
-            self.events.append({**event, "via_line": call.lineno,
+            self.record_event({**event, "via_line": call.lineno,
                 "factors": None if factors is None or self.factors is None else (*self.factors, *factors),
                 "multiplier": self.multiplier * event["multiplier"], "conditional": self.conditional or event["conditional"],
                 "path": (*self.path, *((key + branch, choice) for branch, choice in event["path"])),
@@ -602,7 +616,57 @@ class ProcessAnalysis(ast.NodeVisitor):
                 self.add_event(node, "signal", "集計")
 
 
-def analyze_python(text):
+def entry_points(node):
+    routes = []
+    batch = getattr(node, "name", "").startswith(("batch_", "run_batch", "scheduled_"))
+    for decorator in getattr(node, "decorator_list", []):
+        parts = name_parts(decorator)
+        if not parts:
+            continue
+        method = parts[-1].upper()
+        if len(parts) > 1 and (method in {*HTTP_METHODS, "ROUTE", "API_ROUTE"}) and (
+            parts[0] in {"app", "router", "api", "bp", "blueprint"} or parts[0].endswith(("router", "_app", "_bp"))
+        ):
+            key = next((kw.value for kw in decorator.keywords if kw.arg == "methods"), None) if isinstance(decorator, ast.Call) else None
+            methods = [method] if method in HTTP_METHODS else ["GET" if method == "ROUTE" and key is None else "UNKNOWN"]
+            if isinstance(key, (ast.List, ast.Tuple, ast.Set)):
+                methods = sorted({str(literal(value)).upper() if str(literal(value)).upper() in HTTP_METHODS else "UNKNOWN"
+                                  for value in key.elts}) or ["UNKNOWN"]
+            routes.extend({"method": item, "line": decorator.lineno} for item in methods)
+        batch |= method in {"TASK", "SHARED_TASK", "JOB", "SCHEDULE", "SCHEDULED_JOB"}
+    return routes, batch
+
+
+def has_worker_call(node, aliases):
+    for item in ast.walk(node):
+        if isinstance(item, ast.Call) and (parts := name_parts(item.func)):
+            if worker_call(parts[-1], (*aliases.get(parts[0], parts[:1]), *parts[1:])):
+                return True
+    return False
+
+
+def process_kind(node, routes, batch, worker):
+    if routes:
+        return "api"
+    if batch:
+        return "batch"
+    if worker:
+        return "worker"
+    return "module" if isinstance(node, ast.Module) else "function"
+
+
+def limited_process(node, kind, routes):
+    name, line = getattr(node, "name", "モジュール直下"), getattr(node, "lineno", 1)
+    unknown = complexity({()}, True)
+    return {"name": name, "line": line, "kind": kind, "routes": routes, "inputs": {},
+            "events": [{"line": line, "column": 0, "kind": "unknown", "tags": ["解析上限"], "factors": None,
+                        "multiplier": 0, "conditional": False, "path": [], "parallel": []}],
+            "time": unknown, "space": unknown, "cpu_trend": "unknown", "memory_trend": "unknown",
+            "sql_formula": "UNKNOWN", "external_formula": "UNKNOWN", "detail_limited": True,
+            "notes": ["処理内の解析上限に達したため、需要は要確認"]}
+
+
+def inspect_python(text, *, focused=False):
     tree = ast.parse(text)
     nodes = list(ast.walk(tree))
     if len(nodes) > 25_000:
@@ -620,35 +684,25 @@ def analyze_python(text):
     module_bindings = {item.id for node in tree.body if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))
                        for item in ast.walk(node) if isinstance(item, ast.Name) and isinstance(item.ctx, ast.Store)}
     processes = []
+    omitted = 0
     for node in [tree, *(child for child in nodes if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef)))]:
+        routes, batch = entry_points(node)
+        if focused and node is not tree and not routes and not batch and not has_worker_call(node, aliases):
+            omitted += 1
+            continue
         bound = {item.id for item in ast.walk(node) if isinstance(item, ast.Name) and isinstance(item.ctx, ast.Store)}
         bound.update(item.arg for item in ast.walk(node) if isinstance(item, ast.arg))
         visitor = ProcessAnalysis(aliases, {name: helper for name, helper in helpers.items()
                                             if helper is not node and name not in bound | module_bindings} if node is not tree else {})
-        visitor.visit_statements(node.body)
+        try:
+            visitor.visit_statements(node.body)
+        except ProcessLimit:
+            kind = process_kind(node, routes, batch, has_worker_call(node, aliases))
+            processes.append(limited_process(node, kind, routes))
+            continue
         if not visitor.events and visitor.time_terms == {()} and node is tree:
             continue
-        routes = []
-        batch = False
-        for decorator in getattr(node, "decorator_list", []):
-            parts = name_parts(decorator)
-            if not parts:
-                continue
-            method = parts[-1].upper()
-            key = next((kw.value for kw in decorator.keywords if kw.arg == "methods"), None) if isinstance(decorator, ast.Call) else None
-            methods = [method] if method in HTTP_METHODS else ["GET" if method == "ROUTE" and key is None else "UNKNOWN"]
-            if isinstance(key, (ast.List, ast.Tuple, ast.Set)):
-                methods = sorted({str(literal(value)).upper() if str(literal(value)).upper() in HTTP_METHODS else "UNKNOWN"
-                                  for value in key.elts}) or ["UNKNOWN"]
-            if len(parts) > 1 and (method in {*HTTP_METHODS, "ROUTE", "API_ROUTE"}) and (
-                parts[0] in {"app", "router", "api", "bp", "blueprint"} or parts[0].endswith(("router", "_app", "_bp"))
-            ):
-                routes.extend({"method": item, "line": decorator.lineno} for item in methods)
-            batch |= method in {"TASK", "SHARED_TASK", "JOB", "SCHEDULE", "SCHEDULED_JOB"}
-        batch |= getattr(node, "name", "").startswith(("batch_", "run_batch", "scheduled_"))
         events = sorted(visitor.events, key=lambda event: event["line"])
-        if len(events) > 500 or len(processes) >= 250:
-            raise OverflowError
         materialized = any("データの展開" in item["tags"] for item in events)
         if visitor.materializations:
             linked = [visitor.inputs[name] for name in visitor.materialized_names if name in visitor.inputs]
@@ -663,14 +717,7 @@ def analyze_python(text):
             visitor.notes.add("インデックス・データ分布・キャッシュ・実行計画は未確認")
         if any(item["conditional"] for item in events):
             visitor.notes.add("分岐の実行率は未確認")
-        if routes:
-            kind = "api"
-        elif batch:
-            kind = "batch"
-        elif any("常駐処理" in item["tags"] for item in events):
-            kind = "worker"
-        else:
-            kind = "module" if node is tree else "function"
+        kind = process_kind(node, routes, batch, any("常駐処理" in item["tags"] for item in events))
         time = complexity(visitor.time_terms, visitor.unknown_time)
         space = complexity(visitor.space_terms, visitor.unknown_space)
         if kind == "module" and not any(item["kind"] != "unknown" for item in events) and time["visible"] == "O(1)":
@@ -682,4 +729,8 @@ def analyze_python(text):
                           "notes": sorted(visitor.notes),
                           "cpu_trend": "unknown" if visitor.unknown_time else "bounded" if time["visible"] == "O(1)" else "grows",
                           "memory_trend": "unknown" if visitor.unknown_space else "grows" if materialized or space["visible"] != "O(1)" else "bounded"})
-    return processes
+    return processes, omitted
+
+
+def analyze_python(text):
+    return inspect_python(text)[0]

@@ -10,6 +10,10 @@ import time
 from kakudo.project_files import ScanDeadline
 
 
+class InvalidBaseline(ValueError):
+    pass
+
+
 @dataclass(frozen=True)
 class GitSnapshot:
     baseline: str
@@ -79,7 +83,7 @@ class Git:
         location = self.read("rev-parse", "--show-toplevel")
         if location is None:
             if baseline != "HEAD":
-                raise ValueError("The requested baseline requires a Git working tree")
+                raise InvalidBaseline("The requested baseline requires a Git working tree")
             return None
         root = Path(os.fsdecode(location.removesuffix(b"\n"))).resolve()
         prefix = self.directory.relative_to(root)
@@ -87,7 +91,7 @@ class Git:
         head = self.read("rev-parse", "--verify", "--end-of-options", "HEAD^{commit}")
         base = head if baseline == "HEAD" else self.read("rev-parse", "--verify", "--end-of-options", f"{baseline}^{{commit}}")
         if base is None and baseline != "HEAD":
-            raise ValueError("The requested Git baseline cannot be resolved")
+            raise InvalidBaseline("The requested Git baseline cannot be resolved")
         head = head.decode("ascii").strip() if head else None
         base = base.decode("ascii").strip() if base else None
         base_tree = self.tree(base) if base else {}

@@ -10,7 +10,9 @@
   <script defer src="../shared/calculation-help.js"></script>
   <script defer src="../shared/local-connection.js"></script>
   <script defer src="../shared/probability.js"></script>
+  <script defer src="../shared/arrival-intervals.js"></script>
   <script defer src="../shared/csv.js"></script>
+  <script defer src="../shared/workload-profile-evidence.js"></script>
   <script defer src="simulation.js"></script>
   <script defer src="measurements.js"></script>
   <script defer src="app.js"></script>
@@ -60,6 +62,7 @@
         <div>
           <label class="scope" id="zip-root-field" for="zip-root" hidden><span class="control-label">ZIP内のプロジェクトルート</span><select id="zip-root" disabled></select></label>
           <label class="scope" for="scope"><span class="control-label">解析対象ディレクトリ</span><select id="scope" disabled><option>未選択</option></select></label>
+          <p id="server-entry" class="muted" hidden></p>
         </div>
       </div>
       <details class="github-source">
@@ -90,6 +93,7 @@
       <h2 id="scan-title">スキャン結果</h2>
       <p id="coverage" class="coverage"></p>
       <details><summary id="scan-outside-title">対象外のディレクトリ</summary><ul id="scan-outside"></ul></details>
+      <details id="scan-excluded-files" hidden><summary id="scan-excluded-files-title">対象外のファイル</summary><ul id="scan-excluded-file-rows"></ul></details>
       <dl id="scan-metrics" class="summary"></dl>
       <p id="complexity"></p>
       <h3>処理と負荷の根拠</h3>
@@ -120,7 +124,7 @@
           <a href="README.md#実測値をcsvから取り込む">CSVの形式と入力例</a>
           <span id="csv-status" role="status"></span>
         </div>
-        <p class="muted" id="measurement-csv-help">APIの遅延分布には、ワーカーの処理開始から応答完了までの時間を指定します。</p>
+        <p class="muted" id="measurement-csv-help">APIの遅延分布にはワーカーの処理開始から応答完了までの時間を、到着間隔には連続するリクエストの到着時刻の差を指定します。</p>
         <p id="csv-error" class="error" role="alert" hidden></p>
         <details id="csv-applied" hidden><summary id="csv-title">CSVから反映中の項目</summary><ul id="csv-values"></ul></details>
       </div>
@@ -169,12 +173,16 @@
       <p id="trial-note" class="muted"></p>
       <p id="estimate-scope" class="coverage"></p>
       <details open><summary id="estimate-outside-title">対象外のディレクトリ</summary><ul id="estimate-outside"></ul></details>
+      <details id="estimate-excluded-files" open hidden><summary id="estimate-excluded-files-title">対象外のファイル</summary><ul id="estimate-excluded-file-rows"></ul></details>
       <section id="estimate-input-sizes" aria-labelledby="estimate-input-size-title" hidden>
         <h3 id="estimate-input-size-title">入力件数別の実測</h3>
         <ul id="estimate-input-size-rows"></ul>
       </section>
       <details id="estimate-api-latency" hidden>
         <summary>API別の遅延分布と計測条件</summary><ul id="estimate-api-latency-rows"></ul>
+      </details>
+      <details id="estimate-arrival-intervals" hidden>
+        <summary>到着間隔と計測条件</summary><ul id="estimate-arrival-interval-rows"></ul>
       </details>
       <dl id="estimate-metrics" class="summary"></dl>
       <div class="table-scroll" role="region" aria-label="需要の期待値とパーセンタイル" tabindex="0">

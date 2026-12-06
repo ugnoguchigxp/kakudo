@@ -10,6 +10,7 @@ const { join } = require("node:path");
 const { setTimeout: delay } = require("node:timers/promises");
 const { createApp } = require("../fermi-estimation/serve.cjs");
 const { demoPython } = require("../shared/python-worker.cjs");
+const { read: readWorkloadEvidence } = require("../shared/workload-profile-evidence.js");
 const CloudSizing = require("../cloud-architecture/engine.js");
 const { apiRoutes, defaults, simulate } = require("./simulation.js");
 const { parseMeasurements } = require("./measurements.js");
@@ -489,6 +490,39 @@ test("API別の遅延分布を度数と計測条件から保存し、件数で�
     [[routes[0].route, handler.id, "GET list_items"], [routes[1].route, handler.id, "POST list_items"]]);
 });
 
+test("CSVの到着間隔を記録順で保存し、負荷推定の試行を保持する", async () => {
+  const { scan } = await scanSample();
+  const header = "metric,target,unit,value,source,conditions\n";
+  const [arrivals, users] = parseMeasurements(header + [
+    "arrival_interval_ms,,us,1000,アクセスログ,平日ピーク",
+    "arrival_interval_ms,,us,0,アクセスログ,平日ピーク",
+    "daily_users,,人,8640,アクセスログ,平日",
+    "arrival_interval_ms,,s,0.005,アクセスログ,平日ピーク",
+    "arrival_interval_ms,,us,2000,アクセスログ,平日ピーク",
+  ].join("\n"), "arrivals.csv", scan.processes);
+  assert.deepEqual(arrivals.intervals_ms, [1, 0, 5, 2]);
+  assert.equal(arrivals.measured_rps, 500);
+  assert.equal(users.metric, "daily_users");
+  assert.deepEqual(arrivals.measurements.map(({ csv_line, input_unit }) => [csv_line, input_unit]), [[2, "us"], [5, "s"]]);
+  const input = fixedInput(scan);
+  const original = simulate(scan, input);
+  const profile = simulate(scan, { ...input, arrival_intervals: arrivals });
+  assert.deepEqual(JSON.parse(JSON.stringify(profile)).simulation.arrival_intervals, {
+    intervals_ms: [1, 0, 5, 2], measured_rps: 500, measurements: arrivals.measurements,
+  });
+  assert.equal(profile.simulation.arrival_intervals.measurements[0].conditions, "平日ピーク");
+  assert.deepEqual(profile.trials, original.trials);
+  assert.deepEqual(profile.estimates, original.estimates);
+
+  const row = "arrival_interval_ms,,ms,1,アクセスログ,平日ピーク\n";
+  const large = parseMeasurements(header + row.repeat(1000), "arrivals.csv", scan.processes);
+  assert.equal(large[0].intervals_ms.length, 1000);
+  assert.throws(() => parseMeasurements(header + row.replace(",1,", ",0,"), "arrivals.csv", []), /平均が0より大きく/);
+  assert.throws(() => parseMeasurements(header + row.replace(",1,", ",-1,"), "arrivals.csv", []), /CSV 2行目.*到着間隔/);
+  assert.throws(() => parseMeasurements(header + row.replace(",,", ",src\/api.py#list_items,"), "arrivals.csv", scan.processes), /target.*空欄/);
+  assert.throws(() => simulate(scan, { ...input, arrival_intervals: { intervals_ms: [0] } }), /到着間隔の計測値/);
+});
+
 test("根拠のない需要を未確認にし、CLIと背景処理をHTTPとは別に計算する", async () => {
   const { scan } = await scanSample();
   const noEvidence = { ...scan, api_count: 0, processes: [], manifest_evidence: [],
@@ -568,6 +602,36 @@ export function main() { createInterface({input:process.stdin}); setTimeout(run,
     close(queries.db.queriesPerRequest, 1);
     close(queries.estimates.db_queries_per_day.p90, 17280);
     assert.equal(queries.db.mode, "embedded");
+  } finally { await rm(folder, { recursive: true, force: true }); }
+});
+
+test("大きなソース範囲でも後方のJavaScriptのAPIとCLIを保持して試算する", async () => {
+  const folder = await mkdtemp(join(tmpdir(), "kakudo-entry-points-"));
+  try {
+    const src = join(folder, "src");
+    await mkdir(src);
+    for (let index = 0; index < 199; index++) {
+      await writeFile(join(src, `helper-${index}.js`), "export function format(value) { return String(value); }\n");
+    }
+    await writeFile(join(src, "z_main.js"), `
+export function runCli() { process.stdin.resume(); }
+Bun.serve({ fetch: () => db.query("SELECT 1").get() });
+`);
+    const app = createApp({ workload: { pickDirectory: async () => folder } });
+    const { token } = await (await post(app, "browse")).json();
+    const run = await post(app, "scan", { token, source: "src" });
+    const { result: scan } = (await run.text()).trim().split("\n").map(JSON.parse).at(-1);
+    assert.equal(scan.coverage.status, "complete");
+    assert.equal(scan.coverage.analysed_source_files, 200);
+    assert.equal(scan.coverage.analysis_detail, "entry_points");
+    assert.equal(scan.coverage.omitted_processes, 199);
+    assert.ok(scan.processes.some(({ kind, name }) => kind === "cli" && name === "runCli"));
+    const [route] = apiRoutes(scan);
+    const profile = simulate(scan, { ...fixedInput(scan), weights: { [route.id]: 1 } });
+    close(profile.db.queriesPerRequest, 1);
+    assert.equal(profile.estimate_status, "scenario");
+    assert.equal(profile.scan_coverage.omitted_processes, 199);
+    assert.match(readWorkloadEvidence(profile).conditions.join(" "), /入口に絞った詳細解析/);
   } finally { await rm(folder, { recursive: true, force: true }); }
 });
 

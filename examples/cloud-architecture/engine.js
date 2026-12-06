@@ -70,6 +70,16 @@ const SEVERITY = { FIT: 0, CONDITIONAL: 1, UNKNOWN: 2, NOT_FIT: 3 };
 const known = (value) => Number.isFinite(value) && value >= 0;
 const medianDbQps = (trials) => trials.every(({ dbQps }) => known(dbQps)) ? trialMedian(trials, ({ dbQps }) => dbQps) : null;
 const databaseMode = (profile) => profile.db?.mode ?? (profile.db ? (profile.db.engine === "sqlite" ? "embedded" : "managed") : "none");
+const IO_UNITS_PER_MIB = 256; // 1 MiB = 256 I/O × 4 KiB
+
+function estimateSqliteIo(qpsAtPeak, requiredIops) {
+  if (!known(qpsAtPeak) || qpsAtPeak === 0 || !known(requiredIops) || requiredIops === 0) return {};
+  return {
+    capacityBasis: "disk-io-estimate",
+    ioUnitsPerStatement: requiredIops / qpsAtPeak,
+    requiredMiBPerSecond: requiredIops / IO_UNITS_PER_MIB,
+  };
+}
 
 function databaseFitness(entry, profile, embedded = false) {
   const db = profile.db ?? {};
@@ -79,7 +89,7 @@ function databaseFitness(entry, profile, embedded = false) {
   const hasIoModel = disk && known(db.ioUnitsPerStatement) && db.ioUnitsPerStatement > 0;
   const estimateOnly = hasIoModel && db.capacityBasis === "disk-io-estimate";
   const projected = hasIoModel && (estimateOnly || known(db.referenceQps));
-  const diskQps = projected ? Math.min(diskIops, diskMiBPerSecond * 256) / db.ioUnitsPerStatement : null;
+  const diskQps = projected ? Math.min(diskIops, diskMiBPerSecond * IO_UNITS_PER_MIB) / db.ioUnitsPerStatement : null;
   const maxQps = embedded ? (projected ? (estimateOnly ? diskQps : Math.min(db.referenceQps, diskQps)) : entry.localDbQps) : entry.maxQps;
   const exceeded = [];
   const missing = [];
@@ -87,8 +97,12 @@ function databaseFitness(entry, profile, embedded = false) {
     if (!db.engine || !entry.engine) missing.push("DBエンジン");
     else if (db.engine !== entry.engine) exceeded.push(`DBエンジン不一致 ${entry.engine} / ${db.engine}`);
   }
+  let capacityGB = entry.storageGB;
+  if (disk) capacityGB = gibToGb(disk.capacityGiB);
+  // 旧形式では、組み込みDBの性能値が併記された構成の storageGB をDB容量として扱う。
+  else if (embedded && !known(entry.localDbQps) && !known(entry.localIops)) capacityGB = null;
   const checks = [
-    [db.dataGB, disk ? gibToGb(disk.capacityGiB) : entry.storageGB, "DB容量"],
+    [db.dataGB, capacityGB, "DB容量"],
     [db.qpsAtPeak, maxQps, "ピークDB QPS"],
     [db.requiredIops, disk ? diskIops : embedded ? entry.localIops : entry.iops, "DB IOPS"],
   ];
@@ -132,6 +146,7 @@ function judgeFitness(entry, profile, opts = {}) {
 }
 
 function effectiveVcpu(entry) { return Math.min(entry.vcpu || 0, entry.vcpuSustained ?? Infinity) * (entry.perfFactor ?? 1); }
+function formatVcpu(value) { return value > 0 && value < 0.01 ? value.toPrecision(2) : value.toFixed(2); }
 
 /* 需要充足率: 全リソースを同時に満たした試行の割合。SLA・可用性とは別物。 */
 function satisfaction(trials, entry, replicas, { targetCpuUtilization = 0.7, database } = {}) {
@@ -171,16 +186,14 @@ function computeCost(entry, profile, replicas, catalog) {
   } else items.compute = entry.price.amount * hours * replicas;
   return items;
 }
-function sharedCostItems(profile, catalog, dbEntry) {
+function sharedCostItems(profile, catalog, dbEntry, ingress) {
   const sc = catalog.sharedCosts || {};
   const items = {};
   const put = (key, price, qty) => { items[key] = priceState(price) === "unknown" ? null : price.amount * qty; };
   if (dbEntry) items.database = priceState(dbEntry.price) === "unknown" ? null : dbEntry.price.amount * (profile.hoursPerMonth || 730);
-  const storageEntry = null; // storage は候補側で付ける
-  void storageEntry;
   put("egress", sc.egressPerGB, profile.egressGBPerMonth || 0); // インターネット向けのみ。サービス間通信は無料として区別
-  if (profile.monthlyRequests > 0) {
-    put("loadBalancer", sc.loadBalancerMonthly, 1);
+  if (ingress === "load-balancer" || ingress === "both") put("loadBalancer", sc.loadBalancerMonthly, 1);
+  if (profile.monthlyRequests > 0 && (ingress === "api-gateway" || ingress === "both")) {
     put("apiGateway", sc.apiGatewayPerMillion, profile.monthlyRequests / 1e6);
   }
   return items;
@@ -300,6 +313,9 @@ function evaluateCandidates(profile, catalog, opts = {}) {
       const start = Math.max(entry.minReplicas || 1, drLevel.minReplicas, availNeed === Infinity ? (entry.maxReplicas || 1) : availNeed, Math.ceil(Math.min(Math.max(byCpu, byMem), entry.maxReplicas || 1)));
       repList = [start, start + 1, start + 2].filter(r => r <= (entry.maxReplicas || 1));
       if (!repList.length) repList = [entry.maxReplicas || 1];
+      // SQLiteの単一ノード候補は、代表負荷に足りない場合も充足率を比較できるよう残す。
+      if (dbMode === "embedded" && entry.kind === "vm" && drLevel.minReplicas === 1 &&
+          (entry.minReplicas ?? 1) === 1 && repList[0] > 1) repList.unshift(1);
     }
     let databaseOptions;
     if (dbMode === "managed") {
@@ -324,13 +340,22 @@ function evaluateCandidates(profile, catalog, opts = {}) {
         { status: "UNKNOWN", reasons: [], unknowns: ["DBの利用と需要が未確認"] }];
     }
     for (const replicas of repList) for (const db of databaseOptions) {
-      const database = dbMode === "embedded" && replicas > 1 && db.status !== "NOT_FIT" ?
-        { ...db, status: "UNKNOWN", unknowns: [...db.unknowns, "組み込みDBの複数ノード間のデータ同期が未確認"] } : db;
+      const needsDbSync = dbMode === "embedded" && (replicas > 1 || drLevel.minReplicas > 1);
+      const database = needsDbSync ? {
+        ...db,
+        status: db.status === "NOT_FIT" ? "NOT_FIT" : "UNKNOWN",
+        unknowns: [...db.unknowns, "組み込みDBの複数ノード間のデータ同期が未確認"],
+      } : db;
       const sat = satisfaction(trials, entry, replicas, { targetCpuUtilization: U, database });
       const avail = availabilityOf(entry, replicas, opts.dr || "single");
       const items = computeCost(entry, profile, replicas, catalog);
       if (items.compute != null) items.compute *= drLevel.computeFactor; // 待機系などのDR追加分
-      Object.assign(items, sharedCostItems(profile, catalog, database.entry));
+      let ingress = opts.ingress;
+      if (ingress == null || ingress === "auto") {
+        const directVm = ingress === "auto" && entry.kind === "vm" && replicas === 1 && drLevel.minReplicas === 1;
+        ingress = profile.monthlyRequests > 0 && !directVm ? "both" : "direct";
+      }
+      Object.assign(items, sharedCostItems(profile, catalog, database.entry, ingress));
       const status = SEVERITY[database.status] > SEVERITY[fitness.status] ? database.status : fitness.status;
       if (items.database != null) items.database *= drLevel.dbFactor; // マルチAZ/リージョンレプリカ分
       const disk = dbMode === "embedded" ? entry.embeddedStorage : null;
@@ -347,7 +372,7 @@ function evaluateCandidates(profile, catalog, opts = {}) {
         dr: opts.dr || "single", k8s,
         items, incomplete, monthlyCost: total, yearlyCost: total == null ? null : total * 12,
         priceStatus: priceState(entry.price),
-        reasons: [`必要vCPU概算 ${req.requiredVcpu.toFixed(2)}（D=${req.demandVcpu.toFixed(2)}, U=${U}）`, `充足率 CPU ${(sat.cpuRate * 100).toFixed(1)}% / メモリ ${(sat.memoryRate * 100).toFixed(1)}%`],
+        reasons: [`必要vCPU概算 ${formatVcpu(req.requiredVcpu)}（D=${formatVcpu(req.demandVcpu)}, U=${U}）`, `充足率 CPU ${(sat.cpuRate * 100).toFixed(1)}% / メモリ ${(sat.memoryRate * 100).toFixed(1)}%`],
       });
     }
   }
@@ -471,5 +496,5 @@ function parseProfile(text) {
   return root;
 }
 
-const api = { UNIT_AVAILABILITY, DR_LEVELS, availabilityOf, replicasForAvailability, k8sNodes, applyPriceTable, mulberry32, generateTrials, requiredVcpu, pointMemoryGB, gbToGib, gibToGb, judgeFitness, satisfaction, computeCost, evaluateCandidates, selectForTarget, presets, paretoFront, scaleProfile, scaleTrials, heatmap, parseProfile, priceState, distBase };
+const api = { UNIT_AVAILABILITY, DR_LEVELS, availabilityOf, replicasForAvailability, k8sNodes, applyPriceTable, mulberry32, generateTrials, requiredVcpu, pointMemoryGB, gbToGib, gibToGb, databaseMode, estimateSqliteIo, judgeFitness, satisfaction, computeCost, evaluateCandidates, selectForTarget, presets, paretoFront, scaleProfile, scaleTrials, heatmap, parseProfile, priceState, distBase };
 if (typeof module === "object" && module.exports) module.exports = api; else globalThis.CloudSizing = api;

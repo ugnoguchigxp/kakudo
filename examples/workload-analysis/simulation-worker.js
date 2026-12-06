@@ -1,6 +1,6 @@
 "use strict";
 
-importScripts("../shared/probability.js", "simulation.js");
+importScripts("../shared/probability.js", "../shared/arrival-intervals.js", "simulation.js");
 
 self.addEventListener("message", ({ data: { scan, input } }) => {
   try {

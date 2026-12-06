@@ -11,6 +11,7 @@
   <script defer src="../shared/calculation-help.js"></script>
   <script defer src="../shared/workload-profile-evidence.js"></script>
   <script defer src="../shared/probability.js"></script>
+  <script defer src="../shared/arrival-intervals.js"></script>
   <script defer src="empirical.js"></script>
   <script defer src="engine.js"></script>
   <script defer src="chart.js"></script>
@@ -22,7 +23,7 @@
       <span class="demo-brand">Kakudo</span>
       <calculation-help>
         <template>
-          <p id="help-summary">リクエストがワーカーを待ち、処理を終えるまでの時間を見積もります。p95 は、リクエストの95%がこの時間以内に終わると推定する値です。API別の計測分布がある場合は構成比を使い、平均処理時間から試算する場合は M/M/c 待ち行列モデルを使います。</p>
+          <p id="help-summary">リクエストがワーカーを待ち、処理を終えるまでの時間を見積もります。p95 は、リクエストの95%がこの時間以内に終わると推定する値です。API別の計測分布は構成比で合成します。到着間隔の計測値がある場合は、実測順の再生とポアソン到着を切り替えられます。</p>
           <h3>SLO 内の負荷上限</h3>
           <p>到着率を上げながら、指定した p95 目標を満たす最大のリクエスト数を求めます。想定負荷を固定して、必要な平均処理時間も逆算します。</p>
           <p><a href="#model">計算の前提を確認</a> · <a href="ledger.yaml">仮定台帳</a> · <a href="README.md">操作と計算式</a></p>
@@ -76,6 +77,16 @@
           </label>
         </div>
         <p class="slo-note" id="service-note">平均処理時間は、ワーカーが処理を始めてから完了するまでの時間です。</p>
+        <div id="arrival-settings" hidden>
+          <div class="slo-field">
+            <label for="arrival-mode">到着間隔のモデル</label>
+            <select id="arrival-mode" aria-describedby="arrival-summary">
+              <option value="measured">CSVの実測間隔</option>
+              <option value="poisson">ポアソン到着</option>
+            </select>
+          </div>
+          <p class="slo-note" id="arrival-summary"></p>
+        </div>
       </section>
 
       <section class="slo-panel slo-results" aria-label="性能の推定結果">

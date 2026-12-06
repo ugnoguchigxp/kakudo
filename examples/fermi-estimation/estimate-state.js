@@ -44,13 +44,30 @@
     }
   }
 
+  function adoptFindings(state, findings) {
+    const errors = [];
+    for (const { target, inputs, observation } of findings) {
+      if (!observation) continue;
+      try {
+        adoptObservation(state, inputs, observation);
+      } catch (error) {
+        errors.push(`「${target.metric}」を反映できませんでした。${error.message}`);
+      }
+    }
+    return errors;
+  }
+
+  function comparisonAdjustment(comparison) {
+    const range = comparison.report?.range ?? comparison.referenceRange;
+    return range ? { id: comparison.input.id, range } : null;
+  }
+
   function applyComparison(state, comparison) {
-    const predicted = comparison.report?.range;
-    const range = predicted ?? comparison.referenceRange;
-    if (!range) return;
-    const learnedPlan = engine.withComparison(state.plan, comparison.input.id, range);
+    const adjustment = comparisonAdjustment(comparison);
+    if (!adjustment) return;
+    const learnedPlan = engine.withComparison(state.plan, adjustment.id, adjustment.range);
     const result = engine.evaluate(learnedPlan);
-    Object.assign(state, { comparison, learnedPlan, result, comparisonMode: predicted ? "model" : "reference" });
+    Object.assign(state, { comparison, learnedPlan, result, comparisonMode: comparison.report?.range ? "model" : "reference" });
   }
 
   function saveDraft(state, methodIndex, draft) {
@@ -78,7 +95,8 @@
     state.drafts.delete(methodIndex);
   }
 
-  const state = { fields, inputKey, stringValues, evidenceCounts, setBasePlan, adoptObservation, applyComparison, saveDraft, resetMethod };
+  const state = { fields, inputKey, stringValues, evidenceCounts, setBasePlan, adoptObservation, adoptFindings,
+    comparisonAdjustment, applyComparison, saveDraft, resetMethod };
   if (typeof module === "object" && module.exports) module.exports = state;
   else globalThis.fermiEstimateState = state;
 })(typeof module === "object" && module.exports ? require("./engine.js") : fermiEngine);

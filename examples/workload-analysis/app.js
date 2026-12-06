@@ -3,11 +3,12 @@
 
   const { ranges, bounds, maxima, calibrationFields, basisLabels, presetKeys, defaults, metrics, apiRoutes } = WorkloadAnalysis;
   const { MAX_CSV_BYTES, parseMeasurements } = WorkloadMeasurements;
+  const { directoryReasonLabel, excludedFileLabel } = WorkloadProfileEvidence;
   const $ = (id) => document.getElementById(id);
   const reasons = {
-    complete: "解析対象の走査が完了しました", incomplete: "解析できなかったファイルがあります",
+    complete: "解析対象の走査が完了しました", incomplete: "一部のファイルまたは処理の詳細を解析できませんでした",
     timeout: "時間切れのため部分結果を表示しています", inventory_limit: "列挙の上限に達したため部分結果を表示しています",
-    directory_unreadable: "読み取れないディレクトリがあります", analysis_budget: "データ量の上限に達したため部分結果を表示しています",
+    directory_unreadable: "読み取れないディレクトリがあります", analysis_budget: "解析レコード数の上限に達したため部分結果を表示しています",
     unsupported_language: "言語未対応", unreadable: "読み取り不能", parse_or_analysis_limit: "構文・エンコーディング・解析上限",
     file_size_limit: "ファイルサイズ上限", byte_budget: "総読み取り上限", parser_unavailable: "TypeScriptパーサーを利用できません",
     interrupted: "解析が中断されたため部分結果を表示しています",
@@ -22,6 +23,7 @@
   const settingInputs = new Map();
   const csvMeasurements = new Map();
   const latencyMeasurements = new Map();
+  let arrivalMeasurement = null;
   const calibrationPlaceholder = "共通の仮定・検出値";
   let csvRequest = 0;
 
@@ -108,6 +110,8 @@
     renderImportedMeasurements();
     $("scope").replaceChildren(...selected.sources.map(source => new Option(source === "." ? "プロジェクト直下" : source, source)));
     $("scope").value = selected.default_source;
+    $("server-entry").hidden = !selected.server_entry;
+    $("server-entry").textContent = selected.server_entry ? `サーバー起動点 ${selected.server_entry}。初期の解析範囲は ${selected.default_source} です。` : "";
     $("extra-scope").hidden = selected.sources.length < 3;
     $("extra-sources").replaceChildren(...selected.sources.filter(source => source !== ".").map(source => {
       const label = element("label");
@@ -280,11 +284,13 @@
     const { coverage, project, processes } = scan;
     $("scan-result").hidden = false;
     $("model-panel").hidden = false;
-    const ratio = coverage.analysed_fraction === null ? "対象なし" : `判明した対象の ${percent.format(coverage.analysed_fraction)} を解析`;
+    const ratio = coverage.analysed_fraction === null ? "対象ファイルなし" : `対象として列挙したファイルの ${percent.format(coverage.analysed_fraction)} を走査`;
     $("coverage").dataset.partial = String(coverage.status !== "complete");
     $("coverage").textContent = `${reasons[coverage.status]}。${ratio}。ソース ${coverage.analysed_source_files ?? 0} / ${coverage.source_files ?? 0} 本。` +
-      `解析範囲 ${sourceDirectories(project)}。${coverage.inventory_incomplete ? "未列挙のファイルがあります。" : ""}`;
+      `解析範囲 ${sourceDirectories(project)}。${project.server_entry ? `サーバー起動点 ${project.server_entry}。` : ""}` +
+      `${coverage.inventory_incomplete ? "未列挙のファイルがあります。" : ""}` + coverageDetail(coverage);
     renderOutsideDirectories("scan", coverage);
+    renderExcludedFiles("scan", coverage.excluded_files);
     const skippedDirectories = Object.values(coverage.excluded_directories).reduce((total, count) => total + count, 0);
     summary("scan-metrics", [["解析ファイル", coverage.analysed_files], ["スキップしたファイル", coverage.skipped_files],
       ["走査を省いたディレクトリ", skippedDirectories],
@@ -316,21 +322,38 @@
     renderImportedMeasurements();
   }
 
+  function coverageDetail(coverage) {
+    const notes = [];
+    if (coverage.analysis_detail === "entry_points") {
+      notes.push(`検出できるAPI・バッチ・常駐・CLIなどの入口を詳細解析し、一般処理 ${number.format(coverage.omitted_processes)} 件の詳細を省略しました。`);
+    }
+    if (coverage.limited_processes > 0) {
+      notes.push(`${number.format(coverage.limited_processes)} 件の処理が個別の解析上限に達しました。`);
+    }
+    return notes.join("");
+  }
+
   function sourceDirectories(project) {
     return (project.source_directories ?? [project.source]).map(path => path === "." ? "プロジェクト直下（全体）" : path).join("、");
   }
 
   function renderOutsideDirectories(prefix, coverage) {
     const { outside_directories: directories = [], redacted_directory_count: redacted = 0 } = coverage;
-    const labels = { outside_scope: "ソース解析の選択範囲外", excluded: "走査の除外ルール", cross_device: "別のファイルシステム",
-      directory_unreadable: "読み取り不能" };
     const detail = directories.slice(0, 100).map(({ path, reason, analysed_sql_files: sql }) =>
-      `${path} · ${labels[reason]}${sql ? ` · SQL ${number.format(sql)}件を参照` : ""}`);
+      `${path} · ${directoryReasonLabel(reason)}${sql ? ` · SQL ${number.format(sql)}件を参照` : ""}`);
     if (redacted) detail.push(`名前の表示を省いたディレクトリ ${number.format(redacted)}件`);
     if (directories.length > 100) detail.push("表示は先頭100件です。列挙できたディレクトリはWorkload Profileで確認できます。");
     if (coverage.inventory_incomplete) detail.push("列挙できた範囲を表示しています。");
     $(`${prefix}-outside-title`).textContent = `対象外のディレクトリ（${number.format(directories.length + redacted)}件）`;
     list(`${prefix}-outside`, detail.length ? detail : ["対象外のディレクトリは検出されませんでした。"]);
+  }
+
+  function renderExcludedFiles(prefix, files = []) {
+    $(`${prefix}-excluded-files`).hidden = !files.length;
+    $(`${prefix}-excluded-files-title`).textContent = `対象外のファイル（${number.format(files.length)}件）`;
+    const detail = files.slice(0, 100).map(excludedFileLabel);
+    if (files.length > 100) detail.push("表示は先頭100件です。全件はWorkload Profileで確認できます。");
+    list(`${prefix}-excluded-file-rows`, detail);
   }
 
   function basisSelect(title, inputs, reset) {
@@ -411,6 +434,7 @@
     }
     csvMeasurements.clear();
     latencyMeasurements.clear();
+    arrivalMeasurement = null;
     $("assumption-note").value = "";
     $("database-observed").checked = $("database-observed").defaultChecked;
   }
@@ -550,6 +574,27 @@
     return [input + ` · ${number.format(count)}回計測`, ...measurements.map(measurementEvidence)].join("\n");
   }
 
+  function arrivalNotes({ intervals_ms, measured_rps, measurements }) {
+    return [`${number.format(intervals_ms.length)}間隔 · 計測時の到着率 ${number.format(measured_rps)} 件/秒`,
+      ...measurements.map(measurementEvidence)];
+  }
+
+  function appendRemovableMeasurement(text, label, buttonText, clear) {
+    const row = element("li", text);
+    const remove = element("button", buttonText);
+    remove.className = "demo-button";
+    remove.type = "button";
+    remove.setAttribute("aria-label", `${label}を解除`);
+    remove.addEventListener("click", () => {
+      clear();
+      renderImportedMeasurements();
+      invalidateEstimate();
+      $("measurement-csv").focus();
+    });
+    row.append(" ", remove);
+    $("csv-values").append(row);
+  }
+
   function renderImportedMeasurements() {
     const activeApiRows = apiCalibrationRows(operationRows());
     const items = [];
@@ -568,30 +613,27 @@
           `${number.format(input_items)}件 ${displayRange(values, unit)}\n${measurementEvidence(evidence)}`)].join("\n"));
       } else items.push(`${label} ${displayRange(values, unit)}\n${measurementEvidence(evidence)}`);
     }
-    const total = items.length + latencyMeasurements.size;
+    const total = items.length + latencyMeasurements.size + Number(arrivalMeasurement !== null);
     $("csv-applied").hidden = !total;
     $("csv-title").textContent = `CSVから反映中の項目（${number.format(total)}件）`;
     list("csv-values", items);
     for (const [key, { label, distributions }] of latencyMeasurements) {
-      const row = element("li", [label, ...distributions.map(latencySummary)].join("\n"));
-      const remove = element("button", "分布を解除");
-      remove.className = "demo-button";
-      remove.type = "button";
-      remove.setAttribute("aria-label", `${label}を解除`);
-      remove.addEventListener("click", () => {
-        latencyMeasurements.delete(key);
-        renderImportedMeasurements();
-        invalidateEstimate();
-        $("measurement-csv").focus();
-      });
-      row.append(" ", remove);
-      $("csv-values").append(row);
+      appendRemovableMeasurement([label, ...distributions.map(latencySummary)].join("\n"), label, "分布を解除", () => latencyMeasurements.delete(key));
+    }
+    if (arrivalMeasurement) {
+      const { label } = arrivalMeasurement;
+      appendRemovableMeasurement([label, ...arrivalNotes(arrivalMeasurement)].join("\n"), label, "到着間隔を解除",
+        () => { arrivalMeasurement = null; });
     }
   }
 
   function applyMeasurements(measurements, events, apiRows) {
     for (const measurement of measurements) {
       const { metric, process, event, values, points, distributions } = measurement;
+      if (measurement.intervals_ms) {
+        arrivalMeasurement = measurement;
+        continue;
+      }
       if (distributions) {
         latencyMeasurements.set(measurement.csvTarget, measurement);
         continue;
@@ -631,7 +673,7 @@
     $("csv-status").textContent = "";
     alert("csv-error");
     try {
-      if (file.size > MAX_CSV_BYTES) throw new Error("実測値CSVは1 MiBまでです。");
+      if (file.size > MAX_CSV_BYTES) throw new Error("実測値CSVは8 MiBまでです。");
       const content = await file.arrayBuffer();
       if (!isCurrent()) return;
       let text;
@@ -766,6 +808,7 @@
         const measurement = latencyMeasurements.get(csvTarget);
         return measurement ? [[id, measurement.distributions]] : [];
       }));
+      if (arrivalMeasurement) input.arrival_intervals = arrivalMeasurement;
       for (const [key, { basis }] of rangeInputs) recordMeasurement(input.input_basis.measurements, `distributions.${key}`, basis);
       Object.assign(input.input_basis, {
         distributions: Object.fromEntries([...rangeInputs].map(([key, { basis }]) => [key, basis.value])),
@@ -872,10 +915,12 @@
     const { scan_coverage: coverage } = profile;
     $("estimate-scope").dataset.partial = String(coverage.status !== "complete");
     $("estimate-scope").textContent = `ソース解析範囲 ${sourceDirectories(profile.project)}。` +
+      (profile.project.server_entry ? `サーバー起動点 ${profile.project.server_entry}。` : "") +
       `解析したソース ${number.format(coverage.analysed_source_files ?? 0)} / ${number.format(coverage.source_files ?? 0)} 本。` +
-      `検出API ${number.format(profile.api_count)}件。${coverage.inventory_incomplete ? "未列挙のファイルがあります。" : ""}`;
+      `検出API ${number.format(profile.api_count)}件。${coverage.inventory_incomplete ? "未列挙のファイルがあります。" : ""}` + coverageDetail(coverage);
     renderOutsideDirectories("estimate", coverage);
     $("estimate-outside-title").parentElement.open = (coverage.outside_directories?.length ?? 0) <= 8;
+    renderExcludedFiles("estimate", coverage.excluded_files);
     const sizeCalibrations = profile.simulation.input_size_calibrations ?? [];
     $("estimate-input-sizes").hidden = !sizeCalibrations.length;
     list("estimate-input-size-rows", sizeCalibrations.map(({ label, measured_input_items, evaluated_input_items, extrapolated }) => {
@@ -888,6 +933,9 @@
     $("estimate-api-latency").hidden = !latency.length;
     list("estimate-api-latency-rows", latency.flatMap(({ label, distributions }) =>
       distributions.map(histogram => `${label} · ${latencySummary(histogram)}`)));
+    const arrivals = profile.simulation.arrival_intervals;
+    $("estimate-arrival-intervals").hidden = !arrivals;
+    list("estimate-arrival-interval-rows", arrivals ? arrivalNotes(arrivals) : []);
     const top = [profile.monthlyRequests ? "peak_rps" : "operations_per_day", "peak_cpu_cores", "peak_memory_mib", "peak_db_qps"];
     const display = (key, column) => profile.estimates[key] ? number.format(profile.estimates[key][column]) : "未確認";
     summary("estimate-metrics", top.map((key) => [`${metrics[key][0]} P90`, display(key, "p90") + (profile.estimates[key] ? ` ${metrics[key][1]}` : "")]));

@@ -58,8 +58,20 @@
     }
 
     connectedCallback() {
+      const root = this.shadowRoot;
+      const title = this.getAttribute("dialog-title") || "計算方法";
+      const trigger = root.querySelector(".help-trigger");
+      trigger.textContent = this.getAttribute("trigger-text") || title;
+      if (trigger.textContent !== title) {
+        trigger.setAttribute("aria-label", title);
+        trigger.title = title;
+      } else {
+        trigger.removeAttribute("aria-label");
+        trigger.removeAttribute("title");
+      }
+      root.querySelector("#help-title").textContent = title;
       const guide = this.querySelector("template");
-      if (guide) this.shadowRoot.querySelector(".help-body").replaceChildren(guide.content.cloneNode(true));
+      if (guide) root.querySelector(".help-body").replaceChildren(guide.content.cloneNode(true));
     }
   }
 

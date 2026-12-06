@@ -4,6 +4,7 @@ const engine = require("./engine.js");
 const { evaluate, groupId, minGroups, maxGroupLength, maxFeatureNameLength } = require("./learning.js");
 const { object, runLuna } = require("./luna.cjs");
 const { periodYears } = require("./research.cjs");
+const { normalized, mentions, targetRegions } = require("./evidence-policy.cjs");
 const { tableSource, planRegions, collectTables } = require("./comparison-tables.cjs");
 
 const maxGroups = 24;
@@ -51,19 +52,6 @@ function bounded(value, length) {
   return typeof value === "string" && value.trim() && value.length <= length;
 }
 
-function normalized(value) {
-  return value.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
-}
-
-function mentions(value, aliases) {
-  const words = value.normalize("NFKC").toLowerCase().split(/[^\p{L}\p{N}]+/u);
-  const key = normalized(value);
-  return aliases.some((alias) => {
-    const short = normalized(alias);
-    return short && (short.length < 4 && /^[a-z]+$/.test(short) ? words.includes(short) : key.includes(short));
-  });
-}
-
 function findFeatures(plan, findings) {
   let measuredPlan = plan;
   const features = [];
@@ -88,7 +76,7 @@ function findFeatures(plan, findings) {
   return { measuredPlan, features, measuredInputs };
 }
 
-function validateRecipe(value, choices, features) {
+function validateRecipe(value, choices, features, target) {
   const input = choices.find(({ id }) => id === value.input_id);
   const feature = features.find(({ id }) => id === value.feature_id);
   if (!input || !feature || !input.eligible_feature_ids.includes(feature.id) || typeof value.divide_by_feature !== "boolean") return null;
@@ -98,7 +86,7 @@ function validateRecipe(value, choices, features) {
     || !Array.isArray(value.target_regions) || value.target_regions.length > 8
     || ![...value.target_names, ...value.target_regions].every((name) => bounded(name, 100))) return null;
 
-  const aliases = [...value.target_names, feature.geography];
+  const aliases = [...value.target_names, feature.geography, ...targetRegions(target)];
   if ([value.feature_metric, value.measurement_metric, value.source_hint].some((part) => mentions(part, aliases))) return null;
   const regions = planRegions(value.table, feature.year, value.target_regions, aliases, mentions);
   const divideByFeature = value.divide_by_feature || Boolean(input.denominatorUnit && engine.sameUnit(input.denominatorUnit, feature.unit));
@@ -216,7 +204,7 @@ function createComparisonResearcher(run = runLuna, readTable) {
       if (draft.queries.length) return { note: "比較先を決める段階で検索が行われたため、調査を停止しました。" };
       const { comparison, note } = JSON.parse(draft.finalResponse);
       if (!comparison) return { note: bounded(note, 400) ? note : "同じ定義で検証できる比較先が見つかりませんでした。" };
-      recipe = validateRecipe(comparison, choices, features);
+      recipe = validateRecipe(comparison, choices, features, plan.target);
     } catch {
       return { note: "比較データの調査計画を作成できませんでした。" };
     }

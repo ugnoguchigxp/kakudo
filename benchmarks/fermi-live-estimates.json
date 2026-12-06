@@ -1,0 +1,1656 @@
+{
+  "frozenAt": "2026-12-06T03:13:34.707Z",
+  "protocol": "10問の指標、時期、地域、入力値、計算式、推定値を公表実績の検索前に確定する。実績照合後もこのファイルの値を入れ替えない。",
+  "calculation": "Kakudoで入力の三角分布を独立に5,000回試算。中心値は式に各入力の中心値を代入した値。中央80%はp10〜p90。",
+  "scope": "問いと仮定はこのチャットで作成した。sourceの付いた値は基礎資料を参照し、範囲・原単位は明記した仮定。サービスのSDKは使わず、検索と出典確認はこのチャット内で行う。",
+  "acceptance": "地域、期間、対象、単位が一致する集計主体の公表値だけを採用し、丸めは公表精度を記録する。同じ系列の改訂値があれば確認時点で公開された最新の改訂値を採用する。",
+  "cases": [
+    {
+      "id": "amtrak",
+      "question": "Amtrakの2024会計年度（2023年10月〜2024年9月）の全路線の乗車は延べ何百万回か？",
+      "estimate": {
+        "plan": {
+          "scope": "Amtrakの2024会計年度（2023年10月〜2024年9月）の全路線の乗車は延べ何百万回か？",
+          "target": {
+            "geography": "Amtrak全路線",
+            "period": "2024会計年度",
+            "metric": "Amtrakの全路線乗車回数"
+          },
+          "unit": "百万人回",
+          "checks": [],
+          "methods": [
+            {
+              "name": "路線群ごとの列車本数と編成あたりの乗車を積み上げる",
+              "description": "路線群ごとの列車本数と編成あたりの乗車を積み上げる",
+              "assumptions": [
+                {
+                  "id": "nec_trains",
+                  "label": "北東回廊系の平均列車本数",
+                  "unit": "本/日",
+                  "low": 105,
+                  "base": 125,
+                  "high": 155,
+                  "kind": "assumed",
+                  "note": "中核15時間の両方向の運行に時間外と支線を加えた概算。列車を路線群間で重ねない。"
+                },
+                {
+                  "id": "nec_load",
+                  "label": "北東回廊系の一列車あたり延べ乗車",
+                  "unit": "人回/本",
+                  "low": 180,
+                  "base": 280,
+                  "high": 420,
+                  "kind": "assumed",
+                  "note": "335席程度、平均着席率65%、区間間の座席回転1.3倍を中心の目安にした。"
+                },
+                {
+                  "id": "state_trains",
+                  "label": "州支援路線の平均列車本数",
+                  "unit": "本/日",
+                  "low": 105,
+                  "base": 140,
+                  "high": 185,
+                  "kind": "assumed",
+                  "note": "数十の系統に、往復で1日当たり数本の運行があると仮定。"
+                },
+                {
+                  "id": "state_load",
+                  "label": "州支援路線の一列車あたり延べ乗車",
+                  "unit": "人回/本",
+                  "low": 120,
+                  "base": 205,
+                  "high": 330,
+                  "kind": "assumed",
+                  "note": "290席、着席率45%、区間回転1.6倍あたりを目安。"
+                },
+                {
+                  "id": "long_trains",
+                  "label": "長距離路線の平均列車本数",
+                  "unit": "本/日",
+                  "low": 25,
+                  "base": 30,
+                  "high": 45,
+                  "kind": "assumed",
+                  "note": "約15系統を毎日両方向に運行する規模。"
+                },
+                {
+                  "id": "long_load",
+                  "label": "長距離路線の一列車あたり延べ乗車",
+                  "unit": "人回/本",
+                  "low": 220,
+                  "base": 385,
+                  "high": 700,
+                  "kind": "assumed",
+                  "note": "客車・寝台約300席相当、着席率約65%、区間回転約2倍の目安。"
+                },
+                {
+                  "id": "days",
+                  "label": "運休を調整した営業相当日数",
+                  "unit": "日",
+                  "low": 345,
+                  "base": 360,
+                  "high": 366,
+                  "kind": "assumed",
+                  "note": "うるう年を含む会計年度に、工事や欠便による減少を見込んだ。"
+                },
+                {
+                  "id": "million",
+                  "label": "百万乗車への換算",
+                  "unit": "百万人回/人回",
+                  "low": 0.000001,
+                  "base": 0.000001,
+                  "high": 0.000001,
+                  "kind": "constant",
+                  "note": "単位換算または暦上の定数"
+                }
+              ],
+              "steps": [
+                {
+                  "id": "nec",
+                  "label": "北東回廊系の日間乗車",
+                  "unit": "人回/日",
+                  "op": "multiply",
+                  "inputs": [
+                    "nec_trains",
+                    "nec_load"
+                  ]
+                },
+                {
+                  "id": "state",
+                  "label": "州支援路線の日間乗車",
+                  "unit": "人回/日",
+                  "op": "multiply",
+                  "inputs": [
+                    "state_trains",
+                    "state_load"
+                  ]
+                },
+                {
+                  "id": "long",
+                  "label": "長距離路線の日間乗車",
+                  "unit": "人回/日",
+                  "op": "multiply",
+                  "inputs": [
+                    "long_trains",
+                    "long_load"
+                  ]
+                },
+                {
+                  "id": "daily",
+                  "label": "全路線の日間乗車",
+                  "unit": "人回/日",
+                  "op": "add",
+                  "inputs": [
+                    "nec",
+                    "state",
+                    "long"
+                  ]
+                },
+                {
+                  "id": "annual",
+                  "label": "会計年度の全路線乗車",
+                  "unit": "百万人回",
+                  "op": "multiply",
+                  "inputs": [
+                    "daily",
+                    "days",
+                    "million"
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        "sources": {},
+        "methods": [
+          {
+            "name": "路線群ごとの列車本数と編成あたりの乗車を積み上げる",
+            "value": 27.09,
+            "p10": 24.95977966631879,
+            "p90": 34.87001919537584
+          }
+        ]
+      },
+      "drivers": [
+        {
+          "id": "nec_load",
+          "label": "北東回廊系の一列車あたり延べ乗車",
+          "atLow": 22.59,
+          "atHigh": 33.39
+        },
+        {
+          "id": "state_load",
+          "label": "州支援路線の一列車あたり延べ乗車",
+          "atLow": 22.805999999999997,
+          "atHigh": 33.39
+        },
+        {
+          "id": "state_trains",
+          "label": "州支援路線の平均列車本数",
+          "atLow": 24.506999999999998,
+          "atHigh": 30.410999999999998
+        }
+      ]
+    },
+    {
+      "id": "usps",
+      "question": "USPSが2024会計年度（2023年10月〜2024年9月）に取り扱ったFirst-Class Mailは何百万通か？",
+      "estimate": {
+        "plan": {
+          "scope": "USPSが2024会計年度（2023年10月〜2024年9月）に取り扱ったFirst-Class Mailは何百万通か？",
+          "target": {
+            "geography": "USPS全体",
+            "period": "2024会計年度",
+            "metric": "USPS First-Class Mailの取扱通数"
+          },
+          "unit": "百万通",
+          "checks": [],
+          "methods": [
+            {
+              "name": "家計向けの郵便から、企業や官公庁宛を含む全通数に広げる",
+              "description": "家計向けの郵便から、企業や官公庁宛を含む全通数に広げる",
+              "assumptions": [
+                {
+                  "id": "households",
+                  "label": "米国の世帯数",
+                  "unit": "世帯",
+                  "low": 132737146,
+                  "base": 132737146,
+                  "high": 132737146,
+                  "kind": "assumed",
+                  "note": "2024 ACS S1101を会計年度中の世帯規模として使用。",
+                  "source": "https://data.census.gov/table/ACSST1Y2024.S1101?q=housing+costs&y=2024"
+                },
+                {
+                  "id": "home_monthly",
+                  "label": "一世帯が月に受け取るFirst-Class Mail",
+                  "unit": "通/(世帯*月)",
+                  "low": 12,
+                  "base": 23,
+                  "high": 36,
+                  "kind": "assumed",
+                  "note": "紙で残る金融・公共料金等8通、案内・医療・請求等10通、私信等5通を中心の目安にした。広告郵便・荷物は除く。"
+                },
+                {
+                  "id": "home_share",
+                  "label": "全体のうち家庭宛の割合",
+                  "unit": "1",
+                  "low": 0.68,
+                  "base": 0.8,
+                  "high": 0.9,
+                  "kind": "assumed",
+                  "note": "同じ通数を送付側と受取側で二重計上せず、家庭宛から企業・官公庁宛の分を拡大。"
+                },
+                {
+                  "id": "months",
+                  "label": "会計年度の長さ",
+                  "unit": "月",
+                  "low": 12,
+                  "base": 12,
+                  "high": 12,
+                  "kind": "constant",
+                  "note": "単位換算または暦上の定数"
+                },
+                {
+                  "id": "million",
+                  "label": "百万通への換算",
+                  "unit": "百万通/通",
+                  "low": 0.000001,
+                  "base": 0.000001,
+                  "high": 0.000001,
+                  "kind": "constant",
+                  "note": "単位換算または暦上の定数"
+                }
+              ],
+              "steps": [
+                {
+                  "id": "homes",
+                  "label": "家庭宛の年間通数",
+                  "unit": "百万通",
+                  "op": "multiply",
+                  "inputs": [
+                    "households",
+                    "home_monthly",
+                    "months",
+                    "million"
+                  ]
+                },
+                {
+                  "id": "total",
+                  "label": "全宛先の年間通数",
+                  "unit": "百万通",
+                  "op": "divide",
+                  "inputs": [
+                    "homes",
+                    "home_share"
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        "sources": {},
+        "methods": [
+          {
+            "name": "家計向けの郵便から、企業や官公庁宛を含む全通数に広げる",
+            "value": 45794.31536999999,
+            "p10": 33874.04897024492,
+            "p90": 61307.472199607706
+          }
+        ]
+      },
+      "drivers": [
+        {
+          "id": "home_monthly",
+          "label": "一世帯が月に受け取るFirst-Class Mail",
+          "atLow": 23892.686279999998,
+          "atHigh": 71678.05883999998
+        },
+        {
+          "id": "home_share",
+          "label": "全体のうち家庭宛の割合",
+          "atLow": 53875.66514117646,
+          "atHigh": 40706.058106666664
+        }
+      ]
+    },
+    {
+      "id": "us_air",
+      "question": "2024暦年に米国の航空会社が運航した米国内定期便の有償旅客搭乗は何百万人回か？",
+      "estimate": {
+        "plan": {
+          "scope": "2024暦年に米国の航空会社が運航した米国内定期便の有償旅客搭乗は何百万人回か？",
+          "target": {
+            "geography": "米国内定期便（米国航空会社）",
+            "period": "2024年",
+            "metric": "米国航空会社の国内定期便有償搭乗回数"
+          },
+          "unit": "百万人回",
+          "checks": [],
+          "methods": [
+            {
+              "name": "人口を年間搭乗者、往復頻度、乗り継ぎ区間で分ける",
+              "description": "人口を年間搭乗者、往復頻度、乗り継ぎ区間で分ける",
+              "assumptions": [
+                {
+                  "id": "population",
+                  "label": "米国人口",
+                  "unit": "人",
+                  "low": 340110988,
+                  "base": 340110988,
+                  "high": 340110988,
+                  "kind": "assumed",
+                  "note": "2024年7月1日米国勢調査局推計。",
+                  "source": "https://www.census.gov/quickfacts/fact/table/US/PST040222"
+                },
+                {
+                  "id": "flyers",
+                  "label": "年に国内線を利用する住民の割合",
+                  "unit": "1",
+                  "low": 0.36,
+                  "base": 0.5,
+                  "high": 0.64,
+                  "kind": "assumed",
+                  "note": "飛行機で国内旅行する人としない人を分ける。"
+                },
+                {
+                  "id": "trips",
+                  "label": "利用者あたり往復換算旅行数",
+                  "unit": "往復/人",
+                  "low": 1.35,
+                  "base": 1.9,
+                  "high": 2.45,
+                  "kind": "assumed",
+                  "note": "年1回程度の利用者と、帰省・出張など複数回の利用者を合わせた平均。"
+                },
+                {
+                  "id": "directions",
+                  "label": "片道への換算",
+                  "unit": "片道/往復",
+                  "low": 2,
+                  "base": 2,
+                  "high": 2,
+                  "kind": "constant",
+                  "note": "単位換算または暦上の定数"
+                },
+                {
+                  "id": "segments",
+                  "label": "片道あたり有償搭乗回数",
+                  "unit": "人回/片道",
+                  "low": 1.08,
+                  "base": 1.18,
+                  "high": 1.32,
+                  "kind": "assumed",
+                  "note": "直行中心で、一部は乗り継ぐと仮定。"
+                },
+                {
+                  "id": "visitors",
+                  "label": "訪米客の国内区間を含める補正",
+                  "unit": "1",
+                  "low": 1.01,
+                  "base": 1.035,
+                  "high": 1.06,
+                  "kind": "assumed",
+                  "note": "米国非居住者が国内便に乗る分を加える。"
+                },
+                {
+                  "id": "million",
+                  "label": "百万搭乗への換算",
+                  "unit": "百万人回/人回",
+                  "low": 0.000001,
+                  "base": 0.000001,
+                  "high": 0.000001,
+                  "kind": "constant",
+                  "note": "単位換算または暦上の定数"
+                }
+              ],
+              "steps": [
+                {
+                  "id": "resident",
+                  "label": "住民の国内便搭乗回数",
+                  "unit": "人回",
+                  "op": "multiply",
+                  "inputs": [
+                    "population",
+                    "flyers",
+                    "trips",
+                    "directions",
+                    "segments"
+                  ]
+                },
+                {
+                  "id": "annual",
+                  "label": "全対象の国内便搭乗回数",
+                  "unit": "百万人回",
+                  "op": "multiply",
+                  "inputs": [
+                    "resident",
+                    "visitors",
+                    "million"
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        "sources": {},
+        "methods": [
+          {
+            "name": "人口を年間搭乗者、往復頻度、乗り継ぎ区間で分ける",
+            "value": 789.2173443243597,
+            "p10": 625.0188544539312,
+            "p90": 978.1031165038194
+          }
+        ]
+      },
+      "drivers": [
+        {
+          "id": "trips",
+          "label": "利用者あたり往復換算旅行数",
+          "atLow": 560.7596920199398,
+          "atHigh": 1017.6749966287798
+        },
+        {
+          "id": "flyers",
+          "label": "年に国内線を利用する住民の割合",
+          "atLow": 568.236487913539,
+          "atHigh": 1010.1982007351805
+        },
+        {
+          "id": "segments",
+          "label": "片道あたり有償搭乗回数",
+          "atLow": 722.3345185341599,
+          "atHigh": 882.8533004306398
+        }
+      ]
+    },
+    {
+      "id": "us_power",
+      "question": "2024暦年の米国の住宅部門向け小売電力販売量は何TWhか？",
+      "estimate": {
+        "plan": {
+          "scope": "2024暦年の米国の住宅部門向け小売電力販売量は何TWhか？",
+          "target": {
+            "geography": "米国",
+            "period": "2024年",
+            "metric": "住宅部門への小売電力販売量"
+          },
+          "unit": "TWh",
+          "checks": [],
+          "methods": [
+            {
+              "name": "電力用途別の購入量を世帯規模へ積み上げる",
+              "description": "電力用途別の購入量を世帯規模へ積み上げる",
+              "assumptions": [
+                {
+                  "id": "households",
+                  "label": "米国の世帯数",
+                  "unit": "世帯",
+                  "low": 132737146,
+                  "base": 132737146,
+                  "high": 132737146,
+                  "kind": "assumed",
+                  "note": "2024 ACS S1101。",
+                  "source": "https://data.census.gov/table/ACSST1Y2024.S1101?q=housing+costs&y=2024"
+                },
+                {
+                  "id": "continuous",
+                  "label": "冷蔵・待機・常時運転",
+                  "unit": "kWh/世帯",
+                  "low": 900,
+                  "base": 1450,
+                  "high": 2400,
+                  "kind": "assumed",
+                  "note": "稼働平準化した常時負荷165W程度。"
+                },
+                {
+                  "id": "daily_load",
+                  "label": "照明・部分家電・調理・乾燥",
+                  "unit": "kWh/世帯",
+                  "low": 1250,
+                  "base": 2263,
+                  "high": 3800,
+                  "kind": "assumed",
+                  "note": "冷蔵・空調・給湯を除く1日約6.2kWhの中心値。"
+                },
+                {
+                  "id": "hot_share",
+                  "label": "電気給湯世帯の割合",
+                  "unit": "1",
+                  "low": 0.33,
+                  "base": 0.43,
+                  "high": 0.54,
+                  "kind": "assumed",
+                  "note": "ガス等の給湯世帯を除く。"
+                },
+                {
+                  "id": "hot",
+                  "label": "電気給湯世帯あたりの使用量",
+                  "unit": "kWh/世帯",
+                  "low": 1600,
+                  "base": 2555,
+                  "high": 3600,
+                  "kind": "assumed",
+                  "note": "電気給湯設備を使う住宅で1日7kWhを目安にした。"
+                },
+                {
+                  "id": "cool_share",
+                  "label": "電気冷房を使う世帯の割合",
+                  "unit": "1",
+                  "low": 0.72,
+                  "base": 0.88,
+                  "high": 0.96,
+                  "kind": "assumed",
+                  "note": "部屋単位・全館の冷房を含めた使用割合。"
+                },
+                {
+                  "id": "cool",
+                  "label": "冷房世帯あたりの購入電力量",
+                  "unit": "kWh/世帯",
+                  "low": 1100,
+                  "base": 2300,
+                  "high": 3800,
+                  "kind": "assumed",
+                  "note": "約2.3kWの電気入力と等価稼働約1,000時間。"
+                },
+                {
+                  "id": "heat_share",
+                  "label": "電気暖房を使う世帯の割合",
+                  "unit": "1",
+                  "low": 0.27,
+                  "base": 0.41,
+                  "high": 0.53,
+                  "kind": "assumed",
+                  "note": "主暖房と有意な補助暖房で、化石燃料だけの世帯を除く。"
+                },
+                {
+                  "id": "heat",
+                  "label": "電気暖房世帯あたりの購入電力量",
+                  "unit": "kWh/世帯",
+                  "low": 2300,
+                  "base": 4560,
+                  "high": 7600,
+                  "kind": "assumed",
+                  "note": "機器構成と地域をならし、3.8kW相当で1,200時間の目安。"
+                },
+                {
+                  "id": "locations",
+                  "label": "空室・別荘等の販売量補正",
+                  "unit": "1",
+                  "low": 1,
+                  "base": 1.025,
+                  "high": 1.06,
+                  "kind": "assumed",
+                  "note": "通常の居住世帯に含まれない住宅販売量を加える。"
+                },
+                {
+                  "id": "terawatt",
+                  "label": "TWhへの換算",
+                  "unit": "TWh/kWh",
+                  "low": 1e-9,
+                  "base": 1e-9,
+                  "high": 1e-9,
+                  "kind": "constant",
+                  "note": "単位換算または暦上の定数"
+                }
+              ],
+              "steps": [
+                {
+                  "id": "hot_mean",
+                  "label": "全世帯平均の給湯",
+                  "unit": "kWh/世帯",
+                  "op": "multiply",
+                  "inputs": [
+                    "hot_share",
+                    "hot"
+                  ]
+                },
+                {
+                  "id": "cool_mean",
+                  "label": "全世帯平均の冷房",
+                  "unit": "kWh/世帯",
+                  "op": "multiply",
+                  "inputs": [
+                    "cool_share",
+                    "cool"
+                  ]
+                },
+                {
+                  "id": "heat_mean",
+                  "label": "全世帯平均の暖房",
+                  "unit": "kWh/世帯",
+                  "op": "multiply",
+                  "inputs": [
+                    "heat_share",
+                    "heat"
+                  ]
+                },
+                {
+                  "id": "per_home",
+                  "label": "世帯あたり年間小売量",
+                  "unit": "kWh/世帯",
+                  "op": "add",
+                  "inputs": [
+                    "continuous",
+                    "daily_load",
+                    "hot_mean",
+                    "cool_mean",
+                    "heat_mean"
+                  ]
+                },
+                {
+                  "id": "sales",
+                  "label": "住宅部門小売電力販売",
+                  "unit": "TWh",
+                  "op": "multiply",
+                  "inputs": [
+                    "households",
+                    "per_home",
+                    "locations",
+                    "terawatt"
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        "sources": {},
+        "methods": [
+          {
+            "name": "電力用途別の購入量を世帯規模へ積み上げる",
+            "value": 1184.3977912219125,
+            "p10": 1080.9555296367894,
+            "p90": 1419.9134936262012
+          }
+        ]
+      },
+      "drivers": [
+        {
+          "id": "daily_load",
+          "label": "照明・部分家電・調理・乾燥",
+          "atLow": 1046.5734941014625,
+          "atHigh": 1393.5152094589625
+        },
+        {
+          "id": "cool",
+          "label": "冷房世帯あたりの購入電力量",
+          "atLow": 1040.7231043915126,
+          "atHigh": 1363.9911497599123
+        },
+        {
+          "id": "heat",
+          "label": "電気暖房世帯あたりの購入電力量",
+          "atLow": 1058.3286957512223,
+          "atHigh": 1353.9774594656724
+        }
+      ]
+    },
+    {
+      "id": "us_water",
+      "question": "2015年のUSGS集計範囲における家庭用水の1日平均使用量は何百万米ガロンか？ 公営給水と自家取水を含める。",
+      "estimate": {
+        "plan": {
+          "scope": "2015年のUSGS集計範囲における家庭用水の1日平均使用量は何百万米ガロンか？ 公営給水と自家取水を含める。",
+          "target": {
+            "geography": "米国・プエルトリコ・米領バージン諸島",
+            "period": "2015年",
+            "metric": "家庭用水使用量の日平均（公営給水・自家取水の合計）"
+          },
+          "unit": "百万ガロン/日",
+          "checks": [],
+          "methods": [
+            {
+              "name": "世帯内外の用途別の使用量を人口に掛ける",
+              "description": "世帯内外の用途別の使用量を人口に掛ける",
+              "assumptions": [
+                {
+                  "id": "population",
+                  "label": "USGS集計地域の人口概数",
+                  "unit": "人",
+                  "low": 325020000,
+                  "base": 325020000,
+                  "high": 325020000,
+                  "kind": "assumed",
+                  "note": "米国2015 ACS約3.214億、プエルトリコ約350万、米領バージン諸島約10万を合算。",
+                  "source": "https://www.census.gov/newsroom/archives/2015-pr/cb15-215.html"
+                },
+                {
+                  "id": "shower",
+                  "label": "シャワー・入浴",
+                  "unit": "ガロン/(人*日)",
+                  "low": 7.5,
+                  "base": 12,
+                  "high": 18,
+                  "kind": "assumed",
+                  "note": "0.8回/日、8分/回、約1.9ガロン/分の中心値。"
+                },
+                {
+                  "id": "toilet",
+                  "label": "トイレ",
+                  "unit": "ガロン/(人*日)",
+                  "low": 5,
+                  "base": 10,
+                  "high": 16,
+                  "kind": "assumed",
+                  "note": "一人5回/日、機器混在で一回約2米ガロン。"
+                },
+                {
+                  "id": "wash",
+                  "label": "洗濯・食器洗浄",
+                  "unit": "ガロン/(人*日)",
+                  "low": 6,
+                  "base": 9,
+                  "high": 15,
+                  "kind": "assumed",
+                  "note": "共用する洗濯機と食洗機を、一人あたりのサイクル数で配分。"
+                },
+                {
+                  "id": "faucet",
+                  "label": "調理・手洗い・蛇口等",
+                  "unit": "ガロン/(人*日)",
+                  "low": 6,
+                  "base": 11,
+                  "high": 17,
+                  "kind": "assumed",
+                  "note": "蛇口の流量と日々の累積使用時間から概算。"
+                },
+                {
+                  "id": "outdoor",
+                  "label": "散水・屋外洗浄・宅内漏水等",
+                  "unit": "ガロン/(人*日)",
+                  "low": 7,
+                  "base": 17,
+                  "high": 31,
+                  "kind": "assumed",
+                  "note": "庭のない住戸、乾燥地域、季節差をならした日平均。"
+                },
+                {
+                  "id": "million",
+                  "label": "百万米ガロンへの換算",
+                  "unit": "百万ガロン/ガロン",
+                  "low": 0.000001,
+                  "base": 0.000001,
+                  "high": 0.000001,
+                  "kind": "constant",
+                  "note": "単位換算または暦上の定数"
+                }
+              ],
+              "steps": [
+                {
+                  "id": "per_person",
+                  "label": "一人一日あたり家庭用水",
+                  "unit": "ガロン/(人*日)",
+                  "op": "add",
+                  "inputs": [
+                    "shower",
+                    "toilet",
+                    "wash",
+                    "faucet",
+                    "outdoor"
+                  ]
+                },
+                {
+                  "id": "domestic",
+                  "label": "集計地域の家庭用水使用量",
+                  "unit": "百万ガロン/日",
+                  "op": "multiply",
+                  "inputs": [
+                    "population",
+                    "per_person",
+                    "million"
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        "sources": {},
+        "methods": [
+          {
+            "name": "世帯内外の用途別の使用量を人口に掛ける",
+            "value": 19176.18,
+            "p10": 17562.740529895134,
+            "p90": 23086.639426188907
+          }
+        ]
+      },
+      "drivers": [
+        {
+          "id": "outdoor",
+          "label": "散水・屋外洗浄・宅内漏水等",
+          "atLow": 15925.98,
+          "atHigh": 23726.46
+        },
+        {
+          "id": "toilet",
+          "label": "トイレ",
+          "atLow": 17551.079999999998,
+          "atHigh": 21126.3
+        },
+        {
+          "id": "faucet",
+          "label": "調理・手洗い・蛇口等",
+          "atLow": 17551.079999999998,
+          "atHigh": 21126.3
+        }
+      ]
+    },
+    {
+      "id": "netflix",
+      "question": "2024年末のNetflix米国・カナダ地域の有料会員数は何百万件か？",
+      "estimate": {
+        "plan": {
+          "scope": "2024年末のNetflix米国・カナダ地域の有料会員数は何百万件か？",
+          "target": {
+            "geography": "Netflix米国・カナダ地域（UCAN）",
+            "period": "2024-12-31",
+            "metric": "Netflix米国・カナダ地域の期末有料会員数"
+          },
+          "unit": "百万件",
+          "checks": [],
+          "methods": [
+            {
+              "name": "米加世帯を視聴可能世帯と有料契約者に分ける",
+              "description": "米加世帯を視聴可能世帯と有料契約者に分ける",
+              "assumptions": [
+                {
+                  "id": "us",
+                  "label": "米国の世帯数",
+                  "unit": "世帯",
+                  "low": 132737146,
+                  "base": 132737146,
+                  "high": 132737146,
+                  "kind": "assumed",
+                  "note": "米国2024 ACS S1101。",
+                  "source": "https://data.census.gov/table/ACSST1Y2024.S1101?q=housing+costs&y=2024"
+                },
+                {
+                  "id": "canada",
+                  "label": "カナダの民間世帯数",
+                  "unit": "世帯",
+                  "low": 16667135,
+                  "base": 16667135,
+                  "high": 16667135,
+                  "kind": "assumed",
+                  "note": "Statistics Canada表17-10-0159-01の2024年7月1日推計。",
+                  "source": "https://www150.statcan.gc.ca/t1/tbl1/en/tv.action?pid=1710015901"
+                },
+                {
+                  "id": "access",
+                  "label": "配信を利用できる世帯割合",
+                  "unit": "1",
+                  "low": 0.84,
+                  "base": 0.91,
+                  "high": 0.97,
+                  "kind": "assumed",
+                  "note": "固定・モバイル回線と視聴機器の利用可能性。"
+                },
+                {
+                  "id": "paid",
+                  "label": "利用可能世帯のうちNetflixを直接契約する割合",
+                  "unit": "1",
+                  "low": 0.42,
+                  "base": 0.58,
+                  "high": 0.72,
+                  "kind": "assumed",
+                  "note": "競合サービスや配信非契約を除外する。会員数の公表値に依存しない仮定。"
+                },
+                {
+                  "id": "multiplier",
+                  "label": "一契約世帯あたりの有料会員件数",
+                  "unit": "件/世帯",
+                  "low": 0.98,
+                  "base": 1.02,
+                  "high": 1.1,
+                  "kind": "assumed",
+                  "note": "複数契約や世帯ベースと会員ベースの差を小幅に調整。"
+                },
+                {
+                  "id": "million",
+                  "label": "百万件への換算",
+                  "unit": "百万件/件",
+                  "low": 0.000001,
+                  "base": 0.000001,
+                  "high": 0.000001,
+                  "kind": "constant",
+                  "note": "単位換算または暦上の定数"
+                }
+              ],
+              "steps": [
+                {
+                  "id": "homes",
+                  "label": "米加の世帯数",
+                  "unit": "世帯",
+                  "op": "add",
+                  "inputs": [
+                    "us",
+                    "canada"
+                  ]
+                },
+                {
+                  "id": "memberships",
+                  "label": "年末有料会員件数",
+                  "unit": "百万件",
+                  "op": "multiply",
+                  "inputs": [
+                    "homes",
+                    "access",
+                    "paid",
+                    "multiplier",
+                    "million"
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        "sources": {},
+        "methods": [
+          {
+            "name": "米加世帯を視聴可能世帯と有料契約者に分ける",
+            "value": 80.43269110203602,
+            "p10": 68.28045720527855,
+            "p90": 92.42953945425609
+          }
+        ]
+      },
+      "drivers": [
+        {
+          "id": "paid",
+          "label": "利用可能世帯のうちNetflixを直接契約する割合",
+          "atLow": 58.244362522163996,
+          "atHigh": 99.847478609424
+        },
+        {
+          "id": "access",
+          "label": "配信を利用できる世帯割合",
+          "atLow": 74.245561017264,
+          "atHigh": 85.735945460412
+        },
+        {
+          "id": "multiplier",
+          "label": "一契約世帯あたりの有料会員件数",
+          "atLow": 77.278467921564,
+          "atHigh": 86.74113746298
+        }
+      ]
+    },
+    {
+      "id": "us_cement",
+      "question": "2024暦年に米国が消費したセメントの見かけ消費量（USGSのcement）は何千トンか？",
+      "estimate": {
+        "plan": {
+          "scope": "2024暦年に米国が消費したセメントの見かけ消費量（USGSのcement）は何千トンか？",
+          "target": {
+            "geography": "米国",
+            "period": "2024年",
+            "metric": "セメントの見かけ消費量"
+          },
+          "unit": "千トン",
+          "checks": [],
+          "methods": [
+            {
+              "name": "建設用途別のコンクリート体積にセメント原単位を掛ける",
+              "description": "建設用途別のコンクリート体積にセメント原単位を掛ける",
+              "assumptions": [
+                {
+                  "id": "single",
+                  "label": "一戸建ての完成戸数",
+                  "unit": "戸",
+                  "low": 1019000,
+                  "base": 1019000,
+                  "high": 1019000,
+                  "kind": "assumed",
+                  "note": "Census Q6の2024年1,019千戸。",
+                  "source": "https://www.census.gov/construction/nrc/pdf/quarterly_starts_completions.pdf"
+                },
+                {
+                  "id": "multi",
+                  "label": "その他の民間完成戸数",
+                  "unit": "戸",
+                  "low": 608900,
+                  "base": 608900,
+                  "high": 608900,
+                  "kind": "assumed",
+                  "note": "Censusの全完成1,627,900戸から単一世帯住宅1,019,000戸を引いた概数。",
+                  "source": "https://www.census.gov/construction/nrc/pdf/newresconst_202412.pdf"
+                },
+                {
+                  "id": "single_mix",
+                  "label": "一戸建てのコンクリート",
+                  "unit": "m^3/戸",
+                  "low": 26,
+                  "base": 42,
+                  "high": 61,
+                  "kind": "assumed",
+                  "note": "基礎・床スラブ・敷地舗装の平均。"
+                },
+                {
+                  "id": "multi_mix",
+                  "label": "その他の住宅のコンクリート",
+                  "unit": "m^3/戸",
+                  "low": 12,
+                  "base": 25,
+                  "high": 46,
+                  "kind": "assumed",
+                  "note": "共同住宅の基礎・共用部・構造躯体を戸あたりに配賦。"
+                },
+                {
+                  "id": "nonres",
+                  "label": "非住宅建築の新設床面積",
+                  "unit": "m^2",
+                  "low": 80000000,
+                  "base": 140000000,
+                  "high": 215000000,
+                  "kind": "assumed",
+                  "note": "商業・倉庫・公共施設などの年間新築床面積の規模を仮定。"
+                },
+                {
+                  "id": "floor_mix",
+                  "label": "非住宅床面積あたり体積",
+                  "unit": "m^3/m^2",
+                  "low": 0.18,
+                  "base": 0.32,
+                  "high": 0.49,
+                  "kind": "assumed",
+                  "note": "床の厚みのほか、柱・基礎に使う分を加えた。"
+                },
+                {
+                  "id": "lanes",
+                  "label": "米国の道路車線延長",
+                  "unit": "車線マイル",
+                  "low": 8908761,
+                  "base": 8908761,
+                  "high": 8908761,
+                  "kind": "assumed",
+                  "note": "FHWA 2023 HM-60の米国合計を2024年の規模として使用。",
+                  "source": "https://www.fhwa.dot.gov/policyinformation/statistics/2023/hm60.cfm"
+                },
+                {
+                  "id": "road_fraction",
+                  "label": "年内にコンクリート施工に当たる車線延長の割合",
+                  "unit": "1",
+                  "low": 0.0018,
+                  "base": 0.004,
+                  "high": 0.006,
+                  "kind": "assumed",
+                  "note": "全道路のうちコンクリートを使う比率と、更新・新設の発生割合の積。"
+                },
+                {
+                  "id": "road_mix",
+                  "label": "一車線マイルのコンクリート体積",
+                  "unit": "m^3/車線マイル",
+                  "low": 950,
+                  "base": 1320,
+                  "high": 1680,
+                  "kind": "assumed",
+                  "note": "車線幅約3.6m、厚さ約0.23m、長さ約1.6kmで概算。"
+                },
+                {
+                  "id": "other",
+                  "label": "道路舗装以外の土木・改修・外構のコンクリート",
+                  "unit": "m^3",
+                  "low": 55000000,
+                  "base": 120000000,
+                  "high": 195000000,
+                  "kind": "assumed",
+                  "note": "上下水・基礎補強・橋梁や擁壁・既存建物改修の残余。新築建物と道路舗装に数えた体積を除く。"
+                },
+                {
+                  "id": "binder",
+                  "label": "コンクリート1m³あたりのセメント",
+                  "unit": "千トン/m^3",
+                  "low": 0.00024,
+                  "base": 0.00031,
+                  "high": 0.00038,
+                  "kind": "assumed",
+                  "note": "一立方メートルあたり240〜380kg。代替結合材の寄与を含めた調整。"
+                },
+                {
+                  "id": "concrete_share",
+                  "label": "セメントのうちコンクリート向け割合",
+                  "unit": "1",
+                  "low": 0.86,
+                  "base": 0.92,
+                  "high": 0.98,
+                  "kind": "assumed",
+                  "note": "モルタル・その他用途が残る。"
+                }
+              ],
+              "steps": [
+                {
+                  "id": "single_material",
+                  "label": "一戸建て向け体積",
+                  "unit": "m^3",
+                  "op": "multiply",
+                  "inputs": [
+                    "single",
+                    "single_mix"
+                  ]
+                },
+                {
+                  "id": "multi_material",
+                  "label": "その他の住宅向け体積",
+                  "unit": "m^3",
+                  "op": "multiply",
+                  "inputs": [
+                    "multi",
+                    "multi_mix"
+                  ]
+                },
+                {
+                  "id": "buildings",
+                  "label": "非住宅向け体積",
+                  "unit": "m^3",
+                  "op": "multiply",
+                  "inputs": [
+                    "nonres",
+                    "floor_mix"
+                  ]
+                },
+                {
+                  "id": "roads",
+                  "label": "道路舗装向け体積",
+                  "unit": "m^3",
+                  "op": "multiply",
+                  "inputs": [
+                    "lanes",
+                    "road_fraction",
+                    "road_mix"
+                  ]
+                },
+                {
+                  "id": "mix",
+                  "label": "年間コンクリート体積",
+                  "unit": "m^3",
+                  "op": "add",
+                  "inputs": [
+                    "single_material",
+                    "multi_material",
+                    "buildings",
+                    "roads",
+                    "other"
+                  ]
+                },
+                {
+                  "id": "mix_cement",
+                  "label": "コンクリート向けセメント",
+                  "unit": "千トン",
+                  "op": "multiply",
+                  "inputs": [
+                    "mix",
+                    "binder"
+                  ]
+                },
+                {
+                  "id": "apparent",
+                  "label": "全用途の見かけ消費量",
+                  "unit": "千トン",
+                  "op": "divide",
+                  "inputs": [
+                    "mix_cement",
+                    "concrete_share"
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        "sources": {},
+        "methods": [
+          {
+            "name": "建設用途別のコンクリート体積にセメント原単位を掛ける",
+            "value": 90930.66848347828,
+            "p10": 75161.04057366507,
+            "p90": 113517.95245002945
+          }
+        ]
+      },
+      "drivers": [
+        {
+          "id": "other",
+          "label": "道路舗装以外の土木・改修・外構のコンクリート",
+          "atLow": 69028.49457043478,
+          "atHigh": 116202.40761391306
+        },
+        {
+          "id": "binder",
+          "label": "コンクリート1m³あたりのセメント",
+          "atLow": 70397.9368904348,
+          "atHigh": 111463.40007652175
+        },
+        {
+          "id": "road_fraction",
+          "label": "年内にコンクリート施工に当たる車線延長の割合",
+          "atLow": 82213.25217626088,
+          "atHigh": 98855.59239913043
+        }
+      ]
+    },
+    {
+      "id": "jp_waste",
+      "question": "日本の2023年度の一般廃棄物のごみ総排出量（集団回収を含む）は何万トンか？",
+      "estimate": {
+        "plan": {
+          "scope": "日本の2023年度の一般廃棄物のごみ総排出量（集団回収を含む）は何万トンか？",
+          "target": {
+            "geography": "日本",
+            "period": "2023年度",
+            "metric": "一般廃棄物のごみ総排出量（集団回収を含む）"
+          },
+          "unit": "万トン",
+          "checks": [],
+          "methods": [
+            {
+              "name": "生活ごみと事業系一般廃棄物を住民規模に換算する",
+              "description": "生活ごみと事業系一般廃棄物を住民規模に換算する",
+              "assumptions": [
+                {
+                  "id": "population",
+                  "label": "日本の人口",
+                  "unit": "人",
+                  "low": 124352000,
+                  "base": 124352000,
+                  "high": 124352000,
+                  "kind": "assumed",
+                  "note": "総務省統計局の2023年10月1日推計。",
+                  "source": "https://www.stat.go.jp/data/jinsui/2023np/index.html"
+                },
+                {
+                  "id": "food",
+                  "label": "住民一人一日あたりの家庭生ごみ",
+                  "unit": "kg/(人*日)",
+                  "low": 0.14,
+                  "base": 0.23,
+                  "high": 0.34,
+                  "kind": "assumed",
+                  "note": "調理くず・食べ残しの可燃ごみを湿重量で想定。"
+                },
+                {
+                  "id": "paper",
+                  "label": "住民一人一日あたりの紙・包装類",
+                  "unit": "kg/(人*日)",
+                  "low": 0.12,
+                  "base": 0.21,
+                  "high": 0.31,
+                  "kind": "assumed",
+                  "note": "ごみと回収された古紙等を発生側で一度ずつ数える。"
+                },
+                {
+                  "id": "misc",
+                  "label": "住民一人一日あたりの残りの生活ごみ",
+                  "unit": "kg/(人*日)",
+                  "low": 0.12,
+                  "base": 0.22,
+                  "high": 0.34,
+                  "kind": "assumed",
+                  "note": "紙・食品以外の小物、衛生用品、容器、粗大ごみの平均寄与。"
+                },
+                {
+                  "id": "business",
+                  "label": "事業系一般廃棄物の住民あたり換算",
+                  "unit": "kg/(人*日)",
+                  "low": 0.14,
+                  "base": 0.23,
+                  "high": 0.34,
+                  "kind": "assumed",
+                  "note": "小売・飲食・オフィスの排出を人口に付け替え、産業廃棄物を外す。"
+                },
+                {
+                  "id": "days",
+                  "label": "年度の日数",
+                  "unit": "日",
+                  "low": 366,
+                  "base": 366,
+                  "high": 366,
+                  "kind": "constant",
+                  "note": "単位換算または暦上の定数"
+                },
+                {
+                  "id": "mass",
+                  "label": "万トンへの換算",
+                  "unit": "万トン/kg",
+                  "low": 1e-7,
+                  "base": 1e-7,
+                  "high": 1e-7,
+                  "kind": "constant",
+                  "note": "単位換算または暦上の定数"
+                }
+              ],
+              "steps": [
+                {
+                  "id": "per_person",
+                  "label": "生活系と事業系の人口あたり日量",
+                  "unit": "kg/(人*日)",
+                  "op": "add",
+                  "inputs": [
+                    "food",
+                    "paper",
+                    "misc",
+                    "business"
+                  ]
+                },
+                {
+                  "id": "waste",
+                  "label": "年度の全国ごみ総排出",
+                  "unit": "万トン",
+                  "op": "multiply",
+                  "inputs": [
+                    "per_person",
+                    "population",
+                    "days",
+                    "mass"
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        "sources": {},
+        "methods": [
+          {
+            "name": "生活ごみと事業系一般廃棄物を住民規模に換算する",
+            "value": 4050.6420479999997,
+            "p10": 3664.585227527048,
+            "p90": 4648.993142118602
+          }
+        ]
+      },
+      "drivers": [
+        {
+          "id": "misc",
+          "label": "住民一人一日あたりの残りの生活ごみ",
+          "atLow": 3595.513728,
+          "atHigh": 4596.796032
+        },
+        {
+          "id": "food",
+          "label": "住民一人一日あたりの家庭生ごみ",
+          "atLow": 3641.026559999999,
+          "atHigh": 4551.2832
+        },
+        {
+          "id": "business",
+          "label": "事業系一般廃棄物の住民あたり換算",
+          "atLow": 3641.02656,
+          "atHigh": 4551.2832
+        }
+      ]
+    },
+    {
+      "id": "jp_housing",
+      "question": "日本全国の2024暦年の新設住宅着工戸数は何戸か？",
+      "estimate": {
+        "plan": {
+          "scope": "日本全国の2024暦年の新設住宅着工戸数は何戸か？",
+          "target": {
+            "geography": "日本",
+            "period": "2024年",
+            "metric": "新設住宅着工戸数"
+          },
+          "unit": "戸",
+          "checks": [],
+          "methods": [
+            {
+              "name": "居住住宅の更新と新規世帯需要から着工を推定する",
+              "description": "居住住宅の更新と新規世帯需要から着工を推定する",
+              "assumptions": [
+                {
+                  "id": "stock",
+                  "label": "居住世帯のある住宅数",
+                  "unit": "戸",
+                  "low": 55665000,
+                  "base": 55665000,
+                  "high": 55665000,
+                  "kind": "assumed",
+                  "note": "総務省の2023年住宅・土地統計調査。空き家を更新需要の母数から外す。",
+                  "source": "https://www.stat.go.jp/data/jyutaku/2023/pdf/kihon_gaiyou.pdf"
+                },
+                {
+                  "id": "renewal",
+                  "label": "居住住宅の更新に由来する年内着工割合",
+                  "unit": "1",
+                  "low": 0.0055,
+                  "base": 0.009,
+                  "high": 0.0135,
+                  "kind": "assumed",
+                  "note": "住宅の年代分布、長寿命化、改修で延命する住宅を考慮して、年間に更新される範囲を仮定。"
+                },
+                {
+                  "id": "new_demand",
+                  "label": "世帯形成による新設需要",
+                  "unit": "戸",
+                  "low": 120000,
+                  "base": 250000,
+                  "high": 400000,
+                  "kind": "assumed",
+                  "note": "住宅・土地統計調査の2018〜2023年の世帯増を参考に、既存空き家で受け止める分と人口減少を考慮。",
+                  "source": "https://www.stat.go.jp/data/jyutaku/2023/pdf/kihon_gaiyou.pdf"
+                },
+                {
+                  "id": "vacancy",
+                  "label": "空室・供給先行分を含める補正",
+                  "unit": "1",
+                  "low": 1.01,
+                  "base": 1.1,
+                  "high": 1.22,
+                  "kind": "assumed",
+                  "note": "建替えと純増以外に、賃貸や売却用の在庫として着工する分。"
+                }
+              ],
+              "steps": [
+                {
+                  "id": "rebuild",
+                  "label": "更新による着工戸数",
+                  "unit": "戸",
+                  "op": "multiply",
+                  "inputs": [
+                    "stock",
+                    "renewal"
+                  ]
+                },
+                {
+                  "id": "demand",
+                  "label": "更新と新規世帯の合計",
+                  "unit": "戸",
+                  "op": "add",
+                  "inputs": [
+                    "rebuild",
+                    "new_demand"
+                  ]
+                },
+                {
+                  "id": "starts",
+                  "label": "全国の年間新設着工",
+                  "unit": "戸",
+                  "op": "multiply",
+                  "inputs": [
+                    "demand",
+                    "vacancy"
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        "sources": {},
+        "methods": [
+          {
+            "name": "居住住宅の更新と新規世帯需要から着工を推定する",
+            "value": 826083.5000000001,
+            "p10": 701793.8253361275,
+            "p90": 1024279.7357563814
+          }
+        ]
+      },
+      "drivers": [
+        {
+          "id": "renewal",
+          "label": "居住住宅の更新に由来する年内着工割合",
+          "atLow": 611773.25,
+          "atHigh": 1101625.25
+        },
+        {
+          "id": "new_demand",
+          "label": "世帯形成による新設需要",
+          "atLow": 683083.5,
+          "atHigh": 991083.5000000001
+        },
+        {
+          "id": "vacancy",
+          "label": "空室・供給先行分を含める補正",
+          "atLow": 758494.85,
+          "atHigh": 916201.7
+        }
+      ]
+    },
+    {
+      "id": "jp_eggs",
+      "question": "日本の2024暦年の鶏卵生産量は何トンか？",
+      "estimate": {
+        "plan": {
+          "scope": "日本の2024暦年の鶏卵生産量は何トンか？",
+          "target": {
+            "geography": "日本",
+            "period": "2024年",
+            "metric": "鶏卵生産量"
+          },
+          "unit": "トン",
+          "checks": [],
+          "methods": [
+            {
+              "name": "成鶏めすの羽数と一羽あたりの産卵日数・頻度・重量を積み上げる",
+              "description": "成鶏めすの羽数と一羽あたりの産卵日数・頻度・重量を積み上げる",
+              "assumptions": [
+                {
+                  "id": "hens",
+                  "label": "採卵鶏の成鶏めす飼養羽数",
+                  "unit": "羽",
+                  "low": 129729000,
+                  "base": 129729000,
+                  "high": 129729000,
+                  "kind": "assumed",
+                  "note": "農林水産省の2024年2月1日現在。主に千羽以上の飼養者。",
+                  "source": "https://www.maff.go.jp/j/tokei/kouhyou/tikusan/pdf/tikusan_24.pdf"
+                },
+                {
+                  "id": "annual_flock",
+                  "label": "年間平均と小規模飼養の調整",
+                  "unit": "1",
+                  "low": 0.93,
+                  "base": 1.01,
+                  "high": 1.09,
+                  "kind": "assumed",
+                  "note": "調査日と年間平均の差、調査規模外の飼養を補正。"
+                },
+                {
+                  "id": "productive_days",
+                  "label": "一羽あたりの年間稼働日数",
+                  "unit": "日/年",
+                  "low": 300,
+                  "base": 345,
+                  "high": 366,
+                  "kind": "assumed",
+                  "note": "休産・群の切替を織り込む。"
+                },
+                {
+                  "id": "laying",
+                  "label": "稼働日に一羽が産む個数",
+                  "unit": "個/(羽*日)",
+                  "low": 0.76,
+                  "base": 0.88,
+                  "high": 0.97,
+                  "kind": "assumed",
+                  "note": "産卵日でも常に一日一個に達する群ばかりではないと仮定。"
+                },
+                {
+                  "id": "weight",
+                  "label": "殻込み鶏卵の平均重量",
+                  "unit": "トン/個",
+                  "low": 0.000055,
+                  "base": 0.00006,
+                  "high": 0.000066,
+                  "kind": "assumed",
+                  "note": "サイズのばらつきを55〜66gとして換算。"
+                },
+                {
+                  "id": "year",
+                  "label": "対象期間",
+                  "unit": "年",
+                  "low": 1,
+                  "base": 1,
+                  "high": 1,
+                  "kind": "constant",
+                  "note": "単位換算または暦上の定数"
+                }
+              ],
+              "steps": [
+                {
+                  "id": "average_flock",
+                  "label": "全国の年間平均採卵羽数",
+                  "unit": "羽",
+                  "op": "multiply",
+                  "inputs": [
+                    "hens",
+                    "annual_flock"
+                  ]
+                },
+                {
+                  "id": "count",
+                  "label": "全国の年間産卵個数",
+                  "unit": "個",
+                  "op": "multiply",
+                  "inputs": [
+                    "average_flock",
+                    "productive_days",
+                    "laying",
+                    "year"
+                  ]
+                },
+                {
+                  "id": "mass",
+                  "label": "全国の殻込み鶏卵生産量",
+                  "unit": "トン",
+                  "op": "multiply",
+                  "inputs": [
+                    "count",
+                    "weight"
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        "sources": {},
+        "methods": [
+          {
+            "name": "成鶏めすの羽数と一羽あたりの産卵日数・頻度・重量を積み上げる",
+            "value": 2386774.8986400003,
+            "p10": 2073902.88240871,
+            "p90": 2568050.7368981917
+          }
+        ]
+      },
+      "drivers": [
+        {
+          "id": "laying",
+          "label": "稼働日に一羽が産む個数",
+          "atLow": 2061305.59428,
+          "atHigh": 2630876.87691
+        },
+        {
+          "id": "productive_days",
+          "label": "一羽あたりの年間稼働日数",
+          "atLow": 2075456.4336,
+          "atHigh": 2532056.848992
+        },
+        {
+          "id": "weight",
+          "label": "殻込み鶏卵の平均重量",
+          "atLow": 2187876.99042,
+          "atHigh": 2625452.3885040004
+        }
+      ]
+    }
+  ]
+}

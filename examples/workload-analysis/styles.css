@@ -66,7 +66,7 @@
 .basis-field { display: grid; gap: 4px; align-content: start; }
 #basis-rows td:nth-child(3) { white-space: nowrap; }
 .measurement-import { margin-block-end: 16px; }
-#csv-values li, #estimate-api-latency-rows li, .measurement-evidence { white-space: pre-wrap; overflow-wrap: anywhere; }
+#csv-values li, #estimate-api-latency-rows li, #estimate-arrival-interval-rows li, .measurement-evidence { white-space: pre-wrap; overflow-wrap: anywhere; }
 .measurement-evidence { min-inline-size: 160px; }
 .source-options, .operation-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); gap: 8px; padding-block: 8px; }
 .check-field { display: inline-flex; align-items: center; gap: 6px; overflow-wrap: anywhere; }

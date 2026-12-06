@@ -2,6 +2,8 @@
   "use strict";
 
   const evidence = typeof module === "object" && module.exports ? require("../shared/workload-profile-evidence.js") : globalThis.WorkloadProfileEvidence;
+  const { summarizeIntervals } = typeof module === "object" && module.exports
+    ? require("../shared/arrival-intervals.js") : globalThis.KakudoArrivalIntervals;
   const empirical = typeof module === "object" && module.exports ? require("./empirical.js") : globalThis.EmpiricalSlo;
   const PROFILE_VERSION = evidence.VERSION;
   const MAX_WORKERS = 256;
@@ -32,18 +34,26 @@
       }
       if (base > 0) service = durations;
     }
-    const latency = empirical.read(profile);
+    const arrivalTrace = profile.simulation?.arrival_intervals?.intervals_ms;
+    const arrivalSummary = summarizeIntervals(arrivalTrace);
+    const latency = empirical.read(profile, arrivalSummary?.count);
+    const arrivals = arrivalSummary ? { ...arrivalSummary,
+      ...empirical.arrivalModels(latency?.model, arrivalTrace, arrivalSummary.meanMs, profile.simulation?.seed) } : null;
     if (latency?.model) {
       const base = latency.model.meanMs;
       // Keep the profile's scenario width while using the weighted measured mean as its representative value.
       service = service ? { low: base * (service.low / service.base), base, high: base * (service.high / service.base) } : { low: base, base, high: base };
     }
     const name = typeof profile.name === "string" ? profile.name.trim().slice(0, 160) : "";
-    return { name, peakRps: peakRps ?? null, service, ...(latency ? { latency } : {}) };
+    return { name, peakRps: peakRps ?? null, service, ...(latency ? { latency } : {}), ...(arrivals ? { arrivals } : {}) };
   }
 
   function reviewProfile(profile, parsed) {
     const review = evidence.read(profile);
+    const recordedArrivals = profile.simulation?.arrival_intervals;
+    if (recordedArrivals != null && !(parsed ? parsed.arrivals : summarizeIntervals(recordedArrivals.intervals_ms))) {
+      review.conditions.push("実測到着間隔を読み取れないため、ポアソン到着で試算しています。");
+    }
     const latency = parsed?.latency ?? empirical.read(profile);
     if (latency) {
       review.pending.push(...latency.pending);

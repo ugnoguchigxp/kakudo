@@ -63,9 +63,11 @@
 
   function render() {
     const inputs = Object.fromEntries(Object.entries(fields).map(([key, field]) => [key, field.valueAsNumber]));
+    const useMeasuredArrivals = profile.arrivals && $("arrival-mode").value === "measured";
+    const selectedModel = useMeasuredArrivals ? profile.arrivals.measuredModel : profile.arrivals?.poissonModel ?? profile.latency?.model;
     let result;
     try {
-      result = evaluate({ ...inputs, latencyModel: profile.latency?.model });
+      result = evaluate({ ...inputs, latencyModel: selectedModel });
     } catch (error) {
       chartData = null;
       $("result-body").hidden = true;
@@ -94,8 +96,10 @@
     $("slo-limit-unit").hidden = result.sloLimitRps === null;
     $("utilization").textContent = format(result.utilization * 100);
     $("service-limit").textContent = format(result.serviceLimitMs);
-    $("model-description").textContent = `1つの待ち行列と ${result.workers} 個の同等なワーカーを仮定し、ポアソン過程で到着した要求を到着順に処理します。` +
-      (result.latencyModel ? "API別の実測分布を構成比で混ぜて処理時間を割り当て、待ち時間込みの応答時間をシミュレーションします。" : "処理時間は指数分布を仮定します。");
+    const arrivalDescription = useMeasuredArrivals ? "実測の到着間隔を記録順に再生し、平均到着率が想定負荷に合うよう間隔を伸縮します。" : "リクエストはポアソン過程で到着すると仮定します。";
+    const serviceDescription = profile.latency?.model ? "API別の実測分布を構成比で混ぜて処理時間を割り当てます。" : "処理時間は指数分布を仮定します。";
+    $("model-description").textContent = `1つの待ち行列と ${result.workers} 個の同等なワーカーを仮定し、リクエストを到着順に処理します。` +
+      arrivalDescription + serviceDescription;
     const p95 = result.p95Ms === null ? "飽和" : `p95 ${format(result.p95Ms)} ms`;
     $("chart-caption").textContent = `想定負荷 ${format(result.arrivalRps)} 件/秒で ${p95}。目標は ${format(result.targetMs)} ms、飽和境界は ${format(result.capacityRps)} 件/秒です。`;
     $("result-body").hidden = false;
@@ -117,6 +121,10 @@
     const peak = parsed.peakRps === null ? "ピーク負荷は未確認" : `${format(parsed.peakRps)} 件/秒`;
     const time = parsed.service === null ? "処理時間は未確認" : `平均処理時間 ${format(parsed.service.base)} ms`;
     $("profile-values").textContent = `${peak} ／ ${time}`;
+    const arrivals = parsed.arrivals;
+    $("arrival-settings").hidden = !arrivals;
+    $("arrival-mode").value = arrivals ? "measured" : "poisson";
+    $("arrival-summary").textContent = arrivals ? `${format(arrivals.count)}間隔 · 計測時の到着率 ${format(arrivals.measuredRps)} 件/秒` : "";
     const routes = parsed.latency?.model ? parsed.latency.routes : [];
     $("latency-mix").hidden = !routes.length;
     $("latency-mix-rows").replaceChildren(...routes.map(({ label, share, samples, interpolated }) => {
@@ -159,6 +167,7 @@
     applyProfile(readProfile(sample), "合成サンプル");
   });
   $("condition-fields").addEventListener("input", render);
+  $("arrival-mode").addEventListener("change", render);
   new ResizeObserver(drawChart).observe(chart);
   applyProfile(readProfile(sample), "合成サンプル");
 })();

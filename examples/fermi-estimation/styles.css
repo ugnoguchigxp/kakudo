@@ -184,6 +184,8 @@ textarea:focus, input[type="number"]:focus { border-color: var(--accent); }
 .learning-report { margin-top: 12px; padding: 11px 13px; border-radius: 8px; background: var(--page); font-size: .86rem; overflow-wrap: anywhere; }
 .learning-report h3 { font-size: .98rem; color: var(--accent-dark); }
 .learning-report > p { margin-top: 4px; }
+.answer-check { padding: 14px; overflow-wrap: anywhere; }
+.answer-check > :not(:first-child), #method-checks { margin-top: 8px; }
 .learning-metrics { display: flex; flex-wrap: wrap; gap: 4px 22px; margin-block: 5px; }
 .learning-metrics dd { font-weight: 700; font-variant-numeric: tabular-nums; }
 .learning-details { display: grid; grid-template-columns: minmax(0, 9em) minmax(0, 1fr); gap: 2px 10px; margin-top: 5px; }

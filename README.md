@@ -38,7 +38,7 @@ uv run dev
 | [プロジェクトの負荷推定](examples/workload-analysis/index.html) | ローカルのPython・JavaScript・TypeScript・SQLを走査し、利用者数とデータ量から需要分布を推定してWorkload Profileを保存 | [起動・計算・検証手順](examples/workload-analysis/README.md) |
 | [性能の事前推定・SLO評価](examples/performance-slo/index.html) | Workload Profile と待ち行列モデルから、p95 応答時間と目標を満たせる負荷の上限を推定 | [操作と計算式](examples/performance-slo/README.md) · [仮定台帳](examples/performance-slo/ledger.yaml) |
 | [データ配置・処理分担最適化](examples/data-architecture/index.html) | テーブルとクエリの明細をもとに、データの配置先、同期方法、負荷や費用を比較 | [操作と計算の前提](examples/data-architecture/README.md) · [仮定台帳](examples/data-architecture/ledger.yaml) |
-| [確率的クラウド構成サイジング](examples/cloud-architecture/index.html) | Workload ProfileからAWS/Azureの候補・需要充足率・月額費用・選定マップを比較 | [操作と計算の前提](examples/cloud-architecture/README.md) · [仮定台帳](examples/cloud-architecture/ledger.yaml) |
+| [確率的クラウド構成サイジング](examples/cloud-architecture/index.html) | 画面入力やWorkload ProfileからAWS/Azureの候補・需要充足率・月額費用・選定マップを比較 | [操作と計算の前提](examples/cloud-architecture/README.md) · [仮定台帳](examples/cloud-architecture/ledger.yaml) |
 | [テスト集合の最適化](http://127.0.0.1:4178/test-optimization/index.html) | Git差分からpytest・Bun・Node.jsの実行計画を作り、時間予算と組合せ網羅率を比較 | [起動・CLI・検証手順](examples/test-optimization/README.md) |
 | [グローバルバッチ計画](examples/global-batch-scheduling/index.html) | 24拠点の開始時刻を分散し、共有資源のピーク、Service・Batchの配置、完了期限と月額費用を比較 | [入力・計算・検証](examples/global-batch-scheduling/README.md) · [仮定台帳](examples/global-batch-scheduling/ledger.yaml) |
 | [障害診断・復旧計画](examples/incident-recovery/index.html) | 24拠点の観測から原因と次の調査を絞り込み、停止時間・再処理件数・安全条件をもとに復旧案を比較 | [入力・CLI・評価](examples/incident-recovery/README.md) · [仮定台帳](examples/incident-recovery/ledger.yaml) |
@@ -276,7 +276,7 @@ uv run --locked python examples/mountain-search/sync_ledger.py --check
 
 ### フェルミ推定のデモ
 
-問いを入力すると、Codex SDKのLunaが対象範囲、仮定、計算式を組み立てます。計算と検索の前に、対象の概数や定員などを答えの代用にしていないか、計画を別のLunaの呼び出しで検査します。たとえば地域の人数は、地域の人口と全国や比較地域の比率など、別々に確認できる値から推定します。
+問いを入力すると、Codex SDKのLunaが対象範囲、仮定、計算式を組み立てます。別の呼び出しで、答えに依存する入力、式に欠けた主要因、対象や期間のずれ、根拠の弱い仮定を検索なしで検査します。問題があれば統計を調べる前に計画を見直し、採用した主要因と対応する仮定・式を結果に表示します。たとえばピアノ調律師の人数は、家庭や施設の稼働台数、年間調律頻度、一人あたりの年間対応件数を分けます。
 
 計画の検査後に、Lunaへ統計の項目名・地域・期間・単位を個別に渡して調べます。条件に合う出典付きの値を試算に反映します。主要な統計が見つからない場合は、その情報を使って別の基礎量から一度組み直します。統計を仮定で補った結果は「暫定試算」と表示します。調査した項目、検索語句、出典、仮定で試算した箇所を画面で確認できます。四則演算と単位の検査で中心値を求め、5,000回のモンテカルロ試算で推定の幅を表示します。仮定を変更して再計算でき、計画、式、調査結果はJSONで保存できます。
 
@@ -292,7 +292,11 @@ uv run dev
 
 比較先の約4分の1を検証用に取り分け、残りで距離加重k近傍法とランダムフォレストを比べます。選んだモデルが検証で基準の入力値と比較先の平均を上回り、対象の特徴量が学習範囲内なら、式に反映します。分子と母数を取得した場合は、学習用の比較先を合算した比率を基準とし、母数を掛けた総数の誤差も比べます。基準の比率が別に取得できなければ、推定対象の特徴量と比較先の実績が揃ったときに合算比率を使います。検証用に取り分けた比較先は合算から外します。「比較データ」と保存するJSONで、比較先ごとの値と出典、検索の記録、検証誤差を確認できます。
 
-`npm test --prefix examples/fermi-estimation` で、式と単位、推定結果の再現性、計画から調査に渡す項目、比較データの検証を確認できます。
+比較先のデータを反映し終えた時点の推定を確定してから、対象の公表実績を検索します。検索には指標、地域、期間、単位を渡します。「実績との比較」には、確定時の推定、定義が一致した実績、差と差の割合、実績が推定の中央80%に入るかを表示します。対象の定義に合う公開資料が見つからない場合や資料同士で値が食い違う場合は、確認できた範囲を表示します。確定値と照合結果はJSONに保存でき、仮定を変えて再計算した値は照合時の値と区別できます。
+
+推定方法の精度を比べるには、公表実績がある異なる種類の問いを先に選び、その値を伏せて試算します。定義をそろえたうえで、差の大きさ、中央80%に入った割合、照合できた件数を記録します。実績から外れた問いでは、式の検査と感度を見て、見直すべき仮定を絞ります。
+
+`npm test --prefix examples/fermi-estimation` で、計画の差し戻し、推定前の検索範囲、確定後の実績照合、定義違いの資料の扱いを確認できます。
 
 ### 魔法瓶の魔人のデモ
 
@@ -368,6 +372,30 @@ node benchmarks/demo_models.cjs
 ```
 
 デモの検証は代表条件、資源が足りない条件、乱数シード、比較方式をJSONで出力します。フェルミ推定では、過去の世帯当たり人員と2020年の一般世帯人員で試算し、式を実行した後に公表された一般世帯数と照合します。入力と正解の出典は[評価データ](benchmarks/fermi-households.json)に記載しています。
+
+## Eumenes の会話から使う
+
+Eumenes から、差分のテスト計画、開発工数の概算、p95・SLO の試算を依頼できます。Kakudo の stdio MCP は3操作を公開し、既存の計算と走査を使って結果を返します。
+
+```sh
+uv sync --locked --extra mcp
+```
+
+同じホストに Kakudo と Eumenes のチェックアウトを置き、管理用 JSON を用意します。Bun・Node.js のテスト計画に使う TypeScript は、Kakudo の `examples/fermi-estimation` で `npm ci` を実行して準備できます。別の配置を使う場合は `typescriptModule` にコンパイラーの絶対パスを指定します。
+
+```json
+{
+  "kakudoRoot": "/path/to/kakudo",
+  "nodePath": "/path/to/node",
+  "projects": [
+    { "id": "kakudo", "name": "Kakudo", "root": "/path/to/kakudo" }
+  ]
+}
+```
+
+Eumenes の起動環境で `EUMENES_KAKUDO_CONFIG` にこの JSON の絶対パスを指定します。テスト計画で指定できる対象は `projects` に登録した作業ツリーです。登録先が1件なら会話で名前を省略できます。Kakudo CLI から直接接続する場合は `.venv/bin/kakudo mcp --config /path/to/config.json` を MCP クライアントの stdio コマンドに指定します。
+
+入力は64 KiB、ツール結果は互換用 JSON のコピーを含めて8 MiBまでです。Kakudo の作業ツリーを使った検証では、380ファイルのテスト計画が約0.90 MB、応答は初回約1.36秒、キャッシュ利用時は約0.33秒でした。固定試験では、互換用のコピーを含めると上限を超える応答が `result_too_large` になることを確認しています。[実装計画と入出力の詳細](eumenes-mcp-implementation-plan.md)
 
 ## 開発環境
 

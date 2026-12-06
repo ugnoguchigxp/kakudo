@@ -24,6 +24,9 @@ dev = "kakudo.demo_server:main"
 [project.optional-dependencies]
 ranking-eval = ["sentence-transformers>=5,<6"]
 decisions-eval = ["python-dotenv>=1,<2"]
+mcp = [
+    "mcp>=1.26,<2",
+]
 
 [dependency-groups]
 dev = ["pytest>=8,<10"]

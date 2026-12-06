@@ -2,7 +2,7 @@
   "use strict";
 
   const byId = (id) => document.getElementById(id);
-  const { fields, inputKey, stringValues, evidenceCounts, setBasePlan, adoptObservation,
+  const { fields, inputKey, stringValues, evidenceCounts, setBasePlan, adoptObservation, adoptFindings,
     applyComparison, saveDraft, resetMethod } = fermiEstimateState;
   const summaryNumber = new Intl.NumberFormat("ja-JP", { maximumSignificantDigits: 2 });
   const detailNumber = new Intl.NumberFormat("ja-JP", { maximumSignificantDigits: 8 });
@@ -106,6 +106,7 @@
     estimate.setAttribute("aria-busy", String(estimating));
     byId("estimate-label").textContent = estimating ? "推定中…" : "LLMで推定";
     byId("start-research").disabled = Boolean(phase);
+    byId("retry-actual").disabled = Boolean(phase);
     byId("question").readOnly = estimating;
   }
 
@@ -251,6 +252,58 @@
     renderSensitivity(sensitivity);
     renderAssumptions();
     renderLearningReport();
+    renderMethodReview();
+    renderAnswerCheck();
+  }
+
+  function renderMethodReview() {
+    const checks = run.initialPlan.method_checks?.filter(({ method_index }) => method_index === selected) ?? [];
+    const { assumptions, steps } = run.initialPlan.methods[selected];
+    const labels = new Map([...assumptions, ...steps].map(({ id, label }) => [id, label]));
+    byId("method-review").hidden = !checks.length;
+    byId("method-checks").replaceChildren(...checks.map(({ factor, node_ids, explanation }) => {
+      const item = node("li");
+      item.append(node("strong", factor), node("p", explanation), node("p", node_ids.map((id) => labels.get(id)).join("・"), "muted"));
+      return item;
+    }));
+  }
+
+  function renderAnswerCheck() {
+    const { frozenEstimate, answerCheck, answerStatus, freezeRequest } = run;
+    byId("answer-check").hidden = !run.initialPlan.target;
+    const fixed = frozenEstimate?.methods[selected];
+    const unit = frozenEstimate?.plan.unit;
+    const gap = answerCheck?.gaps?.[selected];
+    const metrics = fixed ? [["確定時の推定", measure(fixed.value, unit, true)],
+      ["推定の中央80%", `${format(fixed.p10, true)} 〜 ${measure(fixed.p90, unit, true)}`]] : [];
+    if (gap) {
+      const direction = gap.difference > 0 ? "+" : "";
+      const percentage = gap.relativePercent === null ? "" : `（${direction}${format(gap.relativePercent)}%）`;
+      metrics.push(["公表実績", measure(answerCheck.actual.value, unit, true)],
+        ["推定 − 実績", `${direction}${measure(gap.difference, unit, true)}${percentage}`],
+        ["実績の位置", gap.inRange ? "推定の中央80%の範囲内" : "推定の中央80%の範囲外"]);
+    }
+    const metricList = byId("actual-metrics");
+    metricList.hidden = !metrics.length;
+    metricList.replaceChildren(...metrics.map(([label, value]) => {
+      const cell = node("div");
+      cell.append(node("dt", label), node("dd", value));
+      return cell;
+    }));
+    message("actual-status", answerStatus ?? answerCheck?.note ?? "");
+    const records = answerCheck?.records ?? [];
+    byId("actual-sources").hidden = !records.length;
+    byId("actual-sources").replaceChildren(...records.map((observation) => {
+      const item = node("li");
+      const source = node("p", null, "source");
+      source.append(sourceLink(observation), node("span", observation.source_row, "muted"));
+      item.append(node("p", `${observation.geography} · ${observation.period}`), source);
+      return item;
+    }));
+    const queries = answerCheck?.queries ?? [];
+    byId("actual-search-log").hidden = !queries.length;
+    byId("actual-queries").replaceChildren(...queries.map((query) => node("li", query)));
+    byId("retry-actual").hidden = !freezeRequest || !answerCheck || answerCheck.status === "matched";
   }
 
   function errorMetrics(model, { unit, mae, meanMae, currentMae }, baseline) {
@@ -393,14 +446,7 @@
       const { findings, evidence } = await request("/api/research", { plan, approval });
       next.findings = findings;
       next.evidence = evidence;
-      for (const { target, inputs, observation } of findings) {
-        if (!observation) continue;
-        try {
-          adoptObservation(next, inputs, observation);
-        } catch (error) {
-          next.researchErrors.push(`「${target.metric}」を反映できませんでした。${error.message}`);
-        }
-      }
+      next.researchErrors.push(...adoptFindings(next, findings));
     } catch (error) {
       next.researchErrors.push(error.message);
     }
@@ -436,14 +482,48 @@
     renderLearningReport();
     message("query-status", status);
     try {
-      const { comparison } = await request("/api/comparisons", { plan: initialPlan, approval, findings, evidence, question });
+      const { comparison, adjustment, comparisonProof } = await request("/api/comparisons", { plan: initialPlan, approval, findings, evidence, question });
       const current = plan === run.plan;
       run.comparison = !current && comparison.report ? { ...comparison, stale: true } : comparison;
-      if (current) applyComparison(run, comparison);
+      if (current) {
+        applyComparison(run, comparison);
+        Object.assign(run, { adjustment, comparisonProof });
+      }
     } catch (error) {
       run.comparison = { ...run.comparison, note: `比較データを反映できませんでした。${error.message}` };
     }
     redraw();
+  }
+
+  async function collectActual() {
+    if (!run.initialPlan.target) return;
+    if (run.targets.length && !run.evidence) {
+      run.answerCheck = { status: "failed", note: "入力統計の調査を完了できませんでした。もう一度推定してください。" };
+      renderAnswerCheck();
+      return;
+    }
+    const { initialPlan, approval, findings, evidence, adjustment, comparisonProof } = run;
+    run.freezeRequest ??= { plan: initialPlan, approval, findings, evidence, adjustment, comparisonProof };
+    setPending("actual");
+    run.answerCheck = undefined;
+    run.answerStatus = "照合する推定値を確定しています。";
+    renderAnswerCheck();
+    try {
+      if (!run.frozenEstimate) {
+        const { estimate, estimateProof } = await request("/api/estimate", run.freezeRequest);
+        Object.assign(run, { frozenEstimate: estimate, estimateProof });
+      }
+      run.answerStatus = "推定対象と同じ定義の公表値を調べています。";
+      renderAnswerCheck();
+      const { answerCheck } = await request("/api/actual", { estimate: run.frozenEstimate, estimateProof: run.estimateProof });
+      run.answerCheck = answerCheck;
+    } catch (error) {
+      run.answerCheck = { status: "failed", note: error.message };
+    } finally {
+      run.answerStatus = undefined;
+      renderAnswerCheck();
+      setPending();
+    }
   }
 
   byId("question-form").addEventListener("submit", async (event) => {
@@ -479,12 +559,18 @@
       redraw();
       byId("results-title").focus({ preventScroll: true });
       await collectComparisons();
+      message("query-status", "");
+      await collectActual();
     } catch (error) {
       message("query-error", error.message);
     } finally {
       message("query-status", "");
       setPending();
     }
+  });
+
+  byId("retry-actual").addEventListener("click", () => {
+    if (!pending) return collectActual();
   });
 
   byId("undo-learning").addEventListener("click", () => {
@@ -533,9 +619,11 @@
   });
 
   byId("download").addEventListener("click", () => {
-    const { question, model, plan, learnedPlan, result, initialPlan, findings, previousFindings, comparison, comparisonMode } = run;
+    const { question, model, plan, learnedPlan, result, initialPlan, findings, previousFindings, comparison, comparisonMode,
+      frozenEstimate, answerCheck } = run;
     const report = { question, model, initialPlan, plan: learnedPlan ?? plan, baselinePlan: learnedPlan ? plan : undefined,
-      result, findings, previousFindings, appliedSources: Object.fromEntries(run.sources), comparison, comparisonApplied: Boolean(learnedPlan), comparisonMode };
+      result, findings, previousFindings, appliedSources: Object.fromEntries(run.sources), comparison, comparisonApplied: Boolean(learnedPlan),
+      comparisonMode, frozenEstimate, answerCheck };
     const url = URL.createObjectURL(new Blob([JSON.stringify(report, null, 2)], { type: "application/json" }));
     const link = node("a");
     link.href = url;

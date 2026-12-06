@@ -11,27 +11,49 @@ import subprocess
 import sys
 import time
 
-from analysis import analyze_python, complexity, formula, sql_statements
+from analysis import analyze_python, complexity, formula, inspect_python, sql_statements
 
 if __name__ == "__main__":
     sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
-from kakudo.project_files import ScanDeadline, SECRET_NAME, deadline_alarm, directory, inspect_root, read_file
+from kakudo.project_files import ScanDeadline, SECRET_NAME, deadline_alarm, directory, fingerprint, inspect_root, read_file
+from startup import resolve_server_start
 from zip_project import ZipProjectError, extract_project_zip
 
 
 MAX_SECONDS = 585
 MAX_FILE_BYTES = 256 * 1024
-MAX_BYTES = 16 * 1024 * 1024
+MAX_BYTES = 64 * 1024 * 1024
 MAX_ENTRIES = 30_000
-MAX_RECORDS = 10_000
+MAX_RECORDS = 100_000
+FOCUSED_SOURCE_FILES = 200
+FOCUSED_SOURCE_BYTES = 4 * 1024 * 1024
 MANIFESTS = {"pyproject.toml", "requirements.txt", "package.json", "Dockerfile", "docker-compose.yml",
              "docker-compose.yaml", "compose.yml", "compose.yaml", "schema.prisma"}
 LANGUAGES = {".py": "Python", ".js": "JavaScript", ".mjs": "JavaScript", ".cjs": "JavaScript",
              ".jsx": "JavaScript", ".ts": "TypeScript", ".tsx": "TypeScript", ".go": "Go",
              ".java": "Java", ".kt": "Kotlin", ".rb": "Ruby", ".rs": "Rust", ".php": "PHP",
              ".cs": "C#", ".c": "C", ".cpp": "C++", ".swift": "Swift"}
-EXCLUDED_DIRS = {"tests", "test", "__tests__", "node_modules", "venv", "__pycache__", "dist", "build",
-                 "vendor", "coverage", "testdata", "site-packages", "target"}
+EXCLUDED_DIRS = {"tests", "test", "__tests__", "node_modules", "venv", "__pycache__", "vendor", "testdata", "site-packages"}
+OUTPUT_DIRECTORIES = {
+    **dict.fromkeys(("build", "dist", "dist-web", "target"), "build_output"),
+    **dict.fromkeys(("coverage", "playwright-report", "test-results", "verification-reports"), "verification_output"),
+    "artifacts": "artifact_output",
+}
+PUBLIC_ASSET_DIRECTORIES = {"public", "static"}
+DISTRIBUTION_HEADER_BYTES = 2048
+MINIFIED_SUFFIXES = (".min.js", ".min.mjs", ".min.cjs")
+MINIFIED_DISTRIBUTIONS = {
+    "live2dcubismcore.min.js": ("Live2D Cubism Core", (
+        b"Live2D Cubism Core", b"Live2D Inc.", b'"Redistributable Code"', b"www.live2d.com/eula/",
+    )),
+}
+JSDELIVR_ORIGINAL = re.compile(
+    rb"/(?:npm/(?P<npm>(?:@[A-Za-z0-9_.-]+/)?[A-Za-z0-9_.-]+)"
+    rb"|gh/(?P<repo>[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+))"
+    rb"@(?P<version>[^/\s]+)/(?P<file>[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)*)"
+)
+EXACT_RELEASE = re.compile(rb"v?\d+\.\d+\.\d+(?:-[A-Za-z0-9.-]+)?(?:\+[A-Za-z0-9.-]+)?")
+COMMIT_SHA = re.compile(rb"[a-fA-F0-9]{40}")
 TEST_FILE = re.compile(r"^test_|(?:_test|\.test|\.spec)\.[^.]+$")
 PRIORITY_PATH = re.compile(r"api|route|view|controller|endpoint|model|db|sql|repo|task|worker|batch", re.I)
 
@@ -40,10 +62,11 @@ def sensitive_name(name):
     return SECRET_NAME.search(name) or any(ord(char) < 32 for char in name)
 
 
-def excluded(name, is_dir=False):
+def exclusion_reason(name, is_dir=False):
     name = name.casefold()
-    return (name.startswith(".") or sensitive_name(name)
-            or (name in EXCLUDED_DIRS if is_dir else TEST_FILE.search(name)))
+    if name.startswith(".") or sensitive_name(name) or (name in EXCLUDED_DIRS if is_dir else TEST_FILE.search(name)):
+        return "excluded"
+    return OUTPUT_DIRECTORIES.get(name) if is_dir else None
 
 
 def inspect_project(path):
@@ -64,9 +87,17 @@ def inspect_project(path):
             for index, entry in enumerate(entries):
                 if index >= MAX_ENTRIES or len(sources) >= 256:
                     break
-                if entry.name not in sources and not excluded(entry.name, True) and entry.is_dir(follow_symlinks=False):
+                if entry.name not in sources and not exclusion_reason(entry.name, is_dir=True) and entry.is_dir(follow_symlinks=False):
                     sources.append(entry.name)
-    return {**project, "sources": sorted(sources), "default_source": "src" if "src" in sources else "."}
+        startup = resolve_server_start(fd, info.st_dev, exclusion_reason, max_file_bytes=MAX_FILE_BYTES, max_entries=MAX_ENTRIES)
+    default_source = "src" if "src" in sources else "."
+    if startup:
+        server_entry, scope = startup
+        default_source = str(scope)
+        if default_source not in sources:
+            sources.append(default_source)
+        project["server_entry"] = str(server_entry)
+    return {**project, "sources": sorted(sources), "default_source": default_source}
 
 
 def stage_zip(archive, staging, expected_sha256=None):
@@ -87,7 +118,10 @@ def inspect_zip(archive, staging):
     projects = []
     for root in roots:
         project = inspect_project(staging / root)
-        projects.append({"root": root, "sources": project["sources"], "default_source": project["default_source"]})
+        selection = {"root": root, "sources": project["sources"], "default_source": project["default_source"]}
+        if "server_entry" in project:
+            selection["server_entry"] = project["server_entry"]
+        projects.append(selection)
     return {"name": archive.name, "sha256": digest, "identity": identity, "roots": projects,
             "default_root": archive.stem if archive.stem in roots else "."}
 
@@ -106,10 +140,66 @@ def pick_path(zip_file=False):
         window.destroy()
 
 
-def inventory(root, sources, device, until, files, skipped, directories, outside, progress):
-    whole_project = sources == ["."]
-    primary = deque([()] if whole_project else [(source,) for source in sources])
-    remaining = deque([] if whole_project else [()])
+def jsdelivr_distribution(filename, banner):
+    lines = [line.strip(b" *\t") for line in banner.splitlines()]
+    generated = any(line.startswith(b"Minified by jsDelivr using ") or
+                    line == b"Skipped minification because the original files appears to be already minified."
+                    for line in lines)
+    if not generated or b"https://www.jsdelivr.com/using-sri-with-dynamic-files" not in banner:
+        return None
+    originals = [line.removeprefix(b"Original file: ") for line in lines if line.startswith(b"Original file: ")]
+    if len(originals) != 1 or not (match := JSDELIVR_ORIGINAL.fullmatch(originals[0])):
+        return None
+    version = match["version"]
+    if not (EXACT_RELEASE.fullmatch(version) or match["repo"] and COMMIT_SHA.fullmatch(version)):
+        return None
+    if {b".", b".."} & set(originals[0].split(b"/")):
+        return None
+    original_name = match["file"].rsplit(b"/", 1)[-1].decode("ascii")
+    stem, _, suffix = original_name.rpartition(".")
+    if not stem or suffix not in {"js", "mjs", "cjs"} or filename != f"{stem}.min.{suffix}":
+        return None
+    package = (match["npm"] or match["repo"]).decode("ascii")
+    origin_directory = originals[0].rsplit(b"/", 1)[0].decode("ascii")
+    return {"distribution": f"{package}@{version.decode('ascii')}",
+            "source": f"https://cdn.jsdelivr.net{origin_directory}/{filename}"}
+
+
+def minified_distribution(root, path, device, metadata, source_stats):
+    filename = path.name.casefold()
+    if not filename.endswith(MINIFIED_SUFFIXES) or not any(part.casefold() in PUBLIC_ASSET_DIRECTORIES for part in path.parts[:-1]):
+        return None
+    available = min(DISTRIBUTION_HEADER_BYTES, MAX_BYTES - source_stats["probe_bytes"])
+    if available <= 0:
+        return None
+    try:
+        reason, prefix = read_file(root, path, device, available, max_file_bytes=DISTRIBUTION_HEADER_BYTES,
+                                   expected=fingerprint(metadata), prefix_only=True)
+    except OSError:
+        return None  # The regular scan reports a file that cannot be read.
+    source_stats["probe_bytes"] += len(prefix)
+    prefix = prefix.removeprefix(b"\xef\xbb\xbf").lstrip()
+    if reason or not prefix.startswith(b"/*"):
+        return None
+    banner, end, _ = prefix[2:].partition(b"*/")
+    if not end:
+        return None
+    if distribution := jsdelivr_distribution(path.name, banner.removeprefix(b"!")):
+        return distribution
+    if candidate := MINIFIED_DISTRIBUTIONS.get(filename):
+        name, markers = candidate
+        if all(marker in banner for marker in markers):
+            return {"distribution": name}
+    return None
+
+
+def inventory(root, sources, device, until, files, source_stats, skipped, directories, outside, excluded_files, progress):
+    requested = [PurePosixPath(source).parts for source in sources]
+    selected = set(requested)
+    primary = deque(parts for parts in requested if not any(parts[:index] in selected for index in range(len(parts))))
+    scopes = set(primary)
+    ancestors = {parts[:index] for parts in scopes for index in range(len(parts))}
+    remaining = deque([()] if () not in scopes else [])
     visited = 0
     while primary or remaining:
         parts = (primary or remaining).popleft()
@@ -119,33 +209,44 @@ def inventory(root, sources, device, until, files, skipped, directories, outside
                     directories["cross_device"] += 1
                     outside[PurePosixPath(*parts)] = "cross_device"
                     continue
+                in_scope = any(parts[:len(scope)] == scope for scope in scopes)
                 for entry in entries:
                     visited += 1
                     if time.monotonic() >= until or visited > MAX_ENTRIES:
                         return "inventory_limit"
                     path = PurePosixPath(*parts, entry.name)
-                    if not whole_project and not parts and entry.name in sources:
+                    if path.parts in scopes:
                         continue  # The selected subtree was queued before the project root.
-                    in_scope = whole_project or path.parts[0] in sources
                     if entry.is_symlink():
                         skipped["link"] += 1
                     elif entry.is_dir(follow_symlinks=False):
-                        if excluded(entry.name, True):
-                            directories["excluded"] += 1
+                        if reason := exclusion_reason(entry.name, is_dir=True):
+                            directories[reason] += 1
                             if not sensitive_name(entry.name):
-                                outside[path] = "excluded"
+                                outside[path] = reason
                         else:
-                            if not parts and not in_scope:
+                            if not in_scope and parts in ancestors and path.parts not in ancestors:
                                 outside[path] = "outside_scope"
                             (primary if in_scope else remaining).append(path.parts)
-                    elif excluded(entry.name):
+                    elif exclusion_reason(entry.name):
                         skipped["excluded"] += 1
                     elif not entry.is_file(follow_symlinks=False):
                         skipped["special"] += 1
-                    elif path.suffix.lower() == ".sql" or entry.name in MANIFESTS and (not parts or in_scope):
+                    elif path.suffix.lower() == ".sql" or entry.name in MANIFESTS and (in_scope or parts in ancestors):
                         files.append(path)
                     elif in_scope and path.suffix.lower() in LANGUAGES:
+                        try:
+                            metadata = entry.stat(follow_symlinks=False)
+                        except OSError:
+                            metadata = None  # The later read verifies the file and records failures.
+                        if metadata is not None and (distribution := minified_distribution(root, path, device, metadata, source_stats)):
+                            excluded_files[path] = {"reason": "third_party_minified", **distribution}
+                            skipped["third_party_minified"] += 1
+                            continue
                         files.append(path)
+                        source_stats["files"] += 1
+                        size = metadata.st_size if metadata is not None else 0
+                        source_stats["bytes"] += min(size, MAX_FILE_BYTES)
                     else:
                         skipped["outside_scope" if path.suffix.lower() in LANGUAGES else "unsupported_file"] += 1
                     if visited % 256 == 0:
@@ -193,18 +294,20 @@ def manifest_signals(path, text):
     return runtime, signals
 
 
-def analyze_file(path, data):
+def analyze_file(path, data, *, focused=False):
     text = data.decode("utf-8-sig")
     if path.suffix.lower() == ".py":
-        return analyze_python(text), [], []
+        processes, omitted = inspect_python(text, focused=focused)
+        return processes, [], [], omitted
     if path.suffix.lower() == ".sql":
-        return [], [], [(line, tag) for line, _, tags in sql_statements(text) for tag in tags]
+        return [], [], [(line, tag) for line, _, tags in sql_statements(text) for tag in tags], 0
     runtime, signals = manifest_signals(path, text)
-    return [], runtime, signals
+    return [], runtime, signals, 0
 
 
-def analyze_typescript(parser, path, data):
-    parser.stdin.write(json.dumps({"text": data.decode("utf-8-sig"), "suffix": path.suffix.lower()}) + "\n")
+def analyze_typescript(parser, path, data, *, focused=False, exclude_browser=True):
+    parser.stdin.write(json.dumps({"text": data.decode("utf-8-sig"), "suffix": path.suffix.lower(), "focused": focused,
+                                   "exclude_browser": exclude_browser}) + "\n")
     parser.stdin.flush()
     line = parser.stdout.readline()
     if not line:
@@ -212,12 +315,14 @@ def analyze_typescript(parser, path, data):
     result = json.loads(line)
     if result.get("reason"):
         raise ValueError(result["reason"])
+    if evidence := result.get("excluded_browser"):
+        return [], [], [], 0, evidence
     for process in result["processes"]:
         time = process["time"]
         process["time"] = complexity([tuple(term) for term in time["terms"]], time["category"] == "UNKNOWN")
         process["sql_formula"] = formula(process["events"], "sql")
         process["external_formula"] = formula(process["events"], "external")
-    return result["processes"], [], result["signals"]
+    return result["processes"], [], result["signals"], result["omitted"], None
 
 
 def close_parser(parser):
@@ -236,12 +341,14 @@ def scan_project(project, source, *, extra_sources=(), max_seconds=MAX_SECONDS, 
         sources = ["."]
     started = time.monotonic()
     files, analyzed = [], []
-    skipped, directories = Counter(), Counter()
-    outside = {}
+    source_stats, skipped, directories = Counter(), Counter(), Counter()
+    outside, excluded_files = {}, {}
     outcomes = {}
     partial = None
     inventory_incomplete = False
     scanned_bytes = records = 0
+    focused = False
+    omitted_processes = limited_processes = 0
     parser = None
     parser_version = None
     parser_checked = False
@@ -277,12 +384,13 @@ def scan_project(project, source, *, extra_sources=(), max_seconds=MAX_SECONDS, 
         eligible = len(analyzed) + len(missing)
         sql_sites = {(item["file"], event["line"], event.get("column", 0)) for item in processes for event in item["events"]
                      if event["kind"] in {"read", "write", "other"}}
-        sql_by_directory = Counter(path.parts[0] for path in completed if len(path.parts) > 1 and path.suffix.lower() == ".sql")
+        sql_by_directory = Counter(parent for path in completed if path.suffix.lower() == ".sql"
+                                   for parent in path.parents if outside.get(parent) == "outside_scope")
         outside_directories = []
         for path, reason in sorted(outside.items()):
             item = {"path": str(path), "reason": reason}
             if reason == "outside_scope":
-                item["analysed_sql_files"] = sql_by_directory[str(path)]
+                item["analysed_sql_files"] = sql_by_directory[path]
             outside_directories.append(item)
         redacted = directories["excluded"] - sum(reason == "excluded" for reason in outside.values())
         project_summary = {"name": project["name"], "source": sources[0], "source_directories": sources,
@@ -290,15 +398,22 @@ def scan_project(project, source, *, extra_sources=(), max_seconds=MAX_SECONDS, 
                            "languages": project_languages, "runtime": versions}
         if "source_snapshot" in project:
             project_summary["source_snapshot"] = project["source_snapshot"]
+        if (server_entry := project.get("server_entry")) and any(PurePosixPath(server_entry).is_relative_to(source) for source in sources):
+            project_summary["server_entry"] = server_entry
         return {
             "project": project_summary,
             "api_count": sum(len(item["routes"]) for item in processes), "sql_sites": len(sql_sites),
             "processes": processes, "manifest_evidence": manifest, "unanalysed": missing,
-            "coverage": {"status": status or ("incomplete" if missing else "complete"), "inventory_incomplete": inventory_incomplete,
+            "coverage": {"status": status or ("incomplete" if missing or limited_processes else "complete"),
+                         "inventory_incomplete": inventory_incomplete, "analysis_detail": "entry_points" if focused else "full",
+                         "omitted_processes": omitted_processes, "limited_processes": limited_processes,
                          "eligible_files": eligible, "analysed_files": len(analyzed), "skipped_files": sum(skipped_files.values()),
                          "source_files": source_count, "analysed_source_files": source_analysed,
                          "skipped_reasons": dict(skipped_files), "excluded_directories": dict(directories),
-                         "outside_directories": outside_directories, "redacted_directory_count": redacted, "bytes_read": scanned_bytes,
+                         "outside_directories": outside_directories, "redacted_directory_count": redacted,
+                         "excluded_files": [{"path": str(path), **evidence}
+                                            for path, evidence in sorted(excluded_files.items())],
+                         "bytes_read": scanned_bytes + source_stats["probe_bytes"],
                          "analysed_fraction": len(analyzed) / eligible if eligible else None},
             "scan": {"elapsed_ms": round((time.monotonic() - started) * 1000, 2), "budget_seconds": max_seconds,
                      "engine": "Python AST" + (f" / TypeScript {parser_version} AST" if parser_version else ""),
@@ -314,7 +429,10 @@ def scan_project(project, source, *, extra_sources=(), max_seconds=MAX_SECONDS, 
         for selection in sources:
             if selection == ".":
                 continue
-            with directory(root, [selection]):
+            relative = PurePosixPath(selection)
+            if relative.is_absolute() or any(exclusion_reason(part, is_dir=True) for part in relative.parts):
+                raise ValueError("Invalid source directory")
+            with directory(root, relative.parts):
                 pass
         try:
             with deadline_alarm(max_seconds):
@@ -323,8 +441,10 @@ def scan_project(project, source, *, extra_sources=(), max_seconds=MAX_SECONDS, 
                 if checkpoint:
                     checkpoint(report("timeout"))
                 partial = inventory(root, sources, info.st_dev, started + min(20, max_seconds * 0.25),
-                                    files, skipped, directories, outside, progress)
+                                    files, source_stats, skipped, directories, outside, excluded_files, progress)
                 inventory_incomplete = partial is not None
+                focused = source_stats["files"] >= FOCUSED_SOURCE_FILES or source_stats["bytes"] >= FOCUSED_SOURCE_BYTES
+                byte_budget = MAX_BYTES - source_stats["probe_bytes"]
                 files.sort(key=lambda path: (path.name not in MANIFESTS and path.suffix.lower() != ".sql"
                                              and not PRIORITY_PATH.search(str(path)), str(path)))
                 if checkpoint:
@@ -332,8 +452,8 @@ def scan_project(project, source, *, extra_sources=(), max_seconds=MAX_SECONDS, 
                 for index, path in enumerate(files):
                     if index % 16 == 0:
                         progress(phase="analysis", found=len(files), done=index)
-                    if records >= MAX_RECORDS or scanned_bytes >= MAX_BYTES:
-                        partial = "analysis_budget"
+                    if scanned_bytes >= byte_budget or records >= MAX_RECORDS:
+                        partial = "byte_budget" if scanned_bytes >= byte_budget else "analysis_budget"
                         break
                     language = LANGUAGES.get(path.suffix.lower())
                     is_typescript = language in {"TypeScript", "JavaScript"}
@@ -354,12 +474,22 @@ def scan_project(project, source, *, extra_sources=(), max_seconds=MAX_SECONDS, 
                         if is_typescript and not parser_version:
                             outcomes[path] = "parser_unavailable"
                             continue
-                        reason, data = read_file(root, path, info.st_dev, MAX_BYTES - scanned_bytes, max_file_bytes=MAX_FILE_BYTES)
+                        reason, data = read_file(root, path, info.st_dev, byte_budget - scanned_bytes, max_file_bytes=MAX_FILE_BYTES)
                         scanned_bytes += len(data)
                         if reason:
                             outcomes[path] = reason
+                            if reason == "byte_budget":
+                                partial = reason
                             continue
-                        found, versions, signals = analyze_typescript(parser, path, data) if is_typescript else analyze_file(path, data)
+                        if is_typescript:
+                            found, versions, signals, omitted, browser = analyze_typescript(
+                                parser, path, data, focused=focused, exclude_browser=str(path) != project.get("server_entry"))
+                            if browser:
+                                excluded_files[path] = {"reason": "browser_runtime", "evidence": browser}
+                                outcomes[path] = "skip_browser_runtime"
+                                continue
+                        else:
+                            found, versions, signals, omitted = analyze_file(path, data, focused=focused)
                     except OSError:
                         outcomes[path] = "unreadable"
                         continue
@@ -372,6 +502,8 @@ def scan_project(project, source, *, extra_sources=(), max_seconds=MAX_SECONDS, 
                         partial = "analysis_budget"
                         continue
                     records += count
+                    omitted_processes += omitted
+                    limited_processes += sum(item.get("detail_limited", False) for item in found)
                     file = str(path)
                     # Commit each file as a unit so the timeout report can retain its predecessors.
                     analyzed.append((path, [{**item, "file": file} for item in found],

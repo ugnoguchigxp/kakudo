@@ -1,0 +1,21 @@
+{
+  "slo": {
+    "input": {"arrivalRps": 30, "workers": 2, "serviceMs": 40, "targetMs": 300},
+    "expected": {"status": "within", "p95Ms": 177.3362307312487, "sloLimitRps": 39.39763206769194}
+  },
+  "effort": {
+    "input": {
+      "problem": "在庫CSV出力",
+      "items": [{"label": "在庫一覧のCSV出力を追加", "type": "feature", "count": null}],
+      "teamSize": 2,
+      "startDate": "2026-12-06",
+      "acceptance": "在庫一覧とCSVの明細が一致する",
+      "allowAssumptions": true
+    }
+  },
+  "invalid": {
+    "slo": {"arrivalRps": 30, "workers": 0, "serviceMs": 40, "targetMs": 300},
+    "effort": {"problem": "在庫CSV出力", "items": [], "teamSize": 2, "startDate": "2026-11-31", "acceptance": "一致"},
+    "testPlan": {"projectId": "../not-registered", "budgetSeconds": -1}
+  }
+}

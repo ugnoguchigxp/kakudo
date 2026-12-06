@@ -3,9 +3,11 @@
 
   const node = typeof module === "object" && module.exports;
   const { csvRows } = node ? require("../shared/csv.js") : globalThis.KakudoCsv;
+  const { MAX_ARRIVAL_INTERVALS, summarizeIntervals } = node ? require("../shared/arrival-intervals.js") : globalThis.KakudoArrivalIntervals;
   const { ranges, bounds, maxima, calibrationFields, distributionInput, inputSizeMetrics, isInputItemCount, apiRoutes } =
     node ? require("./simulation.js") : globalThis.WorkloadAnalysis;
-  const MAX_CSV_BYTES = 1024 * 1024;
+  const MAX_CSV_BYTES = 8 * 1024 * 1024;
+  const arrivalMetric = "arrival_interval_ms";
   const requiredColumns = ["metric", "unit", "source", "conditions"];
   const rangeColumns = ["low", "base", "high"];
   const columns = new Set([...requiredColumns, "target", "input_items", "value", "count", ...rangeColumns]);
@@ -87,7 +89,10 @@
       throw new Error("CSVの列を確認してください。metric・unit・source・conditions と、value または low・base・high が必要です。");
     }
     if (!records.length) throw new Error("CSVに実測値の行がありません。");
-    if (records.length > 500) throw new Error("一度に取り込める実測値は500行までです。");
+    const metricColumn = header.indexOf("metric");
+    const arrivalCount = records.filter(({ fields }) => fields[metricColumn]?.trim() === arrivalMetric).length;
+    if (arrivalCount > MAX_ARRIVAL_INTERVALS) throw new Error("一度に取り込める到着間隔は50,000行までです。");
+    if (records.length - arrivalCount > 500) throw new Error("到着間隔以外の実測値は一度に500行までです。");
     const csv_file = filename.split(/[/\\]/).at(-1);
     const targets = targetIndex(processes, events);
     let latencyTargets;
@@ -98,9 +103,13 @@
         const row = Object.fromEntries(header.map((key, index) => [key, fields[index].trim()]));
         const { metric, target, source, conditions } = row;
         const latency = metric === "latency_ms";
+        const arrival = metric === arrivalMetric;
         let destination = {};
         let field;
-        if (Object.hasOwn(ranges, metric)) {
+        if (arrival) {
+          if (target || row.input_items || row.count) throw new Error("到着間隔の target・input_items・count は空欄にしてください。");
+          field = ["到着間隔", "ms"];
+        } else if (Object.hasOwn(ranges, metric)) {
           if (target) throw new Error("共通の入力項目は target を空欄にしてください。");
           field = ranges[metric];
         } else if (latency) {
@@ -127,7 +136,7 @@
         const previous = measurements.get(key);
         const [title, unit] = field;
         const label = destination.label ? `${destination.label}の${title}` : title;
-        if (latency && !row.value) throw new Error("latency_ms は計測した時間を value に指定してください。");
+        if ((latency || arrival) && !row.value) throw new Error(`${metric} は計測した時間を value に指定してください。`);
         if (!latency && row.count) throw new Error("count は latency_ms の観測回数に指定してください。");
         const values = measurementValues(row, unit, label);
         const evidence = { label, csv_file, csv_line: line, source, conditions, input_unit: row.unit };
@@ -136,7 +145,13 @@
         if (count !== null && (!numeric.test(row.input_items) || !isInputItemCount(count))) {
           throw new Error("input_items は0〜10億の整数で指定してください。");
         }
-        if (latency) {
+        if (arrival) {
+          const series = previous ?? { ...measurement, intervals_ms: [], records: new Map() };
+          series.intervals_ms.push(values[0]);
+          const context = JSON.stringify([source, conditions, row.unit]);
+          if (!series.records.has(context)) series.records.set(context, evidence);
+          measurements.set(key, series);
+        } else if (latency) {
           const distributions = previous ?? { ...measurement, distributions: [] };
           addLatency(distributions, row, count, values[0], evidence);
           measurements.set(key, distributions);
@@ -160,6 +175,12 @@
     }
     return [...measurements.values()].map(measurement => {
       const { points } = measurement;
+      if (measurement.intervals_ms) {
+        const { records, ...series } = measurement;
+        const summary = summarizeIntervals(series.intervals_ms);
+        if (!summary) throw new Error("到着間隔には、平均が0より大きく計測時の到着率を求められる値を指定してください。");
+        return { ...series, measured_rps: summary.measuredRps, measurements: [...records.values()] };
+      }
       if (measurement.distributions) {
         measurement.distributions.sort((a, b) => a.input_items - b.input_items);
         for (const { bins } of measurement.distributions) bins.sort((a, b) => a.ms - b.ms);

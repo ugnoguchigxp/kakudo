@@ -69,6 +69,8 @@ def main() -> int:
     design.add_argument("--compare", action="store_true", help="Compare disputed mappings and estimate ranges")
     design.add_argument("--suggest", action="store_true", help="Suggest reference mappings using locally cached ruri models")
     demo_server.configure(commands.add_parser("serve", help="Start the local browser demos"))
+    mcp = commands.add_parser("mcp", help="Serve the Kakudo development tools over MCP stdio")
+    mcp.add_argument("--config", type=Path, required=True, help="Host-owned Kakudo MCP configuration")
     optimization = commands.add_parser("test-optimization", help="Generate and compare test execution plans")
     from kakudo.test_optimization.cli import configure, run
 
@@ -81,6 +83,16 @@ def main() -> int:
 
     if args.command == "serve":
         return demo_server.run(args)
+
+    if args.command == "mcp":
+        try:
+            from kakudo.mcp.server import run_stdio
+        except ModuleNotFoundError as error:
+            if error.name != "mcp":
+                raise
+            print("Prepare the MCP extra with uv sync --locked --extra mcp.", file=sys.stderr)
+            return 1
+        return run_stdio(args.config)
 
     try:
         if args.command == "test-optimization":

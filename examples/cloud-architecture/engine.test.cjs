@@ -1,7 +1,26 @@
 "use strict"; const assert = require("node:assert/strict"); const fs = require("node:fs"); const E = require("./engine.js");
 const catalog = JSON.parse(fs.readFileSync(__dirname + "/catalog.json", "utf8"));
-const profile = JSON.parse(fs.readFileSync(__dirname + "/profile.json", "utf8"));
+const profile = require("./profile-high-load.json");
+const lightSample = require("./profile.json");
 const near = (a, b) => Math.abs(a - b) < 1e-9;
+
+// 軽量の初期値は単一AZの小型VMで評価できる。
+assert.equal(lightSample.monthlyRequests, 100_000);
+assert.equal(lightSample.peakRps, Math.ceil(lightSample.monthlyRequests * 10 / (20 * 8 * 3_600)));
+assert.ok(near(lightSample.avgRps, lightSample.monthlyRequests / (lightSample.hoursPerMonth * 3_600)));
+assert.equal(lightSample.runtime, "bun");
+assert.equal(lightSample.db.engine, "sqlite");
+const lightOptions = { dr: "single", ingress: "auto" };
+const light = E.evaluateCandidates(lightSample, catalog, lightOptions);
+const lightBest = E.selectForTarget(light.candidates, 0.8, lightOptions);
+assert.equal(lightBest.sku, "t4g.small (burst)");
+assert.equal(lightBest.replicas, 1);
+assert.equal(lightBest.vcpuTotal, 0.4);
+assert.equal(lightBest.dbSku, "EBS gp3 20 GiB");
+assert.equal(lightBest.fitness, "CONDITIONAL");
+assert.equal(lightBest.satisfaction.rate, 1);
+assert.deepEqual(lightBest.items, { compute: 14.6, egress: 0.09, storage: 2 });
+assert.match(lightBest.reasons[0], /0\.00057/);
 
 // 読み込み: JSON と平坦YAML
 assert.equal(E.parseProfile(JSON.stringify(profile)).name, profile.name);
@@ -100,7 +119,7 @@ const workerProfile = { ...profile, monthlyRequests: 0, peakRps: 0, db: { ...pro
   trials: [{ ...trials[0], cpuVcpu: 3, dbQps: 9, independent: { cpuVcpu: 3, memConcurrentGB: 0.5, dbQps: 9, operationsPerDay: 50 } }] };
 const workerMap = E.heatmap(workerProfile, workerCatalog, { userFactors: [1, 8], cpuFactors: [1] });
 assert.deepEqual(workerMap.cells.map(cell => [cell.replicas, cell.satisfaction]), [[5, 1], [5, 1]]);
-const sqliteCatalog = { ...mini, entries: [{ ...ec2, vcpu: 8, localDbQps: 10, localIops: 2000 }, mini.entries[2]] };
+const sqliteCatalog = { ...mini, entries: [{ ...ec2, embeddedStorage: undefined, vcpu: 8, localDbQps: 10, localIops: 2000 }, mini.entries[2]] };
 const sqlite = { ...workerProfile, db: { ...workerProfile.db, mode: "embedded", engine: "sqlite", dataGB: 1 } };
 const sqliteCandidates = E.evaluateCandidates(sqlite, sqliteCatalog).candidates;
 assert.ok(sqliteCandidates.some(candidate => candidate.replicas === 1 && candidate.dbStatus === "FIT"));
@@ -136,6 +155,55 @@ const slowStorage = { ...measuredProfile, db: { ...measuredProfile.db, requiredM
 assert.equal(E.selectForTarget(E.evaluateCandidates(slowStorage, supplementalCatalog.catalog).candidates, 0.8), null);
 const multiAz = E.evaluateCandidates(measuredProfile, supplementalCatalog.catalog, { dr: "multiaz" }).candidates;
 assert.equal(E.selectForTarget(multiAz, 0.8), null);
+
+// 高負荷サンプルをBun・SQLiteに切り替えた場合も、需要と可用性の条件を適用する。
+const sampleIo = E.estimateSqliteIo(profile.db.qpsAtPeak, profile.db.requiredIops);
+assert.deepEqual(sampleIo, { capacityBasis: "disk-io-estimate", ioUnitsPerStatement: 10, requiredMiBPerSecond: 4.6875 });
+assert.deepEqual(E.estimateSqliteIo(profile.db.qpsAtPeak, null), {});
+const bunSqlite = { ...profile, runtime: "bun", db: { ...profile.db, mode: "embedded", engine: "sqlite", ...sampleIo } };
+const singleAzSqlite = E.evaluateCandidates(bunSqlite, catalog, { dr: "single" }).candidates;
+const singleAzBest = E.selectForTarget(singleAzSqlite, 0.8);
+assert.equal(singleAzBest.sku, "c7g.2xlarge");
+assert.equal(singleAzBest.replicas, 1);
+assert.equal(singleAzBest.dbSku, "EBS gp3 100 GiB");
+assert.equal(singleAzBest.fitness, "CONDITIONAL");
+assert.equal(singleAzBest.monthlyCost, 364);
+assert.equal(singleAzBest.satisfaction.rate, 1);
+const directVmOptions = { dr: "single", ingress: "auto" };
+const directVmCandidates = E.evaluateCandidates(bunSqlite, catalog, directVmOptions).candidates;
+const directVmBest = E.selectForTarget(directVmCandidates, 0.8, directVmOptions);
+assert.equal(directVmBest.sku, singleAzBest.sku);
+assert.equal(directVmBest.replicas, 1);
+assert.deepEqual(directVmBest.items, { compute: 219, egress: 45, storage: 10 });
+assert.equal(directVmBest.monthlyCost, 274);
+assert.equal(directVmBest.satisfaction.rate, singleAzBest.satisfaction.rate);
+for (const [ingress, loadBalancer, apiGateway, cost] of [
+  ["direct", undefined, undefined, 274], ["load-balancer", 20, undefined, 294], ["api-gateway", undefined, 70, 344], ["both", 20, 70, 364],
+]) {
+  const options = { dr: "single", ingress };
+  const candidate = E.selectForTarget(E.evaluateCandidates(bunSqlite, catalog, options).candidates, 0.8, options);
+  assert.equal(candidate.items.loadBalancer, loadBalancer);
+  assert.equal(candidate.items.apiGateway, apiGateway);
+  assert.equal(candidate.monthlyCost, cost);
+}
+const smallVm = directVmCandidates.find(candidate => candidate.sku === "m7g.large" && candidate.replicas === 1);
+assert.equal(smallVm.satisfaction.cpuRate, 0.0755);
+assert.equal(smallVm.satisfaction.rate, 0.0755);
+assert.equal(smallVm.monthlyCost, 120.7);
+const mediumVm = E.selectForTarget(directVmCandidates, 0.5, directVmOptions);
+assert.equal(mediumVm.sku, "m7g.xlarge");
+assert.equal(mediumVm.satisfaction.cpuRate, 0.6445);
+assert.equal(mediumVm.satisfaction.memoryRate, 1);
+assert.equal(mediumVm.satisfaction.dbRate, 1);
+assert.equal(mediumVm.monthlyCost, 186.4);
+const unconfiguredDisk = singleAzSqlite.find(candidate => candidate.sku === "D4s_v5" && candidate.replicas === 1);
+assert.equal(unconfiguredDisk.dbStatus, "UNKNOWN");
+assert.match(unconfiguredDisk.unknowns.join(" "), /DB容量の需要または容量が未確認/);
+const multiAzSqlite = E.evaluateCandidates(bunSqlite, catalog, { dr: "multiaz" }).candidates;
+assert.equal(E.selectForTarget(multiAzSqlite, 0.8), null);
+assert.match(multiAzSqlite.find(candidate => candidate.sku === singleAzBest.sku).unknowns.join(" "), /複数ノード間のデータ同期/);
+const highAvailability = { dr: "single", availabilityTarget: 0.999 };
+assert.equal(E.selectForTarget(E.evaluateCandidates(bunSqlite, catalog, highAvailability).candidates, 0.8, highAvailability), null);
 
 // 再現性: 同一入力で同一候補
 const ev2 = E.evaluateCandidates(profile, catalog, { trialCount: 2000, seed: 42 });
@@ -175,6 +243,7 @@ assert.equal(imp.price.status, "official-import"); assert.equal(imp.price.source
 assert.equal(applied.catalog.entries.find(e => e.sku === "m7g.xlarge").price.status, "synthetic");
 const evImp = E.evaluateCandidates(profile, applied.catalog, { trialCount: 200, seed: 3, services: ["ECS on Fargate"] });
 assert.ok(evImp.candidates.filter(c => c.sku === "fargate-1-2").every(c => c.priceStatus === "official-import")); assert.ok(evImp.candidates.filter(c => c.sku !== "fargate-1-2").every(c => c.priceStatus === "synthetic"));
+
 const reviewedProfile = { ...profile, schema_version: "kakudo.workload-profile.v1", deployment_service: "注文API",
   project: { source_directories: ["src"] }, scan_coverage: { status: "complete" } };
 const conditionalProfile = E.evaluateCandidates(reviewedProfile, catalog, { trialCount: 200 });
