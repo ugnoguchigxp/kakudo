@@ -105,6 +105,8 @@ class TestPlanData(Contract):
     projectName: str
     plan: dict[str, Any]
     plannedTime: PlannedTime | None
+    # The plan's ID in the local project records; null when the records could not be written.
+    artifactId: Annotated[str, Field(pattern=r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")] | None = None
 
 
 class EffortData(Contract):

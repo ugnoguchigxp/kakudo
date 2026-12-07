@@ -17,6 +17,7 @@ from mcp.shared.memory import create_connected_server_and_client_session
 from kakudo.mcp import server as mcp_server
 from kakudo.mcp.config import load_config
 from kakudo.mcp.contracts import EFFORT, SLO, TEST_PLAN, EffortInput
+from kakudo.project_store import open_store
 from kakudo.test_optimization.planning import plan_project
 
 
@@ -34,6 +35,7 @@ def configuration(tmp_path, monkeypatch, projects=()):
         "projects": [{"id": root.name, "name": root.name, "root": str(root)} for root in projects],
     }))
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
+    monkeypatch.setenv("KAKUDO_DATA_DIR", str(tmp_path / "records"))
     return load_config(path)
 
 
@@ -52,6 +54,11 @@ def repo(tmp_path, name, files):
     return root
 
 
+def store_project_name(project_id):
+    with open_store() as store:
+        return store.project(project_id)["name"]
+
+
 def result(response):
     assert not response.isError, response.content
     assert response.structuredContent == json.loads(response.content[0].text)
@@ -63,6 +70,12 @@ def test_contracts_and_slo_boundaries(tmp_path, monkeypatch):
         async with create_connected_server_and_client_session(mcp_server.create_server(config)) as client:
             tools = {tool.name: tool for tool in (await client.list_tools()).tools}
             assert set(tools) == {TEST_PLAN, EFFORT, SLO}
+            plan = tools[TEST_PLAN].annotations
+            assert (plan.readOnlyHint, plan.destructiveHint, plan.idempotentHint, plan.openWorldHint) == (
+                False, False, True, False)
+            assert "project records" in tools[TEST_PLAN].description
+            for name in (EFFORT, SLO):
+                assert tools[name].annotations.readOnlyHint is True and tools[name].annotations.openWorldHint is False
             assert tools[SLO].outputSchema["properties"]["schemaVersion"]["const"] == "kakudo.mcp.slo-evaluate.v1"
             for (fixture_key, tool) in (("slo", SLO), ("effort", EFFORT), ("testPlan", TEST_PLAN)):
                 invalid = await client.call_tool(tool, FIXTURE["invalid"][fixture_key])
@@ -139,6 +152,11 @@ def test_plans_keep_engine_commands_when_collection_is_uncertain(tmp_path, monke
             assert changed["data"]["plan"]["execution"]["commands"] == plan["execution"]["commands"]
             assert changed["data"]["plan"]["selection"]["ordered_tests"] == ["test_src.py::test_run"]
             assert changed["data"]["plannedTime"]["testsWithAssumedDuration"] == 1
+            with open_store() as store:
+                recorded = store.get_artifact(changed["data"]["artifactId"])
+            assert recorded["kind"] == "test_plan" and recorded["producer"] == "mcp"
+            assert recorded["payload"]["selection"]["ordered_tests"] == ["test_src.py::test_run"]
+            assert store_project_name(recorded["project_id"]) == "code"
             unresolved = result(await client.call_tool(TEST_PLAN, {"projectId": "code", "baseline": "absent"}))
             assert unresolved["missingInputs"][0]["field"] == "baseline"
             full = result(await client.call_tool(TEST_PLAN, {"projectId": "collection", "budgetSeconds": 600}))
@@ -147,6 +165,21 @@ def test_plans_keep_engine_commands_when_collection_is_uncertain(tmp_path, monke
             assert full["data"]["plan"]["execution"]["commands"][0]["argv"] == ["python", "-m", "pytest"]
 
     asyncio.run(exercise())
+
+
+def test_plans_are_returned_when_records_cannot_be_written(tmp_path, monkeypatch):
+    code = repo(tmp_path, "code", {"src.py": "def run(): return 1\n",
+                                   "test_src.py": "from src import run\ndef test_run(): assert run() > 0\n"})
+    config = configuration(tmp_path, monkeypatch, (code,))
+    blocked = tmp_path / "blocked"
+    blocked.write_text("not a directory")
+    monkeypatch.setenv("KAKUDO_DATA_DIR", str(blocked))
+    async def exercise():
+        async with create_connected_server_and_client_session(mcp_server.create_server(config)) as client:
+            return result(await client.call_tool(TEST_PLAN, {"projectId": "code"}))
+
+    planned = asyncio.run(exercise())
+    assert planned["status"] == "complete" and planned["data"]["artifactId"] is None
 
 
 def test_result_limit_includes_compatibility_copy(tmp_path, monkeypatch):

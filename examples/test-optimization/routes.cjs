@@ -40,7 +40,7 @@ function readEvidence(body) {
 }
 
 function createTestOptimizationRoutes({ origin, readJson, pickDirectory = nativePicker,
-  python = demoPython(process.env.KAKUDO_TEST_OPTIMIZATION_PYTHON), cacheDir }) {
+  python = demoPython(process.env.KAKUDO_TEST_OPTIMIZATION_PYTHON), cacheDir, resolveProject = async () => null }) {
   const projects = new Map();
   let busy = false;
   return async function route(request, path) {
@@ -61,8 +61,10 @@ function createTestOptimizationRoutes({ origin, readJson, pickDirectory = native
           const token = randomUUID();
           projects.set(token, project);
           if (projects.size > 24) projects.delete(projects.keys().next().value);
+          const project_record = await resolveProject({ kind: "directory", path: project.path, identity: project.identity,
+            git_root: project.git_root, name: project.name }, request.signal);
           return json({ token, name: project.name, path: project.path, git_root: project.git_root,
-            branch_baseline: project.branch_baseline });
+            branch_baseline: project.branch_baseline, project_record });
         } catch {
           throw new WorkflowError(422, "フォルダ選択ダイアログとKakudoのPython環境を確認してください。");
         }

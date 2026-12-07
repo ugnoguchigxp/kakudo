@@ -20,11 +20,7 @@
     const temperatures = [...outdoor, ...normal.room_c, ...optimized.room_c, model.comfort_low_c, model.comfort_high_c];
     const low = Math.min(...temperatures);
     const high = Math.max(...temperatures);
-    const idealStep = (high - low) / 5;
-    const step = [1, 2, 3, 4, 5, 10, 15, 20, 30].find((value) => value >= idealStep) ?? Math.ceil(idealStep);
-    const first = Math.floor(low / step);
-    const last = Math.ceil(high / step);
-    return Array.from({ length: last - first + 1 }, (_, index) => (first + index) * step);
+    return globalThis.KakudoChart.ticksForRange(low, high);
   }
 
   function drawLine(ctx, values, x, y, { color, dashed = [], width = 2, stepped = false }) {

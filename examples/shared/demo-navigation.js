@@ -15,6 +15,14 @@
           description: "受注システムと倉庫システムの項目対応を選び、変換ルールや連携結果を確認します。",
         },
         {
+          id: "transaction-reconciliation", label: "ERP・MESの取引照合", hint: "照合にはローカルアプリが必要", documents: ["README.md"],
+          description: "生産実績の分割・集約を照合し、差分の根拠と修正案を確認します。",
+        },
+        {
+          id: "information-value-optimization", label: "調査計画", documents: ["README.md"],
+          description: "ヒアリングやPoCを行う価値を、今決める場合と比べ、調査結果を反映して次の判断を見直します。",
+        },
+        {
           id: "workload-analysis", label: "プロジェクトの負荷推定", hint: "ローカルアプリが必要", documents: ["README.md"],
           description: "ソースコードを解析し、想定利用者数とデータ量からCPU・メモリ・DBの需要を見積もります。",
         },
@@ -51,6 +59,10 @@
         {
           id: "production-line", label: "生産ラインシミュレーター", documents: ["README.md"],
           description: "切断から検査までの5工程を再生し、生産方式による納期と仕掛品の違いを比べます。",
+        },
+        {
+          id: "warehouse-picking", label: "倉庫ピッキング・補充シミュレーター", documents: ["README.md"],
+          description: "棚の搬送を再生し、ピッキングと補充の順番や補充先による締切内完了率の違いを比べます。",
         },
         {
           id: "quality-decomposition", label: "製造品質のKPI分析", documents: ["ledger.yaml", "README.md"],

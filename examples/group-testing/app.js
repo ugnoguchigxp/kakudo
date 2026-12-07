@@ -1,10 +1,10 @@
 (function (configModule, factory, assays, algorithms, simulation, optimization, playbackModule, replayView, studyView) {
   "use strict";
 
-  const $ = (id) => document.getElementById(id);
+  const $ = globalThis.KakudoFormat.byId;
   const { presets, settings, fields, ledger, assumptions, defectModels } = configModule;
-  const integer = new Intl.NumberFormat("ja-JP");
-  const percent = new Intl.NumberFormat("ja-JP", { maximumFractionDigits: 2, style: "percent" });
+  const integer = globalThis.KakudoFormat.numberFormat();
+  const percent = globalThis.KakudoFormat.numberFormat({ maximumFractionDigits: 2, style: "percent" });
   const state = { revision: 0, animation: 0, plan: null, result: null, replay: null, studyResult: null };
   const choiceFields = ["defectModel", "ideal", "defectiveCountMode", "dilutionModel", "repeats", "objective"];
   const checkboxFields = ["verify", "budgetEnabled"];

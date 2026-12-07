@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>調査計画 | Kakudo</title>
+  <link rel="stylesheet" href="../shared/demo-layout.css">
+  <link rel="stylesheet" href="styles.css">
+  <script defer src="../shared/demo-navigation.js"></script>
+  <script defer src="../shared/calculation-help.js"></script>
+  <script defer src="../shared/format.js"></script>
+  <script defer src="../shared/table.js"></script>
+  <script defer src="../shared/information-value.js"></script>
+  <script defer src="model.js"></script>
+  <script defer src="scenarios.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <header class="demo-header">
+    <div class="demo-shell demo-header-inner">
+      <span class="demo-brand">Kakudo</span>
+      <calculation-help>
+        <template>
+          <p id="help-summary">調査結果ごとに期待費用が最も低い案を選び、調査費と待ちの費用を加えて、今決める場合と比べます。</p>
+          <p>同じ情報源の調査を重ねる場合は、結果の重複を避けるため、同じ情報源名を入力します。</p>
+          <p><a href="README.md">入出力の仕様と計算方法</a></p>
+        </template>
+      </calculation-help>
+      <details class="demo-nav" data-demo="information-value-optimization">
+        <summary>デモ一覧</summary>
+        <nav aria-label="デモ一覧"><p>デモ一覧を読み込めませんでした。</p></nav>
+      </details>
+    </div>
+  </header>
+
+  <main class="demo-shell investigation">
+    <div class="demo-intro iv-toolbar">
+      <h1 class="demo-title">調査計画</h1>
+      <div class="iv-actions">
+        <label>対象
+          <select id="case-select">
+            <option value="infrastructure">インフラ構成（合成例）</option>
+            <option value="orderShipping">受注・出荷IF（合成例）</option>
+            <option value="imported" hidden>読み込んだ計画</option>
+          </select>
+        </label>
+        <input id="import-file" type="file" accept=".json,application/json" hidden>
+        <button id="open-file" type="button" class="demo-button">JSONを読み込む</button>
+        <button id="save-plan" type="button" class="demo-button">計画を保存</button>
+      </div>
+    </div>
+    <p id="file-error" class="iv-error" role="alert" hidden></p>
+    <p id="file-status" class="iv-note" role="status" hidden></p>
+
+    <section class="iv-case" aria-labelledby="case-title">
+      <div class="iv-case-heading">
+        <div>
+          <div class="iv-title-line"><h2 id="case-title"></h2><span id="case-source" class="iv-note"></span></div>
+          <p id="case-scope" class="iv-note"></p>
+        </div>
+        <label id="measure-picker" hidden>調べる見積
+          <select id="measure-select"></select>
+        </label>
+      </div>
+      <p id="measure-summary" class="iv-note" hidden></p>
+
+      <details id="required-checks" class="iv-conditions" hidden>
+        <summary id="required-summary">採用条件を確認する案</summary>
+        <ul id="excluded-options"></ul>
+        <ul id="check-list"></ul>
+      </details>
+
+      <div class="iv-recommendation" role="status" aria-atomic="true">
+        <div>
+          <span id="recommendation-label" class="iv-note">次の一手</span>
+          <strong id="recommendation"></strong>
+          <p id="recommendation-note" class="iv-note" hidden></p>
+        </div>
+        <div class="iv-total">
+          <span class="iv-note">期待総費用</span>
+          <strong id="total-cost"></strong>
+        </div>
+      </div>
+
+      <div class="iv-workspace">
+        <div class="iv-stack">
+          <section class="iv-panel" aria-labelledby="candidate-title">
+            <div class="iv-heading">
+              <h3 id="candidate-title">調査候補</h3>
+              <span class="iv-note">期待純便益</span>
+            </div>
+            <div id="study-list" role="group" aria-label="調査候補"></div>
+            <button id="add-study" class="demo-button" type="button">調査を追加</button>
+          </section>
+          <details id="plan-assumptions" class="iv-panel">
+            <summary>判断と確率の前提</summary>
+            <div class="iv-fields iv-plan-fields">
+              <label>状態確率の根拠
+                <textarea id="prior-basis" rows="2"></textarea>
+              </label>
+              <label>判断期限までの日数（任意）
+                <input id="deadline" type="number" min="0" step="any">
+              </label>
+            </div>
+            <p id="remaining-days" class="iv-note" hidden></p>
+            <div id="state-table"></div>
+            <p id="prior-warning" class="iv-note" hidden>状態確率の合計を100%にし、根拠を入力してください。</p>
+            <p id="estimate-basis" class="iv-note" hidden></p>
+          </details>
+        </div>
+        <section class="iv-panel iv-detail" id="study-detail" aria-labelledby="detail-title">
+          <div class="iv-heading">
+            <h3 id="detail-title"></h3>
+            <span id="study-ceiling" class="iv-note"></span>
+          </div>
+          <p id="detail-status" class="iv-note" hidden></p>
+          <div id="branch-table"></div>
+          <div id="study-editor">
+            <div class="iv-fields iv-study-cost">
+              <label>調査費（<span data-unit></span>）<input data-study-field="cost" type="number" min="0" step="any"></label>
+              <label>調査日数（日）<input data-study-field="days" type="number" min="0" step="any"></label>
+              <label>待ちの費用（<span data-unit></span>）<input data-study-field="waitCost" type="number" min="0" step="any"></label>
+            </div>
+            <details id="study-assumptions" class="iv-subsection">
+              <summary>調査結果の確率と根拠</summary>
+              <div class="iv-fields">
+                <label>調査名<input data-study-field="title" type="text"></label>
+                <label>情報源名<input data-study-field="group" type="text" aria-describedby="group-help"></label>
+                <p id="group-help" class="iv-note">同じ資料や計測を使う調査には、同じ情報源名を入力します。</p>
+                <label>判定の根拠<textarea data-study-field="basis" rows="2"></textarea></label>
+              </div>
+              <p class="iv-note">各状態で、調査が返す結果の確率を入力します。最後の結果には残りの確率が入ります。</p>
+              <div id="likelihood-table"></div>
+              <div class="iv-actions iv-editor-actions">
+                <button id="add-outcome" class="demo-button" type="button">結果を追加</button>
+                <button id="remove-study" class="demo-button" type="button">候補を外す</button>
+              </div>
+            </details>
+          </div>
+          <details id="record-detail" class="iv-subsection" hidden>
+            <summary>結果を記録</summary>
+            <form id="record-form">
+              <div class="iv-fields">
+                <label>観測結果<select id="observed-outcome" name="outcome" required></select></label>
+                <label>実際にかかった日数<input id="observed-days" name="days" type="number" min="0" step="any" required></label>
+                <label>根拠資料<input name="document" type="text" required></label>
+                <label>該当箇所<input name="location" type="text" required></label>
+              </div>
+              <details id="measurement-detail" class="iv-subsection" hidden>
+                <summary>台帳に渡す実測値（任意）</summary>
+                <p class="iv-note">比較対象と同じ範囲の実測を確認した場合に入力します。</p>
+                <div class="iv-fields">
+                  <label>実測値（<span data-unit></span>）<input name="measurement" type="number" min="0" step="any"></label>
+                  <label>記録者<input name="author" type="text"></label>
+                  <label>記録日<input name="date" type="date"></label>
+                </div>
+              </details>
+              <p id="record-error" class="iv-error" role="alert" hidden></p>
+              <button class="demo-button iv-primary" type="submit">結果を反映する</button>
+            </form>
+          </details>
+        </section>
+      </div>
+      <section id="history" class="iv-panel iv-history" aria-labelledby="history-title" hidden>
+        <div class="iv-heading"><h3 id="history-title">調査の記録</h3></div>
+        <ol id="history-list"></ol>
+      </section>
+    </section>
+  </main>
+</body>
+</html>

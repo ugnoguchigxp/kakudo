@@ -46,7 +46,16 @@
     return rows;
   }
 
-  const api = { csvRows };
+  // Output quoting matches the per-demo CSV writers: quote fields that
+  // contain a comma, quote, or newline, and double inner quotes.
+  function toCsv(rows) {
+    return rows.map((row) => row.map((value) => {
+      const text = String(value ?? "");
+      return /[",\r\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
+    }).join(",")).join("\n") + "\n";
+  }
+
+  const api = { csvRows, toCsv };
   if (typeof module === "object" && module.exports) module.exports = api;
   else globalThis.KakudoCsv = api;
 })();

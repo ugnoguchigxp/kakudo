@@ -19,6 +19,10 @@ const WorkloadProfileFile = require("./profile.js");
 
 const origin = "http://127.0.0.1:4178";
 const sample = join(__dirname, "sample");
+// Selecting a folder records its project; keep those records out of the developer's own data directory.
+const records = require("node:fs").mkdtempSync(join(tmpdir(), "kakudo-records-workload-"));
+process.env.KAKUDO_DATA_DIR = records;
+test.after(() => rm(records, { recursive: true, force: true }));
 
 function post(app, path, body = {}, from = origin) {
   return app(new Request(`${origin}/api/workload/${path}`, { method: "POST",
@@ -211,6 +215,10 @@ test("GitHubのブランチと注釈付きタグを固定SHAのZIPで解析し�
     const local = await (await post(app, "browse-zip")).json();
     assert.equal((await post(app, "finish-zip", { token: local.token })).status, 409);
     const original = await runScan(local);
+    // A local ZIP is recorded by its digest, and the scan keeps that digest as its revision.
+    assert.match(local.project_record.id, /^[0-9a-f-]{36}$/);
+    assert.equal(original.project.source_revision, `zip:${original.project.source_snapshot.sha256}`);
+    const githubProjects = new Set();
     const input = fixedInput(original);
     input.trials = 1000;
     input.limits.daily_users = [7200, 8640, 12000];
@@ -228,6 +236,11 @@ test("GitHubのブランチと注釈付きタグを固定SHAのZIPで解析し�
       const selection = await response.json();
       const scan = await runScan(selection);
       const profile = simulate(scan, input);
+      // GitHub imports are recorded per repository; the commit distinguishes the snapshots.
+      assert.equal(selection.project_record.name, "example/project");
+      assert.notEqual(selection.project_record.id, local.project_record.id);
+      githubProjects.add(selection.project_record.id);
+      assert.equal(scan.project.source_revision, `git:${commit}`);
       assert.equal(selection.default_root, "sample");
       assert.deepEqual(profile.project.source_snapshot, { kind: "github", repository, ref_kind: kind, ref: "releases/v1",
         commit_sha: commit, sha256: expected.project.source_snapshot.sha256, root: "sample" });
@@ -238,6 +251,7 @@ test("GitHubのブランチと注釈付きタグを固定SHAのZIPで解析し�
       assert.equal((await (await post(app, "finish-zip", { token: selection.token })).json()).status, "deleted");
       assert.equal((await post(app, "scan", { token: selection.token, source: "src" })).status, 409);
     }
+    assert.equal(githubProjects.size, 1);
     assert.deepEqual(called, [`${api}/git/ref/heads/releases/v1`, `${api}/zipball/${commit}`, location,
       `${api}/git/ref/tags/releases/v1`, `${api}/git/tags/${tag}`, `${api}/zipball/${commit}`, location]);
   } finally {

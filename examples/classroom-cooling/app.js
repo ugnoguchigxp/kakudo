@@ -1,7 +1,7 @@
 (() => {
   "use strict";
 
-  const byId = (id) => document.getElementById(id);
+  const byId = globalThis.KakudoFormat.byId;
   const presets = window.classroomCoolingPresets;
   if (!presets?.length || !window.classroomCoolingCharts) {
     const error = byId("startup-error");

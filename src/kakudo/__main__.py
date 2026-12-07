@@ -62,6 +62,9 @@ def main() -> int:
     reassess = ledger_commands.add_parser("reassess", help="List decisions affected by replaced facts or estimates")
     reassess.add_argument("path", type=Path, help="Assumption ledger YAML file")
     reassess.add_argument("--format", choices=("markdown", "json"), default="markdown", help="Output format")
+    record_measurement = ledger_commands.add_parser("record-measurement", help="Output a ledger with a reviewed measurement")
+    record_measurement.add_argument("path", type=Path, help="Assumption ledger YAML file")
+    record_measurement.add_argument("measurement", type=Path, help="Measurement JSON from the investigation plan")
     design = commands.add_parser("design", help="Check and solve a connection design")
     design.add_argument("path", type=Path, help="Connection design JSON file")
     design.add_argument("--case", help="Case to run instead of the default")
@@ -75,6 +78,14 @@ def main() -> int:
     from kakudo.test_optimization.cli import configure, run
 
     configure(optimization)
+    from kakudo import project_cli
+    from kakudo.reconciliation import cli as reconciliation_cli
+
+    project_cli.configure(commands.add_parser("projects", help="List and maintain the local project records"))
+    from kakudo.process_mining import cli as process_mining_cli
+
+    process_mining_cli.configure(commands.add_parser("process-mining", help="Analyze paths and delays in order event logs"))
+    reconciliation_cli.configure(commands.add_parser("reconcile", help="Reconcile ERP and MES production postings"))
     args = parser.parse_args()
 
     if args.command is None:
@@ -83,6 +94,12 @@ def main() -> int:
 
     if args.command == "serve":
         return demo_server.run(args)
+
+    if args.command == "projects":
+        return project_cli.run(args)
+
+    if args.command == "reconcile":
+        return reconciliation_cli.run(args)
 
     if args.command == "mcp":
         try:
@@ -95,6 +112,8 @@ def main() -> int:
         return run_stdio(args.config)
 
     try:
+        if args.command == "process-mining":
+            return process_mining_cli.run(args)
         if args.command == "test-optimization":
             return run(args)
         if args.command == "init":
@@ -126,6 +145,12 @@ def main() -> int:
                 print(render_markdown(report), end="")
             return 0
         ledger = load_ledger(args.path)
+        if args.action == "record-measurement":
+            from kakudo.ledger_measurement import apply_measurement
+
+            updated = apply_measurement(ledger, args.measurement)
+            print(yaml.safe_dump(updated.model_dump(mode="json", exclude_defaults=True), sort_keys=False, allow_unicode=True), end="")
+            return 0
     except (OSError, ValueError, yaml.YAMLError) as error:
         print(f"{args.path}: {error}", file=sys.stderr)
         return 1

@@ -1,8 +1,8 @@
 (() => {
   "use strict";
 
-  const $ = (id) => document.getElementById(id);
-  const formatter = new Intl.NumberFormat("ja-JP", { maximumFractionDigits: 2 });
+  const $ = globalThis.KakudoFormat.byId;
+  const formatter = globalThis.KakudoFormat.numberFormat({ maximumFractionDigits: 2 });
   const fmt = (value) => value == null ? "—" : formatter.format(value);
   const pct = (value) => value == null ? "—" : fmt(value * 100) + "%";
   const min = (value) => value == null ? "—" : fmt(value) + "分";
@@ -27,12 +27,8 @@
   const outcomeNames = { abnormal: "異常を確認", normal: "正常を確認", inconclusive: "判断できない" };
   const labels = { replay: "再処理する", skip: "再処理不要", hold: "保留" };
 
-  function element(tag, text, className) {
-    const el = document.createElement(tag);
-    if (text != null) el.textContent = text;
-    if (className) el.className = className;
-    return el;
-  }
+  const element = (tag, text, className) =>
+    globalThis.KakudoDom.el(tag, { text, className });
 
   function option(value, text) {
     const el = element("option", text);
@@ -40,37 +36,15 @@
     return el;
   }
 
-  function replaceOptions(select, items, preferred) {
-    const previous = preferred ?? select.value;
-    select.replaceChildren(...items.map(([value, text]) => option(value, text)));
-    if (items.some(([value]) => previous === value)) select.value = previous;
-  }
+  const replaceOptions = (select, items, preferred) =>
+    globalThis.KakudoDom.setOptions(select, items, { preferred });
 
   function table(region, headings, rows, empty = "表示する項目がありません。") {
     if (!rows.length) {
       region.replaceChildren(element("p", empty, "subtle"));
       return;
     }
-    const result = element("table");
-    const thead = element("thead"), header = element("tr"), body = element("tbody");
-    for (const heading of headings) {
-      const item = element("th", heading);
-      item.scope = "col";
-      header.append(item);
-    }
-    for (const row of rows) {
-      const tr = element("tr");
-      for (const cell of row) {
-        const td = element("td");
-        if (cell instanceof Node) td.append(cell);
-        else td.textContent = String(cell ?? "—");
-        tr.append(td);
-      }
-      body.append(tr);
-    }
-    thead.append(header);
-    result.append(thead, body);
-    region.replaceChildren(result);
+    region.replaceChildren(globalThis.KakudoTable.createTable(headings, rows, { stringifyCells: true }));
   }
 
   const tag = (text, state) => element("span", text, "state " + state);

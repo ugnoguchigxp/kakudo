@@ -12,8 +12,8 @@ function demoPython(override) {
   return override || process.env.KAKUDO_DEMO_PYTHON || (existsSync(venv) ? venv : "python3");
 }
 
-async function runWorker(python, script, action, input, signal) {
-  const child = spawn(python, ["-I", "-B", script, action], { stdio: ["pipe", "pipe", "ignore"], signal });
+async function runWorker(python, script, action, input, signal, env = process.env) {
+  const child = spawn(python, ["-I", "-B", script, action], { stdio: ["pipe", "pipe", "ignore"], signal, env });
   child.on("error", () => {});
   child.stdin.on("error", () => {});
   child.stdin.end(JSON.stringify(input));

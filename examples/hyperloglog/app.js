@@ -6,14 +6,14 @@
     AUTO_INTERVENTION_MS, INTERVENTION_VIEWS, ViewPlayback,
   } = globalThis.HyperLogLogEngine;
   const TICK_MS = 250;
-  const countFormat = new Intl.NumberFormat("ja-JP");
-  const signedFormat = new Intl.NumberFormat("ja-JP", { signDisplay: "exceptZero" });
+  const countFormat = globalThis.KakudoFormat.numberFormat();
+  const signedFormat = globalThis.KakudoFormat.numberFormat({ signDisplay: "exceptZero" });
   const percentFormat = new Intl.NumberFormat("ja-JP", {
     style: "percent",
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   });
-  const calculationFormat = new Intl.NumberFormat("ja-JP", { maximumFractionDigits: 6 });
+  const calculationFormat = globalThis.KakudoFormat.numberFormat({ maximumFractionDigits: 6 });
   const formatCount = (value) => countFormat.format(value);
   const formatPercent = (value) => value === null ? "—" : percentFormat.format(value);
   const formatSeconds = (ms) => (Math.floor(ms / 100) / 10).toFixed(1);

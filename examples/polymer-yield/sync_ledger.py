@@ -1,50 +1,22 @@
 """Generate browser assumptions for polymer-yield from the Kakudo ledger."""
 
-import argparse
 import json
 from pathlib import Path
 
-from kakudo.ledger import Estimate, estimate_limits, load_ledger, replacement_index
+from kakudo.ledger import load_ledger
 
 DEMO = Path(__file__).resolve().parent
+
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "shared"))
+from ledger_sync import build_estimates, entry_summaries, notes, run_cli  # noqa: E402
 
 
 def render_settings(path: Path) -> str:
     ledger = load_ledger(path)
     entries = ledger.entries
-    successors = replacement_index(entries)
-    estimates = {}
-    entry_list = []
-    for entry in entries:
-        if isinstance(entry, Estimate):
-            revision, values = estimate_limits(entry, successors)
-            low, typical, high = map(float, values)
-            estimates[entry.id] = dict(
-                low=low,
-                typical=typical,
-                high=high,
-                unit=entry.unit,
-                statement=entry.statement,
-                basis=entry.basis,
-                sourceId=revision.id,
-                sourceKind=revision.kind,
-            )
-        entry_list.append(
-            dict(
-                id=entry.id,
-                kind=entry.kind,
-                status=entry.status,
-                statement=entry.statement,
-                dependsOn=list(entry.depends_on),
-                replaces=list(entry.replaces),
-                supports=list(entry.supports),
-            )
-        )
-    notes = [
-        dict(id=entry.id, kind=entry.kind, statement=entry.statement)
-        for entry in entries
-        if not isinstance(entry, Estimate)
-    ]
+    estimates = build_estimates(entries, fields=("low", "typical", "high", "unit", "statement", "basis", "sourceId", "sourceKind"))
+    entry_list = entry_summaries(entries)
     reassessments = [
         dict(
             decisionId=item.decision_id,
@@ -54,7 +26,7 @@ def render_settings(path: Path) -> str:
         for item in ledger.reassessments()
     ]
     payload = json.dumps(
-        dict(estimates=estimates, entries=entry_list, notes=notes, reassessments=reassessments),
+        dict(estimates=estimates, entries=entry_list, notes=notes(entries), reassessments=reassessments),
         ensure_ascii=False,
         indent=2,
     )
@@ -65,19 +37,8 @@ def render_settings(path: Path) -> str:
         'else globalThis.polymerYieldLedger = polymerYieldLedger;\n'
     )
 
-
 def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--ledger", type=Path, default=DEMO / "ledger.yaml")
-    parser.add_argument("--output", type=Path, default=DEMO / "ledger-data.js")
-    parser.add_argument("--check", action="store_true")
-    args = parser.parse_args()
-    settings = render_settings(args.ledger)
-    if args.check:
-        if not args.output.exists() or args.output.read_text(encoding="utf-8") != settings:
-            parser.error("ledger-data.js を sync_ledger.py で更新してください。")
-    else:
-        args.output.write_text(settings, encoding="utf-8")
+    run_cli(render_settings, DEMO, description=__doc__)
 
 
 if __name__ == "__main__":

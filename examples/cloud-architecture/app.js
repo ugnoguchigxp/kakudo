@@ -12,6 +12,9 @@ const rangePoints = ["low", "base", "high"];
 const tabs = [$("tab-manual"), $("tab-import")];
 let catalog;
 let lastRun;
+let lastResult;
+let records;
+let openedText = null;
 
 async function loadDefaults() {
   catalog = globalThis.CloudCatalog || await (await fetch("catalog.json")).json();
@@ -189,14 +192,18 @@ function runSizing() {
     const profile = CloudSizing.scaleProfile(input, factors);
     const options = { ...comparisonOptions(), profileImported: useImport,
       profileAdjusted: useImport && Object.values(factors).some(value => value !== 1) };
-    const profileReview = render(profile, options);
-    lastRun = { profile, options, catalog, profileReview };
+    const { profileReview, summary } = render(profile, options);
+    // Keep the saved result and the conditions it came from in step.
+    lastRun = { profile, options, catalog, profileReview, factors,
+      fromRecord: useImport && openedText !== null && $("profileText").value === openedText };
+    lastResult = summary;
   } catch (error) {
     showInputError(`${useImport ? "プロファイルを確認してください" : "試算に失敗しました"}。${error.message}`);
     return false;
   }
   $("input-error").textContent = "";
   $("result-status").textContent = "";
+  records?.sync();
   return true;
 }
 
@@ -350,6 +357,11 @@ function renderRecommendationConditions(options, target, trials) {
   conditions.hidden = false;
 }
 
+function candidateSummary(c) {
+  return { provider: c.provider, service: c.service, sku: c.sku, replicas: c.replicas, fitness: c.fitness,
+    satisfaction: c.satisfaction.rate, monthlyCost: c.monthlyCost, availability: c.availability.availability };
+}
+
 function render(profile, options) {
   const { candidates, evaluatedScope, trials, profileReview } = CloudSizing.evaluateCandidates(profile, catalog, options);
   const map = selectionMap(profile, options, catalog, profileReview);
@@ -358,6 +370,9 @@ function render(profile, options) {
   const { candidate: recommended, target } = presetList[1];
   const waiting = profile.estimate_status === "analysis_only" || candidates.some(c => c.fitness === "UNKNOWN" || c.incomplete);
   const ranked = sorted.filter(c => ["FIT", "CONDITIONAL"].includes(c.fitness) && !c.incomplete && c.satisfaction.rate != null);
+  const summary = { target, recommended: recommended ? candidateSummary(recommended) : null, candidates: candidates.length,
+    ranked: ranked.slice(0, 5).map(candidateSummary), waiting, pending: profileReview?.pending ?? [],
+    conditions: profileReview?.conditions ?? [] };
   const embeddedDb = CloudSizing.databaseMode(profile) === "embedded";
   const dr = CloudSizing.DR_LEVELS[options.dr];
   let pendingDr;
@@ -397,7 +412,7 @@ function render(profile, options) {
   table($("pareto"), ["月額", "需要充足率", "構成"], front.map(c => `<tr><td>${yen(c.monthlyCost)}</td><td>${pct(c.satisfaction.rate)}</td><td>${c.provider} ${c.service} ${c.sku} × ${c.replicas}</td></tr>`));
   renderMap(map);
   renderRecommendationConditions(options, target, trials);
-  return profileReview;
+  return { profileReview, summary };
 }
 
 function selectionMap(profile, options, evaluatedCatalog, profileReview) {
@@ -438,6 +453,8 @@ $("file").addEventListener("change", async event => {
     input.value = "";
     if ($("profileText").value !== previousText) return;
     $("profileText").value = text;
+    openedText = null;
+    records?.clearOpened();
     $("file-status").textContent = `選択したファイル ${file.name}`;
     if (!$("input-import").hidden) runSizing();
   } catch (error) {
@@ -486,4 +503,27 @@ $("try-single-az").addEventListener("click", () => {
 });
 $("runMap").addEventListener("click", refreshMap);
 $("mapProvider").addEventListener("change", refreshMap);
+records = ProjectRecords.mount($("project-records"), {
+  producer: "cloud-architecture",
+  open: {
+    kinds: ["workload_profile"],
+    label: "Profileを読み込む",
+    onOpen(artifact) {
+      showTab($("tab-import"));
+      openedText = JSON.stringify(artifact.payload, null, 2);
+      $("profileText").value = openedText;
+      $("file-status").textContent = "プロジェクトの記録から読み込みました。";
+      if (!runSizing()) throw new Error("読み込んだプロファイルで試算できませんでした。入力欄のメッセージを確認してください。");
+    },
+  },
+  save: [{
+    kind: "cloud_sizing", label: "試算を記録", ready: () => Boolean(lastRun && lastResult),
+    build: ({ opened }) => ({
+      payload: { schema_version: "kakudo.cloud-sizing.v1", source: "cloud-architecture",
+        profile_name: lastRun.profile.name || null,
+        input: { options: lastRun.options, factors: lastRun.factors }, result: structuredClone(lastResult) },
+      inputs: opened?.kind === "workload_profile" && lastRun.fromRecord ? [opened.id] : [],
+    }),
+  }],
+});
 loadDefaults().catch(error => showInputError(`初期データを読み込めませんでした。${error.message}`));

@@ -9,7 +9,7 @@ const mountainMap = (() => {
     forest: ["M560 278Q586 223 657 224Q714 232 750 272Q770 309 729 350Q684 390 606 368Q556 352 560 278Z", 655, 351],
     clearing: ["M594 101Q620 55 694 66Q739 65 766 106Q784 143 746 181Q705 208 640 192Q593 169 594 101Z", 697, 165],
   };
-  const percent = new Intl.NumberFormat("ja", { style: "percent", maximumFractionDigits: 1 });
+  const percent = globalThis.KakudoFormat.numberFormat({ style: "percent", maximumFractionDigits: 1 }, "ja");
   const fontFamily = 'system-ui, "Hiragino Sans", sans-serif';
 
   function stroke(ctx, points) {

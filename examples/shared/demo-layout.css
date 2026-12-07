@@ -235,3 +235,84 @@ main.demo-shell details > summary:hover { text-decoration: underline; text-under
   .demo-brand::before { border: 1px solid currentColor; }
   .demo-brand::after { border-color: currentColor; }
 }
+
+.project-records {
+  display: grid;
+  gap: 8px;
+  margin-block: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--rule);
+  border-radius: var(--demo-panel-radius);
+  background: var(--surface);
+  /* Long option text must not widen the panel: grid items otherwise grow to their content. */
+  grid-template-columns: minmax(0, 1fr);
+  min-inline-size: 0;
+}
+
+/* `.demo-button` sets a display, which would otherwise override the hidden attribute. */
+.project-records[hidden], .project-records [hidden] {
+  display: none;
+}
+
+.project-records > * {
+  min-inline-size: 0;
+}
+
+.project-records .demo-button {
+  flex: 0 0 auto;
+  max-inline-size: 100%;
+  white-space: normal;
+}
+
+.project-records-title {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.project-records-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 8px;
+}
+
+.project-records-field {
+  display: grid;
+  flex: 1 1 220px;
+  gap: 4px;
+  min-inline-size: 0;
+  color: var(--muted);
+  font-size: .875rem;
+}
+
+.project-records-select, .project-records-label {
+  box-sizing: border-box;
+  min-inline-size: 0;
+  text-overflow: ellipsis;
+  min-block-size: var(--demo-control-height);
+  inline-size: 100%;
+  border: 1px solid var(--demo-control-border);
+  border-radius: var(--demo-control-radius);
+  background: var(--demo-control-bg);
+  color: var(--ink);
+  font: inherit;
+  padding-inline: 10px;
+}
+
+.project-records-merge {
+  justify-self: start;
+}
+
+.project-records-status {
+  margin: 0;
+  color: var(--muted);
+  font-size: .875rem;
+}
+
+.project-records-status:empty {
+  display: none;
+}
+
+.project-records-error {
+  color: #a3261b;
+}

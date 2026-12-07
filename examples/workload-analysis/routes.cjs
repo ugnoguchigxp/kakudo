@@ -162,7 +162,7 @@ Keep each field under 150 characters. Never infer absolute time, throughput, ser
 }
 
 function createWorkloadRoutes({ origin, readJson, run = runLuna, pickDirectory = nativePicker, pickZip = nativeZipPicker, fetchGitHub, trashZip,
-  python = demoPython(process.env.KAKUDO_WORKLOAD_PYTHON), reviewTimeout = 20000, scanTimeout = 597000 }) {
+  python = demoPython(process.env.KAKUDO_WORKLOAD_PYTHON), reviewTimeout = 20000, scanTimeout = 597000, resolveProject = async () => null }) {
   const selections = new Map();
   let retainedZipBytes = 0;
   const json = (value, status = 200) => Response.json(value, { status, headers: { "Cache-Control": "no-store" } });
@@ -198,7 +198,11 @@ function createWorkloadRoutes({ origin, readJson, run = runLuna, pickDirectory =
     signal.throwIfAborted();
     const root = zip.snapshot ? roots.at(-1).root : default_root;
     const token = register({ zip: { ...zip, sha256, identity }, roots, root });
-    return json({ token, name: zip.name ?? name, roots, default_root: root, snapshot: zip.snapshot });
+    const display = zip.name ?? name;
+    const repository = zip.snapshot?.kind === "github" ? zip.snapshot.repository?.replace(/^https:\/\/github\.com\//, "") : null;
+    const project_record = await resolveProject(repository ? { kind: "github", repository, name: display } :
+      { kind: "zip", sha256, name: display }, signal);
+    return json({ token, name: display, roots, default_root: root, snapshot: zip.snapshot, project_record });
   }
 
   return async function workload(request, path) {
@@ -229,7 +233,10 @@ function createWorkloadRoutes({ origin, readJson, run = runLuna, pickDirectory =
         for await (const line of workerEvents(python, "inspect", selected, signal)) {
           const project = JSON.parse(line);
           const { name, sources, default_source, server_entry } = project;
-          return json({ token: register({ project }), name, sources, default_source, server_entry });
+          const token = register({ project });
+          const project_record = await resolveProject({ kind: "directory", path: project.path, identity: project.identity, name },
+            request.signal);
+          return json({ token, name, sources, default_source, server_entry, project_record });
         }
       } catch {
         // The operating system picker can fail without a graphical login session.

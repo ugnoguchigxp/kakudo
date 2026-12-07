@@ -34,15 +34,7 @@ h3, figcaption { font-weight: 700; font-size: .98rem; }
 .preset-buttons button { min-height: 36px; font-size: .81rem; }
 .preset-buttons button[aria-pressed="true"] { color: var(--plant); background: var(--demo-highlight); border-color: #71a898; }
 .workspace { display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 320px); gap: 16px; align-items: start; }
-.card {
-  min-width: 0;
-  margin-bottom: 16px;
-  padding: 16px;
-  background: var(--surface);
-  border: 1px solid var(--rule);
-  border-radius: var(--demo-panel-radius);
-  box-shadow: var(--panel-shadow);
-}
+.card { min-width: 0; margin-bottom: 16px; padding: 16px; background: var(--surface); border-radius: var(--demo-panel-radius); box-shadow: var(--panel-shadow); }
 .card-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 9px 16px; flex-wrap: wrap; margin-bottom: 12px; }
 .card-head > div { min-width: 0; }
 .card-head .hint { margin-top: 4px; }

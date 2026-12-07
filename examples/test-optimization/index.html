@@ -9,6 +9,7 @@
   <script defer src="../shared/demo-navigation.js"></script>
   <script defer src="../shared/calculation-help.js"></script>
   <script defer src="../shared/local-connection.js"></script>
+  <script defer src="../shared/project-records.js"></script>
   <script defer src="app.js"></script>
 </head>
 <body>
@@ -65,6 +66,7 @@
           <label>Git 比較基準<input id="baseline" type="text" value="HEAD" maxlength="120" spellcheck="false" aria-describedby="baseline-hint"></label>
           <p id="baseline-hint" class="hint"><code>HEAD</code> で未コミットの変更、<code>HEAD~1</code> で直近のコミットも確認できます。</p>
           <div class="line" id="branch-baseline" hidden><button id="use-fork-point" class="demo-button" type="button"></button></div>
+          <div class="line" id="previous-baseline" hidden><button id="use-previous-baseline" class="demo-button" type="button"></button></div>
           <details>
             <summary>計測レポートと選定条件</summary>
             <p class="muted">選択したフォルダからの相対パスを入力します。</p>
@@ -107,6 +109,7 @@
 
       <div class="panel results">
         <div class="line result-heading"><h2>選定結果</h2><span id="result-scope" class="muted"></span></div>
+        <section id="project-records" aria-label="プロジェクトの記録" hidden></section>
         <p id="plan-empty" class="muted">フォルダと比較基準を選び、計画を作成してください。</p>
         <div id="plan-result" hidden>
           <div id="plan-notices" class="notices"></div>

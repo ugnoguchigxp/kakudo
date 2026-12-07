@@ -1,19 +1,9 @@
 "use strict";
 
 const E = globalThis.ToleranceEngine;
-const $ = (id) => document.getElementById(id);
-const format = (value, digits = 3) => Number.isFinite(value) ? value.toFixed(digits) : "—";
-const percent = (value, digits = 2) => Number.isFinite(value) ? `${(100 * value).toFixed(digits)}%` : "—";
+const { byId: $, fixed: format, percentFixed: percent, numberField, showError } = globalThis.KakudoFormat;
 const gapLo = 0;
 const gapHi = 0.30;
-
-function numberField(id, label, { nonnegative = false, integer = false } = {}) {
-  const value = $(id).valueAsNumber;
-  if (!Number.isFinite(value) || (integer && !Number.isSafeInteger(value)) || (nonnegative && value < 0)) {
-    throw new RangeError(`${label}には${nonnegative ? "0以上の" : ""}${integer ? "整数" : "数値"}を入力してください。`);
-  }
-  return value;
-}
 
 function partsA() {
   const tol = numberField("tolPart", "部品公差", { nonnegative: true });
@@ -28,15 +18,8 @@ function partsA() {
   ];
 }
 
-function card(title, body) {
-  return `<article class="card"><h3>${title}</h3><p>${body}</p></article>`;
-}
-
-function showError(id, error) {
-  const message = $(id);
-  message.textContent = error ? `${error.message} 前回の計算結果を表示しています。` : "";
-  message.hidden = !error;
-}
+const card = globalThis.KakudoTable.card;
+const tableHtml = globalThis.KakudoTable.tableHtml;
 
 function drawHistogram(gaps) {
   const canvas = $("hist");
@@ -74,10 +57,9 @@ function renderCost(result) {
     ? `最適倍率 ${best.scale}（適合率 ${percent(best.yield)}、原価 ${format(best.cost, 0)}）`
     : "目標を満たす倍率なし";
   $("opt").innerHTML = `<p>${assumption} ${comparison}</p>
-    <table><tr><th>倍率</th><th>σ_gap</th><th>適合率</th><th>原価</th></tr>${rows
+    ${tableHtml(["倍率", "σ_gap", "適合率", "原価"], rows
       .filter((_, i) => i % 4 === 0)
-      .map((row) => `<tr><td>${row.scale}</td><td>${format(row.sigmaGap, 4)}</td><td>${percent(row.yield)}</td><td>${format(row.cost, 0)}</td></tr>`)
-      .join("")}</table>`;
+      .map((row) => [row.scale, format(row.sigmaGap, 4), percent(row.yield), format(row.cost, 0)]))}`;
 }
 
 function runA() {
@@ -113,9 +95,8 @@ function runA() {
         `全部品が規格内 ${percent(simulation.partYield)}、組立した組 ${percent(simulation.assemblyRate)}、規格外部品を含む組 ${percent(simulation.scrapRate)}。`),
     ].join("");
     drawHistogram(simulation.gaps);
-    $("sens").innerHTML = `<table><tr><th>部品</th><th>分散寄与</th><th>σ+20%時 適合率</th></tr>${sensitivity
-      .map((entry) => `<tr><td>${entry.name}</td><td>${percent(entry.varianceShare, 1)}</td><td>${percent(entry.yieldIfSigmaPlus20)}</td></tr>`)
-      .join("")}</table>`;
+    $("sens").innerHTML = tableHtml(["部品", "分散寄与", "σ+20%時 適合率"], sensitivity
+      .map((entry) => [entry.name, percent(entry.varianceShare, 1), percent(entry.yieldIfSigmaPlus20)]));
     renderCost(optimization);
     showError("errorA", null);
   } catch (error) {
@@ -143,9 +124,8 @@ function runB() {
         `${fitSummary(selective)} 部品規格外 ${selective.rejectedParts} 個、相手のない規格内部品 ${selective.unpairedParts} 個。`),
     ].join("");
     $("mes").innerHTML = selective.count
-      ? `<table><tr><th>#</th><th>シャフト</th><th>穴</th><th>設備</th><th>ロット</th><th>隙間 mm</th><th>判定</th></tr>${selective.pairs.slice(0, 20)
-        .map((pair) => `<tr><td>${pair.no}</td><td>${pair.shaftId} (${format(pair.shaftDim)})</td><td>${pair.holeId} (${format(pair.holeDim)})</td><td>${pair.machine}</td><td>${pair.lot}</td><td>${format(pair.clearance)}</td><td>適合</td></tr>`)
-        .join("")}</table>`
+      ? tableHtml(["#", "シャフト", "穴", "設備", "ロット", "隙間 mm", "判定"], selective.pairs.slice(0, 20)
+        .map((pair) => [pair.no, `${pair.shaftId} (${format(pair.shaftDim)})`, `${pair.holeId} (${format(pair.holeDim)})`, pair.machine, pair.lot, format(pair.clearance), "適合"]))
       : "<p>適合する組はありません。</p>";
     showError("errorB", null);
   } catch (error) {

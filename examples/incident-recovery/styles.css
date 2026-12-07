@@ -53,7 +53,7 @@ input::file-selector-button {
   margin-right: 8px; padding: 5px 8px; background: var(--demo-highlight); border: 0; border-radius: 4px;
   color: var(--ink); font-weight: 650; cursor: pointer;
 }
-.primary { background: var(--demo-accent); border-color: var(--demo-accent); color: white; }
+.primary { background: var(--demo-accent); border-color: var(--demo-accent); }
 .primary:hover { background: #114859; }
 .subtle, #report-status, #case-description { color: var(--muted); font-size: .85rem; line-height: 1.55; }
 #error { padding: 8px 10px; background: var(--down-bg); color: var(--down); border-radius: 5px; }

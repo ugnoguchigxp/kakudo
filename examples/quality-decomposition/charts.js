@@ -6,10 +6,8 @@
     orange: "#ab562d", navy: "#1e5369", violet: "#725b8b", muted: "#849c9c",
   };
   const plotters = new WeakMap();
-  const observer = new ResizeObserver((entries) => {
-    for (const { target } of entries) draw(target);
-  });
-  const percent = (x, digits = 1) => `${(100 * x).toFixed(digits)}%`;
+  const observer = globalThis.KakudoChart.observeResize((target) => draw(target));
+  const percent = (x, digits = 1) => globalThis.KakudoFormat.percentFixed(x, digits);
   const pointLabel = (x) => `${x >= 0 ? "+" : "−"}${Math.abs(x * 100).toFixed(2)} pp`;
 
   function draw(canvas) {
@@ -62,16 +60,7 @@
     context.fill();
   }
 
-  function domain(min, max) {
-    if (max === min) max += 0.001;
-    const ideal = (max - min) / 3.5;
-    const magnitude = 10 ** Math.floor(Math.log10(ideal));
-    const step = [1, 2, 2.5, 5, 10].find((candidate) => candidate >= ideal / magnitude) * magnitude;
-    const lower = Math.floor(min / step + 1e-8) * step;
-    const upper = Math.ceil(max / step - 1e-8) * step;
-    const ticks = Array.from({ length: Math.round((upper - lower) / step) + 1 }, (_, i) => lower + step * i);
-    return { lower, upper, ticks, decimals: step < .001 ? 3 : step < .005 ? 2 : 1 };
-  }
+  const domain = (min, max) => globalThis.KakudoChart.niceDomain(min, max);
 
   function plotArea(context, width, height, min, max, { legendHeight = 0, units = null } = {}) {
     const scale = domain(min, max);

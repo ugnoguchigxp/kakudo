@@ -35,6 +35,8 @@ uv run dev
 | --- | --- | --- |
 | [ソフトウェア工数見積](examples/effort-estimation/index.html) | 架空の8案件で、AI活用の個人差、人員配置、レビューや外部依存が工数と納期に与える影響を比較 | [数理モデルと検証](examples/effort-estimation/README.md) · [仮定台帳](examples/effort-estimation/ledger.yaml) |
 | [異種システムIF連携設計](examples/semantic-integration/index.html) | 架空の受注ERPと倉庫WMS間で、Ruri意味検索・型付きDSL・CP-SAT・Z3形式検証・仮想実行・仕様変更影響分析の結果を確認 | [詳細解説と実行手順](examples/semantic-integration/README.md) · [仮定台帳](examples/semantic-integration/ledger.yaml) |
+| [ERP・MESの取引照合](examples/transaction-reconciliation/index.html) | 生産実績を明細単位で照合し、分割・集約、反映待ち、二重計上の根拠と修正案を確認 | [サンプルとCLIの実行手順](examples/transaction-reconciliation/README.md) |
+| [調査計画](examples/information-value-optimization/index.html) | 今決める場合と、ヒアリングやPoCを行ってから決める場合の期待費用を比べる | [比較レポートの取込と調査結果の記録](examples/information-value-optimization/README.md) |
 | [プロジェクトの負荷推定](examples/workload-analysis/index.html) | ローカルのPython・JavaScript・TypeScript・SQLを走査し、利用者数とデータ量から需要分布を推定してWorkload Profileを保存 | [起動・計算・検証手順](examples/workload-analysis/README.md) |
 | [性能の事前推定・SLO評価](examples/performance-slo/index.html) | Workload Profile と待ち行列モデルから、p95 応答時間と目標を満たせる負荷の上限を推定 | [操作と計算式](examples/performance-slo/README.md) · [仮定台帳](examples/performance-slo/ledger.yaml) |
 | [データ配置・処理分担最適化](examples/data-architecture/index.html) | テーブルとクエリの明細をもとに、データの配置先、同期方法、負荷や費用を比較 | [操作と計算の前提](examples/data-architecture/README.md) · [仮定台帳](examples/data-architecture/ledger.yaml) |
@@ -48,6 +50,7 @@ uv run dev
 | デモ | 試せること | 手順・資料 |
 | --- | --- | --- |
 | [生産ラインシミュレーター](examples/production-line/index.html) | 切断から検査までの5工程を再生し、全力生産・かんばん・DBR・投入ルール探索を共通の勤務条件で比較 | [工程パラメータと計算の前提](examples/production-line/README.md) |
+| [倉庫ピッキング・補充シミュレーター](examples/warehouse-picking/index.html) | 可動棚の搬送を再生し、ピック・補充の順番と補充先を変える4方式を同じ注文・入荷で比較 | [試算条件と検証結果](examples/warehouse-picking/README.md) |
 | [製造品質のKPI分析](examples/quality-decomposition/index.html) | 架空の 24 か月の実績から、不良率の変化を区分ごとの率と生産構成の寄与に分ける | [操作と計算式](examples/quality-decomposition/README.md) · [仮定台帳](examples/quality-decomposition/ledger.yaml) |
 | [公差解析と選択組立](examples/tolerance-analysis/index.html) | 寸法のばらつきと選択組立の適合率を試算し、目標適合率を満たす公差と原価を比較 | [モデルと検証](examples/tolerance-analysis/README.md) · [仮定台帳](examples/tolerance-analysis/ledger.yaml) |
 | [少ない検査で不良品を見つける](examples/group-testing/index.html) | 架空の工場で、個別検査や混合検査の回数、時間、費用、見逃しリスクを比較 | [操作と計算式](examples/group-testing/README.md) · [仮定台帳](examples/group-testing/ledger.yaml) |
@@ -104,6 +107,8 @@ uv run --locked kakudo design examples/order-shipping/comparison.json --compare
 ほかの見積もりを標準値に固定すると、注文担当側の変換工数 `E-007` が **7 時間**で両案の合計が 8 時間になります。7 時間未満では注文担当側 `M-004`、7 時間超では出荷窓口側 `M-005` が採用順位 1 位です。マスタ住所を使う `M-006` は部分案で、費用順だけを表示します。
 
 レポートには、比較した案の件数、費用順位と採用順位それぞれの対象件数、見積もりを一項目ずつ動かしたときの境目が出ます。この例の費用順位は 3 案、採用順位はそのうち採用可能な 2 案の間で付けます。`--format json` で内訳、根拠 ID、固定した候補の検証結果も確認できます。`E-007` を実測 8 時間の事実で置き換えた合成検証では、出荷窓口側が 8 時間、注文担当側が 9 時間になり、`kakudo ledger reassess` に判断 `D-004` が出ます。
+
+比較レポートの JSON は[調査計画](examples/information-value-optimization/index.html)で読み込めます。確認手段の費用、日数、結果の確率を設定すると、今決める場合と比べてどの確認に価値があるかを試算できます。 [取込と台帳反映の手順](examples/information-value-optimization/README.md)
 
 ### 合成例で設計とレビューの時間を測る
 
@@ -401,7 +406,7 @@ uv sync --locked --extra mcp
 
 Eumenes の起動環境で `EUMENES_KAKUDO_CONFIG` にこの JSON の絶対パスを指定します。テスト計画で指定できる対象は `projects` に登録した作業ツリーです。登録先が1件なら会話で名前を省略できます。Kakudo CLI から直接接続する場合は `.venv/bin/kakudo mcp --config /path/to/config.json` を MCP クライアントの stdio コマンドに指定します。
 
-入力は64 KiB、ツール結果は互換用 JSON のコピーを含めて8 MiBまでです。Kakudo の作業ツリーを使った検証では、380ファイルのテスト計画が約0.90 MB、応答は初回約1.36秒、キャッシュ利用時は約0.33秒でした。固定試験では、互換用のコピーを含めると上限を超える応答が `result_too_large` になることを確認しています。[実装計画と入出力の詳細](eumenes-mcp-implementation-plan.md)
+入力は64 KiB、ツール結果は互換用 JSON のコピーを含めて8 MiBまでです。Kakudo の作業ツリーを使った検証では、380ファイルのテスト計画が約0.90 MB、応答は初回約1.36秒、キャッシュ利用時は約0.33秒でした。固定試験では、互換用のコピーを含めると上限を超える応答が `result_too_large` になることを確認しています。[実装計画と入出力の詳細](spec/eumenes-mcp-implementation-plan.md)
 
 ## 開発環境
 

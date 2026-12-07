@@ -29,6 +29,7 @@ function showInputError(message) {
   mc = null;
   $("profileSummary").textContent = `入力エラー　${message}`;
   $("splitControls").hidden = true;
+  records.sync();
   for (const id of ["summaryCards", "summaryNote", "classTables", "diagram", "archTable", "purposeRank", "loadArch",
     "loadCompare", "mcResult", "martChart", "martTable", "selectionMap", "splitOut", "evidence"]) {
     $(id).replaceChildren();
@@ -242,6 +243,7 @@ function run() {
   renderLoads();
   renderMarts();
   $("splitControls").hidden = !recommended;
+  records.sync();
   $("splitOut").replaceChildren();
   if (recommended) {
     const workloads = E.splitWorkloads(profile, recommended, mc);
@@ -310,4 +312,12 @@ $("exportWorkload").addEventListener("click", () => {
   link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 1000);
 });
+const records = ProjectRecords.mount($("project-records"), {
+  producer: "data-architecture",
+  save: [{
+    kind: "workload_profile", label: "分離後の Profile を記録", ready: () => Boolean(recommended && profile),
+    build: () => ({ payload: E.exportWorkloadProfile(profile, recommended, $("splitComponent").value) }),
+  }],
+});
+$("splitComponent").addEventListener("change", records.sync);
 loadProfile(JSON.parse(JSON.stringify(SC.scenarios[0].profile)));

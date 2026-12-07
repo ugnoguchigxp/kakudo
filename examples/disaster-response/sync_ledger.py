@@ -1,26 +1,22 @@
 """Generate offline demo assumptions from the Kakudo ledger."""
 
-import argparse
 import json
 from pathlib import Path
 
-from kakudo.ledger import Estimate, estimate_limits, load_ledger, replacement_index
+from kakudo.ledger import Estimate, load_ledger
 
 DEMO = Path(__file__).resolve().parent
+
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "shared"))
+from ledger_sync import build_estimates, run_cli  # noqa: E402
 
 
 def render_settings(path: Path = DEMO / "ledger.yaml") -> str:
     entries = load_ledger(path).entries
-    successors = replacement_index(entries)
-    estimates, rules = {}, []
-    for entry in entries:
-        if isinstance(entry, Estimate):
-            revision, values = estimate_limits(entry, successors)
-            if any(value != value.to_integral_value() for value in values):
-                raise ValueError(f"{entry.id} には有効な整数の推定または実測値が必要です。")
-            low, typical, high = map(int, values)
-            basis = entry.basis if revision.id == entry.id else f"台帳の {revision.id} を反映。{revision.statement}"
-            estimates[entry.id] = dict(basis=basis, unit=entry.unit, low=low, typical=typical, high=high)
+    estimates = build_estimates(entries, fields=("basis", "unit", "low", "typical", "high"),
+                                numeric="int", adjust_basis=True, integer_required=True)
+    rules = []
     for entry in entries:
         if not isinstance(entry, Estimate):
             rule = entry.model_dump(mode="json", exclude_defaults=True, exclude_none=True)
@@ -36,20 +32,8 @@ def render_settings(path: Path = DEMO / "ledger.yaml") -> str:
             'if (typeof module === "object" && module.exports) module.exports = disasterLedgerData;\n'
             'else globalThis.disasterLedgerData = disasterLedgerData;\n')
 
-
 def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--ledger", type=Path, default=DEMO / "ledger.yaml")
-    parser.add_argument("--output", type=Path, default=DEMO / "ledger-data.js")
-    parser.add_argument("--check", action="store_true", help="Check that the generated file matches the ledger")
-    args = parser.parse_args()
-    output = args.output
-    content = render_settings(args.ledger)
-    if args.check:
-        if output.read_text(encoding="utf-8") != content:
-            parser.error("ledger-data.js を sync_ledger.py で更新してください。")
-    else:
-        output.write_text(content, encoding="utf-8")
+    run_cli(render_settings, DEMO, description=__doc__)
 
 
 if __name__ == "__main__":

@@ -1,11 +1,11 @@
 (function () {
   "use strict";
 
-  const $ = id => document.getElementById(id);
+  const $ = globalThis.KakudoFormat.byId;
   const { number, percent, yen } = EffortReport;
   const { projects, presets, teamModes } = EffortScenarios;
   const { settingsFor } = KakudoEffortEngine;
-  const numerics = new Intl.NumberFormat("ja-JP");
+  const numerics = globalThis.KakudoFormat.numberFormat();
   const phaseNames = { prepare: "準備・指示", work: "人の作業", agent: "エージェント実行", review: "レビュー",
     rework: "再作業", extraTest: "追加テスト", integration: "統合", external: "外部環境接続", vendor: "外部回答待ち" };
   const riskNames = { scope: "要求範囲", technology: "共通技術・複雑さ", external: "外部回答", testing: "検証環境", tools: "AIツール制約", ability: "高度人材の不足" };
@@ -29,12 +29,8 @@
     // Some browsers disable localStorage for file:// documents.
   }
 
-  function element(tag, className, content) {
-    const node = document.createElement(tag);
-    if (className) node.className = className;
-    if (content !== undefined) node.textContent = content;
-    return node;
-  }
+  const element = (tag, className, content) =>
+    globalThis.KakudoDom.el(tag, { text: content, className });
 
   function set(id, content) {
     $(id).textContent = content;
@@ -54,25 +50,10 @@
     }
     const wrap = element("div", "table-wrap");
     wrap.tabIndex = 0;
-    const t = element("table");
-    const header = t.createTHead().insertRow();
-    headers.forEach((label, i) => {
-      const cell = element("th", numeric.includes(i) ? "numeric" : "", label);
-      cell.scope = "col";
-      header.append(cell);
-    });
-    const body = t.createTBody();
-    for (const [j, values] of rows.entries()) {
-      const tr = body.insertRow();
-      if (highlight(j)) tr.classList.add("chosen");
-      values.forEach((value, i) => {
-        const cell = tr.insertCell();
-        if (numeric.includes(i)) cell.classList.add("numeric");
-        if (value instanceof Node) cell.append(value);
-        else cell.textContent = value ?? "—";
-      });
-    }
-    wrap.append(t);
+    wrap.append(globalThis.KakudoTable.createTable(headers, rows, {
+      numericColumns: numeric,
+      highlight: (index) => highlight(index),
+    }));
     root.replaceChildren(wrap);
   }
 

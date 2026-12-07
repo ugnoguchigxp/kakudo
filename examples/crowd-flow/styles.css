@@ -106,12 +106,7 @@ a { color: var(--accent); text-underline-offset: 0.2em; }
   align-items: start;
 }
 
-.panel {
-  min-width: 0;
-  border: 1px solid var(--rule);
-  border-radius: var(--demo-panel-radius);
-  background: var(--panel);
-}
+.panel { min-width: 0; background: var(--panel); }
 .panel-head {
   display: flex;
   justify-content: space-between;

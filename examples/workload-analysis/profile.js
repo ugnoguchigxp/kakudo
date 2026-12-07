@@ -10,6 +10,7 @@
   const strings = value => listOf(value, text);
   const pairs = value => value == null || listOf(value, row => Array.isArray(row) && row.length === 2);
   const serviceName = value => text(value) ? value.trim().slice(0, 160) : "";
+  const REVISION = /^(?:git:(?:[0-9a-f]{40}|[0-9a-f]{64})|zip:[0-9a-f]{64})$/;
 
   function fromScan({ project, api_count, sql_sites, processes, manifest_evidence, unanalysed, coverage, scan }, deploymentService) {
     const service = serviceName(deploymentService);
@@ -36,6 +37,7 @@
       object(value.inputs) && cost(value.time) && cost(value.space) && strings(value.notes) &&
       listOf(value.routes, route => object(route) && text(route.method) && Number.isSafeInteger(route.line)) && listOf(value.events, event);
     if (!object(project) || !text(project.name) || !text(project.source) ||
+        (project.source_revision != null && !(text(project.source_revision) && REVISION.test(project.source_revision))) ||
         (project.source_directories != null && !strings(project.source_directories)) || !listOf(project.runtime, object) ||
         !Number.isSafeInteger(api_count) || !Number.isSafeInteger(sql_sites) ||
         !listOf(processes, process) || new Set(processes.map(({ id }) => id)).size !== processes.length ||

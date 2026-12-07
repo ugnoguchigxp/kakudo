@@ -1,4 +1,4 @@
-(function (model, scheduling) {
+(function (model, scheduling, informationValue) {
   "use strict";
 
   const { sum, mean, clamp, requireValue, bounded, integer, stats } = model;
@@ -118,38 +118,32 @@
         + (!sample.inBudget ? budgetLoss * (1 - protectedBudget) : 0);
       return [lost, reserved];
     });
-    const lossWithout = mean(losses.map(row => row[0]));
-    const lossWith = mean(losses.map(row => row[1]));
-    const currentLoss = Math.min(lossWithout, lossWith);
-    const perfectLoss = mean(losses.map(row => Math.min(...row)));
+    const problem = informationValue.prepare(losses);
+    const [lossWithout, lossWith] = problem.expectedCosts;
     const effortMean = mean(samples.map(sample => sample.effort));
     const rows = studies.map(study => {
-      const positive = [0, 0];
-      const negative = [0, 0];
-      let mass = 0;
+      const likelihoods = samples.map(sample => {
+        const positive = sample.signals[study.signal] ? study.sensitivity : 1 - study.specificity;
+        return [positive, 1 - positive];
+      });
+      const { branches: [positive, negative], evsi } = informationValue.evaluate(problem, likelihoods);
+      const mass = positive.mass;
       let positiveEffort = 0;
       let negativeEffort = 0;
       samples.forEach((sample, i) => {
-        const p = sample.signals[study.signal] ? study.sensitivity : 1 - study.specificity;
-        mass += p;
+        const [p, q] = likelihoods[i];
         positiveEffort += p * sample.effort;
-        negativeEffort += (1 - p) * sample.effort;
-        for (let j = 0; j < 2; j++) {
-          positive[j] += p * losses[i][j];
-          negative[j] += (1 - p) * losses[i][j];
-        }
+        negativeEffort += q * sample.effort;
       });
       const n = samples.length;
-      const afterStudy = (Math.min(...positive) + Math.min(...negative)) / n;
-      const evsi = Math.max(0, currentLoss - afterStudy);
       const explainedVariance = ((mass ? mass * (positiveEffort / mass - effortMean) ** 2 : 0)
         + (n > mass ? (n - mass) * (negativeEffort / (n - mass) - effortMean) ** 2 : 0)) / n;
       return { ...study, positiveProbability: mass / n, evsi, net: evsi - study.cost, explainedVariance,
-        positiveAction: positive[0] <= positive[1] ? "none" : "reserve",
-        negativeAction: negative[0] <= negative[1] ? "none" : "reserve" };
+        positiveAction: positive.action === 0 ? "none" : "reserve",
+        negativeAction: negative.action === 0 ? "none" : "reserve" };
     });
-    return { decision, action: lossWithout <= lossWith ? "none" : "reserve", currentLoss,
-      lossWithout, lossWith, evpi: Math.max(0, currentLoss - perfectLoss), studies: rows.sort((a, b) => b.net - a.net) };
+    return { decision, action: problem.action === 0 ? "none" : "reserve", currentLoss: problem.currentCost,
+      lossWithout, lossWith, evpi: problem.evpi, studies: rows.sort((a, b) => b.net - a.net) };
   }
 
   function investment(savings, options) {
@@ -173,4 +167,5 @@
 })(
   typeof module === "object" && module.exports ? require("./effort-model.js") : globalThis.KakudoEffortModel,
   typeof module === "object" && module.exports ? require("./effort-schedule.js") : globalThis.KakudoEffortSchedule,
+  typeof module === "object" && module.exports ? require("./information-value.js") : globalThis.KakudoInformationValue,
 );

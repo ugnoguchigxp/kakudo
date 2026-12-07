@@ -1,22 +1,18 @@
 (() => {
   "use strict";
 
-  const byId = (id) => document.getElementById(id);
+  const byId = globalThis.KakudoFormat.byId;
   const { fields, inputKey, stringValues, evidenceCounts, setBasePlan, adoptObservation, adoptFindings,
     applyComparison, saveDraft, resetMethod } = fermiEstimateState;
-  const summaryNumber = new Intl.NumberFormat("ja-JP", { maximumSignificantDigits: 2 });
-  const detailNumber = new Intl.NumberFormat("ja-JP", { maximumSignificantDigits: 8 });
-  const countNumber = new Intl.NumberFormat("ja-JP");
+  const summaryNumber = globalThis.KakudoFormat.numberFormat({ maximumSignificantDigits: 2 });
+  const detailNumber = globalThis.KakudoFormat.numberFormat({ maximumSignificantDigits: 8 });
+  const countNumber = globalThis.KakudoFormat.numberFormat();
   let run;
   let selected = 0;
   let pending;
 
-  function node(tag, text, className) {
-    const element = document.createElement(tag);
-    if (text != null) element.textContent = text;
-    if (className) element.className = className;
-    return element;
-  }
+  const node = (tag, text, className) =>
+    globalThis.KakudoDom.el(tag, { text, className });
 
   function message(id, value) {
     const element = byId(id);

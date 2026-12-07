@@ -1,6 +1,7 @@
 "use strict";
 
 const fermiLearning = (() => {
+  const { mean } = require("../shared/probability.js");
   const minGroups = 12;
   const maxRows = 1000;
   const maxFeatures = 8;
@@ -68,10 +69,6 @@ const fermiLearning = (() => {
     const groups = [...new Set(rows.map(({ group }) => group))].sort();
     if (groups.length < minGroups) throw new Error(`推定対象を除いて${minGroups}以上の比較グループが必要です。現在は${groups.length}グループです。`);
     return { source, targetGroup, target, features, rows, groups, excluded: data.rows.length - rows.length };
-  }
-
-  function mean(values) {
-    return values.reduce((sum, value) => sum + value, 0) / values.length;
   }
 
   function randomFrom(seed) {

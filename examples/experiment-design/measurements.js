@@ -3,7 +3,7 @@
 (() => {
   const local = typeof module === "object" && module.exports;
   const config = local ? require("./config.js") : globalThis.expConfig;
-  const { csvRows } = local ? require("../shared/csv.js") : globalThis.KakudoCsv;
+  const { csvRows, toCsv } = local ? require("../shared/csv.js") : globalThis.KakudoCsv;
   const qualityFields = [
     ["dimError", "寸法誤差 mm"], ["surface", "表面品質", 100],
     ["warp", "反り mm"], ["strength", "強度 MPa"],
@@ -120,17 +120,11 @@
   }
 
   function toCSV(history, factors) {
-    function row(cells) {
-      return cells.map((value) => {
-        const text = String(value ?? "");
-        return /[",\r\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
-      }).join(",");
-    }
     const header = ["run", ...factors.map(({ id }) => id), "success", ...qualityKeys, "materialG", "timeMin", "score", "feasible", ...metadataKeys, "costYen", "powerWh"];
-    return [row(header), ...history.map(({ run, values, obs, score, feasible }) => row([
+    return toCsv([header, ...history.map(({ run, values, obs, score, feasible }) => [
       run, ...values, obs.success, ...qualityKeys.map((key) => obs[key]), obs.materialG, obs.timeMin, score, feasible,
       ...metadataKeys.map((key) => obs[key]), obs.costYen, obs.powerWh,
-    ]))].join("\n") + "\n";
+    ])]);
   }
 
   const api = { normalize, importRecords, evaluate, toJSON, toCSV };

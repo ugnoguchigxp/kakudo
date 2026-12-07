@@ -18,6 +18,8 @@
   const percent = new Intl.NumberFormat("ja", { style: "percent", maximumFractionDigits: 1 });
   const number = new Intl.NumberFormat("ja", { maximumSignificantDigits: 6 });
   let project, scan, profile, review, pending, reviewRequest, worker, ordered, shown;
+  // The project records panel and the saved scan the current estimate derives from.
+  let records, savedScan = null;
   const rangeInputs = new Map();
   const weightInputs = new Map();
   const settingInputs = new Map();
@@ -60,6 +62,8 @@
     return response;
   }
 
+  const busyNow = () => Boolean(pending || worker || project?.finishing);
+
   function busy(mode) {
     const working = Boolean(mode || worker || project?.finishing);
     const scopeDisabled = working || !project || project.finished;
@@ -74,6 +78,7 @@
       input.disabled = scopeDisabled || $("scope").value === "." || input.value === $("scope").value;
     }
     $("scan").disabled = scopeDisabled;
+    records?.sync();
     $("cancel").hidden = !pending;
     $("scan-progress").hidden = mode !== "scan";
   }
@@ -91,6 +96,7 @@
     $("estimate-details").hidden = true;
     $("estimate-empty").hidden = false;
     alert("export-status");
+    records?.sync();
   }
 
   function setPanelExpanded(button, expanded) {
@@ -154,6 +160,8 @@
         return;
       }
       project = await response.json();
+      records?.clearOpened();
+      records?.setResolved(project.project_record, { fromSource: true });
       showProject(project.name, project.snapshot?.commit_sha);
       alert("profile-status");
       alert("profile-error");
@@ -222,7 +230,9 @@
 
   function showScan(result) {
     scan = { ...result, scan: { ...result.scan, id: result.scan.id || crypto.randomUUID() } };
+    savedScan = null;
     renderScan();
+    records?.sync();
   }
 
   $("scan").addEventListener("click", async () => {
@@ -850,6 +860,8 @@
     try {
       const saved = WorkloadProfileFile.read(JSON.parse(await file.text()));
       restoreSavedProfile(saved);
+      records?.clearOpened();
+      records?.setResolved(null);
       alert("profile-status", `${file.name} を読み込みました。`);
     } catch (error) {
       alert("profile-status");
@@ -979,6 +991,7 @@
         return;
       }
       profile = output;
+      records?.sync();
       let message = "試算が完了しました。";
       if (project?.roots && !project.finished && output.estimate_status !== "analysis_only") message = await finishZip(project);
       else busy();
@@ -1196,8 +1209,10 @@
     }
   });
 
+  const withReview = data => ({ ...data, ai_review: review ?? null });
+
   function download(data, filename) {
-    const blob = new Blob([JSON.stringify({ ...data, ai_review: review ?? null }, null, 2) + "\n"], { type: "application/json" });
+    const blob = new Blob([JSON.stringify(withReview(data), null, 2) + "\n"], { type: "application/json" });
     const link = element("a");
     const url = URL.createObjectURL(blob);
     link.href = url;
@@ -1252,6 +1267,38 @@
     settingInputs.set(key, { input, basis });
   }
   applyPreset(Object.keys(ranges));
+  records = ProjectRecords.mount($("project-records"), {
+    producer: "workload-analysis",
+    merge: true,
+    open: {
+      kinds: ["workload_scan", "workload_profile"],
+      // Profiles saved by the data-architecture demo carry no scan, so this page cannot restore them.
+      accept: meta => meta.producer === "workload-analysis",
+      label: "記録から開く",
+      async onOpen(artifact) {
+        if (busyNow()) throw new Error("処理が完了してから開いてください。");
+        restoreSavedProfile(WorkloadProfileFile.read(artifact.payload));
+        records.setResolved(null);
+        // A profile keeps its scan as input, so a re-estimate saved later links to the same scan.
+        const scanId = artifact.kind === "workload_scan" ? artifact.id : artifact.inputs[0];
+        savedScan = scanId ? { id: scanId, project_id: artifact.project_id } : null;
+        alert("profile-error");
+        alert("profile-status", "プロジェクトの記録から読み込みました。");
+      },
+    },
+    save: [
+      {
+        kind: "workload_scan", label: "スキャンを記録", ready: () => Boolean(scan) && !busyNow(),
+        build: () => ({ payload: withReview(WorkloadProfileFile.fromScan(scan, $("deployment-service").value)) }),
+        onSaved: meta => { savedScan = { id: meta.id, project_id: meta.project_id }; },
+      },
+      {
+        kind: "workload_profile", label: "Profileを記録", ready: () => Boolean(profile) && !busyNow(),
+        build: ({ projectId }) => ({ payload: withReview(profile),
+          inputs: savedScan?.project_id === projectId ? [savedScan.id] : [] }),
+      },
+    ],
+  });
   demoConnection.readStatus("/api/workload/status").then((status) => {
     if (status?.supported) {
       $("connection").hidden = true;

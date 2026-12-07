@@ -6,15 +6,10 @@
   const { localStamp } = node ? require("./calendar.js") : globalThis.BatchTime;
   const { plannedDuration } = node ? require("./scheduler.js") : globalThis.BatchDispatch;
   const { fields, describe } = node ? require("./loads.js") : globalThis.BatchLoads;
-  const { quantile } = node ? require("../shared/probability.js") : globalThis.KakudoProbability;
+  const { quantile, median } = node ? require("../shared/probability.js") : globalThis.KakudoProbability;
   const workloadEvidence = node ? require("../shared/workload-profile-evidence.js") : globalThis.WorkloadProfileEvidence;
   const cloud = node ? require("../cloud-architecture/engine.js") : globalThis.CloudSizing;
   const iso = (time) => time == null ? null : new Date(time).toISOString();
-
-  function median(values) {
-    const usable = values.filter(Number.isFinite).sort((a, b) => a - b);
-    return usable.length ? quantile(usable, 0.5) : null;
-  }
 
   function importWorkload(input, profile) {
     expect(profile?.schema_version === workloadEvidence.VERSION, "Workload Profile v1の入力が必要です。");

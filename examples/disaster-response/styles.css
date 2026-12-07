@@ -20,7 +20,6 @@ a { color: var(--accent); text-underline-offset: .2em; }
 h2 { font-size: 1.14rem; line-height: 1.35; }
 h3 { font-size: .96rem; }
 .small { font-size: .82rem; }
-.muted { color: var(--muted); }
 
 main { padding-block-end: 40px; }
 
@@ -41,7 +40,7 @@ main { padding-block-end: 40px; }
 .scenario-counts .capacity-basis { color: var(--muted); font-size: .72rem; font-weight: 400; }
 .scope { color: #654b15; background: #fbf2dc; border-left: 3px solid #bc892f; padding: 7px 11px; margin-block: 8px 13px; font-size: .82rem; }
 
-.panel { padding: 14px 16px; min-width: 0; border: 1px solid var(--line); border-radius: var(--demo-panel-radius); background: var(--surface); }
+.panel { padding: 14px 16px; min-width: 0; border: 1px solid var(--line); background: var(--surface); }
 .section-head { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 4px 10px; margin-bottom: 9px; }
 .conditions { display: grid; grid-template-columns: auto 1fr; gap: 12px 20px; align-items: start; margin-bottom: 12px; }
 #conditions { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px 12px; align-items: end; }

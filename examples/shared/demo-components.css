@@ -1,0 +1,9 @@
+/* Shared component rules whose computed values are identical across demos.
+   Loaded between demo-layout.css and each demo's styles.css, so a demo can
+   still override these rules with its own stylesheet. */
+.muted { color: var(--muted); }
+.secondary:hover { background: var(--accent-pale); }
+.panel { border: 1px solid var(--rule); border-radius: var(--demo-panel-radius); }
+.card { border: 1px solid var(--rule); }
+.table-scroll { overflow-x: auto; }
+.primary { color: #fff; }

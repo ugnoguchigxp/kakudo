@@ -2,9 +2,7 @@
 // Canvas描画：推移・ヒートマップ・主効果。6次元を無理に3次元化せず2因子断面のみ表示する。
 (function () {
   function setupCanvas(cv) {
-    const ctx = cv.getContext("2d");
-    ctx.clearRect(0, 0, cv.width, cv.height);
-    return ctx;
+    return globalThis.KakudoChart.clearCanvas(cv);
   }
   function drawProgress(cv, history) {
     const ctx = setupCanvas(cv);

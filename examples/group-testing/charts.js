@@ -9,25 +9,10 @@
   const ochre = "#a65a24";
   const grey = "#86968f";
   const states = ["#cbd7d0", "#3889bd", "#69ad8f", "#e9a848", "#a57bc6", "#b93d4c", "#687d84"];
-  const format = new Intl.NumberFormat("ja-JP", { maximumFractionDigits: 1 });
-  const compact = new Intl.NumberFormat("ja-JP", { notation: "compact", maximumFractionDigits: 1 });
+  const format = globalThis.KakudoFormat.numberFormat({ maximumFractionDigits: 1 });
+  const compact = globalThis.KakudoFormat.numberFormat({ notation: "compact", maximumFractionDigits: 1 });
 
-  function surface(canvas) {
-    const width = canvas.clientWidth;
-    const height = canvas.clientHeight;
-    if (!width || !height) return null;
-    const ratio = Math.min(2, window.devicePixelRatio || 1);
-    if (canvas.width !== Math.round(width * ratio)) canvas.width = Math.round(width * ratio);
-    if (canvas.height !== Math.round(height * ratio)) canvas.height = Math.round(height * ratio);
-    const ctx = canvas.getContext("2d");
-    ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
-    ctx.clearRect(0, 0, width, height);
-    ctx.font = "11px system-ui, sans-serif";
-    ctx.textBaseline = "middle";
-    ctx.textAlign = "left";
-    ctx.lineWidth = 1;
-    return { ctx, width, height };
-  }
+  const surface = (canvas) => globalThis.KakudoChart.surface(canvas);
 
   function drawLayout(canvas, layout, replay, { line, focus, truth, product }) {
     const drawing = surface(canvas);

@@ -1,8 +1,8 @@
 (() => {
   "use strict";
 
-  const $ = (id) => document.getElementById(id);
-  const fmt = new Intl.NumberFormat("ja-JP", { maximumFractionDigits: 3 });
+  const $ = globalThis.KakudoFormat.byId;
+  const fmt = globalThis.KakudoFormat.numberFormat({ maximumFractionDigits: 3 });
   const kg = (grams) => `${fmt.format(grams / 1000)} kg`;
   const kn = (force) => `${fmt.format(Math.round(force * 100) / 100)} kN`;
   const m3 = (volume) => `${fmt.format(volume / 1e9)} m³`;
@@ -10,8 +10,8 @@
   const dimensions = ({ length, width, height }) => `${fmt.format(length)} × ${fmt.format(width)} × ${mm(height)}`;
   const yen = (price) => `${fmt.format(price)} 円`;
   const day = (value) => value < 0 ? `D-${-value}` : `D+${value}`;
-  const percent = (value) => `${Math.round(value * 100)}%`;
-  const readinessPercent = new Intl.NumberFormat("ja-JP", { style: "percent", maximumFractionDigits: 1 });
+  const percent = globalThis.KakudoFormat.percentRounded;
+  const readinessPercent = globalThis.KakudoFormat.numberFormat({ style: "percent", maximumFractionDigits: 1 });
   const sum = (items, read) => items.reduce((total, item, index) => total + read(item, index), 0);
   const tones = ["#c0e4df", "#c9def1", "#f4dcad", "#e4d7ee", "#d3e6b9", "#f3cfbd", "#d4dff0", "#f0c9d3", "#b8dedd", "#cbd6f0"];
   const tabNames = ["shipping", "collection", "inventory", "settings"];
@@ -28,12 +28,8 @@
   let selectedPackingItem = null;
   let partModel = null;
 
-  function node(tag, attributes = {}, ...children) {
-    const element = document.createElement(tag);
-    for (const [key, value] of Object.entries(attributes)) element.setAttribute(key, value);
-    element.append(...children.flat());
-    return element;
-  }
+  const node = (tag, attributes = {}, ...children) =>
+    globalThis.KakudoDom.el(tag, { attrs: attributes, children });
 
   function tab(name, focus = false) {
     for (const panel of tabNames) {

@@ -17,7 +17,7 @@ h1, h2, p, dl, figure { margin: 0; }
 h2 { font-size: 1.04rem; line-height: 1.45; }
 
 .workspace { display: grid; grid-template-columns: minmax(250px, 276px) minmax(0, 1fr); gap: 16px; align-items: start; margin-block-end: 40px; }
-.panel { background: #fff; border: 1px solid var(--rule); border-radius: var(--demo-panel-radius); }
+.panel { background: #fff; }
 
 .settings { display: grid; gap: 18px; padding: 18px 16px; }
 .settings h2 { font-size: 1.13rem; }

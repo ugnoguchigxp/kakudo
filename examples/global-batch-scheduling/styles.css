@@ -24,7 +24,7 @@ body { margin: 0; }
 .intro p { margin: 6px 0 0; color: var(--muted); line-height: 1.65; }
 h2 { font-size: clamp(1.06rem, 2vw, 1.32rem); margin: 0; }
 p { line-height: 1.65; }
-.panel { border: 1px solid var(--rule); background: var(--surface); border-radius: var(--demo-panel-radius); }
+.panel { background: var(--surface); }
 .parameters {
   display: grid; align-items: end; gap: 12px;
   grid-template-columns: minmax(200px, 2.2fr) minmax(118px, 1fr) minmax(75px, .7fr) minmax(86px, .8fr) auto;
@@ -44,7 +44,7 @@ label { display: grid; gap: 5px; color: var(--muted); font-size: .78rem; font-we
 .batch-shell select { width: 100%; }
 .batch-shell input[type="file"] { font-size: .78rem; }
 .batch-shell button { cursor: pointer; }
-.batch-shell .primary { border: 1px solid var(--demo-accent); background: var(--demo-accent); color: #fff; border-radius: 7px; min-height: 40px; padding: 8px 17px; font-size: .87rem; font-weight: 750; }
+.batch-shell .primary { border: 1px solid var(--demo-accent); background: var(--demo-accent); border-radius: 7px; min-height: 40px; padding: 8px 17px; font-size: .87rem; font-weight: 750; }
 .primary:hover { filter: brightness(.94); }
 .primary:disabled { opacity: .65; cursor: wait; }
 .batch-shell :focus-visible { outline: 2px solid #1d73bc; outline-offset: 2px; }

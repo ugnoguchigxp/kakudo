@@ -4,11 +4,11 @@
   const { fields, operationalFields, defaults, cohorts, dispositions, phases, staffing, intakeTypes, horizon,
     seed, maxSeed, validateSeed, validateValue, exportLedger } = globalThis.disasterScenarios;
   const { simulate, scale, outcomePhases } = globalThis.disasterSimulation;
-  const byId = (id) => document.getElementById(id);
+  const byId = globalThis.KakudoFormat.byId;
   const cohortById = new Map(cohorts.map((cohort) => [cohort.id, cohort]));
   const dispositionById = new Map(dispositions.map((group) => [group.id, group]));
-  const formatter = new Intl.NumberFormat("ja", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  const breakdownFormatter = new Intl.NumberFormat("ja", { minimumFractionDigits: 4, maximumFractionDigits: 4 });
+  const formatter = globalThis.KakudoFormat.numberFormat({ minimumFractionDigits: 2, maximumFractionDigits: 2 }, "ja");
+  const breakdownFormatter = globalThis.KakudoFormat.numberFormat({ minimumFractionDigits: 4, maximumFractionDigits: 4 }, "ja");
   const intake = byId("intake");
   const intakeForm = byId("intake-form");
   let settings;
@@ -20,12 +20,8 @@
   let revision = 0;
   let calculation = Promise.resolve();
 
-  function element(tag, content, className) {
-    const node = document.createElement(tag);
-    if (content !== undefined) node.textContent = content;
-    if (className) node.className = className;
-    return node;
-  }
+  const element = (tag, content, className) =>
+    globalThis.KakudoDom.el(tag, { text: content, className });
 
   function people(units) {
     return formatter.format(units / scale);
@@ -43,11 +39,7 @@
     }
   }
 
-  function showError(id, message = "") {
-    const target = byId(id);
-    target.textContent = message;
-    target.hidden = !message;
-  }
+  const showError = (id, message = "") => globalThis.KakudoFormat.showError(id, message, { suffix: "" });
 
   function showCaseStatus(message) {
     byId("case-results").textContent = result ? `${message} 症例一覧はシード ${result.seed} の結果です。` : message;
@@ -423,14 +415,8 @@
     showError("patient-error");
     applyConditions(seedValue);
   });
-  function download(name, content, type) {
-    const url = URL.createObjectURL(new Blob([content], { type }));
-    const link = element("a");
-    link.href = url;
-    link.download = name;
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-  }
+  const download = (name, content, type) =>
+    globalThis.KakudoDom.download(name, content, { type });
 
   byId("save-ledger").addEventListener("click", () => {
     const yaml = exportLedger(settings, new Date().toLocaleDateString("sv-SE"), result.seed);

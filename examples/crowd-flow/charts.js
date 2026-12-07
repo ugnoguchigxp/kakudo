@@ -3,6 +3,7 @@ const crowdCharts = (() => {
 
   const local = typeof module === "object" && module.exports;
   const fundamental = local ? require("./fundamental.js") : crowdFundamental;
+  const chart = local ? require("../shared/chart.js") : globalThis.KakudoChart;
 
   const fontFamily = 'system-ui, -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Yu Gothic", sans-serif';
 
@@ -15,20 +16,7 @@ const crowdCharts = (() => {
     composite: "#174c3e",
   };
 
-  function setupCanvas(canvas, logicalW, logicalH) {
-    const dpr = Math.min(2, window.devicePixelRatio || 1);
-    const w = logicalW * dpr;
-    const h = logicalH * dpr;
-    if (canvas.width !== w || canvas.height !== h) {
-      canvas.width = w;
-      canvas.height = h;
-    }
-    const ctx = canvas.getContext("2d");
-    ctx.save();
-    ctx.scale(dpr, dpr);
-    ctx.clearRect(0, 0, logicalW, logicalH);
-    return { ctx, w: logicalW, h: logicalH };
-  }
+  const setupCanvas = chart.setupCanvas;
 
   function drawCompletionChart(canvas, comparison, currentMinute, activePolicyId) {
     const { ctx, w, h } = setupCanvas(canvas, 440, 210);

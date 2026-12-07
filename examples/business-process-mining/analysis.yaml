@@ -1,0 +1,82 @@
+schema_version: kakudo.process-mining-input.v1
+name: 受注から出荷まで
+timezone: Asia/Tokyo
+period:
+  start: "2026-11-01T00:00:00+09:00"
+  end: "2026-12-01T00:00:00+09:00"
+orders:
+  file: fixtures/orders.csv.gz
+  order_id: order_no
+  received_at: order_dt
+  promised_ship_at: promised_ship_at
+  amount_jpy: total_amount
+  shipment_mode: shipment_mode
+sources:
+  erp:
+    file: fixtures/erp.csv.gz
+    label: ERP
+    columns: {order_id: order_no, event_id: record_id, activity: action, occurred_at: occurred_at, instance_id: instance_id}
+    activities:
+      ORDER_CREATED: order_received
+      ORDER_CANCELLED: order_cancelled
+      ADDRESS_RETURNED: address_returned
+      ADDRESS_CONFIRMED: address_confirmed
+      STOCK_CHECK_REQUESTED: stock_check_requested
+      WMS_REQUEST_STARTED: transfer_started
+      WMS_REQUEST_COMPLETED: transfer_completed
+      SHIP_INSTRUCTION_CREATED: ship_instruction
+      ORDER_METADATA_UPDATED: metadata_updated
+      SHIPMENT_RESULT_RECEIVED: shipment_mirrored
+    coverage: {start: "2026-11-01T00:00:00+09:00", end: "2026-12-01T00:00:00+09:00"}
+  approval:
+    file: fixtures/approval.csv.gz
+    label: 承認
+    columns: {order_id: order_no, event_id: request_event_id, activity: transition, occurred_at: occurred_at, instance_id: request_id}
+    activities:
+      REQUESTED: approval_requested
+      STARTED: approval_started
+      APPROVED: approval_granted
+      RETURNED: approval_returned
+    coverage: {start: "2026-11-03T00:00:00+09:00", end: "2026-12-01T00:00:00+09:00"}
+  wms:
+    file: fixtures/wms.csv.gz
+    label: WMS
+    columns: {order_id: source_order_ref, event_id: wms_event_id, activity: action, occurred_at: occurred_at_utc, instance_id: operation_id}
+    activities:
+      STOCK_CHECK_ANSWERED: stock_check_answered
+      STOCK_RESERVED: stock_reserved
+      PICK_STARTED: pick_started
+      PICK_COMPLETED: pick_completed
+      PACK_COMPLETED: pack_completed
+      SHIPMENT_CONFIRMED: shipped
+    coverage: {start: "2026-11-01T00:00:00+09:00", end: "2026-12-01T00:00:00+09:00"}
+activities:
+  order_received: {label: 受注, milestone: true}
+  order_cancelled: {label: 受注取消}
+  address_returned: {label: 配送先差し戻し, milestone: true}
+  address_confirmed: {label: 配送先再確認, milestone: true}
+  stock_check_requested: {label: 在庫照会, milestone: true}
+  stock_check_answered: {label: 在庫回答, milestone: true}
+  stock_reserved: {label: 在庫引当, milestone: true}
+  approval_requested: {label: 承認依頼}
+  approval_started: {label: 承認着手}
+  approval_granted: {label: 承認, milestone: true}
+  approval_returned: {label: 承認差し戻し, milestone: true}
+  transfer_started: {label: 連携処理開始}
+  transfer_completed: {label: 連携処理完了}
+  ship_instruction: {label: 出荷指示, milestone: true}
+  metadata_updated: {label: 受注情報更新}
+  pick_started: {label: ピック開始}
+  pick_completed: {label: ピック完了}
+  pack_completed: {label: 梱包完了}
+  shipped: {label: 出荷, milestone: true}
+  shipment_mirrored: {label: 出荷結果をERPに反映}
+stages:
+  address: {label: 配送先の再確認, start: address_returned, end: address_confirmed}
+  inventory: {label: 在庫の照会, start: stock_check_requested, end: stock_check_answered}
+  approval: {label: 承認の着手待ち, start: approval_requested, end: approval_started, completion: approval_granted}
+  transfer: {label: 出荷指示の連携, start: transfer_started, end: transfer_completed}
+approval_rule:
+  version: "2026-11"
+  effective_from: "2026-11-01T00:00:00+09:00"
+  min_amount_jpy: 100000

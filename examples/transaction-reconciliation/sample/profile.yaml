@@ -1,0 +1,20 @@
+schema_version: 1
+name: 生産実績 IF
+version: "1"
+site: A
+period_start: "2026-12-07T09:00:00+09:00"
+period_end: "2026-12-07T10:00:00+09:00"
+as_of: "2026-12-07T10:00:00+09:00"
+erp:
+  coverage_start: "2026-12-07T09:00:00+09:00"
+  coverage_through: "2026-12-07T10:00:00+09:00"
+mes:
+  coverage_start: "2026-12-07T09:00:00+09:00"
+  coverage_through: "2026-12-07T10:00:00+09:00"
+default_unit:
+  base: 個
+  factors:
+    箱: "10"
+delay_minutes: 15
+repair:
+  idempotent_replay: true

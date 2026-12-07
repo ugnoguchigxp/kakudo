@@ -29,13 +29,7 @@ a { color: var(--accent); text-underline-offset: 0.2em; }
   border: 0;
 }
 
-.preset-strip, .controls-card, .card {
-  min-width: 0;
-  background: var(--panel);
-  border: 1px solid var(--rule);
-  border-radius: var(--demo-panel-radius);
-  padding: 14px 16px;
-}
+.preset-strip, .controls-card, .card { min-width: 0; background: var(--panel); border-radius: var(--demo-panel-radius); padding: 14px 16px; }
 
 .preset-strip {
   margin-bottom: 14px;

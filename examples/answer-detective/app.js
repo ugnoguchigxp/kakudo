@@ -6,10 +6,10 @@
   const {
     SEARCH_RESPONSE_TIMEOUT_MS, buildLookup, lookupKey, nextLookup, mergeQuestions, readKnowledge, saveKnowledge,
   } = window.DetectiveSession;
-  const byId = (id) => document.getElementById(id);
+  const byId = globalThis.KakudoFormat.byId;
   const answerButtons = [...document.querySelectorAll("[data-answer]")];
   const splitBars = [...document.querySelectorAll("[data-split]")];
-  const percent = new Intl.NumberFormat("ja-JP", { style: "percent", maximumFractionDigits: 1 });
+  const percent = globalThis.KakudoFormat.numberFormat({ style: "percent", maximumFractionDigits: 1 });
   let storage;
   try { storage = window.localStorage; } catch { /* Play with in-memory knowledge. */ }
   const saved = Object.fromEntries(Object.entries(themes).map(([id, theme]) => [id, readKnowledge(storage, id, theme)]));
@@ -28,12 +28,8 @@
   let searchPaused = false;
   let searchMessage = "";
 
-  function element(tag, content, className) {
-    const node = document.createElement(tag);
-    node.textContent = content;
-    if (className) node.className = className;
-    return node;
-  }
+  const element = (tag, content, className) =>
+    globalThis.KakudoDom.el(tag, { text: content, className });
 
   function questionText(questionId) {
     return questionFor(attributes(), themes[themeId].measures, questionId).text;

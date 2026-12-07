@@ -5,6 +5,7 @@ const { execFileSync } = require("node:child_process");
 const { cp, mkdir, mkdtemp, readFile, rename, rm, writeFile } = require("node:fs/promises");
 const { tmpdir } = require("node:os");
 const { join, resolve } = require("node:path");
+const { realpathSync } = require("node:fs");
 const { pathToFileURL } = require("node:url");
 const test = require("node:test");
 const { chromium } = require("playwright");
@@ -16,6 +17,10 @@ const { create: createIncident } = require("../../examples/incident-recovery/sce
 
 const origin = "http://127.0.0.1:4178";
 const root = resolve(__dirname, "../../examples");
+// Hosted pages read and write project records; keep them out of the developer's own records.
+const records = require("node:fs").mkdtempSync(join(tmpdir(), "kakudo-records-browser-"));
+process.env.KAKUDO_DATA_DIR = records;
+test.after(() => rm(records, { recursive: true, force: true }));
 const artifacts = join(__dirname, "artifacts");
 
 const workloadExample = {
@@ -170,6 +175,61 @@ async function checkScenario(page, id) {
     assert.match(await readiness.innerText(), /未判定.*割り当てられた国内便がありません/);
     await page.locator("#inventory-destination").selectOption("1");
     assert.match(await readiness.innerText(), /未判定.*遅延分布を推定できない/);
+  } else if (id === "warehouse-picking") {
+    const policies = page.locator("#policy-picker");
+    const adaptive = policies.getByRole("button", { name: "締切・混雑で直送", exact: true });
+    const fixed = policies.getByRole("button", { name: "固定順の直送", exact: true });
+    const recalculate = page.getByRole("button", { name: "再計算", exact: true });
+    assert.equal(await policies.getByRole("button").count(), 4);
+    assert.equal(await page.locator("#comparison-rows tr").count(), 4);
+    assert.equal(await adaptive.getAttribute("aria-pressed"), "true");
+
+    await page.setViewportSize({ width: 1440, height: 950 });
+    await page.locator("#scenario").selectOption("s07");
+    assert.match(await page.locator("#applied-settings").innerText(), /通常運用/);
+    await recalculate.press("Enter");
+    assert.match(await page.locator("#applied-settings").innerText(), /S07.*ロボット 1台.*15秒/);
+    assert.match(await page.locator("#reason").innerText(), /補充 → ピック.*1分.*1分05秒/);
+    const bStock = page.locator("#shelf-stock tr").filter({ has: page.getByRole("rowheader", { name: "B", exact: true }) });
+    assert.deepEqual(await bStock.locator("td").allTextContents(), ["0", "0", "1"]);
+    await page.locator("#replay-time").fill("25");
+    assert.deepEqual(await bStock.locator("td").allTextContents(), ["1", "1", "0"]);
+
+    await page.setViewportSize({ width: 390, height: 850 });
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, id);
+    await page.locator("#replenishment-ready").fill("18");
+    await recalculate.press("Enter");
+    assert.match(await page.locator("#reason").innerText(), /急ぎをピック.*40秒.*17秒.*41秒/);
+    assert.equal(await page.locator("#clock").innerText(), "00:00");
+    await page.getByRole("button", { name: "次のイベント", exact: true }).press("Enter");
+    assert.equal(await page.locator("#clock").innerText(), "00:12");
+    await fixed.press("Enter");
+    assert.equal(await page.locator("#clock").innerText(), "00:12");
+    assert.equal(await page.locator("#shelf").inputValue(), "S07");
+    assert.match(await page.locator('#comparison-rows [data-policy="fixed"]').innerText(), /50%/);
+
+    await page.locator("#robots").fill("0");
+    await recalculate.press("Enter");
+    assert.match(await page.getByRole("alert").innerText(), /ロボット台数/);
+    assert.match(await page.locator("#applied-settings").innerText(), /ロボット 1台.*18秒/);
+    assert.equal(await page.locator("#clock").innerText(), "00:12");
+    await page.locator("#robots").fill("1");
+    await recalculate.press("Enter");
+    assert.equal(await page.getByRole("alert").isVisible(), false);
+    assert.equal(await page.locator("#clock").innerText(), "00:00");
+
+    await page.locator("#scenario").selectOption("twoShelves");
+    await recalculate.press("Enter");
+    await page.locator("#shelf").selectOption("S08");
+    await adaptive.press("Enter");
+    assert.equal(await page.locator("#shelf").inputValue(), "S08");
+    assert.match(await page.locator('#comparison-rows [data-policy="adaptive"] td[data-label="棚の呼び出し"]').innerText(), /^2回$/);
+    await policies.getByRole("button", { name: "補充先も選ぶ", exact: true }).press("Enter");
+    assert.equal(await page.locator("#shelf").inputValue(), "S08");
+    assert.match(await page.locator('#comparison-rows [data-policy="placement"] td[data-label="棚の呼び出し"]').innerText(), /^1回$/);
+    await page.locator("#replay-time").fill("120");
+    assert.equal(await page.locator("#playback-state").innerText(), "試算終了");
+    assert.equal(await page.getByRole("button", { name: "次のイベント", exact: true }).isEnabled(), false);
   } else if (id === "production-line") {
     const title = page.locator("#stations h3");
     assert.deepEqual(await title.allTextContents(), ["切断", "加工", "熱処理", "組み立て", "検査"]);
@@ -299,6 +359,49 @@ async function checkScenario(page, id) {
   } else if (id === "data-architecture") {
     await checkDataPlacementInput(page);
     await checkCacheFreshness(page);
+  } else if (id === "information-value-optimization") {
+    const recommendation = page.locator("#recommendation");
+    assert.equal(await recommendation.innerText(), "負荷 PoC");
+    assert.equal(await page.locator("#total-cost").innerText(), "722万円");
+    assert.match(await page.locator("#study-list").innerText(), /\+78万円/);
+    await page.getByLabel("調査費（万円）", { exact: true }).fill("50");
+    assert.equal(await recommendation.innerText(), "既存ログを確認");
+    await page.locator('[data-study="logs"]').press("Enter");
+    await page.getByLabel("調査費（万円）", { exact: true }).fill("100");
+    await page.locator('[data-study="poc"]').press("Enter");
+    await page.getByLabel("調査費（万円）", { exact: true }).fill("108");
+    assert.equal(await recommendation.innerText(), "今決める · 構成案A");
+
+    await page.locator("#case-select").selectOption("orderShipping");
+    assert.match(await page.locator("#measure-summary").innerText(), /E-007.*7時間.*D-004/);
+    assert.equal(await recommendation.innerText(), "試作記録を照合");
+    await page.locator("#record-detail > summary").press("Enter");
+    await page.getByLabel("観測結果", { exact: true }).selectOption("above");
+    await page.getByLabel("根拠資料", { exact: true }).fill("試作記録");
+    await page.getByLabel("該当箇所", { exact: true }).fill("記録行8");
+    await page.locator("#measurement-detail > summary").press("Enter");
+    await page.getByLabel("実測値（時間）", { exact: true }).fill("8");
+    await page.getByLabel("記録者", { exact: true }).fill("設計担当");
+    await page.getByLabel("記録日", { exact: true }).fill("2026-12-07");
+    await page.getByRole("button", { name: "結果を反映する" }).click();
+    assert.equal(await recommendation.innerText(), "今決める · 出荷窓口側の配送先");
+    assert.match(await page.locator("#history-list").innerText(), /注文担当側の配送先 → 出荷窓口側の配送先/);
+
+    const [measurement] = await Promise.all([
+      page.waitForEvent("download"), page.getByRole("button", { name: "実測JSONを保存" }).click(),
+    ]);
+    const measured = JSON.parse(await readFile(await measurement.path(), "utf8"));
+    assert.equal(measured.estimate_id, "E-007");
+    assert.deepEqual(measured.measurement, { value: 8, unit: "時間" });
+    const [saved] = await Promise.all([
+      page.waitForEvent("download"), page.getByRole("button", { name: "計画を保存" }).click(),
+    ]);
+    const buffer = await readFile(await saved.path());
+    await page.locator("#import-file").setInputFiles({ name: "plan.json", mimeType: "application/json", buffer });
+    await page.getByRole("status").filter({ hasText: "plan.json を読み込みました" }).waitFor();
+    assert.equal(await recommendation.innerText(), "今決める · 出荷窓口側の配送先");
+    assert.equal(await page.locator("#history-list li").count(), 1);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
   } else if (id === "performance-slo") {
     await checkPerformanceSlo(page);
   } else if (id === "cloud-architecture") {
@@ -2106,8 +2209,158 @@ test("ChromiumでHTTPルートのデモ一覧からジャンルとデモを開�
     await page.getByRole("heading", { name: "青継山の捜索地図" }).waitFor();
     await page.goBack();
     await page.waitForURL(origin + "/#applications");
+    if (requestedDemos.includes("warehouse-picking")) {
+      await genres.getByRole("link", { name: "生産工程スイート", exact: true }).press("Enter");
+      await page.waitForURL(origin + "/#production");
+      await page.getByRole("link", { name: "倉庫ピッキング・補充シミュレーター", exact: true }).press("Enter");
+      await page.waitForURL(origin + "/warehouse-picking/index.html");
+      await page.getByRole("heading", { level: 1, name: "倉庫ピッキング・補充シミュレーター" }).waitFor();
+    }
   } finally {
     await browser.close();
+  }
+});
+
+test("Chromiumで負荷推定の記録をSLO・クラウド・データ配置で使い回せる", { timeout: 90_000 }, async () => {
+  const temporary = await mkdtemp(join(tmpdir(), "kakudo-project-records-"));
+  const sample = join(temporary, "sample");
+  const dataDir = join(temporary, "records");
+  const git = (...args) => execFileSync("git", ["-C", sample, "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
+    "-c", "commit.gpgsign=false", ...args], { stdio: "pipe" }).toString().trim();
+  await cp(join(root, "workload-analysis", "sample"), sample, { recursive: true });
+  git("init", "-q");
+  git("add", "--", ".");
+  git("commit", "-qm", "Baseline");
+  const scannedHead = git("rev-parse", "HEAD");
+  let picked = sample;
+  const app = createApp({ workload: { pickDirectory: async () => picked }, projects: { dataDir } });
+  const browser = await chromium.launch({ executablePath: process.env.KAKUDO_CHROMIUM_PATH });
+  try {
+    const context = await browser.newContext({ viewport: { width: 1440, height: 950 } });
+    await context.route(`${origin}/**`, async (route) => {
+      const request = route.request();
+      const body = request.postDataBuffer();
+      const response = await app(new Request(request.url(), { method: request.method(), headers: await request.allHeaders(),
+        body: body?.length ? body : undefined }));
+      await route.fulfill({ status: response.status, headers: Object.fromEntries(response.headers),
+        body: Buffer.from(await response.arrayBuffer()) });
+    });
+    const page = await context.newPage();
+    page.setDefaultTimeout(15_000);
+    const pageErrors = [];
+    page.on("pageerror", (error) => pageErrors.push(error.message));
+    const panel = page.locator("#project-records");
+    const saved = () => panel.getByRole("status").filter({ hasText: "「sample」に保存しました。" }).waitFor();
+
+    await page.goto(`${origin}/workload-analysis/index.html`);
+    await page.getByRole("button", { name: "Browse", exact: true }).click();
+    await panel.getByRole("status").filter({ hasText: "新しいプロジェクト「sample」として記録します。" }).waitFor();
+    await page.locator("#scan").click();
+    await page.locator("#scan-summary").getByText("スキャン完了", { exact: true }).waitFor();
+    await panel.getByRole("button", { name: "スキャンを記録" }).click();
+    await saved();
+    await page.getByRole("button", { name: "試算する" }).click();
+    await page.getByRole("img", { name: /ピークRPSのヒストグラム/ }).waitFor();
+    await panel.getByRole("button", { name: "Profileを記録" }).click();
+    await saved();
+
+    await page.goto(`${origin}/performance-slo/index.html`);
+    await panel.locator("select").first().selectOption({ label: "sample" });
+    await panel.getByRole("option", { name: /Workload Profile · sample/ }).waitFor({ state: "attached" });
+    await panel.getByRole("button", { name: "Profileを読み込む" }).click();
+    await panel.getByRole("status").filter({ hasText: "を読み込みました。" }).waitFor();
+    assert.equal(await page.locator("#profile-name").innerText(), "sample");
+    assert.doesNotMatch(await panel.innerText(), /コミットが変わっています/);
+    // The narrow SLO side panel must contain its controls, and pages without merging must not show the button.
+    assert.equal(await panel.getByRole("button", { name: /統合/ }).count(), 0);
+    assert.deepEqual(await panel.evaluate(root => [...root.querySelectorAll("select, input, button")]
+      .filter(el => el.offsetParent && el.getBoundingClientRect().right > root.getBoundingClientRect().right + 0.5)
+      .map(el => el.outerHTML.slice(0, 80))), []);
+    await panel.getByRole("button", { name: "評価を記録" }).click();
+    await saved();
+
+    await page.goto(`${origin}/cloud-architecture/index.html`);
+    await panel.locator("select").first().selectOption({ label: "sample" });
+    await panel.getByRole("option", { name: /Workload Profile · sample/ }).waitFor({ state: "attached" });
+    await panel.getByRole("button", { name: "Profileを読み込む" }).click();
+    await page.locator("#file-status").filter({ hasText: "プロジェクトの記録から読み込みました。" }).waitFor();
+    await panel.getByRole("button", { name: "試算を記録" }).click();
+    await saved();
+
+    await page.goto(`${origin}/data-architecture/index.html`);
+    await page.locator("#splitControls").waitFor();
+    await panel.locator("select").first().selectOption({ label: "sample" });
+    await panel.getByRole("button", { name: "分離後の Profile を記録" }).click();
+    await saved();
+
+    // A later commit marks the recorded profile as scanned from an older revision.
+    git("commit", "-q", "--allow-empty", "-m", "Later");
+    await page.goto(`${origin}/performance-slo/index.html`);
+    await panel.locator("select").first().selectOption({ label: "sample" });
+    await panel.getByRole("option", { name: /Workload Profile · sample/ }).waitFor({ state: "attached" });
+    await panel.locator("select").nth(1).selectOption({ label: (await panel.getByRole("option", { name: /Workload Profile · sample/ }).innerText()) });
+    await panel.getByRole("button", { name: "Profileを読み込む" }).click();
+    await panel.getByRole("status").filter({ hasText: "走査後にソースのコミットが変わっています。" }).waitFor();
+    assert.deepEqual(pageErrors, []);
+    await context.close();
+
+    // The browser job runs before `uv sync`, so read the records through the stdlib-only worker.
+    const worker = (action, input = {}) => JSON.parse(execFileSync(demoPython(), ["-I", "-B",
+      join(root, "shared", "project-worker.py"), action], { input: JSON.stringify(input),
+      env: { ...process.env, KAKUDO_DATA_DIR: dataDir } }).toString()).result;
+    const [project] = worker("list").projects;
+    assert.equal(project.name, "sample");
+    const { artifacts } = worker("artifacts", { project_id: project.id });
+    const byKind = kind => artifacts.filter(item => item.kind === kind);
+    const [scanRecord] = byKind("workload_scan");
+    const profiles = byKind("workload_profile");
+    const estimated = profiles.find(item => item.producer === "workload-analysis");
+    assert.equal(scanRecord.source_revision, `git:${scannedHead}`);
+    assert.deepEqual(estimated.inputs, [scanRecord.id]);
+    assert.deepEqual(byKind("slo_evaluation")[0].inputs, [estimated.id]);
+    assert.deepEqual(byKind("cloud_sizing")[0].inputs, [estimated.id]);
+    assert.ok(profiles.some(item => item.producer === "data-architecture" && item.inputs.length === 0));
+
+    // HTTP: pinning and merging require the page's origin; a merge moves the other folder's source.
+    const call = (path, body, from = origin) => app(new Request(origin + path, { method: "POST",
+      headers: { Origin: from, "Content-Type": "application/json" }, body: JSON.stringify(body) }));
+    assert.equal((await call(`/api/projects/artifacts/${estimated.id}/pin`, { pinned: true }, "https://remote.invalid")).status, 403);
+    assert.equal((await (await call(`/api/projects/artifacts/${estimated.id}/pin`, { pinned: true })).json()).pinned, true);
+    assert.equal((await call(`/api/projects/artifacts/${estimated.id}/pin`, { pinned: "yes" })).status, 400);
+    assert.equal((await call("/api/projects/not-an-id/merge", { into: project.id })).status, 404);
+    const copy = join(temporary, "sample-copy");
+    await cp(sample, copy, { recursive: true });
+    picked = copy;
+    const other = (await (await call("/api/workload/browse", {})).json()).project_record;
+    assert.equal(other.matched, "new");
+    assert.equal((await call(`/api/projects/${other.id}/merge`, { into: other.id })).status, 400);
+    const merged = await (await call(`/api/projects/${other.id}/merge`, { into: project.id })).json();
+    assert.deepEqual(merged.sources.map(source => source.locator).sort(), [sample, copy].map(path => realpathSync(path)).sort());
+    assert.equal((await (await call("/api/workload/browse", {})).json()).project_record.id, project.id);
+
+    // Without a usable records file the API reports 503, the panel stays hidden and the page still works.
+    const blocked = join(temporary, "blocked");
+    await writeFile(blocked, "not a directory");
+    const offline = createApp({ workload: { pickDirectory: async () => sample }, projects: { dataDir: blocked } });
+    assert.equal((await offline(new Request(origin + "/api/projects"))).status, 503);
+    const selection = await (await offline(new Request(origin + "/api/workload/browse", { method: "POST",
+      headers: { Origin: origin, "Content-Type": "application/json" }, body: "{}" }))).json();
+    assert.equal(selection.project_record, null);
+    assert.equal(selection.name, "sample");
+    const offlineContext = await browser.newContext();
+    await offlineContext.route(`${origin}/**`, async (route) => {
+      const response = await offline(new Request(route.request().url(), { method: route.request().method() }));
+      await route.fulfill({ status: response.status, headers: Object.fromEntries(response.headers),
+        body: Buffer.from(await response.arrayBuffer()) });
+    });
+    const offlinePage = await offlineContext.newPage();
+    await offlinePage.goto(`${origin}/performance-slo/index.html`);
+    await offlinePage.locator("#verdict-title").filter({ hasNotText: "入力を確認しています" }).waitFor();
+    assert.equal(await offlinePage.locator("#project-records").isHidden(), true);
+    await offlineContext.close();
+  } finally {
+    await browser.close();
+    await rm(temporary, { recursive: true, force: true });
   }
 });
 

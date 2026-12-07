@@ -3,15 +3,15 @@
 
   const { mountain, limits, presets } = mountainScenarios;
   const { checkpoint, comparisonTime, areas } = mountain;
-  const $ = (id) => document.getElementById(id);
+  const $ = globalThis.KakudoFormat.byId;
   const canvas = $("map");
   const draw = mountainMap.create(canvas, mountain);
   const methods = { route: "経路捜索", sweep: "ローラー捜索", recon: "広域巡回" };
   const strategies = { fixed: "初動を固定", adaptive: "報告に応じて再配置", reserve: "一部待機から再配置",
     human: "全組を人の捜索に", valley: "初動を谷に集中" };
   const directions = ["北", "北東", "東", "南東", "南", "南西", "西", "北西"];
-  const pct = new Intl.NumberFormat("ja", { style: "percent", maximumFractionDigits: 1 }).format;
-  const number = new Intl.NumberFormat("ja", { maximumFractionDigits: 1 }).format;
+  const pct = globalThis.KakudoFormat.numberFormat({ style: "percent", maximumFractionDigits: 1 }, "ja").format;
+  const number = globalThis.KakudoFormat.numberFormat({ maximumFractionDigits: 1 }, "ja").format;
   const minutes = (value) => number(value) + "分";
   const points = (value) => number(value * 100) + "ポイント";
   const mime = "application/x-kakudo-target";
@@ -20,7 +20,6 @@
   const controls = new Map();
   const buttons = new Map();
   let currentMap;
-  let playTimer;
   let recomputeTimer;
   let scanToken = 0;
   let estimateToken = 0;
@@ -404,9 +403,17 @@
     redrawMap();
   }
 
+  const playback = globalThis.KakudoDom.createPlayback({
+    intervalMs: 225,
+    onTick: () => {
+      state.time += Number($("play-speed").value);
+      render();
+      if (isFound()) stop();
+    },
+  });
+
   function stop() {
-    clearInterval(playTimer);
-    playTimer = undefined;
+    playback.pause();
     setText("play", "再生");
   }
 
@@ -420,11 +427,7 @@
     if (!state.plan.first.length) return;
     if (isFound()) jump(0);
     setText("play", "一時停止");
-    playTimer = setInterval(() => {
-      state.time += Number($("play-speed").value);
-      render();
-      if (isFound()) stop();
-    }, 225);
+    playback.play();
   }
 
   function placement(enabled) {

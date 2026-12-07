@@ -6,7 +6,7 @@
 
 開発中の利用者が Eumenes に「今の差分で何をテストする？」「この機能は2人で何日？」「ピーク時の p95 は？」と頼み、Kakudo の計算結果を根拠とともに受け取れるようにする。対象や条件が会話の中で一意に決まっていれば引き継ぎ、変更された条件だけを差し替える。
 
-Kakudo の MCP と Eumenes の担当検索に、この3操作を公開する。テストの選定モードや試算条件は各操作の引数で表す。同じ入力で既存の CLI・計算エンジンと選定・コマンド・算出できた数値を照合し、Eumenes の通常の会話で対象を選んで結果を確認できれば初版の合格とする。回答の確からしさは確認できた範囲に合わせる。[Kakudo の開発スイート](README.md#開発スイート)
+Kakudo の MCP と Eumenes の担当検索に、この3操作を公開する。テストの選定モードや試算条件は各操作の引数で表す。同じ入力で既存の CLI・計算エンジンと選定・コマンド・算出できた数値を照合し、Eumenes の通常の会話で対象を選んで結果を確認できれば初版の合格とする。回答の確からしさは確認できた範囲に合わせる。[Kakudo の開発スイート](../README.md#開発スイート)
 
 ## 構成と担当範囲
 
@@ -20,13 +20,13 @@ Eumenes の会話LLMが依頼を解釈して対象と引数を選ぶ。Kakudo �
 | `kakudo_estimate_effort` | `kakudo.effort.estimate` の `instant`。同じ会話の応答で返す | 工数見積の `intake.toBundle()` と `workspace.estimate()` |
 | `kakudo_evaluate_slo` | `kakudo.slo.evaluate` の `instant`。同じ会話の応答で返す | 性能評価の `engine.evaluate()` |
 
-アダプターは `adapter:kakudo@1` の1件、登録は `kakudo.bundle.json` の1件とする。テスト計画の `task` binding は `tools: []` とし、既存の依頼項目から型付きの `delegate.inputs` を受けて、MCP の `tools/call` を1件実行する。工数と SLO の `instant` binding はそれぞれ1操作を持つ。MCP 上は3操作とも1回の `tools/call` で結果を返し、テスト計画の待機・進捗・取消は Eumenes の依頼項目が管理する。[登録済み task の例](../eumenes/api/domains/capabilities/bundles/web-note.bundle.json) · [task への引数の受け渡し](../eumenes/api/domains/dialogue/service/agency-actions.ts) · [即時回答型](../eumenes/docs/toolchain-extension.md#32-即時回答型instantを追加する)
+アダプターは `adapter:kakudo@1` の1件、登録は `kakudo.bundle.json` の1件とする。テスト計画の `task` binding は `tools: []` とし、既存の依頼項目から型付きの `delegate.inputs` を受けて、MCP の `tools/call` を1件実行する。工数と SLO の `instant` binding はそれぞれ1操作を持つ。MCP 上は3操作とも1回の `tools/call` で結果を返し、テスト計画の待機・進捗・取消は Eumenes の依頼項目が管理する。[登録済み task の例](../../eumenes/api/domains/capabilities/bundles/web-note.bundle.json) · [task への引数の受け渡し](../../eumenes/api/domains/dialogue/service/agency-actions.ts) · [即時回答型](../../eumenes/docs/toolchain-extension.md#32-即時回答型instantを追加する)
 
 ## 公開する入出力
 
 Kakudo の入力・出力モデルを正本として、MCP の `tools/list` に3操作の `inputSchema` と `outputSchema` を公開する。成功時は JSON を `structuredContent` に入れ、`content` に直列化した同じ JSON を添える。Eumenes は起動時に操作名と `outputSchema.properties.schemaVersion.const` を照合し、呼び出しごとに引数と結果を検査する。版は順に `kakudo.mcp.test-plan.v1`、`kakudo.mcp.effort-estimate.v1`、`kakudo.mcp.slo-evaluate.v1` とする。[MCP のツール仕様](https://modelcontextprotocol.io/specification/2025-11-25/server/tools)
 
-Eumenes 側の検証には登録済み Zod スキーマを使う。入力は `builtin:` の validator に登録し、`instant` の tool と `task` の `inputSchemaRef`・`inputParameters` で同じ validator を参照する。`task` の出力はホストの `domain:kakudo.test-plan@1` に登録し、両 `instant` の出力はアダプターで検査する。MCP と Eumenes で共有する項目は、同じ正常・異常 fixture で照合する。MCP の一般的な JSON Schema と Eumenes の bundle が受け入れる有限の部分集合は、登録先を分けて扱う。[Eumenes のスキーマ参照](../eumenes/api/domains/capabilities/contracts/bindings.ts) · [bundle の JSON Schema 制約](../eumenes/api/domains/capabilities/service/json-schema-subset.ts)
+Eumenes 側の検証には登録済み Zod スキーマを使う。入力は `builtin:` の validator に登録し、`instant` の tool と `task` の `inputSchemaRef`・`inputParameters` で同じ validator を参照する。`task` の出力はホストの `domain:kakudo.test-plan@1` に登録し、両 `instant` の出力はアダプターで検査する。MCP と Eumenes で共有する項目は、同じ正常・異常 fixture で照合する。MCP の一般的な JSON Schema と Eumenes の bundle が受け入れる有限の部分集合は、登録先を分けて扱う。[Eumenes のスキーマ参照](../../eumenes/api/domains/capabilities/contracts/bindings.ts) · [bundle の JSON Schema 制約](../../eumenes/api/domains/capabilities/service/json-schema-subset.ts)
 
 結果の共通項目は `schemaVersion`、`status`、`data`、`assumptions`、`missingInputs`、`provenance` とする。`assumptions` と `missingInputs` は該当項目がなければ空配列とする。`provenance` には Kakudo の版、実際に使った引数と既定値、該当する場合はシード・試行数を入れる。テスト計画は比較基準と HEAD のコミット、走査時点と解析範囲も記録する。SLO の超過などの判定は `data` 内に保持する。
 
@@ -47,7 +47,7 @@ Eumenes 側の検証には登録済み Zod スキーマを使う。入力は `bu
 - 実行コマンドは `execution.commands` を正本にする。識別できたテストが0件でも、全収集のコマンドが返る場合はそのコマンドと理由を提示する。`data.plannedTime` は提示する計画全体の直列実行時間の推定と予算内確率を表す。実測と仮置きの内訳も伝える。収集範囲が未確認の全件計画では `plannedTime: null` とし、`plan.prediction` は静的に把握できた範囲の参考値として区別する。コマンドが空のときは、差分なし・収集不足など、既存の計画から確かめられる理由を添える。
 - 作業報告には対象、基準、選定理由、未検証範囲、実行候補を載せる。明細は同じ会話のファイルチップで返す。pytest が引数ファイルを要する場合は `pytest-args.txt` と、作業ツリーのルートからそのファイルを指定する手順を添える。テストの実行は利用者が選ぶ既存の実行経路に委ねる。
 
-根拠は[テスト最適化の CLI と選定条件](examples/test-optimization/README.md#cli)と[計画生成](src/kakudo/test_optimization/planning.py)。
+根拠は[テスト最適化の CLI と選定条件](../examples/test-optimization/README.md#cli)と[計画生成](../src/kakudo/test_optimization/planning.py)。
 
 ### 工数見積
 
@@ -56,26 +56,26 @@ Eumenes 側の検証には登録済み Zod スキーマを使う。入力は `bu
 - 初版は既存の `traditional` の体制と、試行数10,000・シード `481516` で計算する。追加の休業日を指定しない試算は週末を休みとする。案件は構造化した依頼を正本とし、類似案件の履歴と校正用の観測は空で渡す。同梱の人材・単位工数は仮定として出典を示す。既存エンジン内部の納期・予算設定は、公開する工数・期間と受入到達率の計算に影響しないことを固定試験で確かめる。
 - `data` の主な項目は `wbs`、`acceptedPersonDays`、`completionCalendarDays`、`acceptanceRate` とする。分位点は既存の `summary.acceptedEffort` と `summary.completion` から P50・P80 を採る。分母は全試行で、受入到達率が80%未満なら P80 は `null` を保つ。会話には主要な作業、到達率、算出できた値、仮定の出典を載せる。
 
-根拠は[工数見積の入力とモデル](examples/effort-estimation/README.md#入力を準備する)、[取り込み](examples/effort-estimation/intake.js)、[受入までの分位点の実装](examples/shared/effort-engine.js)。
+根拠は[工数見積の入力とモデル](../examples/effort-estimation/README.md#入力を準備する)、[取り込み](../examples/effort-estimation/intake.js)、[受入までの分位点の実装](../examples/shared/effort-engine.js)。
 
 ### SLO 試算
 
 - 入力は `arrivalRps`（想定ピーク負荷）、`workers`（並列ワーカー数）、`serviceMs`（I/O 待ちを含む平均占有時間）、`targetMs`（p95 の目標値）。既存エンジンの範囲に合わせて、負荷は0以上、ワーカー数は1〜256の整数、処理時間と目標は正の有限値を受ける。
 - 数値入力は既存のポアソン到着・指数サービス時間の待ち行列モデルで評価する。`data` は `p95Ms`、`sloLimitRps`、`serviceLimitMs`、モデルの `status` を保持する。飽和時の `p95Ms` と、無負荷でも目標を超える条件での `sloLimitRps` は `null` とする。負荷上限 `0` は無負荷時に目標と一致する境界として保持する。回答は条件とモデル上の判定を添える。
 
-根拠は[性能評価の操作と計算](examples/performance-slo/README.md)と[評価関数](examples/performance-slo/engine.js)。
+根拠は[性能評価の操作と計算](../examples/performance-slo/README.md)と[評価関数](../examples/performance-slo/engine.js)。
 
 ### 続けて条件を変えるとき
 
-`instant` では結果と適用条件を、既存の `{ ok: true, answer }` の2,000字以内に収める。SLO は4条件、工数は成果・人数・起算日・仮置きの要点を返す。Eumenes は直近の発言と道具の記録から、対象と変更する条件が一意なときに続けて計算する。道具の記録は長い引数を省略するため、省略された条件は利用者の発言で確認し、それでも分からない項目だけを尋ねる。候補が複数あればどの計算かを確認する。実測か仮定かが会話で分かっている値は、その区別を引き継ぐ。[道具の記録の上限](../eumenes/api/domains/dialogue/service/tool-exchange.ts) · [即時回答の返却契約](../eumenes/api/domains/dialogue/service/executor-search.ts)
+`instant` では結果と適用条件を、既存の `{ ok: true, answer }` の2,000字以内に収める。SLO は4条件、工数は成果・人数・起算日・仮置きの要点を返す。Eumenes は直近の発言と道具の記録から、対象と変更する条件が一意なときに続けて計算する。道具の記録は長い引数を省略するため、省略された条件は利用者の発言で確認し、それでも分からない項目だけを尋ねる。候補が複数あればどの計算かを確認する。実測か仮定かが会話で分かっている値は、その区別を引き継ぐ。[道具の記録の上限](../../eumenes/api/domains/dialogue/service/tool-exchange.ts) · [即時回答の返却契約](../../eumenes/api/domains/dialogue/service/executor-search.ts)
 
 ## 配置と接続
 
-初版は同じ POSIX ホストに Kakudo のチェックアウトを置く。Python 3.11 以上、Git、Node.js 24 を使用し、Python 依存は事前に `uv sync --locked --extra mcp` で準備する。Bun・Node.js のテスト計画で構文解析を使う場合は、Kakudo 側にロック済みの TypeScript を用意する。既定は `examples/fermi-estimation/node_modules` のものとし、別の場所に置く場合は設定の `typescriptModule` にコンパイラーの絶対パスを指定する。Kakudo のワーカーにその値を `KAKUDO_TYPESCRIPT_MODULE` として渡す。構文解析器がない場合は既存の保守的な計画を使い、その範囲を結果で伝える。[Kakudo の開発環境](README.md#開発環境) · [TypeScript コンパイラーの指定](examples/test-optimization/README.md#起動と操作)
+初版は同じ POSIX ホストに Kakudo のチェックアウトを置く。Python 3.11 以上、Git、Node.js 24 を使用し、Python 依存は事前に `uv sync --locked --extra mcp` で準備する。Bun・Node.js のテスト計画で構文解析を使う場合は、Kakudo 側にロック済みの TypeScript を用意する。既定は `examples/fermi-estimation/node_modules` のものとし、別の場所に置く場合は設定の `typescriptModule` にコンパイラーの絶対パスを指定する。Kakudo のワーカーにその値を `KAKUDO_TYPESCRIPT_MODULE` として渡す。構文解析器がない場合は既存の保守的な計画を使い、その範囲を結果で伝える。[Kakudo の開発環境](../README.md#開発環境) · [TypeScript コンパイラーの指定](../examples/test-optimization/README.md#起動と操作)
 
-Eumenes の `EUMENES_KAKUDO_CONFIG` に、運用者が管理するローカル設定ファイルを指定する。Eumenes は `kakudoRoot` の `.venv/bin/kakudo` を、固定引数 `mcp --config <path>` で起動する。TypeScript クライアントは既存の `packages/coding-runner` と同じ SDK 版を Eumenes のアプリ側に直接依存として登録する。接続時に `initialize` と `tools/list` を実行し、標準出力は MCP 用に使う。[Eumenes が使う SDK](../eumenes/packages/coding-runner/package.json) · [MCP の stdio 仕様](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports#stdio) · [MCP のライフサイクル](https://modelcontextprotocol.io/specification/2025-11-25/basic/lifecycle)
+Eumenes の `EUMENES_KAKUDO_CONFIG` に、運用者が管理するローカル設定ファイルを指定する。Eumenes は `kakudoRoot` の `.venv/bin/kakudo` を、固定引数 `mcp --config <path>` で起動する。TypeScript クライアントは既存の `packages/coding-runner` と同じ SDK 版を Eumenes のアプリ側に直接依存として登録する。接続時に `initialize` と `tools/list` を実行し、標準出力は MCP 用に使う。[Eumenes が使う SDK](../../eumenes/packages/coding-runner/package.json) · [MCP の stdio 仕様](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports#stdio) · [MCP のライフサイクル](https://modelcontextprotocol.io/specification/2025-11-25/basic/lifecycle)
 
-ローカル設定の `projects` には許可する作業ツリーのルートを登録する。プロジェクト ID・ラベルを会話に提示し、実パスは管理設定から解決する。登録時に正規化したルートとディレクトリの識別情報を確認し、実行時も同じ作業ツリーかを照合する。Git のルートが見つかる場合はそのルートを登録対象にする。既存のファイル検査と Git の読み取りを再利用し、キャッシュは作業ツリー外に置く。子プロセスには必要な環境だけを渡し、構文解析器は管理者の `nodePath` と同じ `node` を解決することを起動時に確認する。[Kakudo のファイル読み取り](src/kakudo/project_files.py) · [Git のスナップショット](src/kakudo/test_optimization/git_snapshot.py) · [構文解析器の起動](src/kakudo/test_optimization/javascript.py)
+ローカル設定の `projects` には許可する作業ツリーのルートを登録する。プロジェクト ID・ラベルを会話に提示し、実パスは管理設定から解決する。登録時に正規化したルートとディレクトリの識別情報を確認し、実行時も同じ作業ツリーかを照合する。Git のルートが見つかる場合はそのルートを登録対象にする。既存のファイル検査と Git の読み取りを再利用し、キャッシュは作業ツリー外に置く。子プロセスには必要な環境だけを渡し、構文解析器は管理者の `nodePath` と同じ `node` を解決することを起動時に確認する。[Kakudo のファイル読み取り](../src/kakudo/project_files.py) · [Git のスナップショット](../src/kakudo/test_optimization/git_snapshot.py) · [構文解析器の起動](../src/kakudo/test_optimization/javascript.py)
 
 ```json
 {
@@ -87,7 +87,7 @@ Eumenes の `EUMENES_KAKUDO_CONFIG` に、運用者が管理するローカル�
 }
 ```
 
-設定が有効なら `kakudo` の backend とアダプター定義を seed の対象にする。候補に出せるかどうかは `availableInTransaction` が別に判定し、最後に確認した接続状態を参照する。接続確認と再接続は writer の外でホストのライフサイクルに結び、最初の接続に失敗しても再確認で候補が回復するようにする。設定がなければ既存の担当で通常どおり動作する。会話でテスト計画を受付けたと伝えるのは、既存の `delegate` が依頼 ID を返した場合とする。[Eumenes の seed と登録](../eumenes/api/application/toolchain/toolchain.ts) · [依頼の受付結果](../eumenes/docs/assignments.md#delegate-の結果)
+設定が有効なら `kakudo` の backend とアダプター定義を seed の対象にする。候補に出せるかどうかは `availableInTransaction` が別に判定し、最後に確認した接続状態を参照する。接続確認と再接続は writer の外でホストのライフサイクルに結び、最初の接続に失敗しても再確認で候補が回復するようにする。設定がなければ既存の担当で通常どおり動作する。会話でテスト計画を受付けたと伝えるのは、既存の `delegate` が依頼 ID を返した場合とする。[Eumenes の seed と登録](../../eumenes/api/application/toolchain/toolchain.ts) · [依頼の受付結果](../../eumenes/docs/assignments.md#delegate-の結果)
 
 ## 実行、取消と成果物
 
@@ -99,11 +99,11 @@ Eumenes の `EUMENES_KAKUDO_CONFIG` に、運用者が管理するローカル�
 | 取消・再起動 | Eumenes の取消は結果を確定できる権限を失効させ、queue の `AbortSignal` を SDK へ渡す。Kakudo はキャンセルされたワーカーのプロセスグループを停止し回収する。MCP の取消通知自体には停止確認の応答がないため、会話では取り消した依頼を示し、プロセスの停止はワーカー側の検証で照合する。中断した走査は queue の `interrupt`・`maxAttempts: 1` で扱い、利用者が再依頼するときに新しい差分を読む。 |
 | 途中結果・失敗 | 期限内に検証できた計画は `partial` と理由を返せる。期限や通信断で結果を取得できなければ作業報告に失敗と原因を示す。入力不足時は次に必要な項目、環境が未準備ならその状態を伝える。走査開始後に条件を変更する場合は、同じ依頼の取消と修正条件での再依頼を案内する。 |
 
-現行の TypeScript SDK の既定リクエスト期限は60秒なので、長い走査の結合検証で、呼び出し側の期限が意図どおり上書きされることを確認する。通常の運用ログは操作名、相関 ID、所要時間、結果コード、処理量に絞り、プロジェクトの結果や入力は既存の会話の権限と保存規則に従う。[Eumenes の SDK 依存](../eumenes/packages/coding-runner/package.json) · [queue のハンドラー契約](../eumenes/api/domains/queue/types/index.ts) · [MCP の取消](https://modelcontextprotocol.io/specification/2025-11-25/basic/utilities/cancellation)
+現行の TypeScript SDK の既定リクエスト期限は60秒なので、長い走査の結合検証で、呼び出し側の期限が意図どおり上書きされることを確認する。通常の運用ログは操作名、相関 ID、所要時間、結果コード、処理量に絞り、プロジェクトの結果や入力は既存の会話の権限と保存規則に従う。[Eumenes の SDK 依存](../../eumenes/packages/coding-runner/package.json) · [queue のハンドラー契約](../../eumenes/api/domains/queue/types/index.ts) · [MCP の取消](https://modelcontextprotocol.io/specification/2025-11-25/basic/utilities/cancellation)
 
-テスト計画の `ExecutionView` は、対象の回答待ちを `waiting_user`、受付済みを `queued`、走査中を `waiting_child` として返す。確定した計画は `completed` または `partial`、期限切れは `failed` と理由、取消は `cancelled`、再起動で停止した作業は `interrupted` に対応させる。再起動時は queue と照合して、この状態を所有ドメインに反映する。[Eumenes の task 実行状態](../eumenes/api/domains/tool-runtime/contracts/task-execution.ts)
+テスト計画の `ExecutionView` は、対象の回答待ちを `waiting_user`、受付済みを `queued`、走査中を `waiting_child` として返す。確定した計画は `completed` または `partial`、期限切れは `failed` と理由、取消は `cancelled`、再起動で停止した作業は `interrupted` に対応させる。再起動時は queue と照合して、この状態を所有ドメインに反映する。[Eumenes の task 実行状態](../../eumenes/api/domains/tool-runtime/contracts/task-execution.ts)
 
-テスト計画は、queue が採用を確定した結果を使って明細 JSON と必要な pytest 引数ファイルを作る。採用後かつ writer の外で、同じ会話にひも付く操作ごとの固有 ID を指定して `ScratchStore.put` で共有用ファイルを保存する。依頼の改訂と所有権を再確認し、`ExecutionView.result.links` から同じ会話へ公開する。忘却で失効したファイルは、当該操作が作った ID を使って削除する。採用できる計画が確定したら、作業報告メモ、完了発言、発言へのファイル添付を同じ処理で保存する。依頼の受付や対象選択への返信が進行中なら、その返信が終わってから完了発言を追加する。引数ファイルを取得できるときは、会話の添付から作業ツリーのルートへダウンロードして使う手順を案内する。[Eumenes の一時ファイル](../eumenes/docs/scratch.md) · [Scratch リソースの公開条件](../eumenes/api/domains/scratch/service/resource-adapter.ts) · [作業報告と成果物](../eumenes/docs/assignments.md#作業報告メモ)
+テスト計画は、queue が採用を確定した結果を使って明細 JSON と必要な pytest 引数ファイルを作る。採用後かつ writer の外で、同じ会話にひも付く操作ごとの固有 ID を指定して `ScratchStore.put` で共有用ファイルを保存する。依頼の改訂と所有権を再確認し、`ExecutionView.result.links` から同じ会話へ公開する。忘却で失効したファイルは、当該操作が作った ID を使って削除する。採用できる計画が確定したら、作業報告メモ、完了発言、発言へのファイル添付を同じ処理で保存する。依頼の受付や対象選択への返信が進行中なら、その返信が終わってから完了発言を追加する。引数ファイルを取得できるときは、会話の添付から作業ツリーのルートへダウンロードして使う手順を案内する。[Eumenes の一時ファイル](../../eumenes/docs/scratch.md) · [Scratch リソースの公開条件](../../eumenes/api/domains/scratch/service/resource-adapter.ts) · [作業報告と成果物](../../eumenes/docs/assignments.md#作業報告メモ)
 
 入出力の上限は MCP で検査し、結果は `content` の互換用コピーを含む転送バイト数で制限する。詳細が上限を超えた場合は専用の失敗コードを返し、利用者に分かる範囲の絞り方を案内する。上限値は代表規模の作業ツリーで取得した転送量と、上限超過のテスト結果とともに初版の設定例へ記録する。
 
@@ -127,7 +127,7 @@ Eumenes の `EUMENES_KAKUDO_CONFIG` に、運用者が管理するローカル�
 | 通し | Eumenes の検証用会話で下表を実モデルに通す。`runId` または依頼 ID を使い、候補、引数、結果、採否、結果に基づく最終回答を照合する。代表規模の作業ツリーでキャッシュなし・ありの走査と即時回答の所要時間・転送量を記録する。サーバーや MCP 子プロセスの起動・停止・再起動は、ユーザーが操作するか明示的に許可された範囲で行う。 |
 | 差分確認 | Kakudo の既存 CLI・ブラウザデモと Eumenes の既存担当の回帰を確認する。Eumenes の bundle 検査、新規・既存 DB の seed、影響する `capabilities`・`tool-runtime`・`dialogue`・`agent-runtime`・`queue`・所有ドメインの検証を実行する。両リポジトリの差分を確認し、コミット、実行条件、結果と未実施項目を記録する。 |
 
-[Eumenes の検証手順](../eumenes/docs/toolchain-extension-verification.md) · [CLI 対話モード](../eumenes/docs/cli-chat.md#aiによる再現デバッグ)
+[Eumenes の検証手順](../../eumenes/docs/toolchain-extension-verification.md) · [CLI 対話モード](../../eumenes/docs/cli-chat.md#aiによる再現デバッグ)
 
 | 会話での依頼 | 合格条件 |
 | --- | --- |
@@ -141,7 +141,7 @@ Eumenes の `EUMENES_KAKUDO_CONFIG` に、運用者が管理するローカル�
 
 ## 初版の後に追加する条件
 
-負荷推定、SLO、クラウド構成比較を続けて使う需要が確認できたら、`kakudo.workload-profile.v1` を受け渡す経路を先に作る。Eumenes は会話上の添付参照を解決し、Kakudo は計測条件・仮定・未確認値を含むプロファイルを受け取る。IF 設計、データ配置、バッチ、障害復旧は、それぞれ単独で頼まれる作業と入出力が定まった時点で公開操作の追加を判断する。[Workload Profile の契約](examples/workload-analysis/README.md#workload-profile)
+負荷推定、SLO、クラウド構成比較を続けて使う需要が確認できたら、`kakudo.workload-profile.v1` を受け渡す経路を先に作る。Eumenes は会話上の添付参照を解決し、Kakudo は計測条件・仮定・未確認値を含むプロファイルを受け取る。IF 設計、データ配置、バッチ、障害復旧は、それぞれ単独で頼まれる作業と入出力が定まった時点で公開操作の追加を判断する。[Workload Profile の契約](../examples/workload-analysis/README.md#workload-profile)
 
 ## 実装時の検証記録
 

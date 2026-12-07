@@ -26,7 +26,7 @@ h1, h2, h3 { line-height: 1.35; }
   display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
   gap: 5px 12px; margin-bottom: 8px;
 }
-.card { min-width: 0; border: 1px solid var(--rule); border-radius: var(--demo-panel-radius); background: var(--surface); }
+.card { min-width: 0; border-radius: var(--demo-panel-radius); background: var(--surface); }
 .query-card { padding: 20px 22px; box-shadow: 0 2px 3px #31594308; }
 .query-heading label { font-size: .86rem; font-weight: 720; }
 .query-controls { display: grid; grid-template-columns: minmax(0, 1fr) max-content; align-items: stretch; gap: 10px; }
@@ -34,7 +34,7 @@ textarea, input[type="number"] { color: var(--ink); border: 1px solid #bacbbf; b
 textarea { width: 100%; min-height: 70px; resize: vertical; padding: 13px 14px; line-height: 1.5; }
 textarea:focus, input[type="number"]:focus { border-color: var(--accent); }
 .primary, .secondary { min-height: 41px; padding: 8px 13px; border: 1px solid transparent; border-radius: 8px; font-size: .86rem; font-weight: 700; }
-.primary { color: #fff; background: var(--accent); }
+.primary { background: var(--accent); }
 .primary:hover:not(:disabled) { background: var(--accent-dark); }
 .query-controls .primary { align-self: start; min-height: 49px; padding-inline: 17px; }
 .primary span, .secondary span { display: inline-block; margin-left: 5px; }
@@ -62,7 +62,6 @@ textarea:focus, input[type="number"]:focus { border-color: var(--accent); }
 }
 
 .secondary { color: var(--accent-dark); background: #fff; border-color: var(--demo-control-border); }
-.secondary:hover { background: var(--accent-pale); }
 .section-actions, .assumption-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; }
 .query-status { margin-top: 10px; font-size: .86rem; color: var(--accent-dark); }
 .error { margin-top: 10px; border-left: 3px solid #a34536; background: #fbefeb; color: #7c3025; padding: 8px 11px; font-size: .86rem; overflow-wrap: anywhere; }
@@ -190,7 +189,7 @@ textarea:focus, input[type="number"]:focus { border-color: var(--accent); }
 .learning-metrics dd { font-weight: 700; font-variant-numeric: tabular-nums; }
 .learning-details { display: grid; grid-template-columns: minmax(0, 9em) minmax(0, 1fr); gap: 2px 10px; margin-top: 5px; }
 .learning-details dt { font-weight: 650; }
-.table-scroll { overflow-x: auto; }
+
 table { width: 100%; border-collapse: collapse; min-width: 525px; font-size: .84rem; }
 thead { text-align: left; background: #f1f5ef; }
 th, td { padding: 8px; vertical-align: top; border-top: 1px solid var(--rule); }

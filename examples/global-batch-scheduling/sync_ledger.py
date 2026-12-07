@@ -1,26 +1,20 @@
 """Update the browser and CLI data from the Kakudo assumption ledger."""
 
-import argparse
 import json
 from pathlib import Path
 
-from kakudo.ledger import Estimate, Fact, estimate_limits, load_ledger, replacement_index
+from kakudo.ledger import load_ledger
 
 DEMO = Path(__file__).resolve().parent
+
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "shared"))
+from ledger_sync import build_estimates, run_cli  # noqa: E402
 
 
 def render(path: Path) -> str:
     ledger = load_ledger(path)
-    successors = replacement_index(ledger.entries)
-    estimates = {}
-    for entry in ledger.entries:
-        if isinstance(entry, Estimate):
-            revision, limits = estimate_limits(entry, successors)
-            low, base, high = map(float, limits)
-            estimates[entry.id] = {
-                "low": low, "base": base, "high": high, "unit": entry.unit,
-                "sourceId": revision.id, "provenance": "observed" if isinstance(revision, Fact) else "estimate",
-            }
+    estimates = build_estimates(ledger.entries, fields=("low", "base", "high", "unit", "sourceId", "provenance"))
     sources = {
         "estimates": estimates,
         "entries": [entry.model_dump(mode="json", exclude_defaults=True) for entry in ledger.entries],
@@ -34,19 +28,8 @@ def render(path: Path) -> str:
         'else globalThis.BatchLedger = batchLedger;\n'
     )
 
-
 def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--ledger", type=Path, default=DEMO / "ledger.yaml")
-    parser.add_argument("--output", type=Path, default=DEMO / "ledger-data.js")
-    parser.add_argument("--check", action="store_true")
-    args = parser.parse_args()
-    content = render(args.ledger)
-    if args.check:
-        if not args.output.exists() or args.output.read_text(encoding="utf-8") != content:
-            parser.error("ledger-data.js を sync_ledger.py で更新してください。")
-    else:
-        args.output.write_text(content, encoding="utf-8")
+    run_cli(render, DEMO, description=__doc__)
 
 
 if __name__ == "__main__":

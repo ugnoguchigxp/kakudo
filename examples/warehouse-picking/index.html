@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="倉庫の棚の搬送を再生し、ピッキングと補充を組み合わせる4方式を比較します。">
+  <title>倉庫ピッキング・補充シミュレーター | Kakudo</title>
+  <link rel="stylesheet" href="../shared/demo-layout.css">
+  <link rel="stylesheet" href="styles.css">
+  <script defer src="../shared/demo-navigation.js"></script>
+  <script defer src="../shared/calculation-help.js"></script>
+  <script defer src="scenario.js"></script>
+  <script defer src="policies.js"></script>
+  <script defer src="engine.js"></script>
+  <script defer src="warehouse-map.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <header class="demo-header">
+    <div class="demo-header-inner demo-shell">
+      <span class="demo-brand">Kakudo</span>
+      <calculation-help>
+        <template>
+          <p id="help-summary">同じ注文と入荷を使い、棚を運ぶ順番と補充先で、締切内の完了件数がどう変わるかを比べます。</p>
+          <div class="method-grid">
+            <section class="method">
+              <h3>棚の搬送</h3>
+              <p>ロボットは棚を取りに行き、ピック台と補充台を回って保管位置へ戻します。各台は棚を1基ずつ扱います。</p>
+            </section>
+            <section class="method">
+              <h3>4つの方式</h3>
+              <p>個別搬送、補充からピックへつなぐ固定順、締切と待ち時間で順を選ぶ方式、補充先の棚まで選ぶ方式を比べます。</p>
+            </section>
+            <section class="method">
+              <h3>判断の順序</h3>
+              <p>締切内に揃う注文、期限に間に合う補充、早い締切の注文への進捗、ロボット拘束時間の順で比べます。</p>
+            </section>
+            <section class="method">
+              <h3>締切内完了率</h3>
+              <p>観測終了までに締切が来た注文のうち、締切までに全品が揃った割合です。補充時間には完了した数量を用います。</p>
+            </section>
+          </div>
+          <p class="scope"><a href="README.md">試算条件と検証結果</a></p>
+        </template>
+      </calculation-help>
+      <details class="demo-nav" data-demo="warehouse-picking">
+        <summary>デモ一覧</summary>
+        <nav aria-label="デモ一覧"><p>デモ一覧を読み込めない場合は、ファイル一式を確認して開き直してください。</p></nav>
+      </details>
+    </div>
+  </header>
+
+  <main class="demo-shell warehouse">
+    <div class="page-heading">
+      <div>
+        <h1><span>倉庫ピッキング・補充</span><wbr><span>シミュレーター</span></h1>
+        <p>同じ注文と入荷を流し、棚を呼ぶ順番と補充先の効果を比べます。</p>
+      </div>
+      <a href="#comparison" class="comparison-link">方式別の結果へ <span aria-hidden="true">↓</span></a>
+    </div>
+
+    <noscript><p>シミュレーターを使うには、ブラウザでJavaScriptを有効にしてください。</p></noscript>
+    <form id="settings" class="settings" aria-label="試算条件" novalidate>
+      <div class="field scenario-field">
+        <label for="scenario">シナリオ</label>
+        <select id="scenario" name="scenario"></select>
+      </div>
+      <div class="field">
+        <label for="seed">乱数シード</label>
+        <input id="seed" name="seed" type="number" min="0" max="4294967295" step="1" value="20261207" required>
+      </div>
+      <div class="field">
+        <label for="robots">ロボット台数</label>
+        <input id="robots" name="robots" type="number" min="1" step="1" value="4" required>
+      </div>
+      <div class="field">
+        <label for="replenishment-ready">補充台が空く時刻（秒）</label>
+        <input id="replenishment-ready" name="replenishment-ready" type="number" min="0" max="3600" step="1" value="0" required>
+      </div>
+      <button type="submit" class="demo-button primary">再計算</button>
+      <p id="settings-error" class="settings-error" role="alert" hidden></p>
+    </form>
+
+    <div class="applied">
+      <p id="applied-settings"></p>
+      <p id="settings-status" role="status"></p>
+    </div>
+
+    <div class="workspace">
+      <section class="floor-panel" aria-labelledby="floor-title">
+        <div class="floor-heading">
+          <div>
+            <h2 id="floor-title">倉庫マップ</h2>
+            <p id="live-counts"></p>
+          </div>
+          <div class="clock">
+            <span id="playback-state">一時停止</span>
+            <time id="clock" datetime="PT0S">00:00</time>
+          </div>
+        </div>
+        <div id="policy-picker" class="policy-picker" role="group" aria-label="表示する搬送方式"></div>
+        <div class="map-frame">
+          <canvas id="floor" role="img" aria-label="通路、棚、ロボット、ピック台、補充台の位置。棚一覧から作業履歴を確認できます。"></canvas>
+          <ul class="map-key" aria-label="マップの凡例">
+            <li><i class="key-shelf" aria-hidden="true"></i>棚</li>
+            <li><i class="key-robot" aria-hidden="true"></i>ロボット</li>
+            <li><i class="key-pick" aria-hidden="true"></i>ピック台</li>
+            <li><i class="key-replenish" aria-hidden="true"></i>補充台</li>
+          </ul>
+        </div>
+        <div class="playback">
+          <div class="transport-controls">
+            <button type="button" id="play" class="demo-button primary">再生</button>
+            <button type="button" id="next-event" class="demo-button">次のイベント</button>
+          </div>
+          <div class="time-control">
+            <div><label for="replay-time">再生時刻</label><span id="duration"></span></div>
+            <input id="replay-time" type="range" min="0" max="3600" step="1" value="0">
+          </div>
+        </div>
+      </section>
+
+      <section class="shelf-panel" aria-labelledby="shelf-title">
+        <h2 id="shelf-title">棚の作業履歴</h2>
+        <div class="shelf-heading">
+          <label for="shelf">棚</label>
+          <select id="shelf"></select>
+          <p id="shelf-state"></p>
+        </div>
+        <table class="stock-table">
+          <caption class="visually-hidden">選択した棚の品目別在庫</caption>
+          <thead><tr><th scope="col">品目</th><th scope="col">実在庫</th><th scope="col">引当</th><th scope="col">補充後に引当</th></tr></thead>
+          <tbody id="shelf-stock"></tbody>
+        </table>
+        <div class="dispatch" id="dispatch-reason" hidden>
+          <h3>この便を選んだ理由</h3>
+          <p id="reason"></p>
+        </div>
+        <p id="history-empty">この時刻までに配車された便はありません。</p>
+        <ol id="shelf-history" class="shelf-history" aria-label="配車済みの便と作業"></ol>
+      </section>
+    </div>
+
+    <section id="comparison" class="results" aria-labelledby="comparison-title">
+      <div class="results-heading">
+        <h2 id="comparison-title">方式別の結果</h2>
+        <p id="comparison-period"></p>
+      </div>
+      <table class="comparison-table">
+        <thead>
+          <tr>
+            <th scope="col">搬送方式</th>
+            <th scope="col">締切内完了率</th>
+            <th scope="col">完了 / 未完了</th>
+            <th scope="col">平均補充時間</th>
+            <th scope="col">棚の呼び出し</th>
+            <th scope="col">ロボット拘束</th>
+          </tr>
+        </thead>
+        <tbody id="comparison-rows"></tbody>
+      </table>
+    </section>
+  </main>
+</body>
+</html>

@@ -20,6 +20,8 @@ const { INTERVIEW_PATH, createEffortInterview } = require("../effort-estimation/
 const { createApp: createAnswerDetectiveApp } = require("../answer-detective/serve.cjs");
 const { createWorkloadRoutes } = require("../workload-analysis/routes.cjs");
 const { createTestOptimizationRoutes } = require("../test-optimization/routes.cjs");
+const { createReconciliationRoutes, prefix: RECONCILIATION_PREFIX } = require("../transaction-reconciliation/routes.cjs");
+const { createProjectRoutes } = require("../shared/project-routes.cjs");
 
 const DEFAULT_ORIGIN = "http://127.0.0.1:4178";
 const INTAKE_PATH = "/api/disaster-response/intake";
@@ -90,6 +92,7 @@ function createApp({
   reportFailure = logModelFailure,
   workload,
   testOptimization,
+  projects,
   effortInterview,
   answerDetective,
 } = {}) {
@@ -102,8 +105,11 @@ function createApp({
   const handleAnswerDetective = createAnswerDetectiveApp({
     origin, sdk, loadSdk: () => import("@openai/codex-sdk"), ...answerDetective,
   });
-  const handleWorkload = createWorkloadRoutes({ origin, readJson, run, ...workload });
-  const handleTestOptimization = createTestOptimizationRoutes({ origin, readJson, ...testOptimization });
+  const projectRecords = createProjectRoutes({ origin, readJson, ...projects });
+  const resolveProject = projectRecords.resolve;
+  const handleWorkload = createWorkloadRoutes({ origin, readJson, run, resolveProject, ...workload });
+  const handleTestOptimization = createTestOptimizationRoutes({ origin, readJson, resolveProject, ...testOptimization });
+  const handleReconciliation = createReconciliationRoutes({ origin, readJson });
   const python = demoPython();
   const reviewKey = randomBytes(32);
   const sign = (purpose, ...values) => createHmac("sha256", reviewKey).update(JSON.stringify([purpose, ...values])).digest();
@@ -116,6 +122,10 @@ function createApp({
     try {
       if (url.pathname.startsWith("/api/workload/")) return await handleWorkload(request, url.pathname);
       if (url.pathname.startsWith("/api/test-optimization/")) return await handleTestOptimization(request, url.pathname);
+      if (url.pathname.startsWith(RECONCILIATION_PREFIX)) return await handleReconciliation(request, url.pathname);
+      if (url.pathname === "/api/projects" || url.pathname.startsWith("/api/projects/")) {
+        return await projectRecords.route(request, url.pathname);
+      }
       if (url.pathname.startsWith("/answer-detective/") || url.pathname.startsWith("/api/knowledge/")) {
         return await handleAnswerDetective(request);
       }

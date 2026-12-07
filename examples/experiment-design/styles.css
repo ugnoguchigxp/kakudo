@@ -1,7 +1,7 @@
 body { margin: 0; }
 .workspace { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(320px, 1fr); gap: 16px; align-items: start; }
 @media (max-width: 1000px) { .workspace { grid-template-columns: minmax(0, 1fr); } }
-.card { background: var(--surface); border: 1px solid var(--rule); border-radius: 10px; padding: 16px; margin-block: 14px; }
+.card { background: var(--surface); border-radius: 10px; padding: 16px; margin-block: 14px; }
 .card-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
 .controls { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 10px; margin-block: 12px; }
 .controls label { display: grid; gap: 4px; font-size: .85rem; color: var(--muted); }

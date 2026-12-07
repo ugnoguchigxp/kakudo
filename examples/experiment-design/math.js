@@ -1,6 +1,8 @@
 "use strict";
 // 線形代数・乱数・正規分布の最小実装（外部依存なし）
 (function () {
+  const probability = typeof module === "object" && module.exports
+    ? require("../shared/probability.js") : globalThis.KakudoProbability;
   function mulberry32(seed) {
     let a = seed >>> 0;
     return function () {
@@ -87,8 +89,8 @@
     }
     return L;
   }
-  const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
-  const mean = (a) => (a.length ? a.reduce((s, v) => s + v, 0) / a.length : 0);
+  const clamp = probability.clamp;
+  const mean = (a) => (a.length ? probability.mean(a) : 0);
   const sd = (a) => { if (a.length < 2) return 0; const m = mean(a); return Math.sqrt(a.reduce((s, v) => s + (v - m) ** 2, 0) / (a.length - 1)); };
 
   const api = { mulberry32, makeGaussian, normCdf, normPdf, solveLinear, invertMatrix, matrixRank, cholesky, clamp, mean, sd };

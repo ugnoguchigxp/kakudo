@@ -24,7 +24,7 @@
     access: "ごみ集積場から通れる経路がありません", depot: "集積場に出入りできません",
   };
 
-  const byId = (id) => document.getElementById(id);
+  const byId = globalThis.KakudoFormat.byId;
   const canvas = byId("map-canvas");
   const surface = byId("map-surface");
   const locationSelect = byId("map-location");
@@ -54,12 +54,8 @@
   let focusedTrip = null;
   let assignments = new Map();
 
-  function element(tag, className, text) {
-    const node = document.createElement(tag);
-    if (className) node.className = className;
-    if (text !== undefined) node.textContent = text;
-    return node;
-  }
+  const element = (tag, className, text) =>
+    globalThis.KakudoDom.el(tag, { text, className });
 
   function increased(key, amount) {
     const [min, max, step] = LIMITS[key];

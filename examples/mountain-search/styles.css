@@ -43,7 +43,7 @@ a { color: var(--accent); text-underline-offset: .22em; }
 .staff-bar p { font-size: .875rem; color: var(--muted); }
 
 .workspace { display: grid; grid-template-columns: minmax(0, 2.25fr) minmax(300px, 1fr); gap: 18px; align-items: start; }
-.panel { min-width: 0; border: 1px solid var(--rule); border-radius: var(--demo-panel-radius); background: var(--panel); }
+.panel { min-width: 0; background: var(--panel); }
 .panel-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 15px 18px 12px; }
 .panel-head h2 { font-size: 1.14rem; font-weight: 750; line-height: 1.35; }
 .panel-head p { margin-top: 3px; font-size: .875rem; color: var(--muted); }

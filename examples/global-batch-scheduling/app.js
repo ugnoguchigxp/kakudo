@@ -1,9 +1,8 @@
 (() => {
   "use strict";
 
-  const $ = (id) => document.getElementById(id);
-  const format = (value, digits = 2) => value == null ? "未確認" :
-    value.toLocaleString("ja-JP", { maximumFractionDigits: digits });
+  const $ = globalThis.KakudoFormat.byId;
+  const format = (value, digits = 2) => globalThis.KakudoFormat.locale(value, { missing: "未確認", maximumFractionDigits: digits });
   const percent = (value) => value == null ? "—" : format(value * 100, 1) + "%";
   const price = (value, currency = result?.decision.currency ?? "USD") => value == null ? "未算出" :
     new Intl.NumberFormat("ja-JP", { style: "currency", currency, maximumFractionDigits: 0 }).format(value);
@@ -24,29 +23,11 @@
     cluster: $("world-map-cluster"), clusterChoices: $("map-cluster-choices"), close: $("map-cluster-close"),
   }, selectMapSite);
 
-  function element(tag, content, cssClass) {
-    const node = document.createElement(tag);
-    if (content != null) node.textContent = content;
-    if (cssClass) node.className = cssClass;
-    return node;
-  }
+  const element = (tag, content, cssClass) =>
+    globalThis.KakudoDom.el(tag, { text: content, className: cssClass });
 
   function table(id, columns, rows, selected = -1) {
-    const tbl = element("table"), head = tbl.createTHead().insertRow(), body = tbl.createTBody();
-    for (const title of columns) {
-      const th = element("th", title);
-      th.scope = "col";
-      head.append(th);
-    }
-    rows.forEach((row, index) => {
-      const tr = body.insertRow();
-      if (index === selected) tr.dataset.selected = "true";
-      for (const value of row) {
-        const cell = tr.insertCell();
-        if (value instanceof Node) cell.append(value);
-        else cell.textContent = value ?? "—";
-      }
-    });
+    const tbl = globalThis.KakudoTable.createTable(columns, rows, { selectedIndex: selected });
     $(id).replaceChildren(tbl);
     return tbl;
   }
@@ -645,15 +626,7 @@
     }
   }
 
-  function download(label, data) {
-    const file = new Blob([JSON.stringify(data, null, 2) + "\n"], { type: "application/json;charset=utf-8" });
-    const url = URL.createObjectURL(file);
-    const anchor = element("a");
-    anchor.href = url;
-    anchor.download = label + ".json";
-    anchor.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-  }
+  const download = (label, data) => globalThis.KakudoDom.downloadJson(label + ".json", data);
 
   function showPreset() {
     input = BatchPresets.create($("preset").value);

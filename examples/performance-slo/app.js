@@ -25,7 +25,7 @@
     if (value !== 0 && (Math.abs(value) < 0.01 || Math.abs(value) >= 1e7)) return value.toExponential(2);
     return numberFormat.format(value);
   };
-  let profile, profileReview;
+  let profile, profileReview, profileName, lastEvaluation, records;
   let chartData;
   let importVersion = 0;
 
@@ -70,6 +70,8 @@
       result = evaluate({ ...inputs, latencyModel: selectedModel });
     } catch (error) {
       chartData = null;
+      lastEvaluation = null;
+      records?.sync();
       $("result-body").hidden = true;
       setVerdict("pending", profileReview ? "判定保留" : "入力を確認してください",
         [error.message, ...(profileReview?.pending ?? []), ...(profileReview?.conditions ?? [])].join(" "));
@@ -93,6 +95,14 @@
     if (pending.length) setVerdict("pending", "判定保留", [...pending, ...conditions, "待ち行列モデルの参考値を表示しています。"].join(" "));
     else if (conditions.length) setVerdict("conditional", "条件付きのSLO試算", [...conditions, `モデル上の結果は「${title}」です。`, detail].join(" "));
     else setVerdict(state, title, detail);
+    lastEvaluation = {
+      input: { ...inputs, arrival_mode: useMeasuredArrivals ? "measured" : "poisson" },
+      result: { status: result.status, verdict: $("verdict-title").textContent, state: $("verdict").dataset.state,
+        p95Ms: result.p95Ms, sloLimitRps: result.sloLimitRps, utilization: result.utilization, capacityRps: result.capacityRps,
+        onTimeRatio: result.onTimeRatio, serviceLimitMs: result.serviceLimitMs, unloadedP95Ms: result.unloadedP95Ms },
+      pending, conditions,
+    };
+    records?.sync();
     $("p95").textContent = format(result.p95Ms);
     $("p95-unit").hidden = !Number.isFinite(result.p95Ms);
     $("slo-limit").textContent = format(result.sloLimitRps);
@@ -120,6 +130,7 @@
   function applyProfile(parsed, reference, review = null) {
     profile = parsed;
     profileReview = review;
+    profileName = parsed.name || reference;
     WorkloadProfileEvidence.render($("workload-evidence"), review);
     $("profile-name").textContent = parsed.name || reference;
     const peak = parsed.peakRps === null ? "ピーク負荷は未確認" : `${format(parsed.peakRps)} 件/秒`;
@@ -158,6 +169,7 @@
         const raw = JSON.parse(text);
         const parsed = readProfile(raw);
         applyProfile(parsed, file.name, reviewProfile(raw, parsed));
+        records?.clearOpened();
       }
     } catch (error) {
       if (version === importVersion) {
@@ -170,9 +182,30 @@
     fields.workers.value = fields.workers.defaultValue;
     fields.targetMs.value = fields.targetMs.defaultValue;
     applyProfile(readProfile(sample), "合成サンプル");
+    records?.clearOpened();
   });
   $("condition-fields").addEventListener("input", render);
   $("arrival-mode").addEventListener("change", render);
   new ResizeObserver(drawChart).observe(chart);
+  records = ProjectRecords.mount($("project-records"), {
+    producer: "performance-slo",
+    open: {
+      kinds: ["workload_profile"],
+      label: "Profileを読み込む",
+      onOpen(artifact) {
+        importVersion++;
+        const parsed = readProfile(artifact.payload);
+        applyProfile(parsed, artifact.label || "保存済みの Workload Profile", reviewProfile(artifact.payload, parsed));
+      },
+    },
+    save: [{
+      kind: "slo_evaluation", label: "評価を記録", ready: () => Boolean(lastEvaluation),
+      build: ({ opened }) => ({
+        payload: { schema_version: "kakudo.slo-evaluation.v1", source: "performance-slo", profile_name: profileName,
+          ...structuredClone(lastEvaluation) },
+        inputs: opened?.kind === "workload_profile" ? [opened.id] : [],
+      }),
+    }],
+  });
   applyProfile(readProfile(sample), "合成サンプル");
 })();

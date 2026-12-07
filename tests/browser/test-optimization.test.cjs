@@ -32,7 +32,8 @@ test("Chromiumで組合せ生成、Browse、差分キャッシュとpytest計画
     await writeFile(source, "def total(qty): return qty * 10 + 0\n");
 
     let picked = project;
-    const app = createApp({ origin, testOptimization: { pickDirectory: async () => picked, cacheDir: join(temp, "cache") } });
+    const app = createApp({ origin, testOptimization: { pickDirectory: async () => picked, cacheDir: join(temp, "cache") },
+      projects: { dataDir: join(temp, "records") } });
     const reject = await app(new Request(endpoint + "browse", { method: "POST", headers: { origin: "https://example.invalid" } }));
     assert.equal(reject.status, 403);
     const noSelection = await app(new Request(endpoint + "plan", { method: "POST",
@@ -84,6 +85,10 @@ test("Chromiumで組合せ生成、Browse、差分キャッシュとpytest計画
     assert.match(await page.locator("#pytest-command").innerText(), /tests\/test_orders.py::test_total/);
     assert.match(await page.locator("#execution-targets").innerText(), /pytest\s+1 \/ 1 件/);
     assert.match(await page.locator("#plan-notices").innerText(), /CIのテスト手順 1 件。browser \/ npm test/);
+    const records = page.locator("#project-records");
+    assert.match(await records.innerText(), /新しいプロジェクト「order-app」として記録します。/);
+    await records.getByRole("button", { name: "計画を記録" }).press("Enter");
+    await records.getByRole("status").filter({ hasText: "「order-app」に保存しました。" }).waitFor();
     await page.locator("#scan-detail summary").press("Enter");
     assert.match(await page.locator("#scan-metrics").innerText(), /AST 再解析\s+2/);
     await page.locator("#plan-submit").press("Enter");
@@ -119,6 +124,13 @@ test("Chromiumで組合せ生成、Browse、差分キャッシュとpytest計画
     assert.equal(await page.locator("#plan-result").isVisible(), false);
     await page.locator("#plan-submit").press("Enter");
     await page.getByRole("alert").filter({ hasText: "Git baseline cannot be resolved" }).waitFor();
+
+    // Selecting the same folder again finds its project and offers the baseline of the recorded plan.
+    await page.getByRole("button", { name: "フォルダを選択" }).press("Enter");
+    await records.getByRole("status").filter({ hasText: "記録済みのプロジェクト「order-app」です。" }).waitFor();
+    const head = git("rev-parse", "HEAD").toString().trim();
+    await page.getByRole("button", { name: `前回記録した計画の比較基準 ${head.slice(0, 12)} を使う` }).press("Enter");
+    assert.equal(await page.locator("#baseline").inputValue(), head);
 
     picked = join(temp, "bun-app");
     await mkdir(picked);

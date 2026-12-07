@@ -16,6 +16,7 @@ from analysis import analyze_python, complexity, formula, inspect_python, sql_st
 if __name__ == "__main__":
     sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
 from kakudo.project_files import ScanDeadline, SECRET_NAME, deadline_alarm, directory, fingerprint, inspect_root, read_file
+from kakudo.project_store import directory_revision, snapshot_revision
 from startup import resolve_server_start
 from zip_project import ZipProjectError, extract_project_zip
 
@@ -340,6 +341,9 @@ def scan_project(project, source, *, extra_sources=(), max_seconds=MAX_SECONDS, 
     if "." in sources:
         sources = ["."]
     started = time.monotonic()
+    # Record the commit before reading files, so later edits show up as a different revision.
+    revision = (snapshot_revision(project["source_snapshot"]) if "source_snapshot" in project
+                else directory_revision(project["path"]))
     files, analyzed = [], []
     source_stats, skipped, directories = Counter(), Counter(), Counter()
     outside, excluded_files = {}, {}
@@ -398,6 +402,8 @@ def scan_project(project, source, *, extra_sources=(), max_seconds=MAX_SECONDS, 
                            "languages": project_languages, "runtime": versions}
         if "source_snapshot" in project:
             project_summary["source_snapshot"] = project["source_snapshot"]
+        if revision:
+            project_summary["source_revision"] = revision
         if (server_entry := project.get("server_entry")) and any(PurePosixPath(server_entry).is_relative_to(source) for source in sources):
             project_summary["server_entry"] = server_entry
         return {

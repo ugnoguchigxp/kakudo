@@ -1,9 +1,8 @@
 "use strict";
 // 公差解析エンジン（合成データ専用）。ブラウザと Node の両方で動く。
+const { makeNormal, normalCdf } = typeof module === "object" && module.exports
+  ? require("../shared/probability.js") : globalThis.KakudoProbability;
 function mulberry32(seed) { let a = seed >>> 0; return function () { a |= 0; a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
-function makeNormal(rng) { let spare = null; return function () { if (spare !== null) { const v = spare; spare = null; return v; } let u = 0, v = 0, s = 0; do { u = rng() * 2 - 1; v = rng() * 2 - 1; s = u * u + v * v; } while (s >= 1 || s === 0); const m = Math.sqrt(-2 * Math.log(s) / s); spare = v * m; return u * m; }; }
-function erf(x) { const s = x < 0 ? -1 : 1; x = Math.abs(x); const t = 1 / (1 + 0.3275911 * x); const y = 1 - (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-x * x); return s * y; }
-function normalCdf(x, mu, sigma) { if (sigma <= 0) return x >= mu ? 1 : 0; return 0.5 * (1 + erf((x - mu) / (sigma * Math.SQRT2))); }
 function roundoff(scale) {
   return 8 * Number.EPSILON * Math.max(1, scale);
 }

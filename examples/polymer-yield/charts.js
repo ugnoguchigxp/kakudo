@@ -3,24 +3,12 @@ const polymerCharts = (() => {
 
   const local = typeof module === "object" && module.exports;
   const schema = local ? require("./schema.js") : globalThis.polymerSchema;
+  const chart = local ? require("../shared/chart.js") : globalThis.KakudoChart;
 
   const FONT = 'system-ui, -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Yu Gothic", sans-serif';
 
-  function setupCanvas(canvas, logicalW, logicalH) {
-    if (!canvas) return null;
-    const dpr = Math.min(2, (typeof window !== "undefined" && window.devicePixelRatio) || 1);
-    const w = logicalW * dpr;
-    const h = logicalH * dpr;
-    if (canvas.width !== w || canvas.height !== h) {
-      canvas.width = w;
-      canvas.height = h;
-    }
-    const ctx = canvas.getContext("2d");
-    ctx.save();
-    ctx.scale(dpr, dpr);
-    ctx.clearRect(0, 0, logicalW, logicalH);
-    return { ctx, w: logicalW, h: logicalH };
-  }
+  const setupCanvas = (canvas, logicalW, logicalH) =>
+    canvas ? chart.setupCanvas(canvas, logicalW, logicalH) : null;
 
   function drawEmpty(ctx, w, h, msg) {
     ctx.fillStyle = "#5a6e67";

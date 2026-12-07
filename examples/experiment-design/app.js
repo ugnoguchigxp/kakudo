@@ -236,14 +236,8 @@
     $("real-note").textContent = `${measurements.length}件を取り込みました。`;
     render();
   }
-  function download(name, text, type) {
-    const link = document.createElement("a");
-    const url = URL.createObjectURL(new Blob([text], { type }));
-    link.href = url;
-    link.download = name;
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(url), 0);
-  }
+  const download = (name, text, type) =>
+    globalThis.KakudoDom.download(name, text, { type, revokeMs: 0 });
   function init() {
     $("function-type").innerHTML = Object.entries(expConfig.functionTypes).map(([k, v]) => `<option value="${k}" ${k === "interaction" ? "selected" : ""}>${v}</option>`).join("");
     renderFactorTable();

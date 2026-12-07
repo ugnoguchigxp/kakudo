@@ -1,0 +1,9 @@
+kind,event_id,mes_record_id,erp_record_id,at,retryable,allocated_quantity,allocation_unit
+posted,EV-41,M-041,E-781,2026-12-07T09:21:00+09:00,false,40,個
+posted,EV-42,M-042,E-781,2026-12-07T09:21:00+09:00,false,60,個
+sent,EV-42,M-042,,2026-12-07T09:23:00+09:00,false,,
+posted,EV-42,M-042,E-782,2026-12-07T09:24:00+09:00,false,60,個
+sent,EV-311,M-311,,2026-12-07T09:57:00+09:00,false,,
+posted,EV-412,M-412,E-814,2026-12-07T09:38:00+09:00,false,3,箱
+posted,EV-413,M-413,E-814,2026-12-07T09:38:00+09:00,false,5,箱
+rejected,EV-511,M-511,,2026-12-07T09:10:00+09:00,true,,

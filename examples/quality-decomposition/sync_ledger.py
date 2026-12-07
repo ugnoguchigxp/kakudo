@@ -1,12 +1,15 @@
 """Generate offline demo assumptions from the Kakudo ledger."""
 
-import argparse
 import json
 from pathlib import Path
 
 from kakudo.ledger import Estimate, estimate_limits, latest_revision, load_ledger, replacement_index
 
 DEMO = Path(__file__).resolve().parent
+
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "shared"))
+from ledger_sync import run_cli  # noqa: E402
 
 
 def render_settings(path: Path) -> str:
@@ -41,19 +44,8 @@ def render_settings(path: Path) -> str:
         "else globalThis.qualityLedgerData = qualityLedgerData;\n"
     )
 
-
 def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--ledger", type=Path, default=DEMO / "ledger.yaml")
-    parser.add_argument("--output", type=Path, default=DEMO / "ledger-data.js")
-    parser.add_argument("--check", action="store_true")
-    args = parser.parse_args()
-    content = render_settings(args.ledger)
-    if args.check:
-        if not args.output.exists() or args.output.read_text(encoding="utf-8") != content:
-            parser.exit(1, f"{args.output} is out of date. Run sync_ledger.py.\n")
-    else:
-        args.output.write_text(content, encoding="utf-8")
+    run_cli(render_settings, DEMO, description=__doc__, english_exit=True)
 
 
 if __name__ == "__main__":

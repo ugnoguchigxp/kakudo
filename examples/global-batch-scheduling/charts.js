@@ -22,17 +22,7 @@
     return "UTC" + (minutes < 0 ? "−" : "+") + pad(Math.floor(magnitude / 60)) + ":" + pad(magnitude % 60);
   }
 
-  function canvasContext(canvas, height) {
-    const width = canvas.clientWidth;
-    const scale = Math.min(2, window.devicePixelRatio || 1);
-    canvas.width = Math.round(width * scale);
-    canvas.height = Math.round(height * scale);
-    canvas.style.height = height + "px";
-    const ctx = canvas.getContext("2d");
-    ctx.scale(scale, scale);
-    ctx.font = "11px system-ui, sans-serif";
-    return { width, height, ctx };
-  }
+  const canvasContext = (canvas, height) => globalThis.KakudoChart.fitCanvas(canvas, height);
 
   function columnGrid(ctx, from, to, zone, margin, width, height, count = 8) {
     for (let index = 0; index <= count; index++) {

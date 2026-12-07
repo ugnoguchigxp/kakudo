@@ -33,10 +33,9 @@ h3 { font-size: 1rem; }
   background: white;
   font-size: .9rem;
 }
-.primary { background: var(--accent-dark); color: white; border-color: var(--accent-dark); font-weight: 680; padding-inline: 17px; }
+.primary { background: var(--accent-dark); border-color: var(--accent-dark); font-weight: 680; padding-inline: 17px; }
 .primary:hover { background: #08443f; }
 .secondary { color: var(--accent-dark); font-weight: 650; }
-.secondary:hover { background: var(--accent-pale); }
 
 .tabbar { display: flex; gap: 22px; border-bottom: 1px solid #cbdcdb; margin-bottom: 17px; }
 .tabbar button { padding: 8px 4px 10px; color: var(--muted); border: 0; border-bottom: 3px solid transparent; background: transparent; font-weight: 640; white-space: nowrap; }
@@ -44,7 +43,7 @@ h3 { font-size: 1rem; }
 .error { margin-block: 0 14px; padding: 10px 15px; color: #8b341b; background: #fff1e8; border: 1px solid #eec7b5; border-radius: 6px; }
 
 .stats, .destination-selector { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 14px; }
-.stat, .destination, .panel { border: 1px solid var(--rule); border-radius: 9px; background: var(--surface); }
+.stat, .destination, .panel { border-radius: 9px; background: var(--surface); }
 .stat { padding: 13px 16px 12px; }
 .stat-label { font-size: .81rem; color: var(--muted); }
 .stat strong { display: block; margin-block: 3px 1px; font-size: 1.71rem; line-height: 1.28; font-variant-numeric: tabular-nums; letter-spacing: -.04em; }
@@ -178,7 +177,7 @@ h3 { font-size: 1rem; }
 .equipment-settings > summary { padding: 8px 0; cursor: pointer; font-weight: 650; }
 .empty, .panel-note { padding: 13px 17px; color: var(--muted); font-size: .85rem; }
 
-.table-scroll { max-width: 100%; overflow-x: auto; }
+.table-scroll { max-width: 100%; }
 .table-scroll:focus-visible, .drawing-scroll:focus-visible { outline-offset: -3px; }
 table { width: 100%; border-collapse: collapse; font-size: .88rem; }
 th, td { text-align: left; padding: 7px 12px; border-bottom: 1px solid #e7eeee; white-space: nowrap; }

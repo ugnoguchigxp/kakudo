@@ -4,6 +4,7 @@ import asyncio
 import json
 import os
 import signal
+import sqlite3
 import sys
 from importlib.metadata import version
 from pathlib import Path
@@ -15,7 +16,9 @@ from mcp.server.lowlevel import Server
 from mcp.server.stdio import stdio_server
 from pydantic import ValidationError
 
-from .config import HostConfiguration, load_config
+from kakudo.project_store import open_store
+
+from .config import HostConfiguration, RegisteredProject, load_config
 from .contracts import (
     EFFORT, SLO, TEST_PLAN, EffortInput, EffortResult, MissingInput, SloInput, SloResult,
     TestPlanInput, TestPlanResult,
@@ -27,11 +30,18 @@ KAKUDO_VERSION = version("kakudo")
 NODE_WORKER = Path(__file__).with_name("calculations.cjs")
 TOOLS = {
     TEST_PLAN: (TestPlanInput, TestPlanResult,
-                "Plan tests for a registered working tree's Git changes and report unchecked coverage."),
+                "Plan tests for a registered working tree's Git changes and report unchecked coverage. "
+                "The plan is also saved to Kakudo's local project records."),
     EFFORT: (EffortInput, EffortResult,
              "Estimate person-days and calendar days for a feature with explicit scope and assumptions."),
     SLO: (SloInput, SloResult,
           "Evaluate p95 response time and load capacity from peak RPS, workers, and mean service time."),
+}
+# The test plan is saved to the local project records; the calculations touch nothing.
+ANNOTATIONS = {
+    TEST_PLAN: types.ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False),
+    EFFORT: types.ToolAnnotations(readOnlyHint=True, openWorldHint=False),
+    SLO: types.ToolAnnotations(readOnlyHint=True, openWorldHint=False),
 }
 
 
@@ -95,6 +105,17 @@ async def run_worker(config: HostConfiguration, command: list[str], request: dic
                 await process.wait()
 
 
+def record_test_plan(project: RegisteredProject, plan: dict) -> str | None:
+    """Keep the plan in the local project records. The plan is still returned when recording fails."""
+    try:
+        with open_store() as store:
+            record = store.resolve_source({"kind": "directory", "path": str(project.root),
+                                           "identity": list(project.identity), "name": project.name})
+            return store.save_artifact(record["id"], "test_plan", plan, producer="mcp")["id"]
+    except (OSError, sqlite3.Error, ValueError):
+        return None
+
+
 class Calculations:
     def __init__(self, config: HostConfiguration):
         self.config = config
@@ -113,11 +134,14 @@ class Calculations:
             ).model_dump()]}
         project = projects[project_id]
         async with self.scan_slot:
-            return await run_worker(self.config, [sys.executable, "-m", "kakudo.mcp.worker"], {
+            result = await run_worker(self.config, [sys.executable, "-m", "kakudo.mcp.worker"], {
                 "input": inputs.model_dump(), "project": {
                     "id": project_id, "name": project.name, "root": str(project.root), "identity": project.identity,
                 },
             }, min(inputs.scanSeconds + 12, 597))
+        if result.get("data") is not None:
+            result["data"]["artifactId"] = await asyncio.to_thread(record_test_plan, project, result["data"]["plan"])
+        return result
 
     async def compute(self, operation: str, inputs: EffortInput | SloInput) -> dict:
         if isinstance(inputs, EffortInput):
@@ -149,7 +173,7 @@ def create_server(config: HostConfiguration) -> Server:
     async def list_tools() -> list[types.Tool]:
         return [types.Tool(name=name, description=description, inputSchema=input_type.model_json_schema(),
                            outputSchema=output_type.model_json_schema(),
-                           annotations=types.ToolAnnotations(readOnlyHint=True, openWorldHint=False))
+                           annotations=ANNOTATIONS[name])
                 for name, (input_type, output_type, description) in TOOLS.items()]
 
     @server.call_tool(validate_input=False)

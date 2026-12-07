@@ -39,6 +39,9 @@
   let busy;
   let plan;
   let covering;
+  let records;
+  let previousBaseline = null;
+  let projectRequest = 0;
 
   function element(tag, value) {
     const node = document.createElement(tag);
@@ -106,10 +109,36 @@
     $("fallback").disabled = Boolean(busy) || !isProject();
     $("custom-budget").required = !$("custom-budget-field").hidden;
     text("mode-description", scenarios[$("mode").value]);
+    $("use-previous-baseline").disabled = Boolean(busy);
+    records?.sync();
+  }
+
+  const savablePlan = () => Boolean(plan && plan.report.data_kind === "project" &&
+    ["kakudo.test-plan.v1", "kakudo.pytest-plan.v1"].includes(plan.report.schema_version));
+
+  /** Offer the comparison baseline of the latest plan recorded for the selected folder's project. */
+  async function suggestPreviousBaseline(projectId) {
+    const request = ++projectRequest;
+    previousBaseline = null;
+    $("previous-baseline").hidden = true;
+    if (!projectId) return;
+    try {
+      const { artifacts } = await ProjectRecords.api.artifacts(projectId, "test_plan");
+      if (!artifacts.length || request !== projectRequest) return;
+      const latest = await ProjectRecords.api.get(artifacts[0].id);
+      const baseline = latest.payload?.git?.baseline;
+      if (request !== projectRequest || typeof baseline !== "string" || !/^[0-9a-f]{40,64}$/.test(baseline)) return;
+      previousBaseline = baseline;
+      text("use-previous-baseline", "前回記録した計画の比較基準 " + baseline.slice(0, 12) + " を使う");
+      $("previous-baseline").hidden = false;
+    } catch {
+      // The suggestion is optional; the plan form works without it.
+    }
   }
 
   function clearPlan() {
     plan = null;
+    records?.sync();
     $("plan-result").hidden = true;
     $("plan-empty").hidden = false;
     text("result-scope", "");
@@ -486,6 +515,8 @@
     if (!result) return "フォルダ選択を取り消しました。";
     token = result.token;
     branchBaseline = result.branch_baseline;
+    records?.setResolved(result.project_record, { fromSource: true });
+    suggestPreviousBaseline(result.project_record?.id);
     text("project-name", result.name);
     text("project-path", "選択フォルダ " + result.path);
     text("git-root", result.git_root ? "Git ルート " + result.git_root : "Git の比較基準を取得できませんでした。");
@@ -499,6 +530,11 @@
     clearPlan();
     return "フォルダを選択しました。";
   }));
+  $("use-previous-baseline").addEventListener("click", () => {
+    if (!previousBaseline) return;
+    $("baseline").value = previousBaseline;
+    $("baseline").dispatchEvent(new Event("input", { bubbles: true }));
+  });
   $("use-fork-point").addEventListener("click", () => {
     if (!branchBaseline) return;
     $("baseline").value = branchBaseline.commit;
@@ -534,6 +570,12 @@
   new ResizeObserver(drawRelations).observe($("relation-graph"));
 
   setPreset();
+  records = ProjectRecords.mount($("project-records"), {
+    producer: "test-optimization",
+    merge: true,
+    onProjectChange: suggestPreviousBaseline,
+    save: [{ kind: "test_plan", label: "計画を記録", ready: () => savablePlan() && !busy, build: () => ({ payload: plan.report }) }],
+  });
   demoConnection.readStatus("/api/test-optimization/status").then((status) => {
     connection = status;
     if (!connection) return;
