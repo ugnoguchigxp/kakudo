@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>業務プロセス分析 | Kakudo</title>
   <link rel="stylesheet" href="../shared/demo-layout.css">
+  <link rel="stylesheet" href="../shared/demo-components.css">
   <link rel="stylesheet" href="styles.css">
   <script defer src="../shared/demo-navigation.js"></script>
   <script defer src="../shared/calculation-help.js"></script>
@@ -48,7 +49,7 @@
     <p class="dataset-note" id="analysis-source" role="status"></p>
     <p class="input-error" id="report-error" role="alert" hidden></p>
 
-    <dl class="overview" aria-label="分析の概要">
+    <dl class="overview panel" aria-label="分析の概要">
       <div><dt>出荷期限超過</dt><dd class="headline-number" id="late-orders"></dd><dd class="metric-note" id="deadline-coverage"></dd></div>
       <div><dt>受注から出荷までの中央値</dt><dd class="headline-number" id="lead-time"></dd><dd class="metric-note" id="lead-coverage"></dd></div>
       <div><dt>実績経路を確認</dt><dd class="headline-number" id="route-coverage"></dd><dd class="metric-note">順序と取得範囲を確認できた出荷済み注文</dd></div>
@@ -61,7 +62,7 @@
     </nav>
 
     <div class="work-grid">
-      <section class="analysis-panel" id="view-stages" aria-labelledby="stages-heading">
+      <section class="analysis-panel panel" id="view-stages" aria-labelledby="stages-heading">
         <div class="section-heading">
           <div>
             <h2 id="stages-heading">工程別に調べる</h2>
@@ -81,7 +82,7 @@
         <p class="panel-note muted">同じ注文が複数の工程に含まれます。</p>
       </section>
 
-      <section class="analysis-panel" id="view-flow" aria-labelledby="flow-heading" hidden>
+      <section class="analysis-panel panel" id="view-flow" aria-labelledby="flow-heading" hidden>
         <div class="section-heading">
           <div><h2 id="flow-heading">観測した経路</h2><p class="muted" id="flow-coverage"></p></div>
         </div>
@@ -97,7 +98,7 @@
         </section>
       </section>
 
-      <section class="analysis-panel" id="view-quality" aria-labelledby="quality-heading" hidden>
+      <section class="analysis-panel panel" id="view-quality" aria-labelledby="quality-heading" hidden>
         <div class="section-heading">
           <div><h2 id="quality-heading">どこまで観測できたか</h2><p class="muted">集計の分母と対象外の理由</p></div>
         </div>
@@ -114,7 +115,7 @@
       </section>
 
       <a class="history-link" id="history-link" href="#order-history" hidden>選択した注文の履歴へ</a>
-      <section class="analysis-panel history" id="order-history" aria-labelledby="history-heading">
+      <section class="analysis-panel panel history" id="order-history" aria-labelledby="history-heading">
         <div class="section-heading"><div><h2 id="history-heading">注文の履歴</h2><p class="muted" id="selection-context"></p></div></div>
         <label class="order-picker" id="order-picker">注文
           <select id="order-select"></select>

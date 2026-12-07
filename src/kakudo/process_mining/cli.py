@@ -18,11 +18,15 @@ def _cell(value: str) -> str:
 def _duration(value: float | None) -> str:
     if value is None:
         return "—"
-    if value < 60:
-        return f"{value:g}秒"
     hours, remainder = divmod(int(value), 3600)
-    minutes, seconds = divmod(remainder, 60)
-    return (f"{hours}時間" if hours else "") + (f"{minutes}分" if minutes else "") + (f"{seconds}秒" if seconds else "")
+    minutes = remainder // 60
+    # A median of two microsecond-resolution samples can end in half a microsecond.
+    seconds = f"{value % 60:.7f}".rstrip("0").rstrip(".")
+    return (
+        (f"{hours}時間" if hours else "")
+        + (f"{minutes}分" if minutes else "")
+        + (f"{seconds}秒" if seconds != "0" else "")
+    ) or "0秒"
 
 
 def render_markdown(report: dict) -> str:

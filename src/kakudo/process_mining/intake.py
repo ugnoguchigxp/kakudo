@@ -12,7 +12,7 @@ from typing import Iterator
 import yaml
 from yaml.nodes import MappingNode
 
-from .models import AnalysisConfig, Event, Issue, ObservedEvent, Order, SourceRow, utc
+from .models import AnalysisConfig, Event, Issue, ObservedEvent, Order, SourceRow, parse_timestamp
 
 
 class ConfigLoader(yaml.SafeLoader):
@@ -73,7 +73,9 @@ def _file(path: Path) -> tuple[InputFile, str]:
     return InputFile(path.name, hashlib.sha256(contents).hexdigest()), contents.decode("utf-8-sig")
 
 
-def _rows(dataset: Dataset, root: Path, source: str, file: str, fields: set[str]) -> Iterator:
+def _rows(
+    dataset: Dataset, root: Path, source: str, file: str, fields: set[str],
+) -> Iterator[tuple[SourceRow, dict[str, str]]]:
     path = root / file
     info, text = _file(path)
     dataset.files[source] = info
@@ -92,17 +94,14 @@ def _rows(dataset: Dataset, root: Path, source: str, file: str, fields: set[str]
             if not values:
                 continue
             info.counts["read"] += 1
-            row = dict(zip(names, values))
-            yield SourceRow(source, line), row, len(values) == len(names)
+            ref = SourceRow(source, line)
+            if len(values) != len(names):
+                # A shifted row can put an unrelated field under the order key.
+                dataset.flag("invalid", ref, None)
+                continue
+            yield ref, dict(zip(names, values))
     except csv.Error as error:
         raise ValueError(f"{path.name}:{reader.line_num}: invalid CSV: {error}") from error
-
-
-def _timestamp(value: str) -> datetime:
-    time = datetime.fromisoformat(value)
-    if time.utcoffset() is None:
-        raise ValueError("timestamp must include a UTC offset")
-    return utc(time)
 
 
 def _natural(value: str) -> int | None:
@@ -120,20 +119,18 @@ def _load_orders(dataset: Dataset, root: Path) -> None:
     spec = dataset.config.orders
     fields = {spec.order_id, spec.received_at, spec.promised_ship_at, spec.amount_jpy, spec.shipment_mode}
     seen: dict[str, list[tuple[Order | None, SourceRow]]] = defaultdict(list)
-    for ref, row, correct_width in _rows(dataset, root, "orders", spec.file, fields):
-        order_id = row.get(spec.order_id, "").strip()
+    for ref, row in _rows(dataset, root, "orders", spec.file, fields):
+        order_id = row[spec.order_id].strip()
         if not order_id:
             dataset.flag("invalid", ref, None)
             continue
         try:
-            if not correct_width:
-                raise ValueError("incorrect number of fields")
             mode = row[spec.shipment_mode].strip() or "unknown"
             if mode not in {"single", "split", "unknown"}:
                 raise ValueError("unknown shipment mode")
             due = row[spec.promised_ship_at].strip()
             order = Order(
-                order_id, _timestamp(row[spec.received_at].strip()), _timestamp(due) if due else None,
+                order_id, parse_timestamp(row[spec.received_at].strip()), parse_timestamp(due) if due else None,
                 _natural(row[spec.amount_jpy].strip()), mode,
             )
         except ValueError:
@@ -163,20 +160,20 @@ def _load_events(dataset: Dataset, root: Path, source: str) -> None:
     columns = spec.columns
     fields = set(columns.model_dump(exclude_none=True).values())
     seen: dict[str, list[tuple[ObservedEvent | None, SourceRow, str | None]]] = defaultdict(list)
-    for ref, row, correct_width in _rows(dataset, root, source, spec.file, fields):
-        order_id = row.get(columns.order_id, "").strip() or None
-        event_id = row.get(columns.event_id, "").strip()
+    for ref, row in _rows(dataset, root, source, spec.file, fields):
+        order_id = row[columns.order_id].strip() or None
+        event_id = row[columns.event_id].strip()
         if not event_id:
             dataset.flag("invalid", ref, order_id)
             continue
         try:
-            if not correct_width or order_id is None:
+            if order_id is None:
                 raise ValueError("invalid event row")
             raw_activity = row[columns.activity]
             raw_time = row[columns.occurred_at]
             code = spec.activities[raw_activity.strip()]
-            time = _timestamp(raw_time.strip())
-            instance = row[columns.instance_id].strip() or None if columns.instance_id else None
+            time = parse_timestamp(raw_time.strip())
+            instance = (row[columns.instance_id].strip() or None) if columns.instance_id else None
             sequence = _natural(row[columns.sequence].strip()) if columns.sequence else None
             observed = ObservedEvent(Event(event_id, order_id, code, time, instance, sequence), ref, raw_activity, raw_time)
         except (KeyError, ValueError):

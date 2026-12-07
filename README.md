@@ -35,6 +35,7 @@ uv run dev
 | --- | --- | --- |
 | [ソフトウェア工数見積](examples/effort-estimation/index.html) | 架空の8案件で、AI活用の個人差、人員配置、レビューや外部依存が工数と納期に与える影響を比較 | [数理モデルと検証](examples/effort-estimation/README.md) · [仮定台帳](examples/effort-estimation/ledger.yaml) |
 | [異種システムIF連携設計](examples/semantic-integration/index.html) | 架空の受注ERPと倉庫WMS間で、Ruri意味検索・型付きDSL・CP-SAT・Z3形式検証・仮想実行・仕様変更影響分析の結果を確認 | [詳細解説と実行手順](examples/semantic-integration/README.md) · [仮定台帳](examples/semantic-integration/ledger.yaml) |
+| [業務プロセス分析](examples/business-process-mining/index.html) | 受注・承認・出荷の合成10,000イベントから実績経路と滞留を調べ、期限超過や承認手順の判定を元ログまでたどる | [操作と入力形式](examples/business-process-mining/README.md) · [仮定台帳](examples/business-process-mining/ledger.yaml) |
 | [ERP・MESの取引照合](examples/transaction-reconciliation/index.html) | 生産実績を明細単位で照合し、分割・集約、反映待ち、二重計上の根拠と修正案を確認 | [サンプルとCLIの実行手順](examples/transaction-reconciliation/README.md) |
 | [調査計画](examples/information-value-optimization/index.html) | 今決める場合と、ヒアリングやPoCを行ってから決める場合の期待費用を比べる | [比較レポートの取込と調査結果の記録](examples/information-value-optimization/README.md) |
 | [プロジェクトの負荷推定](examples/workload-analysis/index.html) | ローカルのPython・JavaScript・TypeScript・SQLを走査し、利用者数とデータ量から需要分布を推定してWorkload Profileを保存 | [起動・計算・検証手順](examples/workload-analysis/README.md) |

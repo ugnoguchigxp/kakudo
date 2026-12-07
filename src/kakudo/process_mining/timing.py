@@ -31,9 +31,7 @@ def distribution(values: list[float]) -> dict:
     }
 
 
-def _interval(
-    dataset: Dataset, order: Order, events: list[ObservedEvent], stage: Stage, terminal: ObservedEvent | None,
-) -> dict:
+def _interval(dataset: Dataset, order: Order, events: list[ObservedEvent], stage: Stage) -> dict:
     by_activity: dict[str, list[ObservedEvent]] = defaultdict(list)
     for observed in events:
         by_activity[observed.event.activity].append(observed)
@@ -55,9 +53,7 @@ def _interval(
         if len(boundaries) != 1 or len(next_boundaries) != 1:
             return None
         start, end = boundaries[0], next_boundaries[0]
-        if precedes(start, end) is not True or start.event.occurred_at < order.received_at:
-            return None
-        if terminal is not None and end.key != terminal.key and precedes(end, terminal) is not True:
+        if precedes(start, end) is not True:
             return None
         if not all(dataset.trusted(event.row.source, order.id) for event in (start, end)):
             return None
@@ -84,10 +80,10 @@ def stage_intervals(
     instances: dict[tuple[str, str], list[ObservedEvent]] = defaultdict(list)
     for observed in events:
         event = observed.event
-        if event.activity not in {stage.start, stage.end, stage.completion}:
+        if event.activity not in {stage.start, stage.end, stage.completion} or event.occurred_at < order.received_at:
             continue
-        if terminal is not None and precedes(terminal, observed) is True:
+        if terminal is not None and observed.key != terminal.key and precedes(observed, terminal) is not True:
             continue
         key = ("missing", observed.key) if event.instance_id is None else ("instance", event.instance_id)
         instances[key].append(observed)
-    return [_interval(dataset, order, attempt, stage, terminal) for attempt in instances.values()]
+    return [_interval(dataset, order, attempt, stage) for attempt in instances.values()]

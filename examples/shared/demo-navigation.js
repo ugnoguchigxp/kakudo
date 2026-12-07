@@ -15,6 +15,10 @@
           description: "受注システムと倉庫システムの項目対応を選び、変換ルールや連携結果を確認します。",
         },
         {
+          id: "business-process-mining", label: "業務プロセス分析", documents: ["ledger.yaml", "README.md"],
+          description: "受注から出荷までの経路と待ち時間を調べ、期限超過や承認手順の判定を注文の履歴から確かめます。",
+        },
+        {
           id: "transaction-reconciliation", label: "ERP・MESの取引照合", hint: "照合にはローカルアプリが必要", documents: ["README.md"],
           description: "生産実績の分割・集約を照合し、差分の根拠と修正案を確認します。",
         },

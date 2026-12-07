@@ -1,0 +1,29 @@
+entries:
+  - id: E-001
+    kind: estimate
+    author: 業務設計担当
+    recorded_on: 2026-12-07
+    statement: 合成例で、配送先の差し戻しから再確認完了までにかかる時間の中央値。
+    status: replaced
+    basis: 合成ログを集計する前に、対象となる再確認区間の中央値を仮置きした。
+    low: 14400
+    typical: 21600
+    high: 28800
+    unit: 秒
+  - id: F-001
+    kind: fact
+    author: 業務設計担当
+    recorded_on: 2026-12-07
+    statement: 合成ログで計測した配送先の再確認105区間の中央値は5時間20分だった。
+    replaces: [E-001]
+    measurement: {value: 19200, unit: 秒}
+    evidence:
+      - document: examples/business-process-mining/demo-report.js
+        location: stages の address にある duration.p50_seconds と duration.samples
+        version: b6ad503888aee06b1bee46efb5665d7423b5dbb969d6644cc141c07c6765dc17
+  - id: D-001
+    kind: decision
+    author: 業務設計担当
+    recorded_on: 2026-12-07
+    statement: 配送先の再確認と在庫照会を次に比較する。
+    depends_on: [E-001]

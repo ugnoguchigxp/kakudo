@@ -3,17 +3,24 @@ from datetime import datetime, timezone
 from typing import Annotated, Literal, Self
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from pydantic import AfterValidator, AwareDatetime, BaseModel, ConfigDict, Field, StringConstraints, model_validator
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, StringConstraints, model_validator
 
 
-def utc(value: datetime) -> datetime:
+def parse_timestamp(value: object) -> datetime:
+    if isinstance(value, str):
+        try:
+            value = datetime.fromisoformat(value)
+        except ValueError as error:
+            raise ValueError("expected an ISO 8601 timestamp with a UTC offset") from error
+    if not isinstance(value, datetime) or value.utcoffset() is None:
+        raise ValueError("expected an ISO 8601 timestamp with a UTC offset")
     try:
         return value.astimezone(timezone.utc)
     except OverflowError as error:
         raise ValueError("timestamp is outside the supported UTC range") from error
 
 
-Timestamp = Annotated[AwareDatetime, AfterValidator(utc)]
+Timestamp = Annotated[datetime, BeforeValidator(parse_timestamp)]
 Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
 Key = Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9_]*$")]
 
@@ -88,7 +95,7 @@ class Stage(ConfigModel):
 class ApprovalRule(ConfigModel):
     version: Text
     effective_from: Timestamp
-    min_amount_jpy: Annotated[int, Field(strict=True, ge=0)]
+    min_amount_jpy: Annotated[int, Field(strict=True, ge=0, le=9_007_199_254_740_991)]
 
 
 class AnalysisConfig(ConfigModel):

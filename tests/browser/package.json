@@ -1,6 +1,6 @@
 {
   "name": "kakudo-browser-checks",
   "private": true,
-  "scripts": { "test": "node --test demos.test.cjs" },
+  "scripts": { "test": "node --test demos.test.cjs process-mining.test.cjs" },
   "devDependencies": { "playwright": "1.65.2" }
 }

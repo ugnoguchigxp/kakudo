@@ -5,17 +5,18 @@ body { margin: 0; }
 .mining h2, .mining h3, .mining dl, .mining dd, .mining p { margin: 0; }
 .mining h2 { font-size: 1.05rem; line-height: 1.4; }
 .mining h3 { font-size: .95rem; }
-.mining .muted, .metric-note { color: var(--muted); font-size: .8rem; }
+.mining .muted, .metric-note { font-size: .8rem; }
+.metric-note { color: var(--muted); }
 .mining :is(button, a, summary):focus-visible { outline: 2px solid var(--demo-accent); outline-offset: 2px; }
 .mining button { cursor: pointer; }
 .mining button:disabled { cursor: default; }
 .mining-heading, .section-heading { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 10px 16px; }
 .mining-heading .demo-description { margin-top: 5px; }
 .file-actions { display: flex; flex-wrap: wrap; gap: 7px; }
-.mining .dataset-note { margin: 9px 0 12px; color: var(--muted); font-size: .825rem; }
+.mining .dataset-note { margin: 9px 0 12px; color: var(--muted); font-size: .825rem; overflow-wrap: anywhere; }
 .mining .input-error { margin-block: 8px; color: #912b20; font-weight: 650; overflow-wrap: anywhere; }
 
-.overview { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border: 1px solid var(--rule); border-radius: var(--demo-panel-radius); background: var(--surface); }
+.overview { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); background: var(--surface); }
 .overview > div { display: grid; align-content: start; gap: 3px; padding: 11px 16px; }
 .overview > div + div { border-inline-start: 1px solid var(--rule); }
 .overview dt { color: var(--muted); font-size: .8rem; font-weight: 680; }
@@ -25,7 +26,7 @@ body { margin: 0; }
 .analysis-nav button[aria-pressed="true"] { border-bottom-color: var(--demo-accent); color: var(--demo-accent); }
 
 .work-grid { display: grid; grid-template-columns: minmax(0, 1.16fr) minmax(0, 1fr); align-items: start; gap: 14px; margin-top: 13px; }
-.analysis-panel { min-width: 0; border: 1px solid var(--rule); border-radius: var(--demo-panel-radius); padding: clamp(10px, 1.3vw, 16px); background: var(--surface); }
+.analysis-panel { min-width: 0; padding: clamp(10px, 1.3vw, 16px); background: var(--surface); overflow-wrap: anywhere; }
 .section-heading { margin-bottom: 12px; }
 .section-heading p { margin-top: 3px; }
 .sort-control, .order-picker { display: flex; flex-wrap: wrap; gap: 7px; align-items: center; color: var(--muted); font-size: .8rem; }

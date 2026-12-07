@@ -18,6 +18,7 @@ const asset = /^\/([a-z0-9-]+)\/([a-z0-9-]+|README)\.(html|css|js|png|webp|yaml|
 const csp = "default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'";
 const catalogPath = "/index.html";
 const policies = {
+  "business-process-mining": csp + "; form-action 'none'",
   "fermi-estimation": csp,
   "answer-detective": csp,
   "workload-analysis": csp + "; form-action 'none'",
