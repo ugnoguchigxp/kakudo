@@ -9,7 +9,9 @@
   <link rel="stylesheet" href="../shared/demo-components.css">
   <link rel="stylesheet" href="styles.css">
   <script defer src="../shared/demo-navigation.js"></script>
+  <script defer src="../shared/calculation-help.js"></script>
   <script defer src="../shared/format.js"></script>
+  <script defer src="../shared/dom.js"></script>
   <script defer src="../shared/table.js"></script>
   <script defer src="review-view.js"></script>
   <script defer src="app.js"></script>
@@ -18,6 +20,17 @@
   <header class="demo-header">
     <div class="demo-shell demo-header-inner">
       <span class="demo-brand">Kakudo</span>
+      <calculation-help>
+        <template>
+          <p id="help-summary">登録履歴で確認できる対応を固定し、残りの明細から数量の合う組を探します。</p>
+          <div class="method-grid">
+            <section class="method"><h3>比較する時点</h3><p>対象期間の実績を、両システムが収録した基準時点まで比較します。</p></section>
+            <section class="method"><h3>照合候補</h3><p>換算後の数量を比較し、一つの明細を複数の組には使いません。同等の案は要確認として表示します。</p></section>
+            <section class="method"><h3>修正案</h3><p>取消や再処理を作業用データに反映し、数量差と残る確認事項を再計算します。</p></section>
+          </div>
+          <p class="scope"><a href="README.md">入力形式と判定条件</a></p>
+        </template>
+      </calculation-help>
       <details class="demo-nav" data-demo="transaction-reconciliation">
         <summary>デモ一覧</summary>
         <nav aria-label="デモ一覧"><p>一覧が表示されない場合は、ファイル一式を確認してください。</p></nav>
@@ -27,8 +40,8 @@
   <main class="demo-shell reconciliation">
     <div class="page-heading">
       <div>
-        <h1>ERP・MESの取引照合</h1>
-        <p>生産実績の数量差を、元明細と送受信履歴から確認します。</p>
+        <h1 class="demo-title">ERP・MESの取引照合</h1>
+        <p class="demo-description">生産実績の数量差を、元明細と送受信履歴から確認します。</p>
       </div>
       <button id="sample" type="button" class="demo-button primary">合成データで試す</button>
     </div>
@@ -68,6 +81,7 @@
     </details>
     <p id="workflow-status" class="status" role="status"></p>
     <p id="workflow-error" class="error" role="alert" hidden></p>
+    <p id="review-status" class="sr-only" role="status"></p>
 
     <section id="results" aria-labelledby="results-title" hidden>
       <div class="result-heading">

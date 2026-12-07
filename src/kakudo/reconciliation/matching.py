@@ -169,4 +169,3 @@ def suggest(erp: list[Posting], mes: list[Posting], tolerance: int, search: Sear
     except SearchLimit:
         return [Component(tuple(sorted(row.ref for row in (*erp, *mes))), "limited")]
     return [resolve(refs, group, deadline) for refs, group in conflict_components(groups)]
-

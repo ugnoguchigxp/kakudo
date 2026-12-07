@@ -268,4 +268,3 @@ def prepare(profile_file: InputFile, erp: InputFile, mes: InputFile, trace: Inpu
     traces, trace_issues = read_trace(trace, profile) if trace else ([], [])
     return Prepared(profile, profile_file, tuple(prepare_source(file, side, profile)
                     for file, side in zip((erp, mes), Sides, strict=True)), trace, traces, trace_issues)
-

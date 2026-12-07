@@ -62,8 +62,8 @@ def latest_attempt(logs: list[Trace]) -> Trace | None:
     return None
 
 
-def unmatched_findings(rows: list[Posting], scope: Scope, profile: Profile, complete: bool, may_replay: bool):
-    logs_by_source = trace_by_source(scope)
+def unmatched_findings(rows: list[Posting], logs_by_source: dict[str, list[Trace]], profile: Profile,
+                       complete: bool, may_replay: bool):
     findings, retryable = [], []
     for row in rows:
         if row.row.side == "mes":
@@ -71,17 +71,18 @@ def unmatched_findings(rows: list[Posting], scope: Scope, profile: Profile, comp
             attempt = latest_attempt(logs)
             ever_posted = any(log.kind == "posted" for log in logs)
             if attempt and not ever_posted:
-                remaining = timedelta(minutes=profile.delay_minutes) - (profile.as_of - attempt.at)
-                deadline = (profile.as_of + remaining).isoformat() if remaining > timedelta(0) else None
-                if attempt.kind == "sent" and deadline:
-                    findings.append(Finding("waiting", "ERPへの反映期限内です。", (row.ref,), (attempt.line,),
-                                            "期限以降の収録を確認した明細で再照合します。", deadline))
+                first = min((log for log in logs if log.kind == "sent"), key=lambda log: log.at, default=attempt)
+                delay = timedelta(minutes=profile.delay_minutes)
+                evidence = tuple(sorted({first.line, attempt.line}))
+                if attempt.kind == "sent" and profile.as_of - first.at < delay:
+                    findings.append(Finding("waiting", "ERPへの反映期限内です。", (row.ref,), evidence,
+                                            "期限以降の収録を確認した明細で再照合します。", (first.at + delay).isoformat()))
                     continue
                 if complete:
-                    if attempt.kind == "rejected" and attempt.retryable and may_replay:
+                    if attempt.kind == "rejected" and attempt.retryable and may_replay and not row.reversals:
                         retryable.append((row, attempt))
                     findings.append(Finding("missing", "ERPに対応する登録を確認できません。", (row.ref,),
-                                            (attempt.line,), "ERPの受信結果と対象イベントの登録履歴を確認します。"))
+                                            evidence, "ERPの受信結果と対象イベントの登録履歴を確認します。"))
                     continue
         findings.append(Finding("unmatched", "比較できる対応明細の証跡が不足しています。", (row.ref,),
                                 next="伝票参照、送受信履歴、比較条件を確認します。"))
@@ -100,24 +101,40 @@ def analyze(scope: Scope, profile: Profile, deadline: float) -> Analysis:
     confirmed = fixed_groups(scope.erp, scope.mes, receipts)
     used = {ref for group in confirmed for ref in group.refs}
     redundant = {row.ref for row in scope.erp if row.row.record_id in receipts.redundant}
-    remaining_erp = [row for row in scope.erp if row.ticks > 0 and row.ref not in used | redundant]
+    settled_erp = used | redundant
+    remaining_erp = [row for row in scope.erp if row.ticks > 0 and row.ref not in settled_erp]
     remaining_mes = [row for row in scope.mes if row.ticks > 0 and row.ref not in used]
     components = suggest(remaining_erp, remaining_mes, unit.tolerance_ticks, profile.search, deadline)
     offered = {ref for component in components for ref in component.refs}
     unmatched = [item for item in (*remaining_erp, *remaining_mes) if item.ref not in offered]
+    logs_by_source = trace_by_source(scope)
+    lines_by_target = defaultdict(list)
+    for log in scope.traces:
+        if log.erp_record_id:
+            lines_by_target[log.erp_record_id].append(log.line)
+    mes_by_id = {row.row.record_id: row for row in scope.mes}
     findings = []
     for mes_id, documents in receipts.duplicates.items():
-        source = next(row for row in scope.mes if row.row.record_id == mes_id)
+        source = mes_by_id[mes_id]
         document_ids = {row.row.record_id for row in documents}
-        lines = tuple(log.line for log in scope.traces
-                      if log.mes_record_id == mes_id and log.erp_record_id in document_ids)
+        lines = tuple(log.line for log in logs_by_source[mes_id] if log.erp_record_id in document_ids)
         findings.append(Finding("duplicate", "同じMESイベントの全数量が複数のERP明細に計上されています。",
                                 (source.ref, *(row.ref for row in documents)), lines,
-                                "正規登録と再送時の登録を確認します。"))
+                                "先に計上された明細と追加計上の履歴を確認します。"))
     for group in confirmed:
         if abs(group.delta) > unit.tolerance_ticks:
             findings.append(Finding("difference", "履歴で対応する組の数量差が許容差を超えています。", group.refs,
                                     next="換算、丸め、取消、入力値を確認します。"))
+    for target in receipts.allocation_conflicts:
+        lines = tuple(lines_by_target[target.row.record_id])
+        findings.append(Finding("difference", "登録履歴の数量とERP明細の数量の整合を確認できません。",
+                                (target.ref,), lines, "登録先明細に対するイベント別の登録数量を確認します。"))
+    for source, targets, delta in receipts.allocation_differences:
+        if abs(delta) > unit.tolerance_ticks:
+            lines = tuple(log.line for log in logs_by_source[source.row.record_id] if log.erp_record_id)
+            findings.append(Finding("difference", f"イベントの登録数量差は {unit.display(delta)} {unit.base} です。",
+                                    (source.ref, *(target.ref for target in targets)), lines,
+                                    "イベントとERP明細への配分数量を確認します。"))
     for component in components:
         note = {
             "ambiguous": "同じ数量を説明できる別の組が残っています。",
@@ -126,7 +143,7 @@ def analyze(scope: Scope, profile: Profile, deadline: float) -> Analysis:
         }[component.status]
         findings.append(Finding(component.status, note, component.refs,
                                 next="指図内の参照IDや送受信履歴を確認します。"))
-    unknown, retryable = unmatched_findings(unmatched, scope, profile, complete,
+    unknown, retryable = unmatched_findings(unmatched, logs_by_source, profile, complete,
                                             profile.repair.idempotent_replay and not remaining_erp)
     findings.extend(unknown)
 
@@ -190,10 +207,7 @@ def simulate(scope: Scope, operations: tuple[Operation, ...], profile: Profile) 
     return replace(scope, erp=tuple(erp), traces=tuple(traces))
 
 
-def plans(scope: Scope, result: Analysis, profile: Profile, deadline: float) -> list[dict]:
-    operations = eligible_operations(scope, result, profile)
-    if not operations:
-        return []
+def plans(scope: Scope, operations: list[Operation], profile: Profile, deadline: float) -> list[dict]:
     # Show the complete supported correction and representative single actions separately.
     first = sorted(operations, key=lambda item: (item.impact, item.minutes, item.posting.ref))[:5]
     options = [tuple(operations)] if len(operations) > 1 else []
@@ -222,4 +236,3 @@ def plans(scope: Scope, result: Analysis, profile: Profile, deadline: float) -> 
             "remaining_findings": sorted({finding.code for finding in after.findings}),
         })
     return sorted(response, key=lambda plan: (-len(plan["actions"]), plan["impact"], plan["minutes"]))
-

@@ -5,8 +5,6 @@ import json
 from pathlib import Path
 import sys
 
-from kakudo.mapping.jsonio import load_json
-
 from .models import InputFile
 
 
@@ -20,25 +18,19 @@ def configure(parser: ArgumentParser) -> None:
     parser.add_argument("--format", choices=("json", "csv"), default="json", help="Result or exceptions format")
 
 
-def input_file(path: Path) -> InputFile:
-    return InputFile(path.name, path.read_bytes().decode("utf-8"))
-
-
 def run(args: Namespace) -> int:
     from .intake import prepare
-    from .report import exceptions_csv, preflight, reconcile
+    from .report import exceptions_csv, preflight, read_previous, reconcile
 
     try:
         if args.preflight and (args.format == "csv" or args.previous):
             raise ValueError("--preflight はJSONの取込確認に使います。")
-        data = prepare(input_file(args.profile), input_file(args.erp), input_file(args.mes),
-                       input_file(args.trace) if args.trace else None)
+        data = prepare(InputFile.read(args.profile), InputFile.read(args.erp), InputFile.read(args.mes),
+                       InputFile.read(args.trace) if args.trace else None)
         if args.preflight:
             result = preflight(data)
         else:
-            previous = load_json(args.previous) if args.previous else None
-            if args.previous and not isinstance(previous, dict):
-                raise ValueError("前回の照合結果JSONを確認してください。")
+            previous = read_previous(InputFile.read(args.previous) if args.previous else None)
             result = reconcile(data, previous)
         if args.format == "csv":
             sys.stdout.write(exceptions_csv(result))
@@ -48,4 +40,3 @@ def run(args: Namespace) -> int:
     except (OSError, ValueError, OverflowError) as error:
         print(f"reconcile: {error}", file=sys.stderr)
         return 1
-

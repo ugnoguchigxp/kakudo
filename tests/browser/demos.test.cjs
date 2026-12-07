@@ -2196,6 +2196,103 @@ const requestedDemos = process.env.KAKUDO_DEMOS?.split(",") ?? demos.map(({ id }
 const checkedDemos = demos.filter(({ id }) => requestedDemos.includes(id));
 assert.equal(checkedDemos.length, new Set(requestedDemos).size, "KAKUDO_DEMOS contains an unknown demo");
 
+test("取引照合で候補比較、修正案の記録、再照合を通しで確認", {
+  timeout: 30_000,
+  skip: !requestedDemos.includes("transaction-reconciliation"),
+}, async () => {
+  const browser = await chromium.launch({ executablePath: process.env.KAKUDO_CHROMIUM_PATH });
+  try {
+    const context = await browser.newContext({ viewport: { width: 1280, height: 850 } });
+    const app = createApp();
+    await context.route(origin + "/**", async (route) => {
+      const request = route.request();
+      const response = await app(new Request(request.url(), { method: request.method(),
+        headers: await request.allHeaders(), body: request.postDataBuffer() || undefined }));
+      await route.fulfill({ status: response.status, headers: Object.fromEntries(response.headers),
+        body: Buffer.from(await response.arrayBuffer()) });
+    });
+    const page = await context.newPage();
+    const errors = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    await page.goto(origin + "/transaction-reconciliation/index.html");
+    await page.getByRole("button", { name: "合成データで試す" }).press("Enter");
+    await page.getByRole("heading", { name: "照合結果" }).waitFor();
+    const difference = page.locator(".delta strong");
+    assert.equal(await difference.textContent(), "+60 個");
+    await page.locator("#confirmed-groups summary").click();
+    await page.locator("#case-history summary").click();
+    await page.getByRole("button", { name: "修正を試算" }).click();
+    assert.equal(await page.locator("#confirmed-groups").evaluate((details) => details.open), true);
+    assert.equal(await page.locator("#case-history").evaluate((details) => details.open), true);
+    assert.equal(await page.locator("#repair-projection strong").textContent(), "+60 個 → 0 個");
+    await page.getByRole("button", { name: "修正案を記録" }).click();
+    const [review] = await Promise.all([page.waitForEvent("download"),
+      page.getByRole("button", { name: "レビュー記録JSON" }).click()]);
+    const reviewJson = JSON.parse(await readFile(await review.path(), "utf8"));
+    assert.equal(reviewJson.records[0].plan.actions[0].record_id, "E-782");
+    assert.equal(await difference.textContent(), "+60 個");
+    const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "結果JSON", exact: true }).click()]);
+    const previous = await readFile(await download.path());
+    const [csv] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "差分CSV" }).click()]);
+    assert.match(await readFile(await csv.path(), "utf8"), /MO-2401.*duplicate/);
+    assert.equal(await page.getByRole("rowheader", { name: /E-782/ }).count(), 1);
+
+    const damaged = JSON.parse(previous);
+    damaged.scope.site = "別拠点";
+    damaged.cases[0].rows = [null];
+    await page.locator("#input-panel summary").click();
+    await page.locator("#result-file").setInputFiles({ name: "damaged.json", mimeType: "application/json",
+      buffer: Buffer.from(JSON.stringify(damaged)) });
+    await page.locator("#workflow-error").filter({ hasText: /Kakudoから出力した照合結果JSON/ }).waitFor();
+    assert.match(await page.locator("#scope").innerText(), /拠点 A/);
+    assert.equal(await difference.textContent(), "+60 個");
+    const [retained] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "結果JSON", exact: true }).click()]);
+    assert.equal(await readFile(await retained.path(), "utf8"), previous.toString("utf8"));
+
+    const recalculated = JSON.parse(previous);
+    recalculated.cases[0].repairs[0].after_status = "limited";
+    await page.locator("#result-file").setInputFiles({ name: "recalculated.json", mimeType: "application/json",
+      buffer: Buffer.from(JSON.stringify(recalculated)) });
+    await page.locator("#scope").filter({ hasText: /^拠点 A/ }).waitFor();
+    await page.getByText("修正案を記録済み").waitFor();
+    const [snapshot] = await Promise.all([page.waitForEvent("download"),
+      page.getByRole("button", { name: "レビュー記録JSON" }).click()]);
+    assert.equal(JSON.parse(await readFile(await snapshot.path(), "utf8")).records[0].plan.after_status, "matched");
+
+    await page.getByRole("button", { name: /MO-2402/ }).click();
+    const before = await page.locator(".outside-candidate strong").allTextContents();
+    await page.getByRole("button", { name: "候補 B" }).press("Enter");
+    assert.notDeepEqual(await page.locator(".outside-candidate strong").allTextContents(), before);
+    assert.equal(await difference.textContent(), "−60 個");
+    await page.setViewportSize({ width: 320, height: 850 });
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+
+    const sample = join(root, "transaction-reconciliation", "sample");
+    const profile = (await readFile(join(sample, "profile.yaml"), "utf8")).replace(
+      /((?:as_of|coverage_through): "2026-12-07T)10:00/g, (_, prefix) => prefix + "10:12");
+    const erp = (await readFile(join(sample, "erp.csv"), "utf8")) +
+      "E-783,A,MO-2401,A-17,-60,個,2026-12-07T10:03:00+09:00,2026-12-07T10:04:00+09:00,,E-782,false\n";
+    await page.locator("#input-panel summary").click();
+    await page.locator("#profile").setInputFiles({ name: "profile-after.yaml", mimeType: "text/yaml", buffer: Buffer.from(profile) });
+    await page.locator("#erp").setInputFiles({ name: "erp-after.csv", mimeType: "text/csv", buffer: Buffer.from(erp) });
+    await page.locator("#mes").setInputFiles(join(sample, "mes.csv"));
+    await page.locator("#trace").setInputFiles(join(sample, "trace.csv"));
+    await page.locator("#previous").setInputFiles({ name: "previous.json", mimeType: "application/json", buffer: previous });
+    await page.getByRole("button", { name: "取込を確認" }).press("Enter");
+    await page.locator("#preflight").getByText(/erp-after.csv/).waitFor();
+    await page.getByRole("button", { name: "照合を実行" }).press("Enter");
+    await page.locator("#comparison summary").click();
+    const resolved = page.locator("#comparison").getByRole("row", { name: /MO-2401/ });
+    assert.match(await resolved.innerText(), /解消を確認.*二重計上.*一致.*\+60 個 → 0 個/s);
+    assert.equal(await difference.textContent(), "0 個");
+    assert.equal(await page.getByRole("button", { name: "レビュー記録JSON" }).isVisible(), false);
+    assert.deepEqual(errors, []);
+    await context.close();
+  } finally {
+    await browser.close();
+  }
+});
+
 test("ChromiumでHTTPルートのデモ一覧からジャンルとデモを開ける", { timeout: 30_000 }, async () => {
   const browser = await chromium.launch({ executablePath: process.env.KAKUDO_CHROMIUM_PATH });
   try {

@@ -3,6 +3,7 @@
 from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal
+from pathlib import Path
 from typing import Annotated, Literal
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, StringConstraints, field_validator, model_validator
@@ -186,6 +187,7 @@ class Trace:
     allocated_quantity: str = ""
     allocation_unit: str = ""
     allocated_ticks: int | None = None
+    allocation_rounded: bool = False
 
 
 @dataclass(frozen=True)
@@ -193,3 +195,6 @@ class InputFile:
     name: str
     text: str
 
+    @classmethod
+    def read(cls, path: Path) -> "InputFile":
+        return cls(path.name, path.read_bytes().decode("utf-8"))

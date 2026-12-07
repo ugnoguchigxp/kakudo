@@ -7,11 +7,9 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
 
-from kakudo.mapping.jsonio import decode_json
-from kakudo.reconciliation.cli import input_file
 from kakudo.reconciliation.intake import prepare
 from kakudo.reconciliation.models import InputFile
-from kakudo.reconciliation.report import exceptions_csv, preflight, reconcile
+from kakudo.reconciliation.report import exceptions_csv, preflight, read_previous, reconcile
 
 
 SAMPLE = Path(__file__).resolve().parent / "sample"
@@ -33,17 +31,14 @@ def handle(action: str, request: dict) -> dict:
     if not isinstance(request, dict):
         raise ValueError("入力ファイルを確認してください。")
     if action == "sample":
-        data = prepare(*(input_file(SAMPLE / name) for name in ("profile.yaml", "erp.csv", "mes.csv", "trace.csv")))
+        data = prepare(*(InputFile.read(SAMPLE / name) for name in ("profile.yaml", "erp.csv", "mes.csv", "trace.csv")))
         previous = None
     else:
         data = prepare(upload(request, "profile"), upload(request, "erp"), upload(request, "mes"),
                        upload(request, "trace", optional=True))
         if action == "preflight":
             return preflight(data)
-        old = upload(request, "previous", optional=True)
-        previous = decode_json(old.text.removeprefix("\ufeff"), old.name) if old else None
-        if old and not isinstance(previous, dict):
-            raise ValueError("前回の照合結果JSONを確認してください。")
+        previous = read_previous(upload(request, "previous", optional=True))
     report = reconcile(data, previous)
     return {"report": report, "csv": exceptions_csv(report)}
 

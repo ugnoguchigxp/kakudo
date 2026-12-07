@@ -11,8 +11,8 @@
   padding-block: 22px 42px;
 }
 .reconciliation [hidden] { display: none !important; }
-.reconciliation h1, .reconciliation h2, .reconciliation h3, .reconciliation h4,
-.reconciliation p { margin: 0; overflow-wrap: anywhere; }
+.reconciliation h2, .reconciliation h3, .reconciliation h4,
+.reconciliation p:not(.demo-description) { margin: 0; overflow-wrap: anywhere; }
 .reconciliation .page-heading, .result-heading {
   display: flex;
   align-items: center;
@@ -21,13 +21,11 @@
   flex-wrap: wrap;
 }
 .reconciliation .page-heading { margin-block-end: 16px; }
-.reconciliation h1 { font-size: clamp(25px, 3vw, 36px); }
 .reconciliation h2 { font-size: 24px; }
-.reconciliation .page-heading p, .result-heading p, .muted { color: var(--muted); }
+.result-heading p { color: var(--muted); }
 .reconciliation a { color: var(--demo-accent); }
 .reconciliation .primary { background: var(--demo-accent); color: #fff; }
 .reconciliation .primary:hover:not(:disabled) { background: #124938; }
-.reconciliation summary { color: var(--demo-accent); font-weight: 650; cursor: pointer; }
 .reconciliation .demo-button:disabled { opacity: .55; cursor: default; }
 .input-panel { padding: 11px 16px; }
 .input-panel summary { min-height: 27px; }
@@ -49,6 +47,7 @@
 .reconciliation .status, .reconciliation .error { margin-block: 10px; }
 .reconciliation .status:empty { display: none; }
 .reconciliation .error { color: var(--work-issue); white-space: pre-wrap; }
+.reconciliation .sr-only { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
 .result-heading { margin-block-end: 7px; }
 .review-layout {
   display: grid;
@@ -75,16 +74,17 @@
 .case-filters { display: flex; flex-wrap: wrap; gap: 6px 9px; margin-block: 8px; }
 .case-filters label:first-child { flex: 1 1 7em; }
 .case-filters label:last-child { flex: 2 1 10em; }
-.case-filters input, .case-filters select, .repair-picker select {
+.case-filters input {
   border: 1px solid var(--demo-control-border);
   border-radius: var(--demo-control-radius);
   box-sizing: border-box;
-  color: inherit;
+  background: var(--demo-control-bg);
+  color: var(--ink);
   font: inherit;
-  min-height: 34px;
-  padding: 4px 7px;
-  width: 100%;
+  min-block-size: var(--demo-control-height);
+  padding: 6px 10px;
 }
+.case-filters :is(input, select), .repair-picker select { inline-size: 100%; min-inline-size: 0; }
 #case-list { display: grid; gap: 6px; list-style: none; margin: 0; padding: 0; }
 .case-button {
   background: #fff;
@@ -102,7 +102,8 @@
   text-align: start;
   width: 100%;
 }
-.case-button:hover, .case-button[aria-pressed="true"] { background: var(--demo-highlight); border-color: var(--demo-accent); }
+.case-button:hover { border-color: var(--demo-accent); }
+.case-button[aria-pressed="true"] { background: var(--demo-highlight); border-color: var(--demo-accent); }
 .case-pages { justify-content: center; margin-block-start: 8px; }
 .case-pages button { min-height: 34px; }
 .tag {
@@ -123,16 +124,21 @@
 .delta strong { font-size: 22px; }
 .delta .amount-issue { color: var(--work-issue); }
 .numeric { font-variant-numeric: tabular-nums; }
-.source-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.source-grid { display: grid; align-items: start; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .source-grid .panel { min-width: 0; }
 .side-heading { border-radius: 11px 11px 0 0; background: var(--work-surface); padding: 7px 9px; }
 .side-heading strong { font-size: 18px; }
 .source-grid .table-scroll { margin: 0; }
+.review-table { border-collapse: collapse; font-size: 14px; width: 100%; }
+.review-table :is(th, td) { border-top: 1px solid var(--rule); padding: 6px 9px; text-align: start; vertical-align: top; }
+.review-table thead th { color: var(--muted); font-size: 12px; }
+.review-table tbody th { font-weight: 400; }
+.review-table .numeric { text-align: end; }
 .source-grid .row-evidence { display: block; color: var(--muted); font-size: 12px; }
-.source-grid td { overflow-wrap: anywhere; vertical-align: top; }
-tr.redundant td { background: var(--work-issue-bg); }
-tr.outside-candidate td { background: var(--work-review-bg); }
-tr.in-candidate td { background: var(--work-ok-bg); }
+.source-grid :is(td, th) { overflow-wrap: anywhere; vertical-align: top; }
+tr.redundant :is(td, th) { background: var(--work-issue-bg); }
+tr.outside-candidate :is(td, th) { background: var(--work-review-bg); }
+tr.in-candidate :is(td, th) { background: var(--work-ok-bg); }
 .source-grid .empty, .source-grid .more { padding: 7px 9px; }
 #case-detail h4 { font-size: 15px; }
 .detail-section, .remedy { display: grid; gap: 5px; min-width: 0; }
