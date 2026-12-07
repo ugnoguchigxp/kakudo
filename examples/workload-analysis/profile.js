@@ -9,8 +9,10 @@
   const listOf = (value, check) => Array.isArray(value) && value.every(check);
   const strings = value => listOf(value, text);
   const pairs = value => value == null || listOf(value, row => Array.isArray(row) && row.length === 2);
+  const serviceName = value => text(value) ? value.trim().slice(0, 160) : "";
 
-  function fromScan({ project, api_count, sql_sites, processes, manifest_evidence, unanalysed, coverage, scan }, service) {
+  function fromScan({ project, api_count, sql_sites, processes, manifest_evidence, unanalysed, coverage, scan }, deploymentService) {
+    const service = serviceName(deploymentService);
     return {
       schema_version: VERSION, source: "workload-analysis", name: project.name,
       ...(service ? { deployment_service: service } : {}),
@@ -19,6 +21,10 @@
       estimate_status: "analysis_only", peakRps: null, elapsedSecondsPerRequest: null, trials: [],
       unknowns: ["負荷の試算は未実施です。"],
     };
+  }
+
+  function fromConditions(scan, input) {
+    return { ...fromScan(scan, input.deployment_service), simulation: parameters(input, scan) };
   }
 
   function readScan(profile) {
@@ -62,7 +68,7 @@
       calibrations: Object.fromEntries(model.api_mix.map(({ process, calibration }) => [process, calibrationInput(calibration)])),
       operations: model.operations.map(({ process, label, trigger, frequency, calibration }) =>
         ({ process, name: label, trigger, frequency: range(frequency), calibration: calibrationInput(calibration) })),
-      database: model.database, trials: model.trials, seed: model.seed, reference_items: model.reference_items,
+      database: model.database, trials: model.trials, seed: model.seed, reference_items: model.reference_items, preset: model.preset,
       note: basis.note, input_basis: basis,
       api_latency: Object.fromEntries((model.api_latency ?? []).map(({ route, distributions }) => [route, distributions.map(histogram =>
         ({ ...histogram, measurements: (histogram.measurements ?? []).filter(object) }))])),
@@ -74,6 +80,7 @@
     input.note = validated.input_basis.note;
     input.database = validated.database;
     input.arrival_intervals = validated.arrival_intervals;
+    input.preset = validated.preset;
     if (model.input_basis == null && Array.isArray(model.notes) && model.notes.length > validated.notes.length) {
       input.note = model.notes.at(-1);
     }
@@ -85,7 +92,7 @@
       throw new RangeError("負荷推定で保存した Workload Profile v1 のJSONを選んでください。");
     }
     const scan = readScan(profile);
-    const service = text(profile.deployment_service) ? profile.deployment_service.trim().slice(0, 160) : "";
+    const service = serviceName(profile.deployment_service);
     const review = profile.ai_review;
     const findings = listOf(review?.findings, finding => object(finding) && text(finding.reason) && text(finding.measure));
     const restored = { scan, service, review: text(review?.model) && findings ? review : null };
@@ -98,7 +105,7 @@
     }
   }
 
-  const api = { fromScan, read };
+  const api = { fromScan, fromConditions, read };
   if (node) module.exports = api;
   else globalThis.WorkloadProfileFile = api;
 })();

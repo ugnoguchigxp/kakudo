@@ -1,10 +1,12 @@
-.workload { max-inline-size: 1130px; padding-bottom: 56px; }
+body { margin: 0; }
+.workload { padding-bottom: 56px; }
 .workload [hidden] { display: none !important; }
-.intro { padding: 32px 0 18px; }
+.intro { padding: 18px 0 14px; }
 .intro h1 { font-size: clamp(1.8rem, 4vw, 2.5rem); letter-spacing: -.04em; margin: 0; }
-.intro p, .muted { color: var(--muted); }
-.intro p { line-height: 1.65; }
-.panel { background: var(--surface); border: 1px solid var(--rule); border-radius: 12px; padding: clamp(16px, 3vw, 30px); margin-block: 0 16px; }
+.muted { color: var(--muted); }
+.intro p { overflow-wrap: anywhere; margin: 8px 0 0; }
+.profile-actions p { font-size: .84rem; text-align: end; }
+.panel { min-inline-size: 0; background: var(--surface); border: 1px solid var(--rule); border-radius: 12px; padding: clamp(16px, 2vw, 24px); margin-block: 0 16px; }
 .panel h2 { font-size: 1.3rem; margin: 0 0 14px; }
 .panel h3 { margin-block: 24px 6px; font-size: 1rem; }
 .panel p { line-height: 1.6; }
@@ -12,6 +14,15 @@
 .actions, .section-heading { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
 .section-heading { justify-content: space-between; }
 .section-heading h2 { margin: 0; }
+.project-summary { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 18px; padding-block: 8px; }
+.project-summary dl { display: flex; flex: 1 1 auto; flex-wrap: wrap; gap: 8px 24px; min-inline-size: 0; margin: 0; }
+.project-summary dl > div { display: flex; flex-wrap: wrap; gap: 4px 10px; min-inline-size: 0; }
+.project-summary dt { color: var(--muted); font-size: .9rem; font-weight: 650; }
+.project-summary dd { margin: 0; overflow-wrap: anywhere; }
+#scan-summary-status { color: var(--demo-accent); font-size: .88rem; font-weight: 650; }
+#scan-summary-status[data-partial="true"] { color: #65480f; }
+.project-summary .actions { margin-inline-start: auto; }
+#toggle-scan { color: var(--demo-accent); border-color: transparent; }
 .project-inputs { display: grid; grid-template-columns: 1fr 1fr; align-items: start; gap: 18px; margin-block: 18px; }
 .control-label { display: block; font-weight: 650; margin: 0 0 6px; }
 .scope select { inline-size: 100%; }
@@ -22,7 +33,9 @@
 #github-form { margin-block: 10px; }
 .github-url input { inline-size: min(420px, 100%); }
 .github-reference { align-items: end; margin-block-start: 10px; }
-.scan-actions, .model-actions { margin-block: 18px 2px; }
+.scan-actions { margin-block: 18px 2px; }
+.model-actions { margin-block: 12px 2px; }
+.model-actions #simulate { min-inline-size: min(100%, 164px); margin-inline-start: auto; }
 #scan-progress { inline-size: min(185px, 100%); accent-color: var(--demo-accent); }
 #project-name, #profile-status, td, li { overflow-wrap: anywhere; }
 .workload :is(input, select) { box-sizing: border-box; min-inline-size: 0; max-inline-size: 100%; min-block-size: 38px; font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--demo-control-border); border-radius: 7px; padding: 5px 8px; }
@@ -53,11 +66,22 @@
 .panel details { border-block-start: 1px solid var(--rule); margin-block-start: 14px; padding-block-start: 10px; }
 .panel details > summary { cursor: pointer; font-weight: 650; }
 .panel li + li { margin-block-start: 4px; }
-.range-header, .range-row { display: grid; grid-template-columns: minmax(210px, 2fr) repeat(3, minmax(70px, 1fr)) minmax(120px, 1fr); align-items: center; gap: 8px; padding: 7px 0; }
-.range-header { color: var(--muted); font-size: .85rem; }
-.range-row { border-block-start: 1px solid var(--rule); }
+.simulation-workspace { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: 16px; margin-block-end: 16px; }
+.simulation-workspace > .panel { padding: clamp(16px, 2vw, 20px); margin: 0; }
+.input-help { font-size: .88rem; margin-block: 0 10px; }
+.range-header, .range-row { display: grid; grid-template-columns: minmax(0, 2.3fr) repeat(3, minmax(0, 1fr)) minmax(104px, 1.4fr); align-items: center; gap: 8px; padding: 6px 10px; }
+.range-header { background: var(--demo-highlight); color: var(--ink); border-radius: 8px 8px 0 0; font-size: .85rem; font-weight: 650; }
+.range-row { border: 1px solid var(--rule); border-block-end: 0; padding-block: 4px; font-size: .875rem; }
+.range-row:last-child { border-block-end: 1px solid var(--rule); border-radius: 0 0 8px 8px; }
+.workload .range-row :is(input, select) { min-block-size: 36px; padding-block: 4px; }
 .range-row input { inline-size: 100%; font-variant-numeric: tabular-nums; }
 .range-row label span { display: none; }
+#model > details { margin-block-start: 8px; padding: 6px 10px; border: 1px solid var(--rule); border-radius: 8px; }
+#model > details > summary { display: flex; align-items: center; justify-content: space-between; gap: 10px; list-style: none; }
+#model > details > summary::-webkit-details-marker { display: none; }
+#model > details > summary::after { content: ""; flex: none; inline-size: .45em; block-size: .45em; margin-inline-end: 3px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: translateY(-2px) rotate(45deg); }
+#model > details[open] > summary::after { transform: translateY(2px) rotate(225deg); }
+#workloads .range-header { margin-block-start: 10px; }
 .run-settings { display: flex; flex-wrap: wrap; gap: 12px; padding-block: 12px; }
 .run-settings label { display: grid; gap: 5px; }
 .run-settings input { inline-size: 145px; }
@@ -65,7 +89,9 @@
 .mix-row label { overflow-wrap: anywhere; }
 .basis-field { display: grid; gap: 4px; align-content: start; }
 #basis-rows td:nth-child(3) { white-space: nowrap; }
-.measurement-import { margin-block-end: 16px; }
+.measurement-import { margin-block-end: 10px; font-size: .9rem; }
+#csv-status { margin-block: 6px 0; }
+#csv-status:empty { margin: 0; }
 #csv-values li, #estimate-api-latency-rows li, #estimate-arrival-interval-rows li, .measurement-evidence { white-space: pre-wrap; overflow-wrap: anywhere; }
 .measurement-evidence { min-inline-size: 160px; }
 .source-options, .operation-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); gap: 8px; padding-block: 8px; }
@@ -74,18 +100,35 @@
 .operation-row { box-sizing: border-box; min-inline-size: 0; border: 1px solid var(--rule); border-radius: 8px; padding: 10px; margin-block: 10px; }
 .operation-row legend { font-weight: 650; }
 .operation-fields label, .assumption-note { display: grid; gap: 4px; }
-.assumption-note { margin-block: 10px; }
-.distribution { margin-top: 18px; }
-.distribution select { margin: 0 0 8px 8px; }
-.distribution canvas { display: block; inline-size: 100%; block-size: 115px; background: #f2f6f4; border-radius: 8px; }
+.model-notes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-block-start: 12px; font-size: .875rem; }
+#estimate-empty, #trial-note, .export-uses, #export-status { font-size: .875rem; }
+#trial-note { margin-block: -6px 12px; }
+.estimate-summary :is(td, th):last-child { text-align: end; }
+.estimate-summary td { font-variant-numeric: tabular-nums; }
+.distribution { margin-block: 16px; }
+.distribution .actions { margin-block-end: 8px; font-size: .875rem; }
+.distribution select { flex: 1 1 160px; }
+.distribution canvas { display: block; inline-size: 100%; block-size: 135px; background: #f2f6f4; border-radius: 8px; }
 .axis { display: flex; justify-content: space-between; font-size: .84rem; padding-block-start: 4px; gap: 10px; }
+#histogram-p90 { display: flex; align-items: center; justify-content: end; gap: 6px; margin: 5px 0 0; font-size: .84rem; }
+#histogram-p90::before { content: ""; inline-size: 16px; border-block-start: 2px dashed currentColor; }
+#export { inline-size: 100%; white-space: normal; }
+.export-uses { margin-block-end: 0; }
+#estimate-details > summary { cursor: pointer; font-weight: 650; }
 
-@media (max-width: 640px) {
-  .project-inputs { grid-template-columns: 1fr; }
+@media (min-width: 1080px) {
+  .simulation-workspace { grid-template-columns: minmax(0, 7fr) minmax(300px, 3fr); }
+}
+
+@media (max-width: 680px) {
+  .intro .section-heading { gap: 12px; }
+  .profile-actions p { text-align: start; }
+  .project-summary .actions { margin-inline-start: 0; }
+  .project-inputs, .model-notes { grid-template-columns: 1fr; }
   .range-header { display: none; }
   .range-row { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .range-row:first-child { border-start-start-radius: 8px; border-start-end-radius: 8px; }
   .range-row > span { grid-column: 1 / -1; }
   .range-row > select { grid-column: 1 / -1; justify-self: start; }
   .range-row label span { display: block; color: var(--muted); font-size: .78rem; margin-block-end: 3px; }
-  .distribution select { margin-inline-start: 0; }
 }

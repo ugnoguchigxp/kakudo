@@ -15,9 +15,12 @@
   const sum = (items, read) => items.reduce((total, item, index) => total + read(item, index), 0);
   const tones = ["#c0e4df", "#c9def1", "#f4dcad", "#e4d7ee", "#d3e6b9", "#f3cfbd", "#d4dff0", "#f0c9d3", "#b8dedd", "#cbd6f0"];
   const tabNames = ["shipping", "collection", "inventory", "settings"];
+  const quickButtons = [...$("quick-actions").querySelectorAll("button")];
   let draft = shippingScenario.sample();
   let applied = null;
   let result = null;
+  let settingsPending = false;
+  let quickComparison = null;
   let routeIndex = 0;
   let containerIndex = 0;
   let packing3d = null;
@@ -100,7 +103,110 @@
     }));
   }
 
+  function quickBaseline() {
+    return quickComparison?.before ?? { conditions: applied, plan: result, preset: $("preset").value };
+  }
+
+  function quickChoices({ conditions, plan }) {
+    const route = conditions.destinations[routeIndex];
+    const reservedTypes = conditions.containers.filter(({ id }) => route.slots[id] > 0);
+    const slotCount = sum(reservedTypes, ({ id }) => route.slots[id]);
+    const volume = ({ length, width, height }) => length * width * height;
+    const [smallest] = reservedTypes.sort((a, b) => volume(a) - volume(b));
+    const earlier = Math.min(3, route.cutoffDay);
+    const demand = plan.destinations[routeIndex].demand;
+    return {
+      slots: {
+        enabled: slotCount > 1,
+        apply(edited) {
+          edited.slots = Object.fromEntries(conditions.containers.map(({ id }) => [id, Number(id === smallest.id)]));
+          return `予約枠 ${fmt.format(slotCount)}本 → ${smallest.name} 1本`;
+        },
+      },
+      cutoff: {
+        label: earlier ? `搬入締切を${earlier}日早める` : "搬入締切を早める",
+        enabled: earlier > 0,
+        apply(edited) {
+          edited.cutoffDay -= earlier;
+          return `搬入締切 ${day(route.cutoffDay)} → ${day(edited.cutoffDay)}`;
+        },
+      },
+      demand: {
+        enabled: demand.some(({ target }) => target > 0),
+        apply(edited) {
+          const quantity = demand.map(({ partId, minimum, target }) => [partId, { minimum, target: target + Math.ceil(target / 5) }]);
+          edited.demand = Object.fromEntries(quantity);
+          const automatic = edited.local?.enabled !== false && edited.local?.useForDemand === true;
+          if (automatic) edited.local.useForDemand = false;
+          const before = fmt.format(sum(demand, ({ target }) => target));
+          const after = fmt.format(sum(quantity, ([, { target }]) => target));
+          return `希望数 ${before} → ${after} 個${automatic ? "（在庫から算定した数を手入力に切り替えて増量）" : ""}`;
+        },
+      },
+    };
+  }
+
+  function renderQuickPlan() {
+    $("quick-plan").hidden = false;
+    $("quick-destination").textContent = applied.destinations[routeIndex].name;
+    $("quick-actions").hidden = settingsPending;
+    $("quick-pending").hidden = !settingsPending;
+    const choices = quickChoices(quickBaseline());
+    const active = quickComparison ? (quickComparison.routeIndex === routeIndex ? quickComparison.change : null) : "original";
+    for (const button of quickButtons) {
+      const change = button.dataset.change;
+      const choice = choices[change];
+      button.setAttribute("aria-pressed", String(change === active));
+      button.disabled = choice?.enabled === false;
+      if (choice?.label) button.textContent = choice.label;
+    }
+
+    $("quick-comparison").hidden = !quickComparison;
+    if (!quickComparison) return;
+    const { before, detail } = quickComparison;
+    const changedRoute = applied.destinations[quickComparison.routeIndex].name;
+    $("quick-change").textContent = `${changedRoute} · ${detail}`;
+    const previous = before.plan.destinations[routeIndex];
+    const current = result.destinations[routeIndex];
+    const packages = ({ containers }) => sum(containers, (box) => box.packages);
+    const metrics = [
+      ["コンテナ本数", previous.containers.length, current.containers.length, "本"],
+      ["出荷する梱包数", packages(previous), packages(current), "梱包"],
+      ["最低必要数の不足", previous.minimumShortfall, current.minimumShortfall, "個", true],
+      ["希望数の不足", previous.targetShortfall, current.targetShortfall, "個", true],
+    ];
+    $("quick-metrics").replaceChildren(...metrics.map(([label, from, to, unit, shortage]) => node("div", {},
+      node("dt", {}, label),
+      node("dd", {}, `${fmt.format(from)} → `, node("strong", { class: shortage && to > from ? "warn-text" : "" }, `${fmt.format(to)} ${unit}`)))));
+  }
+
+  function tryQuickChange(change) {
+    if (settingsPending || !result) return;
+    const before = quickBaseline();
+    if (change === "original") {
+      if (!quickComparison) return;
+      quickComparison = null;
+      showPlan(structuredClone(before.conditions), before.plan, before.preset);
+      return;
+    }
+
+    const choice = quickChoices(before)[change];
+    if (!choice?.enabled || (quickComparison?.change === change && quickComparison.routeIndex === routeIndex)) return;
+    const conditions = structuredClone(before.conditions);
+    const detail = choice.apply(conditions.destinations[routeIndex]);
+    let next;
+    try {
+      next = shippingPlanner.planShipment(conditions);
+    } catch (failure) {
+      error(failure.message);
+      return;
+    }
+    quickComparison = { before, change, routeIndex, detail };
+    showPlan(conditions, next, "custom");
+  }
+
   function renderRoute() {
+    renderQuickPlan();
     const route = applied.destinations[routeIndex];
     const plan = result.destinations[routeIndex];
     const weightBound = plan.capacityBounds.weight > 1 && plan.capacityBounds.weight === plan.containerLowerBound ? "（重量）" : "";
@@ -595,6 +701,10 @@
   function dirty() {
     $("preset").value = "custom";
     $("run-status").textContent = "入力条件に変更あり";
+    if (!settingsPending) {
+      settingsPending = true;
+      if (result) renderQuickPlan();
+    }
   }
 
   function input(record, key, label, type = "number", step = 1) {
@@ -904,24 +1014,32 @@
       tab("settings", true);
       return;
     }
+    if (settingsPending) quickComparison = null;
+    showPlan(draft, next, $("preset").value);
+    if (openResults) {
+      tab("shipping", true);
+      window.scrollTo(0, 0);
+    }
+  }
+
+  function showPlan(conditions, next, preset) {
+    draft = conditions;
     result = next;
-    applied = structuredClone(draft);
+    applied = structuredClone(conditions);
+    settingsPending = false;
     routeIndex = Math.min(routeIndex, applied.destinations.length - 1);
     containerIndex = 0;
     error("");
     $("factory-count").textContent = `国内${applied.factories.length}工場`;
     $("destination-count").textContent = `${applied.destinations.length}仕向地`;
-    $("run-status").textContent = $("preset").value === "custom" ? "編集条件で試算済み" : "合成データで試算済み";
+    $("preset").value = preset;
+    $("run-status").textContent = preset === "custom" ? "編集条件で試算済み" : "合成データで試算済み";
     $("inventory-destination").replaceChildren(...applied.destinations.map((route, index) => node("option", { value: index }, route.name)));
     renderSummary();
     renderDestinations();
     renderRoute();
     renderCollection();
     renderSettings();
-    if (openResults) {
-      tab("shipping", true);
-      window.scrollTo(0, 0);
-    }
   }
 
   function save(filename, data) {
@@ -973,8 +1091,12 @@
   });
   $("preset").addEventListener("change", () => {
     draft = shippingScenario.sample($("preset").value);
+    quickComparison = null;
     run(true);
   });
+  for (const button of quickButtons) {
+    button.addEventListener("click", () => tryQuickChange(button.dataset.change));
+  }
   $("export-result").addEventListener("click", () => save("nagoya-shipment-plan.json", { conditions: applied, result }));
   $("export-settings").addEventListener("click", () => {
     try {

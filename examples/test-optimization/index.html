@@ -45,9 +45,9 @@
       <form id="plan-form" class="panel controls">
         <h2 id="plan-title">テスト実行計画</h2>
         <label>対象データ
-          <select id="data-kind"><option value="synthetic">合成データ</option><option value="project">ローカルプロジェクト</option></select>
+          <select id="data-kind"><option value="project">ローカルプロジェクト</option><option value="synthetic">操作例（合成データ）</option></select>
         </label>
-        <label id="scenario-field">シナリオ
+        <label id="scenario-field" hidden>シナリオ
           <select id="scenario">
             <option value="set-cover">5件の重み付き集合被覆</option>
             <option value="overlap">24,000件のテストと重複</option>
@@ -58,9 +58,13 @@
             <option value="missed">圧縮で見逃す不具合</option>
           </select>
         </label>
-        <div id="project-fields" class="fields" hidden>
-          <div class="line"><button id="browse" class="demo-button" type="button" disabled>Browse</button><span id="project-name">未選択</span></div>
-          <label>Git 比較基準<input id="baseline" type="text" value="HEAD" maxlength="120" spellcheck="false"></label>
+        <div id="project-fields" class="fields">
+          <div class="line"><button id="browse" class="demo-button" type="button" disabled>フォルダを選択</button><span id="project-name">未選択</span></div>
+          <p id="project-path" class="hint project-path" hidden></p>
+          <p id="git-root" class="hint project-path" hidden></p>
+          <label>Git 比較基準<input id="baseline" type="text" value="HEAD" maxlength="120" spellcheck="false" aria-describedby="baseline-hint"></label>
+          <p id="baseline-hint" class="hint"><code>HEAD</code> で未コミットの変更、<code>HEAD~1</code> で直近のコミットも確認できます。</p>
+          <div class="line" id="branch-baseline" hidden><button id="use-fork-point" class="demo-button" type="button"></button></div>
           <details>
             <summary>計測レポートと選定条件</summary>
             <p class="muted">選択したフォルダからの相対パスを入力します。</p>
@@ -68,7 +72,10 @@
               <label>Coverage.py JSON<input id="coverage" type="text" placeholder="coverage.json"></label>
               <label>JUnit XML（pytest・Bun）<input id="junit" type="text" placeholder="junit.xml"></label>
               <label>実行履歴 JSON<input id="history" type="text" placeholder="test-history.json"></label>
-              <label>収集済み node ID 一覧<input id="collection" type="text"></label>
+              <label>pytest 収集レポート<input id="collection" type="text" placeholder="pytest-collection.json"></label>
+              <label>実行履歴の基準コミット（任意）<input id="runtime-baseline" type="text" maxlength="64" spellcheck="false" aria-describedby="runtime-baseline-hint"></label>
+              <p id="runtime-baseline-hint" class="hint">基準コミットで pytest を全件実行したときの Coverage.py JSON（テスト別）と JUnit XML が揃う場合に、そのコミットの完全な ID を指定します。</p>
+              <label class="impact-option"><input id="static-impact" type="checkbox">間接的な依存不明を省略候補にする（実験）</label>
               <label>選定条件 JSON<input id="policy" type="text" placeholder="test-optimization.json"></label>
               <label>履歴がないテストの所要時間（秒）<input id="fallback" type="number" value="5" min="0" step="any" required></label>
               <label>Ruri で関連テストを探す<input id="semantic-query" type="text" maxlength="400"></label>
@@ -77,12 +84,12 @@
         </div>
         <label>モード
           <select id="mode">
-            <option value="quick">Quick</option><option value="standard">Standard</option>
-            <option value="optimized" selected>Optimized（実験的）</option>
+            <option value="quick">Quick</option><option value="standard" selected>Standard（推奨）</option>
+            <option value="optimized">短時間案（Optimized・実験的）</option>
             <option value="deep">Deep</option><option value="full">Full</option>
           </select>
         </label>
-        <p id="mode-description" class="hint">重複する検証条件を圧縮し、残る未検証範囲を示します。</p>
+        <p id="mode-description" class="hint">変更の影響をたどり、実行するテストと追加確認が必要な箇所を表示します。</p>
         <label>時間予算
           <select id="budget"><option value="">制限なし</option><option value="30">30秒</option><option value="60">1分</option>
             <option value="300">5分</option><option value="600">10分</option><option value="1800">30分</option><option value="3600">60分</option>
@@ -100,14 +107,39 @@
 
       <div class="panel results">
         <div class="line result-heading"><h2>選定結果</h2><span id="result-scope" class="muted"></span></div>
-        <p id="plan-empty" class="muted">計画を作成すると、テスト数と実行時間の比較が表示されます。</p>
+        <p id="plan-empty" class="muted">フォルダと比較基準を選び、計画を作成してください。</p>
         <div id="plan-result" hidden>
           <div id="plan-notices" class="notices"></div>
+          <section id="target-detail" aria-labelledby="target-title" hidden>
+            <h3 id="target-title">パッケージごとの実行範囲</h3>
+            <div class="table-wrap" tabindex="0" role="region" aria-label="パッケージごとの実行範囲">
+              <table><thead><tr><th scope="col">作業ディレクトリ</th><th scope="col">ランナー</th><th scope="col">実行範囲</th><th scope="col">理由</th></tr></thead>
+                <tbody id="execution-targets"></tbody></table>
+            </div>
+          </section>
+          <details id="ci-detail" hidden>
+            <summary>CIのテスト手順との照合</summary>
+            <div class="table-wrap" tabindex="0" role="region" aria-label="CIのテスト手順">
+              <table><thead><tr><th scope="col">ジョブと手順</th><th scope="col">作業ディレクトリ</th><th scope="col">コマンド</th><th scope="col">計画での扱い</th></tr></thead>
+                <tbody id="ci-steps"></tbody></table>
+            </div>
+          </details>
+          <section id="execution-detail" aria-labelledby="execution-title" hidden>
+            <div class="line">
+              <h3 id="execution-title">実行コマンド</h3>
+              <button id="copy-command" class="demo-button" type="button">コマンドをコピー</button>
+              <span id="copy-status" class="hint" role="status"></span>
+            </div>
+            <p class="hint">選択したフォルダから実行してください。</p>
+            <pre id="pytest-command" tabindex="0"></pre>
+            <div id="pytest-arguments" class="line"></div>
+          </section>
           <dl id="plan-metrics" class="metrics"></dl>
           <div id="comparison" class="comparison"></div>
           <h3>実行時間の予測</h3>
           <dl id="prediction" class="metrics"></dl>
           <p id="prediction-source" class="hint"></p>
+          <ul id="historical-wall" class="hint" hidden aria-label="過去の実行時間の実測"></ul>
           <details>
             <summary>時間と検証価値の比較</summary>
             <div class="table-wrap" tabindex="0" role="region" aria-label="時間と検証価値">
@@ -141,12 +173,10 @@
             <summary>組合せパラメータ・関連テストの候補</summary>
             <ul id="candidate-list"></ul>
           </details>
-          <pre id="pytest-command" tabindex="0" hidden></pre>
           <div class="line downloads" aria-label="実行計画を保存">
             <button class="demo-button" type="button" data-plan-download="json">計画 JSON</button>
             <button class="demo-button" type="button" data-plan-download="csv">CSV</button>
             <button class="demo-button" type="button" data-plan-download="markdown">Markdown</button>
-            <button class="demo-button" type="button" id="pytest-args" hidden>pytest 引数</button>
           </div>
         </div>
       </div>

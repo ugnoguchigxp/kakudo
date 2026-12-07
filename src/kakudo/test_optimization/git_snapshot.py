@@ -7,10 +7,14 @@ from pathlib import Path, PurePosixPath
 import subprocess
 import time
 
-from kakudo.project_files import ScanDeadline
+from kakudo.project_files import ScanDeadline, fingerprint, regular_file
 
 
 class InvalidBaseline(ValueError):
+    pass
+
+
+class GitMetadataLimit(ValueError):
     pass
 
 
@@ -27,11 +31,39 @@ class GitSnapshot:
     staged_renames: tuple = ()
 
 
-def blob_id(data, hash_name):
+def blob_digest(size, hash_name):
     digest = new_hash(hash_name)
-    digest.update(f"blob {len(data)}\0".encode())
+    digest.update(f"blob {size}\0".encode())
+    return digest
+
+
+def blob_id(data, hash_name):
+    digest = blob_digest(len(data), hash_name)
     digest.update(data)
     return digest.hexdigest()
+
+
+def read_blob_id(root, path, device, available, hash_name, expected, deadline):
+    """Hash a working-tree file without loading it for source analysis."""
+    with regular_file(root, path, device, expected) as (file, metadata, reason):
+        if reason:
+            return reason, None, 0
+        size = metadata.st_size
+        if size > available:
+            return "byte_budget", None, 0
+        digest = blob_digest(size, hash_name)
+        count = 0
+        while count < size:
+            if time.monotonic() >= deadline:
+                return "time_limit", None, count
+            data = file.read(min(size - count, 256 * 1024))
+            if not data:
+                break
+            digest.update(data)
+            count += len(data)
+        if count != size or fingerprint(os.fstat(file.fileno())) != expected:
+            return "changed_during_scan", None, count
+        return None, digest.hexdigest(), count
 
 
 class Git:
@@ -56,7 +88,7 @@ class Git:
                 try:
                     data = child.stdout.read(limit + 1)
                     if len(data) > limit:
-                        raise ValueError("Git metadata exceeds the read limit")
+                        raise GitMetadataLimit("Git metadata exceeds the read limit")
                     if child.wait(timeout=max(0.01, min(remaining, self.deadline - time.monotonic()))):
                         return None
                     return data
@@ -79,13 +111,34 @@ class Git:
             result[os.fsdecode(path)] = (mode, blob)
         return result
 
-    def snapshot(self, baseline):
+    def root(self):
         location = self.read("rev-parse", "--show-toplevel")
-        if location is None:
+        return Path(os.fsdecode(location.removesuffix(b"\n"))).resolve() if location else None
+
+    def branch_baseline(self):
+        remote_default = self.read("symbolic-ref", "--quiet", "refs/remotes/origin/HEAD")
+        refs = ([os.fsdecode(remote_default.rstrip(b"\n"))] if remote_default else []) + [
+            "refs/heads/main", "refs/remotes/origin/main", "refs/heads/master", "refs/remotes/origin/master",
+        ]
+        head = self.read("rev-parse", "--verify", "HEAD")
+        if not head:
+            return None
+        for ref in dict.fromkeys(refs):
+            target = self.read("rev-parse", "--verify", "--end-of-options", f"{ref}^{{commit}}")
+            if not target:
+                continue
+            base = self.read("merge-base", head.decode("ascii").strip(), target.decode("ascii").strip())
+            if base:
+                return {"ref": ref.removeprefix("refs/heads/").removeprefix("refs/remotes/"),
+                        "commit": base.decode("ascii").strip()}
+        return None
+
+    def snapshot(self, baseline):
+        root = self.root()
+        if root is None:
             if baseline != "HEAD":
                 raise InvalidBaseline("The requested baseline requires a Git working tree")
             return None
-        root = Path(os.fsdecode(location.removesuffix(b"\n"))).resolve()
         prefix = self.directory.relative_to(root)
         self.directory = root
         head = self.read("rev-parse", "--verify", "--end-of-options", "HEAD^{commit}")

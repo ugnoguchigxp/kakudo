@@ -26,7 +26,7 @@ test("Chromiumで組合せ生成、Browse、差分キャッシュとpytest計画
     const source = join(project, "orders.py");
     await writeFile(source, "def total(qty): return qty * 10\n");
     await writeFile(join(project, "tests", "test_orders.py"), "from orders import total\ndef test_total(): assert total(3) == 30\n");
-    git("init", "-q");
+    git("init", "-q", "-b", "main");
     git("add", "--", ".");
     git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "-c", "commit.gpgsign=false", "commit", "-qm", "Baseline");
     await writeFile(source, "def total(qty): return qty * 10 + 0\n");
@@ -54,6 +54,12 @@ test("Chromiumで組合せ生成、Browse、差分キャッシュとpytest計画
     const errors = [];
     page.on("pageerror", (error) => errors.push(error.message));
     await page.goto(pageURL);
+    await page.getByRole("button", { name: "フォルダを選択" }).waitFor();
+    assert.equal(await page.locator("#data-kind").inputValue(), "project");
+    assert.equal(await page.locator("#plan-submit").isDisabled(), true);
+    assert.equal(await page.locator("#plan-result").isVisible(), false);
+    await page.locator("#data-kind").selectOption("synthetic");
+    await page.locator("#plan-submit").press("Enter");
     await page.getByRole("status").filter({ hasText: "計画を作成しました" }).waitFor();
     assert.match(await page.locator("#plan-metrics").innerText(), /影響範囲\s+5\s+選択\s+2/);
     assert.match(await page.locator("#prediction").innerText(), /185 \/ 20 秒/);
@@ -68,17 +74,21 @@ test("Chromiumで組合せ生成、Browse、差分キャッシュとpytest計画
     assert.match(await page.locator("#coverage-strength").innerText(), /4-way\s+77,520/);
 
     await page.locator("#data-kind").selectOption("project");
-    await page.getByRole("button", { name: "Browse" }).press("Enter");
+    await page.getByRole("button", { name: "フォルダを選択" }).press("Enter");
     await page.getByText("order-app", { exact: true }).waitFor();
+    assert.match(await page.locator("#git-root").innerText(), /Git ルート .*order-app/);
+    await page.getByRole("button", { name: "main との分岐点を使う" }).press("Enter");
+    assert.equal(await page.locator("#baseline").inputValue(), git("rev-parse", "HEAD").toString().trim());
     await page.locator("#plan-submit").press("Enter");
     await page.getByRole("status").filter({ hasText: "計画を作成しました" }).waitFor();
     assert.match(await page.locator("#pytest-command").innerText(), /tests\/test_orders.py::test_total/);
+    assert.match(await page.locator("#execution-targets").innerText(), /pytest\s+1 \/ 1 件/);
     assert.match(await page.locator("#plan-notices").innerText(), /CIのテスト手順 1 件。browser \/ npm test/);
     await page.locator("#scan-detail summary").press("Enter");
     assert.match(await page.locator("#scan-metrics").innerText(), /AST 再解析\s+2/);
     await page.locator("#plan-submit").press("Enter");
     await page.getByRole("status").filter({ hasText: "計画を作成しました" }).waitFor();
-    assert.match(await page.locator("#scan-metrics").innerText(), /再利用したファイル\s+2\s+AST 再解析\s+0/);
+    assert.match(await page.locator("#scan-metrics").innerText(), /再利用したファイル\s+3\s+AST 再解析\s+0/);
     await page.getByText("検証範囲・依存関係", { exact: true }).press("Enter");
     await page.getByRole("img", { name: /変更ファイルと選択テスト/ }).waitFor();
     assert.match(await page.locator("#changes").innerText(), /orders.py\s+total \(modified\)/);
@@ -91,6 +101,12 @@ test("Chromiumで組合せ生成、Browse、差分キャッシュとpytest計画
     assert.equal(plan.selection.selected_count, 1);
     assert.equal(plan.changes[0].file, "orders.py");
     assert.equal(plan.execution.ci_scope.steps[0].collection_in_plan, false);
+    await page.getByText("計測レポートと選定条件", { exact: true }).press("Enter");
+    await page.locator("#runtime-baseline").fill(git("rev-parse", "HEAD").toString().trim());
+    await page.locator("#plan-submit").press("Enter");
+    await page.getByRole("status").filter({ hasText: "計画を作成しました" }).waitFor();
+    assert.match(await page.locator("#plan-notices").innerText(), /実行履歴による絞り込みを適用できませんでした。.*pytest 収集結果/);
+    await page.locator("#runtime-baseline").fill("");
     assert.deepEqual(errors, []);
     assert.equal(await readFile(source, "utf8"), "def total(qty): return qty * 10 + 0\n");
     if (process.env.KAKUDO_TEST_OPTIMIZATION_SCREENSHOT) {
@@ -99,6 +115,10 @@ test("Chromiumで組合せ生成、Browse、差分キャッシュとpytest計画
     await page.setViewportSize({ width: 390, height: 850 });
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
     await page.setViewportSize({ width: 1400, height: 1080 });
+    await page.locator("#baseline").fill("not-a-ref");
+    assert.equal(await page.locator("#plan-result").isVisible(), false);
+    await page.locator("#plan-submit").press("Enter");
+    await page.getByRole("alert").filter({ hasText: "Git baseline cannot be resolved" }).waitFor();
 
     picked = join(temp, "bun-app");
     await mkdir(picked);
@@ -109,7 +129,7 @@ test("Chromiumで組合せ生成、Browse、差分キャッシュとpytest計画
     execFileSync("git", ["-C", picked, "add", "--", "."]);
     execFileSync("git", ["-C", picked, "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
       "-c", "commit.gpgsign=false", "commit", "-qm", "Baseline"]);
-    await page.getByRole("button", { name: "Browse" }).press("Enter");
+    await page.getByRole("button", { name: "フォルダを選択" }).press("Enter");
     await page.getByText("bun-app", { exact: true }).waitFor();
     await page.locator("#plan-submit").press("Enter");
     await page.getByRole("status").filter({ hasText: "解析結果を表示しました" }).waitFor();
@@ -117,7 +137,7 @@ test("Chromiumで組合せ生成、Browse、差分キャッシュとpytest計画
     await writeFile(join(picked, "math.ts"), "export const value = 9 + 0;\n");
     await page.locator("#plan-submit").press("Enter");
     await page.getByRole("status").filter({ hasText: "計画を作成しました" }).waitFor();
-    assert.match(await page.locator("#result-scope").innerText(), /bun-app \/ Bun \/ standard/);
+    assert.match(await page.locator("#result-scope").innerText(), /bun-app \/ [a-f0-9]{12} \/ Bun \/ standard/);
     assert.match(await page.locator("#plan-metrics").innerText(), /既存テストファイル\s+1/);
     assert.equal(await page.locator("#pytest-command").innerText(), "bun test ./math.test.ts");
     const [bunFile] = await Promise.all([

@@ -63,9 +63,11 @@
   function busy(mode) {
     const working = Boolean(mode || worker || project?.finishing);
     const scopeDisabled = working || !project || project.finished;
-    for (const id of ["browse", "browse-zip", "open-profile", "github-url", "github-kind", "github-ref", "import-github", "simulate", "measurement-csv"]) {
+    for (const id of ["browse", "browse-zip", "open-profile", "github-url", "github-kind", "github-ref", "import-github",
+      "simulate", "open-measurements", "measurement-csv"]) {
       $(id).disabled = working;
     }
+    $("export-conditions").disabled = working || !scan;
     $("zip-root").disabled = scopeDisabled || !project?.roots;
     $("scope").disabled = scopeDisabled;
     for (const input of $("extra-sources").querySelectorAll("input")) {
@@ -86,7 +88,14 @@
     if (changed) $("model-status").textContent = "条件が変わりました。再試算してください。";
     profile = undefined;
     $("estimate").hidden = true;
+    $("estimate-details").hidden = true;
+    $("estimate-empty").hidden = false;
     alert("export-status");
+  }
+
+  function setPanelExpanded(button, expanded) {
+    $(button.getAttribute("aria-controls")).hidden = !expanded;
+    button.setAttribute("aria-expanded", String(expanded));
   }
 
   function clearScan() {
@@ -94,8 +103,10 @@
     reviewRequest?.abort();
     reviewRequest = undefined;
     scan = review = undefined;
-    $("scan-result").hidden = true;
-    $("model-panel").hidden = true;
+    $("scan-summary").hidden = true;
+    setPanelExpanded($("toggle-project"), true);
+    setPanelExpanded($("toggle-scan"), false);
+    $("simulation-workspace").hidden = true;
     $("model-status").textContent = "";
     $("csv-status").textContent = "";
     alert("csv-error");
@@ -226,6 +237,7 @@
       clearScan();
       showScan(result);
       $("scan-status").textContent = reasons[scan.coverage.status] + "。";
+      $("model-title").focus();
     } catch (error) {
       $("scan-status").textContent = pending.signal.aborted ? "スキャンをキャンセルしました。" : "";
       if (!pending.signal.aborted) alert("scan-error", error.message);
@@ -292,10 +304,16 @@
 
   function renderScan() {
     const { coverage, project, processes } = scan;
-    $("scan-result").hidden = false;
-    $("model-panel").hidden = false;
+    const partial = coverage.status !== "complete";
+    $("scanned-project").textContent = project.name;
+    $("scanned-scope").textContent = sourceDirectories(project);
+    $("scan-summary-status").textContent = partial ? "スキャンの部分結果" : "スキャン完了";
+    $("scan-summary-status").dataset.partial = String(partial);
+    $("scan-summary").hidden = false;
+    $("simulation-workspace").hidden = false;
+    setPanelExpanded($("toggle-project"), false);
     const ratio = coverage.analysed_fraction === null ? "対象ファイルなし" : `対象として列挙したファイルの ${percent.format(coverage.analysed_fraction)} を走査`;
-    $("coverage").dataset.partial = String(coverage.status !== "complete");
+    $("coverage").dataset.partial = String(partial);
     $("coverage").textContent = `${reasons[coverage.status]}。${ratio}。ソース ${coverage.analysed_source_files ?? 0} / ${coverage.source_files ?? 0} 本。` +
       `解析範囲 ${sourceDirectories(project)}。${project.server_entry ? `サーバー起動点 ${project.server_entry}。` : ""}` +
       `${coverage.inventory_incomplete ? "未列挙のファイルがあります。" : ""}` + coverageDetail(coverage);
@@ -392,6 +410,7 @@
 
   function rangeControls() {
     const modes = ["小さめ", "標準", "多め"];
+    const advancedPanels = { secondary_items: $("cost-ranges"), batch_runs_per_day: $("batch-ranges") };
     let panel = $("traffic-ranges");
     for (const [key, [title, unit]] of Object.entries(ranges)) {
       if (key === "cpu_fixed_ms") panel = $("cost-ranges");
@@ -418,7 +437,7 @@
       });
       row.append(basis);
       rangeInputs.set(key, { inputs, basis });
-      panel.append(row);
+      (advancedPanels[key] ?? panel).append(row);
     }
   }
 
@@ -679,6 +698,7 @@
     }
   }
 
+  $("open-measurements").addEventListener("click", () => $("measurement-csv").click());
   $("measurement-csv").addEventListener("change", async ({ currentTarget }) => {
     const file = currentTarget.files[0];
     if (!file || !scan) return;
@@ -713,6 +733,7 @@
   function restoreConditions(saved) {
     const grounds = saved.input_basis;
     const evidence = grounds.measurements ?? {};
+    $("preset").value = saved.preset ?? "standard";
     function restoreBasis(basis, kind, path, { label, unit, values, metric } = {}) {
       basis.value = [...basis.options].some(option => option.value === kind) ? kind : "assumption";
       if (values?.points) {
@@ -898,6 +919,29 @@
         complexity: $("database-observed").checked ? "observed" : $("database-observed").indeterminate ? "estimated" : null } };
   }
 
+  function readInput() {
+    const input = readOperations();
+    input.limits = Object.fromEntries([...rangeInputs].map(([key, { inputs }]) => [key, inputs.map(input => input.valueAsNumber)]));
+    input.weights = Object.fromEntries([...weightInputs].map(([id, { input }]) => [id, input.valueAsNumber]));
+    input.trials = $("trials").valueAsNumber;
+    input.seed = $("seed").valueAsNumber;
+    input.reference_items = $("reference").valueAsNumber;
+    input.deployment_service = $("deployment-service").value;
+    input.preset = $("preset").value;
+    input.api_latency = Object.fromEntries(apiRoutes(scan).flatMap(({ id, csvTarget }) => {
+      const measurement = latencyMeasurements.get(csvTarget);
+      return measurement ? [[id, measurement.distributions]] : [];
+    }));
+    if (arrivalMeasurement) input.arrival_intervals = arrivalMeasurement;
+    for (const [key, { basis }] of rangeInputs) recordMeasurement(input.input_basis.measurements, `distributions.${key}`, basis);
+    Object.assign(input.input_basis, {
+      distributions: Object.fromEntries([...rangeInputs].map(([key, { basis }]) => [key, basis.value])),
+      api_weights: Object.fromEntries([...weightInputs].map(([key, { basis }]) => [key, basis.value])),
+      reference_items: settingInputs.get("reference_items").basis.value,
+    });
+    return input;
+  }
+
   async function finishZip(selection) {
     selection.finishing = true;
     busy();
@@ -925,10 +969,6 @@
     invalidateEstimate();
     $("simulate").disabled = true;
     $("model-status").textContent = "試算中…";
-    const limits = Object.fromEntries([...rangeInputs].map(([key, { inputs }]) => [key, inputs.map(input => input.valueAsNumber)]));
-    const weights = Object.fromEntries([...weightInputs].map(([id, { input }]) => [id, input.valueAsNumber]));
-    const input = { limits, weights, trials: $("trials").valueAsNumber, seed: $("seed").valueAsNumber,
-      reference_items: $("reference").valueAsNumber, deployment_service: $("deployment-service").value };
     const completed = async ({ error, profile: output }) => {
       worker?.terminate();
       worker = undefined;
@@ -947,18 +987,7 @@
       renderEstimate();
     };
     try {
-      Object.assign(input, readOperations());
-      input.api_latency = Object.fromEntries(apiRoutes(scan).flatMap(({ id, csvTarget }) => {
-        const measurement = latencyMeasurements.get(csvTarget);
-        return measurement ? [[id, measurement.distributions]] : [];
-      }));
-      if (arrivalMeasurement) input.arrival_intervals = arrivalMeasurement;
-      for (const [key, { basis }] of rangeInputs) recordMeasurement(input.input_basis.measurements, `distributions.${key}`, basis);
-      Object.assign(input.input_basis, {
-        distributions: Object.fromEntries([...rangeInputs].map(([key, { basis }]) => [key, basis.value])),
-        api_weights: Object.fromEntries([...weightInputs].map(([key, { basis }]) => [key, basis.value])),
-        reference_items: settingInputs.get("reference_items").basis.value,
-      });
+      const input = readInput();
       const active = new Worker("simulation-worker.js");
       worker = active;
       busy();
@@ -972,7 +1001,7 @@
 
   function histogram() {
     const key = $("histogram-metric").value;
-    const { histogram: bins, unit } = profile.estimates[key];
+    const { histogram: bins, min, max, p90, unit } = profile.estimates[key];
     const canvas = $("histogram");
     const context = canvas.getContext("2d");
     const largest = Math.max(...bins.map(({ count }) => count));
@@ -983,10 +1012,23 @@
       const height = (canvas.height - 8) * count / largest;
       context.fillRect(index * width + 2, canvas.height - height, width - 4, height);
     });
-    const low = `${number.format(bins[0].low)} ${unit}`;
-    const high = `${number.format(bins.at(-1).high)} ${unit}`;
+    const x = max > min ? (p90 - min) / (max - min) * canvas.width : canvas.width / 2;
+    context.save();
+    context.strokeStyle = "#192e2a";
+    context.lineWidth = 2;
+    context.setLineDash([5, 4]);
+    const marker = Math.max(1, Math.min(canvas.width - 1, x));
+    context.beginPath();
+    context.moveTo(marker, 0);
+    context.lineTo(marker, canvas.height);
+    context.stroke();
+    context.restore();
+    const low = `${number.format(min)} ${unit}`;
+    const high = `${number.format(max)} ${unit}`;
+    const percentile = `P90 ${number.format(p90)} ${unit}`;
     $("histogram-axis").replaceChildren(element("span", low), element("span", high));
-    canvas.setAttribute("aria-label", `${metrics[key][0]}のヒストグラム。${low}から${high}まで、各区間の試行数は${bins.map(({ count }) => count).join("、")}。`);
+    $("histogram-p90").textContent = percentile;
+    canvas.setAttribute("aria-label", `${metrics[key][0]}のヒストグラム。${low}から${high}まで、${percentile}。各区間の試行数は${bins.map(({ count }) => count).join("、")}。`);
   }
 
   function renderBasis({ simulation, processes }) {
@@ -1053,9 +1095,11 @@
 
   function renderEstimate() {
     $("estimate").hidden = false;
+    $("estimate-details").hidden = false;
+    $("estimate-empty").hidden = true;
     const analysisOnly = profile.estimate_status === "analysis_only";
     $("trial-note").textContent = analysisOnly ? "需要は未確認です。保存するJSONにはスキャン結果が含まれます。" :
-      `${number.format(profile.simulation.trials)} 回 · シード ${profile.simulation.seed} · ${profile.estimate_status === "partial" ? "確認できた処理のみ" : "入力した条件に基づく試算"}`;
+      `${number.format(profile.simulation.trials)}回の試行 · シード ${profile.simulation.seed}${profile.estimate_status === "partial" ? " · 確認できた処理のみ" : ""}`;
     const { scan_coverage: coverage } = profile;
     $("estimate-scope").dataset.partial = String(coverage.status !== "complete");
     $("estimate-scope").textContent = `ソース解析範囲 ${sourceDirectories(profile.project)}。` +
@@ -1080,9 +1124,17 @@
     const arrivals = profile.simulation.arrival_intervals;
     $("estimate-arrival-intervals").hidden = !arrivals;
     list("estimate-arrival-interval-rows", arrivals ? arrivalNotes(arrivals) : []);
-    const top = [profile.monthlyRequests ? "peak_rps" : "operations_per_day", "peak_cpu_cores", "peak_memory_mib", "peak_db_qps"];
+    const demandMetric = profile.monthlyRequests ? "peak_rps" : "operations_per_day";
     const display = (key, column) => profile.estimates[key] ? number.format(profile.estimates[key][column]) : "未確認";
-    summary("estimate-metrics", top.map((key) => [`${metrics[key][0]} P90`, display(key, "p90") + (profile.estimates[key] ? ` ${metrics[key][1]}` : "")]));
+    $("estimate-metrics").replaceChildren();
+    for (const key of [demandMetric, "peak_cpu_cores", "peak_memory_mib"]) {
+      const [label, unit] = metrics[key];
+      const row = $("estimate-metrics").insertRow();
+      const header = element("th", label);
+      header.scope = "row";
+      row.append(header);
+      row.insertCell().textContent = display(key, "p90") + (profile.estimates[key] ? ` ${unit}` : "");
+    }
     $("estimate-rows").replaceChildren();
     for (const [key, [label, unit]] of Object.entries(metrics)) {
       const row = $("estimate-rows").insertRow();
@@ -1101,7 +1153,7 @@
       const selector = $("histogram-metric");
       const selected = selector.value;
       selector.replaceChildren(...Object.entries(metrics).filter(([key]) => profile.estimates[key]).map(([key, [label]]) => new Option(label, key)));
-      selector.value = profile.estimates[selected] ? selected : "peak_cpu_cores";
+      selector.value = profile.estimates[selected] ? selected : demandMetric;
       histogram();
     }
   }
@@ -1156,7 +1208,19 @@
   }
 
   $("export-scan").addEventListener("click", () => {
-    if (scan) download(WorkloadProfileFile.fromScan(scan, $("deployment-service").value.trim()), "workload-scan.json");
+    if (scan) download(WorkloadProfileFile.fromScan(scan, $("deployment-service").value), "workload-scan.json");
+  });
+  $("export-conditions").addEventListener("click", ({ currentTarget }) => {
+    if (!scan || currentTarget.disabled) return;
+    alert("profile-status");
+    alert("profile-error");
+    try {
+      const filename = "workload-conditions.json";
+      download(WorkloadProfileFile.fromConditions(scan, readInput()), filename);
+      alert("profile-status", `${filename} を保存しました。`);
+    } catch (error) {
+      alert("profile-error", error instanceof RangeError ? error.message : "条件JSONを保存できませんでした。");
+    }
   });
   $("export").addEventListener("click", () => {
     if (!profile) return;
@@ -1166,6 +1230,9 @@
   });
 
   $("more").addEventListener("click", renderProcesses);
+  for (const id of ["toggle-project", "toggle-scan"]) {
+    $(id).addEventListener("click", ({ currentTarget }) => setPanelExpanded(currentTarget, currentTarget.getAttribute("aria-expanded") === "false"));
+  }
   $("preset").addEventListener("change", () => applyPreset(presetKeys));
   $("add-operation").addEventListener("click", () => {
     const row = addOperation();
@@ -1175,8 +1242,6 @@
   $("database-mode").addEventListener("change", () => { $("engine-select").hidden = $("database-mode").value !== "managed"; });
   $("model").addEventListener("input", () => { invalidateEstimate(); updateShares(); });
   $("histogram-metric").addEventListener("change", histogram);
-  $("histogram-metric").replaceChildren(...Object.entries(metrics).map(([key, [label]]) => new Option(label, key)));
-  $("histogram-metric").value = "peak_cpu_cores";
   rangeControls();
   for (const [key, id, title] of [["reference_items", "reference", "基準データ数"], ["iops", "database-iops", "必要IOPS"],
     ["connections", "database-connections", "必要接続数"]]) {

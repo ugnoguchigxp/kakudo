@@ -1,6 +1,7 @@
 """Static Python and pytest metadata. No target modules are imported."""
 
 import ast
+from collections import Counter
 from fnmatch import fnmatchcase
 from hashlib import sha256
 from itertools import chain
@@ -62,6 +63,46 @@ def import_data(nodes):
                 links.add((node.level, node.module or "", alias.name))
                 aliases[alias.asname or alias.name] = ".".join(filter(None, (node.module, alias.name)))
     return sorted(links), aliases
+
+
+def runtime_nodes(tree, nodes, shadowed_typing):
+    """Skip module-level branches guarded by an unambiguous typing import."""
+    typing_modules = {"typing", "typing_extensions"} - shadowed_typing
+    bindings = Counter()
+    changed_flag = False
+    for node in nodes:
+        if isinstance(node, ast.Name) and isinstance(node.ctx, (ast.Store, ast.Del)):
+            bindings[node.id] += 1
+        elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.ExceptHandler, ast.MatchAs, ast.MatchStar)):
+            bindings[node.name] += 1
+        elif isinstance(node, ast.MatchMapping):
+            bindings[node.rest] += 1
+        elif isinstance(node, ast.Import):
+            bindings.update(alias.asname or alias.name.partition(".")[0] for alias in node.names)
+        elif isinstance(node, ast.ImportFrom):
+            bindings.update(alias.asname or alias.name for alias in node.names)
+        elif isinstance(node, ast.Attribute) and isinstance(node.ctx, (ast.Store, ast.Del)) and node.attr == "TYPE_CHECKING":
+            changed_flag = True
+
+    if bindings["*"] or changed_flag:
+        return nodes
+    guards, excluded = set(), set()
+    for stmt in tree.body:
+        if isinstance(stmt, ast.Import):
+            for alias in stmt.names:
+                name = alias.asname or alias.name
+                if alias.name in typing_modules and bindings[name] == 1:
+                    guards.add(name + ".TYPE_CHECKING")
+        elif isinstance(stmt, ast.ImportFrom) and stmt.level == 0 and stmt.module in typing_modules:
+            guards.update(alias.asname or alias.name for alias in stmt.names
+                          if alias.name == "TYPE_CHECKING" and bindings[alias.asname or alias.name] == 1)
+        elif isinstance(stmt, ast.If):
+            negated = isinstance(stmt.test, ast.UnaryOp) and isinstance(stmt.test.op, ast.Not)
+            condition = stmt.test.operand if negated else stmt.test
+            if expression_name(condition) in guards:
+                dead_branch = stmt.orelse if negated else stmt.body
+                excluded.update(node for part in dead_branch for node in ast.walk(part))
+    return [node for node in nodes if node not in excluded] if excluded else nodes
 
 
 def match_name(name, patterns):
@@ -220,11 +261,12 @@ def has_parameterized_autouse(marks):
                        for kw in item.keywords) for name, item in marks)
 
 
-def python_structure(data, path, collection):
+def python_structure(data, path, collection, *, shadowed_typing=frozenset()):
     """Extract a bounded per-file record to enable later graph and evidence merges."""
     tree = ast.parse(data, filename=str(path))
     nodes = list(ast.walk(tree))
-    imports, _ = import_data(nodes)
+    runtime = runtime_nodes(tree, nodes, shadowed_typing)
+    imports, _ = import_data(runtime)
     _, aliases = import_data(tree.body)
     symbols, tests, fixtures = [], [], []
     hooks = set()
@@ -266,7 +308,7 @@ def python_structure(data, path, collection):
                 if test_file and class_is_test and match_name(child.name, collection.functions):
                     tests.append(test_details(child, qualified, path, aliases, class_parametrized=class_parameters))
     dynamic_import = any(isinstance(node, ast.Call) and resolved_name(node.func, aliases) in
-                         {"__import__", "importlib.import_module", "exec", "eval"} for node in nodes)
+                         {"__import__", "importlib.import_module", "exec", "eval"} for node in runtime)
     return {"imports": imports, "symbols": symbols, "tests": tests, "fixtures": fixtures,
             "parametrized_autouse": autouse, "dynamic_import": dynamic_import,
             "collection_hooks": sorted(hooks), "candidates": parameter_candidates(tree, aliases),

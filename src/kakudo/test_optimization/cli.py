@@ -2,6 +2,7 @@
 
 import json
 from pathlib import Path
+import subprocess
 import sys
 
 from .selection import MODES
@@ -27,11 +28,21 @@ def configure(parser):
     project.add_argument("--scan-seconds", type=float, default=585)
     project.add_argument("--fallback-seconds", type=float, default=5)
     project.add_argument("--semantic-query", help="Rank candidate tests using locally cached Ruri models")
+    project.add_argument("--static-impact", action="store_true", help="Allow indirect uncertainty to be deferred after pytest collection is verified")
+    project.add_argument("--runtime-baseline", metavar="COMMIT",
+                         help="Full Git commit ID of the clean full pytest run that produced the coverage and JUnit reports")
     project.add_argument("--history-cutoff", help="ISO 8601 timestamp. Later or undated observations are excluded")
     for artifact in ("coverage", "history", "junit", "collection"):
         project.add_argument("--" + artifact, action="append", help="Existing report file inside the project")
     project.add_argument("--policy", help="Optional policy JSON inside the project")
     project.add_argument("--format", choices=("json", "csv", "markdown", "command", "pytest-args"), default="json")
+    collect = actions.add_parser("collect", help="Run pytest collection with your project's Python and save its test IDs")
+    collect.add_argument("--output", type=Path, default=Path("pytest-collection.json"))
+    record = actions.add_parser("record-baseline", help="Run pytest with collection contexts when using pytest-cov")
+    for command in (collect, record):
+        command.add_argument("path", type=Path)
+        command.add_argument("--python", type=Path, help="Python interpreter with the target project's pytest dependencies")
+        command.add_argument("--pytest-arg", action="append", default=[], help="Pytest argument, e.g. --pytest-arg=-m")
     synthetic = actions.add_parser("demo", help="Compare a synthetic test suite")
     synthetic.add_argument("path", metavar="SCENARIO", help="set-cover, overlap, module, shared, slow, assertions, missed")
     synthetic.add_argument("--format", choices=("json", "csv", "markdown"), default="json")
@@ -57,6 +68,14 @@ def run(args):
     from .reports import covering_csv, covering_markdown, covering_pytest, plan_csv, plan_markdown
 
     action = args.optimization_action
+    if action in {"collect", "record-baseline"}:
+        directory = args.path.resolve(strict=True)
+        local_python = directory / ".venv/bin/python"
+        python = (args.python.expanduser().absolute() if args.python is not None else
+                  local_python if local_python.is_file() else sys.executable)
+        launcher = Path(__file__).with_name("pytest_collection.py").resolve()
+        launcher_args = ["collect", args.output] if action == "collect" else ["record"]
+        return subprocess.run([python, launcher, *launcher_args, "--", *args.pytest_arg], cwd=directory).returncode
     if action == "replay":
         from .evaluation import replay
 
@@ -87,10 +106,17 @@ def run(args):
 
             evidence = {key: getattr(args, key) for key in ("coverage", "history", "junit", "collection", "policy")}
             evidence["cutoff"] = args.history_cutoff
+            evidence["runtime_baseline"] = args.runtime_baseline
             report = plan_project(args.path, **options, baseline=args.baseline, seconds=args.scan_seconds,
                                   cache_dir=args.cache_dir, use_cache=not args.no_cache, evidence_options=evidence,
-                                  fallback_seconds=args.fallback_seconds, semantic_query=args.semantic_query)
+                                  fallback_seconds=args.fallback_seconds, semantic_query=args.semantic_query,
+                                  static_impact=args.static_impact)
         if args.format == "pytest-args":
+            pytest_commands = [command for command in report["execution"]["commands"] if command["runner"] == "pytest"]
+            if len(pytest_commands) > 1:
+                raise ValueError("Multiple pytest working directories are selected. Export JSON for each command's arguments.")
+            if pytest_commands and pytest_commands[0]["cwd"] != ".":
+                print(f"pytest 作業ディレクトリ {pytest_commands[0]['cwd']}", file=sys.stderr)
             pytest = report["pytest"]
             if not pytest["argv"]:
                 raise ValueError("The plan selects zero tests. An empty pytest argument file would collect the full suite.")
@@ -101,10 +127,14 @@ def run(args):
             if not commands:
                 raise ValueError("No execution command was selected. Check the baseline and test mode.")
             ci_scope = report["execution"].get("ci_scope", {})
-            pending_ci = sum(not step["collection_in_plan"] for step in ci_scope.get("steps", []))
+            pending_ci = sum(step.get("needs_confirmation", not step["collection_in_plan"]) for step in ci_scope.get("steps", []))
             if pending_ci or ci_scope.get("status") == "incomplete":
                 print(f"CIの実行範囲を確認してください。照合が必要なテスト手順 {pending_ci}件。", file=sys.stderr)
-            print("\n".join(command["command"] for command in commands))
+            if any(command.get("collection_guard") for command in commands):
+                print("収集照合に使う pytest-args.txt を --format pytest-args で保存してください。", file=sys.stderr)
+            if (runtime := report.get("evidence", {}).get("runtime_baseline")) and runtime["status"] != "applied":
+                print("基準実行の記録を照合できなかったため、実行履歴による絞り込みは適用していません。", file=sys.stderr)
+            print("\n".join(command.get("shell_command", command["command"]) for command in commands))
             return 0
         renderers = {"csv": plan_csv, "markdown": plan_markdown}
     if args.format == "json":

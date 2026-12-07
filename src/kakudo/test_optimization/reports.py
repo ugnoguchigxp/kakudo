@@ -59,7 +59,7 @@ def plan_markdown(plan):
     ]
     if runners:
         lines.insert(3, "- 計画の対象ランナー " + "、".join(runner["label"] for runner in runners) + "。")
-    pending_ci = sum(not step["collection_in_plan"] for step in ci_steps)
+    pending_ci = sum(step.get("needs_confirmation", not step["collection_in_plan"]) for step in ci_steps)
     if pending_ci or ci_scope.get("status") == "incomplete":
         lines.insert(4 if runners else 3, f"- 計画との照合が必要なCIのテスト手順 {pending_ci}件。" +
                      (" CI定義に未確認箇所があります。" if ci_scope.get("status") == "incomplete" else ""))
@@ -69,6 +69,10 @@ def plan_markdown(plan):
         lines.append("- 指定時間を超過します。必須項目または選択モードの対象を保持しています。")
     if summary["required_uncovered"]:
         lines.append("- 未網羅の必須検証条件があります。")
+    if count := plan["impact"].get("omitted_with_indirect_uncertainty"):
+        lines.append(f"- 間接的な依存が不明なテスト {count:,} 件を実験案で省略しました。")
+    if count := plan["impact"].get("omitted_with_runtime_baseline"):
+        lines.append(f"- 基準の全件実行に基づき、変更ファイルを通過しなかったテストを {count:,} 件省略しました。")
     combination = plan.get("combinations")
     if combination:
         check = combination["verification"]
@@ -82,12 +86,22 @@ def plan_markdown(plan):
         lines.append("- package.json のテストコマンドで指定された追加オプションを確認してください。")
     if execution.get("commands"):
         lines.extend(["", "## 実行コマンド", ""])
-        lines.extend("    " + command["command"] for command in execution["commands"])
+        lines.extend("    " + command.get("shell_command", command["command"]) for command in execution["commands"])
+    if execution.get("targets"):
+        reasons = {"package_change": "パッケージ内に変更あり", "package_dependency": "変更パッケージに依存",
+                   "selected_tests": "関連するテストを選定", "outside_mode_scope": "今回の選定範囲外"}
+        lines.extend(["", "## パッケージごとの実行範囲", ""])
+        for target in execution["targets"]:
+            unit = "ファイル" if target["unit"] == "test_file" else "テスト"
+            scope = "収集範囲全体" if target["scope"] == "full" else f"選択 {target['selected_count']:,} {unit}"
+            lines.append(f"- `{markdown_value(target['cwd'])}` / {target['runner']} / {scope}。{reasons[target['reason']]}。")
     if ci_steps:
+        ci_labels = {"full": "計画に収集範囲を含む", "selected": "計画で一部を選定",
+                     "omitted": "今回の選定範囲外", "needs_review": "実行範囲の照合が必要"}
         lines.extend(["", "## CIのテスト手順との照合", ""])
         lines.extend(f"- {markdown_value(step['workflow'])} / {markdown_value(step['job'])} / 手順 {step['step']} / "
-                     f"`{markdown_value(step['command'])}` · " +
-                     ("計画に収集範囲を含む" if step["collection_in_plan"] else "実行範囲の照合が必要") for step in ci_steps)
+                     f"`{markdown_value(step['command'])}` / 作業ディレクトリ `{markdown_value(step.get('cwd') or 'UNKNOWN')}` · " +
+                     ci_labels.get(step.get("scope"), "実行範囲の照合が必要") for step in ci_steps)
     for title, values in (
         ("実行順序", (id for id in summary["ordered_tests"])),
         ("省略候補", (f"{id} — {reason}" for id, reason in plan["omitted"].items())),

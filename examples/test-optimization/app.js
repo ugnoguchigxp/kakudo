@@ -21,13 +21,21 @@
     latest_failure: "前回失敗", policy: "明示指定", known_regression: "既知の不具合", protected_check: "保持する境界・例外・不変条件",
     synthetic_required: "合成データの必須条件", outside_mode_scope: "モードの対象外",
     covered_checks_overlap: "検証条件の重複", budget_or_overlap: "予算・重複を考慮した選定",
+    indirect_dependency_unknown: "間接的な依存が不明（実験案で省略）",
+    runtime_baseline_unreached: "基準の全件実行で変更ファイルを通過せず",
+    package_change: "パッケージ内に変更あり", package_dependency: "変更パッケージに依存",
+    selected_tests: "関連するテストを選定", full_collection: "ランナーの収集範囲全体を実行",
+    full_mode: "Full モード", git_incomplete: "Git 差分を確定できない", collection_uncertain: "テスト収集範囲が不確か",
+    package_inputs_uncertain: "設定・データ・未解析の変更が影響する",
   };
+  const ciLabels = { full: "収集範囲全体", selected: "一部を選定", omitted: "今回の選定範囲外", needs_review: "要確認" };
   const binary = Object.fromEntries(["認証方式", "ユーザー権限", "キャッシュ", "非同期", "リトライ", "DB", "トランザクション", "タイムアウト",
     "入力形式", "ネットワーク", "機能フラグ", "ロケール", "タイムゾーン", "エラー注入", "データ量",
     "監査ログ", "圧縮", "暗号化", "レプリカ", "読み取り専用"].map((name) => [name, [0, 1]]));
 
   let connection;
   let token;
+  let branchBaseline;
   let busy;
   let plan;
   let covering;
@@ -87,15 +95,26 @@
   function syncControls() {
     $("scenario-field").hidden = isProject();
     $("project-fields").hidden = !isProject();
+    for (const input of $("plan-form").querySelectorAll("input, select")) input.disabled = Boolean(busy);
     $("browse").disabled = Boolean(busy || !connection?.supported);
+    $("use-fork-point").disabled = Boolean(busy);
     $("plan-submit").disabled = Boolean(busy || !connection || (isProject() && !token));
     $("plan-cancel").hidden = busy?.action !== "plan";
     $("cover-submit").disabled = Boolean(busy || !connection);
     $("custom-budget-field").hidden = $("budget").value !== "custom";
-    $("custom-budget").disabled = $("custom-budget-field").hidden;
-    $("fallback").disabled = !isProject();
+    $("custom-budget").disabled = Boolean(busy) || $("custom-budget-field").hidden;
+    $("fallback").disabled = Boolean(busy) || !isProject();
     $("custom-budget").required = !$("custom-budget-field").hidden;
     text("mode-description", scenarios[$("mode").value]);
+  }
+
+  function clearPlan() {
+    plan = null;
+    $("plan-result").hidden = true;
+    $("plan-empty").hidden = false;
+    text("result-scope", "");
+    text("copy-status", "");
+    text("plan-empty", isProject() ? "フォルダと比較基準を選び、計画を作成してください。" : "シナリオを選び、計画を作成してください。");
   }
 
   async function request(action, input, signal) {
@@ -184,29 +203,60 @@
     const unit = fileUnits ? (caseUnits ? "実行単位" : "テストファイル") : "テスト";
     $("plan-empty").hidden = true;
     $("plan-result").hidden = false;
-    text("result-scope", [report.project.name, ...runners.map((runner) => runner.label), report.mode].join(" / "));
+    text("result-scope", [report.project.name, report.git?.baseline?.slice(0, 12),
+      ...runners.map((runner) => runner.label), report.mode].filter(Boolean).join(" / "));
     const notices = [];
     const ciScope = execution?.ci_scope;
-    const pendingCI = ciScope?.steps?.filter(step => !step.collection_in_plan) ?? [];
+    const pendingCI = ciScope?.steps?.filter(step => step.needs_confirmation ?? !step.collection_in_plan) ?? [];
     if (pendingCI.length) {
       const examples = [...new Set(pendingCI.map(({ job, command }) => `${job} / ${command}`))].slice(0, 4);
       notices.push(`計画との照合が必要なCIのテスト手順 ${n.format(pendingCI.length)} 件。${examples.join("、")}。明細は計画の出力に含まれます。`);
     }
     if (ciScope?.status === "incomplete") notices.push("CI定義に確認できていない箇所があります。");
+    if (report.git?.status === "metadata_limit") notices.push("Git のメタデータが読み取り上限を超えました。確認できたランナーの収集範囲全体を案内します。");
+    if (scan && report.git.status === "ok" && !report.git.outside_scope && !report.changes.length) {
+      notices.push("比較基準からの差分は 0 件です。直近のコミットを調べる場合は HEAD~1 を指定できます。");
+    }
+    const unknownChanges = report.changes.filter((change) => change.working_tree_unknown).length;
+    if (unknownChanges) notices.push("作業ツリーの変更を確認できないファイルが " + n.format(unknownChanges) + " 件あります。");
     if (scan && !selection.all_count) {
       notices.push(runners.length ? "検出した " + unit + " は 0 件です。テストの配置と収集設定を確認してください。" :
-        "テストランナーを特定できませんでした。pytest、Bun、Node.js に対応しています。Browse でプロジェクトのルートを選択してください。");
-    } else if (scan && !selection.selected_count && !report.full_runner_scope) {
-      notices.push(report.git.status === "ok" && !report.changes.length ?
-        "比較基準からの差分は 0 件です。直近のコミットを調べる場合は比較基準に HEAD~1 を指定し、全件の計画には Full を選択してください。" :
-        "今回の変更で選択された " + unit + " は 0 件です。現在の Git 比較基準と影響範囲は下の解析結果で確認できます。");
+        "テストランナーを特定できませんでした。フォルダ内の pytest、Bun、Node.js のテスト構成を確認してください。");
+    } else if (scan && !selection.selected_count && report.changes.length && !report.full_runner_scope) {
+      notices.push("今回の変更で選択された " + unit + " は 0 件です。現在の Git 比較基準と影響範囲は下の解析結果で確認できます。");
     }
     if (execution?.missing_javascript_parser) notices.push("TypeScript パーサーの利用可否を確認してください。現在はファイル名と Git 差分で計画しています。");
     if (execution?.additional_javascript_flags) notices.push("package.json のテストコマンドに追加オプションがあります。実行時に必要なオプションを確認してください。");
     if (selection.over_budget) notices.push("予算を超えています。選択モードの対象と必須テストを保持しています。");
     if (selection.required_uncovered.length) notices.push("網羅できない必須検証条件が " + selection.required_uncovered.length + " 件あります。");
     if (report.full_runner_scope) notices.push("ランナーの収集範囲全体を実行対象にします。件数は静的に把握した範囲です。");
+    if (execution?.commands.some((entry) => entry.collection_guard)) {
+      notices.push("pytest の収集結果を照合してから絞り込みを適用します。実行前に pytest 引数を保存してください。");
+    }
+    if (report.impact.omitted_with_indirect_uncertainty) {
+      notices.push("間接的な依存が不明なテストを実験案で " + n.format(report.impact.omitted_with_indirect_uncertainty) +
+        " 件省略しました。");
+    }
+    if (report.evidence?.issues.includes("static_impact_requires_pytest_collection")) {
+      notices.push("実験案を使うには、同じフォルダの pytest 収集レポートが必要です。");
+    }
+    const baseline = report.evidence?.runtime_baseline;
+    if (baseline?.status === "applied") {
+      notices.push("基準の全件実行に基づき、変更ファイルを通過しなかったテストを " +
+        n.format(report.impact.omitted_with_runtime_baseline) + " 件省略しました。");
+    } else if (baseline) {
+      const causes = { revision_unconfirmed: "Git 比較基準のコミットが一致しません。",
+        collection_unconfirmed: "同じフォルダの pytest 収集結果が必要です。",
+        unsupported_changes: "対応範囲は既存の Python 関数本体の行数が変わらない編集です。",
+        reports_unconfirmed: "基準コミットの Coverage.py JSON と JUnit XML が各1件必要です。",
+        baseline_suite_unconfirmed: "基準実行に失敗があるか、テスト一覧が収集結果と一致しません。",
+        line_contexts_unconfirmed: "変更行を実行したテストを確認できませんでした。" };
+      notices.push("実行履歴による絞り込みを適用できませんでした。" + (causes[baseline.status] ?? ""));
+    }
     if (report.impact.expanded_for.length) notices.push("共通変更や解析上の不明点があるため、影響範囲を広げました。");
+    if (report.impact.collection_hooks?.length) {
+      notices.push("pytest の収集フック " + report.impact.collection_hooks.slice(0, 4).join("、") + "。");
+    }
     if (report.combinations) {
       const check = report.combinations.verification;
       notices.push("計画に含む組合せ設計 " + report.combinations.cases.length + " 件。被覆率 " + pct(check.fraction) +
@@ -218,6 +268,25 @@
         " 件 / 選定後 " + fault.detected_by_selected.length + " 件。");
     }
     $("plan-notices").replaceChildren(...notices.map((notice) => element("p", notice)));
+    const scopes = execution?.targets ?? [];
+    const shownScopes = [...scopes].sort((left, right) =>
+      Number(left.scope === "omitted") - Number(right.scope === "omitted")).slice(0, 20);
+    $("target-detail").hidden = !scopes.length;
+    $("execution-targets").replaceChildren(...shownScopes.map((target) => {
+      const label = runners.find((runner) => runner.id === target.runner)?.label ?? target.runner;
+      const testUnit = target.unit === "test_file" ? "ファイル" : "件";
+      const count = n.format(target.selected_count) + " / " + n.format(target.count) + " " + testUnit;
+      const scope = target.scope === "full" ? "収集範囲全体" : target.scope === "omitted" ? "省略候補" : count;
+      return row([target.cwd, label, scope, [reasonNames[target.reason], reasonNames[target.full_reason]].filter(Boolean).join("。")]);
+    }), ...shownScopes.length < scopes.length ? [row(["…", "", "", "全件は計画 JSON に収録"])] : []);
+    const ciSteps = ciScope?.steps ?? [];
+    const shownSteps = [...ciSteps].sort((left, right) =>
+      Number(Boolean(right.needs_confirmation)) - Number(Boolean(left.needs_confirmation))).slice(0, 30);
+    $("ci-detail").hidden = !ciSteps.length;
+    $("ci-steps").replaceChildren(...shownSteps.map((step) => row([
+      step.job + " / " + step.step, step.working_directory ?? "UNKNOWN",
+      step.argv?.join(" ") ?? step.command, ciLabels[step.scope] ?? "要確認",
+    ])), ...ciSteps.length > 30 ? [row(["…", "", "", "全件は計画 JSON に収録"])] : []);
     metrics("plan-metrics", [
       ["既存" + unit, n.format(selection.all_count)], ["影響範囲", n.format(report.impact.affected_tests)],
       ["選択", n.format(selection.selected_count)], ["必須", n.format(selection.mandatory_tests.length)],
@@ -229,13 +298,19 @@
     metrics("prediction", [
       ["全体 / 選定後", n.format(selection.all_serial_seconds) + " / " + sec(selection.serial_seconds)],
       ["P50", sec(prediction.serial.p50)], ["P80", sec(prediction.serial.p80)], ["P90", sec(prediction.serial.p90)],
-      ["予算内に完了", prediction.within_budget == null ? "制限なし" : pct(prediction.within_budget)],
+      ["予算内に完了", prediction.within_budget == null ? "制限なし" :
+        prediction.collection_incomplete ? "収集範囲が不確か" : pct(prediction.within_budget)],
       ["解析込み P50", sec(prediction.including_analysis.p50)],
       ["検証価値", n.format(selection.covered_weight) + " / " + n.format(selection.available_weight)],
     ]);
-    text("prediction-source", "直列実行の推定です。解析と選定 " + sec(report.analysis_seconds + report.selection_seconds) +
-      "。所要時間を仮定した" + unit + " " + n.format(prediction.selected_with_assumed_duration) +
-      " 件。並列実行時の経過時間 UNKNOWN。");
+    text("prediction-source", (prediction.collection_incomplete ? "静的に把握した範囲の直列時間です。" : "直列実行の推定です。") +
+      " 解析と選定 " + sec(report.analysis_seconds + report.selection_seconds) + "。実測 " + n.format(prediction.selected_with_history) +
+      "、指定値 " + n.format(prediction.selected_with_explicit_duration) + "、仮定 " + n.format(prediction.selected_with_assumed_duration) + "。");
+    const wallTimes = prediction.historical_wall_clock ?? [];
+    $("historical-wall").hidden = !wallTimes.length;
+    replaceList("historical-wall", wallTimes.slice(0, 8).map((run) =>
+      "過去の実測 " + sec(run.seconds) + "。 " + [run.cwd, run.runner, run.job, run.environment, "並列 " + n.format(run.workers),
+        run.revision?.slice(0, 12), run.recorded_at].filter(Boolean).join(" / ")));
     $("tradeoff").replaceChildren(row(["全体", sec(selection.all_serial_seconds), n.format(selection.available_weight)]),
       row(["変更影響と必須", sec(selection.impact_serial_seconds), n.format(selection.impact_weight)]),
       row(["選定後", sec(selection.serial_seconds), n.format(selection.covered_weight)]));
@@ -249,9 +324,16 @@
         ["影響ファイル", n.format(report.impact.affected_files.length)], ["解析時間", sec(report.analysis_seconds)],
         ["再利用したファイル", n.format(scan.cache_hits + scan.hash_hits)],
         ["AST 再解析", n.format(scan.python_parsed + (scan.javascript_parsed ?? 0))],
+        ["依存関係の再利用", n.format(scan.dependency_cache_hits ?? 0)],
         ["比較基準", report.git.baseline ?? "UNKNOWN"], ["HEAD", report.git.head ?? "UNKNOWN"],
       ]);
       const details = [...scan.unanalysed.slice(0, 10).map((item) => item.file + " (" + item.reason + ")"), ...report.evidence.issues];
+      if (report.evidence.history_without_context) {
+        details.push("履歴 " + n.format(report.evidence.history_without_context) + " 件はコミット、ジョブ、環境のいずれかが未記録");
+      }
+      if (report.evidence.unmatched_history_entries) {
+        details.push("計画と照合できない履歴 " + n.format(report.evidence.unmatched_history_entries) + " 件");
+      }
       text("analysis-warnings", "状態 " + scan.status + "。未解析 " + scan.unanalysed.length + " 件。" +
         (details.length ? " " + details.join("、") : ""));
     }
@@ -298,10 +380,16 @@
     }
     $("candidate-detail").hidden = !parameters.length;
     replaceList("candidate-list", parameters);
-    const command = execution?.commands.map((entry) => entry.command).join("\n") ?? report.pytest?.command ?? "";
-    $("pytest-command").hidden = !command;
+    const command = execution?.commands.map((entry) => entry.shell_command ?? entry.command).join("\n") ?? report.pytest?.command ?? "";
+    $("execution-detail").hidden = !command;
     text("pytest-command", command);
-    $("pytest-args").hidden = !report.pytest?.args_file;
+    $("pytest-arguments").replaceChildren(...(execution?.commands ?? []).filter((entry) => entry.args_file).map((entry) => {
+      const button = element("button", entry.cwd === "." ? "pytest 引数を保存" : entry.cwd + " の pytest 引数を保存");
+      button.type = "button";
+      button.className = "demo-button";
+      button.addEventListener("click", () => download(entry.args_filename, entry.args_file, "text/plain"));
+      return button;
+    }));
   }
 
   function renderCover(result) {
@@ -357,13 +445,16 @@
     if (!isProject()) return { action: "demo", payload: { ...payload, scenario: $("scenario").value } };
     const reports = Object.fromEntries(["coverage", "junit", "history", "collection", "policy"].map((id) => [id, $(id).value.trim()]));
     return { action: "plan", payload: { ...payload, ...reports, token, baseline: $("baseline").value.trim(),
-      fallback: Number($("fallback").value), semantic_query: $("semantic-query").value.trim() } };
+      fallback: Number($("fallback").value), semantic_query: $("semantic-query").value.trim(),
+      static_impact: $("static-impact").checked, runtime_baseline: $("runtime-baseline").value.trim() } };
   }
 
   function createPlan() {
     const { action, payload } = planRequest();
+    clearPlan();
     return run("plan", "plan", "解析して計画を作成しています…", async (signal) => {
       const result = await request(action, payload, signal);
+      if (signal.aborted) return "処理を中止しました。";
       renderPlan(result);
       return action === "plan" && !result.report.execution?.commands.length ? "解析結果を表示しました。" : "計画を作成しました。";
     });
@@ -380,10 +471,13 @@
 
   $("data-kind").addEventListener("change", () => {
     $("mode").value = isProject() ? "standard" : "optimized";
-    $("plan-result").hidden = true;
-    $("plan-empty").hidden = false;
-    text("result-scope", "");
+    clearPlan();
     syncControls();
+  });
+  $("plan-form").addEventListener("input", () => {
+    clearPlan();
+    text("plan-status", "");
+    $("plan-error").hidden = true;
   });
   $("mode").addEventListener("change", syncControls);
   $("budget").addEventListener("change", syncControls);
@@ -391,22 +485,45 @@
     const result = await request("browse", {}, signal);
     if (!result) return "フォルダ選択を取り消しました。";
     token = result.token;
+    branchBaseline = result.branch_baseline;
     text("project-name", result.name);
-    $("plan-result").hidden = true;
-    $("plan-empty").hidden = false;
-    text("result-scope", "");
+    text("project-path", "選択フォルダ " + result.path);
+    text("git-root", result.git_root ? "Git ルート " + result.git_root : "Git の比較基準を取得できませんでした。");
+    $("project-path").hidden = false;
+    $("git-root").hidden = false;
+    $("branch-baseline").hidden = !branchBaseline;
+    if (branchBaseline) text("use-fork-point", branchBaseline.ref + " との分岐点を使う");
+    $("baseline").value = "HEAD";
+    $("static-impact").checked = false;
+    $("runtime-baseline").value = "";
+    clearPlan();
     return "フォルダを選択しました。";
   }));
+  $("use-fork-point").addEventListener("click", () => {
+    if (!branchBaseline) return;
+    $("baseline").value = branchBaseline.commit;
+    $("baseline").dispatchEvent(new Event("input", { bubbles: true }));
+  });
   $("plan-form").addEventListener("submit", (event) => { event.preventDefault(); createPlan(); });
   $("cover-form").addEventListener("submit", (event) => { event.preventDefault(); createCover(); });
   $("plan-cancel").addEventListener("click", () => busy?.controller.abort());
   $("cover-preset").addEventListener("change", setPreset);
-  $("pytest-args").addEventListener("click", () => download("pytest-args.txt", plan.report.pytest.args_file, "text/plain"));
+  $("copy-command").addEventListener("click", async () => {
+    if (!plan) return;
+    try {
+      await navigator.clipboard.writeText($("pytest-command").textContent);
+      text("copy-status", "コピーしました。");
+    } catch {
+      $("pytest-command").focus();
+      text("copy-status", "コマンドを選択してコピーしてください。");
+    }
+  });
   for (const button of document.querySelectorAll("[data-plan-download], [data-cover-download]")) {
     button.addEventListener("click", () => {
       const forPlan = Boolean(button.dataset.planDownload);
       const format = button.dataset.planDownload ?? button.dataset.coverDownload;
       const output = forPlan ? plan : covering;
+      if (!output) return;
       const [suffix, mimetype] = { json: ["json", "application/json"], csv: ["csv", "text/csv"],
         markdown: ["md", "text/markdown"], pytest: ["py", "text/plain"] }[format];
       const filename = forPlan ? (output.report.schema_version === "kakudo.test-plan.v1" ? "test-plan" : "pytest-plan") : "covering-array";
@@ -417,12 +534,15 @@
   new ResizeObserver(drawRelations).observe($("relation-graph"));
 
   setPreset();
-  demoConnection.readStatus("/api/test-optimization/status").then(async (status) => {
+  demoConnection.readStatus("/api/test-optimization/status").then((status) => {
     connection = status;
-    syncControls();
     if (!connection) return;
     $("connection").hidden = true;
-    if (!connection.supported) $("data-kind").options[1].disabled = true;
-    await createPlan();
+    if (!connection.supported) {
+      $("data-kind").querySelector('[value="project"]').disabled = true;
+      $("data-kind").value = "synthetic";
+      $("data-kind").dispatchEvent(new Event("change"));
+    }
+    syncControls();
   });
 })();

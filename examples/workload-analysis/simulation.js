@@ -208,7 +208,7 @@
   }
 
   function parameters(input, scan) {
-    const { trials, seed, reference_items: reference, limits, weights } = input;
+    const { trials, seed, reference_items: reference, limits, weights, preset } = input;
     if (!Number.isInteger(trials) || trials < 1 || trials > 50000) throw new RangeError("試行回数は1〜50,000回で指定してください。");
     if (!Number.isInteger(seed) || seed < 0 || seed > 0xFFFFFFFF) throw new RangeError("シードは0〜4,294,967,295の整数で指定してください。");
     if (!Number.isInteger(reference) || reference < 1 || reference > 1e9) throw new RangeError("基準データ数は1〜10億件で指定してください。");
@@ -250,6 +250,7 @@
     const arrivalSummary = arrivals && summarizeIntervals(arrivals.intervals_ms, arrivals.processing_ms, arrivals.route_ids);
     if (arrivals && !arrivalSummary) throw new RangeError("到着間隔の計測値と、同じリクエストに対応する処理時間を確認してください。");
     return { trials, seed, reference_items: reference, days_per_month: month, distributions, operations, database,
+      ...(typeof preset === "string" && Object.hasOwn(presets, preset) ? { preset } : {}),
       api_mix: mix.map((route) => ({ ...route, share: total ? route.weight / total : 0 })),
       ...(latency.length ? { api_latency: latency } : {}),
       ...(arrivalSummary ? { arrival_intervals: { intervals_ms: arrivals.intervals_ms, measured_rps: arrivalSummary.measuredRps,

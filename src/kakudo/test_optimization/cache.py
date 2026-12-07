@@ -9,7 +9,7 @@ import sqlite3
 import sys
 
 
-MODEL_VERSION = f"test-optimization-v3-{sys.version_info.major}.{sys.version_info.minor}"
+MODEL_VERSION = f"test-optimization-v6-{sys.version_info.major}.{sys.version_info.minor}"
 
 
 @contextmanager
@@ -70,3 +70,29 @@ class AnalysisCache:
                 "INSERT OR REPLACE INTO scan_cache VALUES (?, ?, ?, ?)",
                 ((key, MODEL_VERSION, stamp, json.dumps(data, separators=(",", ":"))) for key, stamp, data in entries),
             )
+
+
+def dependency_graph(cache, language, records, known, files, configuration, resolve):
+    """Reuse resolved imports while their source and name resolution inputs match."""
+    prefix = f"dependencies:{language}:"
+    previous = cache.load(prefix) if cache else {}
+    namespace = sha256(repr((configuration, sorted(known))).encode("utf-8", "surrogateescape")).hexdigest()
+    forward, unresolved = {}, known - files
+    updates, reused = [], 0
+    for path in sorted(files):
+        stamp = namespace + ":" + records[path]["oid"] + ":" + records[path].get("collection", "")
+        saved = previous.get(path)
+        if saved is not None and saved[0] == stamp:
+            links, unknown = json.loads(saved[1])
+            forward[path] = set(links)
+            reused += 1
+        else:
+            links, unknown = resolve(path)
+            forward[path] = links
+            if cache:
+                updates.append((prefix + path, stamp, [sorted(links), unknown]))
+        if unknown:
+            unresolved.add(path)
+    if cache:
+        cache.save(updates, (prefix + path for path in previous.keys() - files))
+    return forward, unresolved, reused

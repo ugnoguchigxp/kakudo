@@ -8,6 +8,7 @@ import shlex
 import yaml
 
 from kakudo.project_files import SECRET_NAME, directory, read_file
+from .javascript import safe_relative
 
 
 WORKFLOWS = PurePosixPath(".github/workflows")
@@ -20,9 +21,16 @@ _INVOCATIONS = (
     (("bun", "test"), "bun", "bun test"),
     (("npm", "test"), "npm", "npm test"),
     (("npm", "run", "test"), "npm", "npm run test"),
+    (("pnpm", "test"), "pnpm", "pnpm test"),
+    (("yarn", "test"), "yarn", "yarn test"),
     (("npx", "playwright", "test"), "playwright", "npx playwright test"),
     (("playwright", "test"), "playwright", "playwright test"),
     (("python", "-m", "unittest"), "unittest", "python -m unittest"),
+    (("go", "test"), "go", "go test"),
+    (("cargo", "test"), "cargo", "cargo test"),
+    (("dotnet", "test"), "dotnet", "dotnet test"),
+    (("./gradlew", "test"), "gradle", "./gradlew test"),
+    (("mvn", "test"), "maven", "mvn test"),
 )
 
 
@@ -111,19 +119,36 @@ def read_ci_scope(root, device):
                 working_dir = step.get("working-directory", directory_at_job) or "."
                 commands, single_command = _shell_commands(run)
                 # Statements in a shared shell can change its working directory, environment or collection.
-                root_step = single_command and working_dir in (".", "./") and not any(
+                cwd = safe_relative(working_dir)
+                if cwd and any(char in cwd for char in "$*?[]"):
+                    cwd = None
+                strategy = definition.get("strategy")
+                matrix = isinstance(strategy, dict) and bool(strategy.get("matrix"))
+                conditions = [item.get("if") for item in (definition, step) if item.get("if") is not None]
+                simple = single_command and cwd is not None and not matrix and not conditions and not any(
                     item.get("env") for item in (workflow, definition, step)
                 )
                 for words in commands:
-                    invocation = _test_invocation(words)
+                    invocation = _test_invocation(list(words))
                     if invocation is None:
                         continue
                     runner, command, default_scope = invocation
                     steps.append({"workflow": filename.as_posix(), "job": str(job), "step": index,
-                                  "runner": runner, "command": command, "root_collection": root_step and default_scope})
+                                  "runner": runner, "command": command, "argv": words, "cwd": cwd,
+                                  "working_directory": working_dir if isinstance(working_dir, str) else None,
+                                  "conditions": [str(condition) for condition in conditions], "matrix": matrix,
+                                  "comparable": bool(simple and default_scope),
+                                  "root_collection": bool(simple and default_scope and cwd == ".")})
     return {"status": "inspected" if complete else "incomplete", "steps": steps}
 
 
-def compare_ci_scope(ci, active_runners, full_scope):
-    return {**ci, "steps": [{**step, "collection_in_plan": bool(full_scope and step["root_collection"] and
-                                                              step["runner"] in active_runners)} for step in ci["steps"]]}
+def compare_ci_scope(ci, targets):
+    scopes = {(target["cwd"], target["runner"]): target for target in targets}
+    steps = []
+    for step in ci["steps"]:
+        target = scopes.get((step["cwd"], step["runner"]))
+        comparable = step["comparable"] and target is not None and not target["explicit_paths"]
+        scope = target["scope"] if comparable else "needs_review"
+        steps.append({**step, "scope": scope, "collection_in_plan": scope == "full",
+                      "needs_confirmation": scope == "needs_review"})
+    return {**ci, "steps": steps}

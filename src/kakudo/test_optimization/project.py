@@ -17,18 +17,20 @@ import tomllib
 from kakudo.project_files import ScanDeadline, SECRET_NAME, deadline_alarm, directory, fingerprint, inspect_root, read_file
 
 from .cache import open_cache
-from .ci_scope import read_ci_scope
-from .git_snapshot import Git, blob_id
+from .ci_scope import WORKFLOWS, read_ci_scope
+from .git_snapshot import Git, GitMetadataLimit, blob_id, read_blob_id
 from .javascript import JS_SUFFIXES, JavaScriptSettings, configure_resolution, javascript_settings, open_parser, root_test_candidate
 from .python_ast import python_structure
+from .runtime_impact import callable_edits
+from .workspace import COLLECTION_FILES, PYTHON_MANIFESTS, package_dependents, package_owner, package_roots, python_package
 
 
-COLLECTION_FILES = ("pytest.toml", ".pytest.toml", "pytest.ini", ".pytest.ini", "pyproject.toml", "tox.ini", "setup.cfg")
 DEPENDENCY_FILES = {"requirements.txt", "constraints.txt", "poetry.lock", "uv.lock", "pipfile", "pipfile.lock",
                     "setup.py", "package.json", "package-lock.json", "yarn.lock", "pnpm-lock.yaml", "bun.lock", "bun.lockb"}
 CONFIG_FILES = set(COLLECTION_FILES) | DEPENDENCY_FILES | {
     "conftest.py", ".coveragerc", ".gitignore", ".gitattributes", "dockerfile", "schema.prisma",
     "tsconfig.json", "jsconfig.json", "bunfig.toml",
+    "pnpm-workspace.yaml", "nx.json", "turbo.json",
 }
 EXCLUDED_DIRS = {"venv", "node_modules", "__pycache__", "build", "dist", "vendor", "site-packages", "target", "coverage"}
 OTHER_SOURCES = frozenset(".pyi .go .java .kt .rb .rs .php .cs .c .cpp .swift".split())
@@ -47,15 +49,17 @@ def excluded_part(part):
 
 
 def allowed_path(path):
+    parts = path.parts[2:] if path.parent == WORKFLOWS else path.parts
     return (not path.is_absolute() and bool(path.parts)
-            and not any(excluded_part(part) or part == ".." for part in path.parts)
+            and not any(excluded_part(part) or part == ".." for part in parts)
             and not EXCLUDED_DIRS.intersection(part.casefold() for part in path.parts[:-1]))
 
 
 def classify(path):
     name = path.name.casefold()
     suffix = path.suffix.casefold()
-    if name in CONFIG_FILES or re.fullmatch(r"(?:requirements|constraints)[-._][a-z0-9._-]+\.(?:txt|in)", name):
+    if (name in CONFIG_FILES or path.parent == WORKFLOWS and suffix in {".yml", ".yaml"}
+            or re.fullmatch(r"(?:requirements|constraints)[-._][a-z0-9._-]+\.(?:txt|in)", name)):
         return "configuration"
     if suffix == ".py":
         return "python"
@@ -86,9 +90,9 @@ class Collection:
                                      for root in self.paths)
 
 
-def collection_settings(root, device):
+def collection_settings(root, device, folder):
     for name in COLLECTION_FILES:
-        path = PurePosixPath(name)
+        path = PurePosixPath(folder, name)
         try:
             reason, data = read_file(root, path, device, 512 * 1024, max_file_bytes=512 * 1024)
         except FileNotFoundError:
@@ -155,10 +159,11 @@ def file_inventory(root, device, snapshot, until, discovered, skipped, unavailab
                     seen += 1
                     if seen > MAX_ENTRIES or time.monotonic() >= until:
                         return False
-                    if excluded_part(entry.name):
+                    path = PurePosixPath(*parent, entry.name)
+                    if (excluded_part(entry.name) and path != WORKFLOWS.parent
+                            or path.parent == WORKFLOWS.parent and path != WORKFLOWS):
                         skipped["excluded"] += 1
                         continue
-                    path = PurePosixPath(*parent, entry.name)
                     if entry.is_dir(follow_symlinks=False):
                         if entry.name.casefold() not in EXCLUDED_DIRS and (
                             visible_directories is None or path.parts in visible_directories
@@ -204,8 +209,9 @@ def git_changes(snapshot, records, *, incomplete, excluded):
     if snapshot is None:
         return []
     output = {}
-    unavailable = {item["file"] for item in excluded}
-    for path in sorted(snapshot.base_tree.keys() | snapshot.head_tree.keys() | snapshot.index.keys() | records.keys()):
+    unavailable = {item["file"]: item["reason"] for item in excluded}
+    paths = snapshot.base_tree.keys() | snapshot.head_tree.keys() | snapshot.index.keys() | records.keys()
+    for path in sorted(paths | (snapshot.untracked & unavailable.keys())):
         relative = PurePosixPath(path)
         kind = classify(relative)
         if kind is None or not allowed_path(relative):
@@ -219,15 +225,20 @@ def git_changes(snapshot, records, *, incomplete, excluded):
         if unknown:
             working = index
         staged, committed = index != head, head != base
-        worktree = working != index or unknown and index is not None
-        if not (staged or committed or worktree):
+        worktree = working != index
+        if not (staged or committed or worktree or unknown):
             continue
+        status = "deleted" if working is None else "added" if base is None else "modified"
+        if unknown and not (staged or committed):
+            status = "unknown"
         output[path] = {
-            "file": path, "status": "deleted" if working is None else "added" if base is None else "modified",
+            "file": path, "status": status,
             "kind": kind, "committed": committed, "staged": staged, "working_tree": worktree,
             "working_tree_unknown": unknown, "symbols": [],
             "before_oid": base[1] if base else None, "after_oid": working[1] if working else None,
         }
+        if unknown:
+            output[path]["working_tree_unknown_reason"] = unavailable.get(path, "inventory_incomplete")
 
     deleted_by_oid = defaultdict(list)
     for path, change in output.items():
@@ -255,6 +266,9 @@ def apply_symbol_changes(git, changes, records, cache, deadline, parser):
         is_python = relative.suffix == ".py"
         is_javascript = relative.suffix.lower() in JS_SUFFIXES and parser is not None
         left, right = change["before_oid"], change["after_oid"]
+        if change["working_tree_unknown"]:
+            change["symbol_analysis"] = "UNKNOWN"
+            continue
         if left == right or not (is_python or is_javascript):
             continue
         before = []
@@ -284,8 +298,31 @@ def apply_symbol_changes(git, changes, records, cache, deadline, parser):
     return True
 
 
+def read_runtime_edits(git, root, device, changes, discovered, hash_name):
+    edits = {}
+    for change in changes:
+        name = change["file"]
+        if (change["kind"] != "python" or change["status"] != "modified" or change["working_tree_unknown"]
+                or name not in discovered):
+            return {}
+        try:
+            before = git.blob(change["before_oid"], MAX_FILE)
+            problem, after = read_file(root, PurePosixPath(name), device, MAX_FILE,
+                                       max_file_bytes=MAX_FILE, expected=discovered[name][1])
+            if before is None or problem or blob_id(after, hash_name) != change["after_oid"]:
+                return {}
+            lines = callable_edits(before, after)
+        except (ValueError, SyntaxError, RecursionError, UnicodeError, OSError):
+            return {}
+        if not lines:
+            return {}
+        edits[name] = lines
+    return edits
+
+
 def analyze(project_path, *, baseline="HEAD", cache_dir=None, use_cache=True, seconds=585, evidence_options=None):
     from .evidence import read_evidence
+    from .impact import resolve_dependency_graphs
     if os.name != "posix":
         raise ValueError("Local directory analysis requires a POSIX filesystem")
     if type(seconds) not in (int, float) or not 0 < seconds <= 585:
@@ -301,14 +338,20 @@ def analyze(project_path, *, baseline="HEAD", cache_dir=None, use_cache=True, se
     evidence = None
     ci = {"status": "incomplete", "steps": []}
     snapshot = None
+    git_failure = None
     changes = []
-    collection = Collection()
-    javascript = JavaScriptSettings()
+    runtime_edits = {}
+    collections = {".": Collection()}
+    javascript = {".": JavaScriptSettings()}
+    python_packages = {}
+    python_owners, javascript_owners = {}, {}
+    package_paths = {"."}
     inventory_complete = False
     partial = None
     seen = []
     saved = {}
     prefix = "file:"
+    structures = graph = None
     cache_hits = hash_hits = bytes_read = parsed = js_parsed = 0
 
     with (directory(None, path.parts[1:]) as root, open_cache(path, project["identity"], cache_dir, use_cache) as cache,
@@ -319,21 +362,45 @@ def analyze(project_path, *, baseline="HEAD", cache_dir=None, use_cache=True, se
         device = device.st_dev
         try:
             with deadline_alarm(deadline - time.monotonic()):
-                snapshot = git.snapshot(baseline)
-                collection = collection_settings(root, device)
-                javascript = javascript_settings(root, device)
-                # Changes to collection settings invalidate candidate identities, not just source content.
-                collection_stamp = repr(collection)
+                try:
+                    snapshot = git.snapshot(baseline)
+                except GitMetadataLimit:
+                    git_failure = "metadata_limit"
                 inventory_complete = file_inventory(root, device, snapshot, deadline, discovered, skipped, unavailable)
-                if not javascript.present and any(root_test_candidate(name, discovered) for name in discovered):
-                    javascript = JavaScriptSettings(present=True)
-                has_javascript = any(PurePosixPath(name).suffix.lower() in JS_SUFFIXES for name in discovered)
-                parser = stack.enter_context(open_parser(javascript.present and has_javascript))
-                javascript = configure_resolution(javascript, parser, root, device)
+                typing_paths = discovered.keys() | {item["file"] for item in unavailable}
+                typing_names = {"typing", "typing_extensions"}
+                shadowed_typing = set()
+                for relative in map(PurePosixPath, typing_paths):
+                    module = relative.parent.name if relative.name == "__init__.py" else relative.stem
+                    if relative.suffix == ".py" and module in typing_names:
+                        shadowed_typing.add(module)
+                typing_stamp = tuple(sorted(shadowed_typing))
+                python_roots = package_roots(discovered, PYTHON_MANIFESTS)
+                js_roots = package_roots(discovered, {"package.json"})
+                package_paths = python_roots | js_roots
+                if snapshot:
+                    package_paths |= package_roots(snapshot.base_tree, PYTHON_MANIFESTS | {"package.json"})
+                for folder in sorted(python_roots):
+                    collections[folder] = collection_settings(root, device, folder)
+                    python_packages[folder] = python_package(root, device, folder)
+                javascript = {folder: javascript_settings(root, device, folder) for folder in sorted(js_roots)}
+                if not javascript["."].present and any(root_test_candidate(name, discovered) for name in discovered):
+                    javascript["."] = JavaScriptSettings(present=True)
+                python_owners = {name: package_owner(name, python_roots) for name in discovered}
+                javascript_owners = {name: package_owner(name, js_roots) for name in discovered}
+                has_javascript = any(kind == "javascript" and javascript[javascript_owners[name]].present
+                                     for name, (kind, _) in discovered.items())
+                parser = stack.enter_context(open_parser(has_javascript))
+                javascript = {folder: configure_resolution(settings, parser, root, device, folder)
+                              for folder, settings in javascript.items()}
                 saved = cache.load(prefix)
                 known_oid = next((v[1] for v in snapshot.index.values()), "") if snapshot else ""
                 hash_name = "sha256" if snapshot and len(snapshot.baseline or snapshot.head or known_oid) == 64 else "sha1"
-                paths = sorted(discovered, key=lambda name: (not collection.is_test_file(PurePosixPath(name)), name))
+                def is_python_test(name):
+                    owner = python_owners[name]
+                    return collections[owner].is_test_file(PurePosixPath(name).relative_to(owner))
+
+                paths = sorted(discovered, key=lambda name: (discovered[name][1][2] > MAX_FILE, not is_python_test(name), name))
                 for name in paths:
                     if time.monotonic() >= deadline:
                         raise ScanDeadline
@@ -341,25 +408,48 @@ def analyze(project_path, *, baseline="HEAD", cache_dir=None, use_cache=True, se
                     relative = PurePosixPath(name)
                     previous = saved.get(name)
                     is_python = relative.suffix == ".py"
-                    is_js = relative.suffix.lower() in JS_SUFFIXES and javascript.present
-                    analysis_stamp = f"typescript:{javascript.parser_version}" if is_js else collection_stamp
+                    owner = python_owners[name]
+                    js = javascript[javascript_owners[name]]
+                    is_js = relative.suffix.lower() in JS_SUFFIXES and js.present
+                    analysis_stamp = f"typescript:{js.parser_version}" if is_js else ""
+                    if is_python:
+                        analysis_stamp = repr((owner, collections[owner], typing_stamp))
                     analyze_source = is_python or is_js and parser is not None
                     state = repr((stamp, hash_name, analysis_stamp))
                     if previous is not None and previous[0] == state:
-                        records[name] = json.loads(previous[1])
+                        row = json.loads(previous[1])
+                        records[name] = row
+                        if "parse_issue" in row:
+                            unavailable.append({"file": name, "reason": row["parse_issue"]})
                         cache_hits += 1
                         continue
                     try:
-                        problem, data = read_file(root, relative, device, MAX_BYTES - bytes_read,
-                                                  max_file_bytes=MAX_FILE, expected=stamp)
+                        if stamp[2] > MAX_FILE and snapshot is not None:
+                            problem, oid, size_read = read_blob_id(
+                                root, relative, device, MAX_BYTES - bytes_read, hash_name, stamp, deadline,
+                            )
+                            data = b""
+                            bytes_read += size_read
+                            problem = problem or "file_size_limit"
+                        else:
+                            problem, data = read_file(root, relative, device, MAX_BYTES - bytes_read,
+                                                      max_file_bytes=MAX_FILE, expected=stamp)
+                            bytes_read += len(data)
+                            oid = blob_id(data, hash_name) if problem in (None, "skip_binary") else None
                     except OSError:
-                        problem, data = "unreadable", b""
-                    bytes_read += len(data)
-                    if problem and not (problem == "skip_binary" and relative.name == "bun.lockb"):
+                        problem, oid = "unreadable", None
+                    if problem == "skip_binary" and relative.name == "bun.lockb":
+                        problem = None
+                    if problem:
                         unavailable.append({"file": name, "reason": problem})
+                    if oid is None:
                         continue
-                    oid = blob_id(data, hash_name)
                     row = {"oid": oid, "mode": "100755" if stamp[5] & stat.S_IXUSR else "100644", "kind": kind}
+                    if problem:
+                        row["parse_issue"] = problem
+                        records[name] = row
+                        seen.append((prefix + name, state, row))
+                        continue
                     if analyze_source and previous is not None:
                         old = json.loads(previous[1])
                         if old["oid"] == oid and old.get("collection") == analysis_stamp and "structure" in old:
@@ -368,7 +458,8 @@ def analyze(project_path, *, baseline="HEAD", cache_dir=None, use_cache=True, se
                     if analyze_source and "structure" not in row:
                         try:
                             if is_python:
-                                row["structure"] = python_structure(data, relative, collection)
+                                row["structure"] = python_structure(data, relative.relative_to(owner), collections[owner],
+                                                                    shadowed_typing=shadowed_typing)
                                 parsed += 1
                             else:
                                 row["structure"] = parser.structure(data, relative)
@@ -385,7 +476,15 @@ def analyze(project_path, *, baseline="HEAD", cache_dir=None, use_cache=True, se
                 if not apply_symbol_changes(git, changes, records, cache, deadline, parser):
                     partial = "time_limit"
                 evidence = read_evidence(root, path, device, cache, **(evidence_options or {}))
+                if snapshot is not None and evidence.get("runtime_baseline", {}).get("revision") == snapshot.baseline:
+                    runtime_edits = read_runtime_edits(git, root, device, changes, discovered, hash_name)
                 ci = read_ci_scope(root, device)
+                structures = {name: row["structure"] for name, row in records.items() if "structure" in row}
+                graph = resolve_dependency_graphs({
+                    "structures": structures, "records": records, "javascript": javascript, "changes": changes,
+                    "collections": collections,
+                    "python_owners": python_owners, "javascript_owners": javascript_owners,
+                }, cache if use_cache and inventory_complete else None)
         except ScanDeadline:
             partial = "time_limit"
         if seen or inventory_complete:
@@ -398,32 +497,40 @@ def analyze(project_path, *, baseline="HEAD", cache_dir=None, use_cache=True, se
         reported = {item["file"] for item in unavailable}
         unavailable.extend({"file": name, "reason": "time_limit"} for name in discovered.keys() - records.keys() - reported)
     if not changes and partial:
-        changes = git_changes(snapshot, records, incomplete=True, excluded=unavailable)
+        changes = git_changes(snapshot, records, incomplete=not inventory_complete, excluded=unavailable)
     pending = sorted(unavailable, key=lambda item: item["file"])
-    structures = {name: row["structure"] for name, row in records.items() if "structure" in row}
+    if structures is None:
+        structures = {name: row["structure"] for name, row in records.items() if "structure" in row}
     python_files = sum(PurePosixPath(name).suffix == ".py" for name in discovered)
     eligible = len(discovered)
     unavailable_python = sum(PurePosixPath(item["file"]).suffix == ".py" and item["file"] not in discovered for item in pending)
     python_files += unavailable_python
-    js_files = sum(PurePosixPath(name).suffix.lower() in JS_SUFFIXES for name in discovered) if javascript.present else 0
-    js_files += sum(javascript.present and PurePosixPath(item["file"]).suffix.lower() in JS_SUFFIXES
-                    and item["file"] not in discovered for item in pending)
+    scanned_js = {name for name, (kind, _) in discovered.items()
+                  if kind == "javascript" and javascript[javascript_owners.get(name, ".")].present}
+    js_files = len(scanned_js | {item["file"] for item in pending
+                               if PurePosixPath(item["file"]).suffix.lower() in JS_SUFFIXES
+                               and javascript[package_owner(item["file"], javascript)].present})
     parsed_files = len(structures)
     return {
-        "project": {"name": project["name"]}, "records": records, "structures": structures, "collection": collection,
-        "javascript": javascript,
+        "project": {"name": project["name"]}, "records": records, "structures": structures, "collections": collections,
+        "javascript": javascript, "package_paths": package_paths, "package_dependents": package_dependents(javascript, python_packages),
+        "python_owners": python_owners, "javascript_owners": javascript_owners, "dependency_graph": graph,
         "changes": changes, "git": {"baseline": snapshot.baseline if snapshot else None, "head": snapshot.head if snapshot else None,
-                                   "status": snapshot.status if snapshot else "unavailable",
+                                   "status": snapshot.status if snapshot else git_failure or "unavailable",
                                    "outside_scope": snapshot.outside_scope if snapshot else False},
         "scan": {"status": partial or ("incomplete" if pending or not inventory_complete else "complete"),
                  "inventory_complete": inventory_complete, "eligible_files": eligible,
-                 "analyzed_files": len(records) - sum(item["reason"] == "parse_error" for item in pending),
+                 "analyzed_files": len(records) - sum(item["file"] in records for item in pending),
                  "python_files": python_files, "python_parsed": parsed, "javascript_files": js_files, "javascript_parsed": js_parsed,
-                 "javascript_parser": javascript.parser_version, "metadata_only_files": len(records) - parsed_files,
+                 "javascript_parser": next((settings.parser_version for settings in javascript.values()
+                                            if settings.parser_version), None),
+                 "metadata_only_files": len(records) - parsed_files,
                  "cache_hits": cache_hits, "hash_hits": hash_hits,
+                 "dependency_cache_hits": graph[2] if graph is not None else 0,
+                 "dependency_files": len(graph[0]) if graph is not None else 0,
                  "bytes_read": bytes_read, "lines": sum(item["lines"] for item in structures.values()),
                  "excluded": dict(skipped), "unanalysed": pending,
                  "coverage_fraction": parsed_files / (python_files + js_files) if python_files + js_files and inventory_complete else None,
                  "seconds": time.monotonic() - started, "limit_seconds": seconds},
-        "evidence": evidence, "ci": ci,
+        "evidence": evidence, "ci": ci, "runtime_edits": runtime_edits,
     }

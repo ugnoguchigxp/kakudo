@@ -103,6 +103,71 @@ test("value", () => equal(value, 9));
     assert result["tests"]["test/math.test.mjs"]["evidence"]["unknown_dependency"] is False
 
 
+def test_workspace_limits_node_commands_and_follows_shared_package_dependencies(compiler, tmp_path):
+    root = tmp_path / "workspace"
+    put(root, "pyproject.toml", "[tool.pytest.ini_options]\npythonpath = ['.']\ntestpaths = ['tests']\n")
+    put(root, "orders.py", "def total(): return 2\n")
+    put(root, "tests/test_orders.py", "from orders import total\ndef test_total(): assert total() == 2\n")
+    for folder in ("shared", "dependent", "isolated"):
+        prefix = f"packages/{folder}"
+        manifest = {"name": f"@workspace/{folder}", "scripts": {"test": "node --test"},
+                    "exports": "./value.mjs"}
+        if folder == "dependent":
+            manifest["dependencies"] = {"@workspace/shared": "workspace:*"}
+        put(root, f"{prefix}/package.json", json.dumps(manifest))
+        put(root, f"{prefix}/value.mjs", "export const value = 2;\n")
+        put(root, f"{prefix}/value.test.mjs", """
+import test from 'node:test';
+import { equal } from 'node:assert/strict';
+import { value } from './value.mjs';
+test('value', () => equal(value, 2));
+""")
+    put(root, ".github/workflows/test.yml", """
+jobs:
+  node:
+    steps:
+      - working-directory: packages/shared
+        run: node --test
+      - working-directory: packages/isolated
+        run: node --test
+      - run: cd packages/shared && node --test
+""")
+    git(root, "init", "-q")
+    git(root, "add", ".")
+    git(root, "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "-c", "commit.gpgsign=false",
+        "commit", "-qm", "Mixed workspace")
+
+    cache = tmp_path / "cache"
+    original = plan_project(root, cache_dir=cache)
+    assert {row["id"] for row in original["execution"]["runners"]} == {"node", "pytest"}
+    assert original["execution"]["commands"] == []
+    isolated = put(root, "packages/isolated/value.mjs", "export const value = 1 + 1;\n")
+    local = plan_project(root, cache_dir=cache)
+    assert local["selection"]["ordered_tests"] == ["packages/isolated/value.test.mjs"]
+    command, = local["execution"]["commands"]
+    assert command["cwd"] == "packages/isolated"
+    assert command["shell_command"] == "(cd ./packages/isolated && node --test ./value.test.mjs)"
+    run = subprocess.run(command["argv"], cwd=root / command["cwd"], capture_output=True, text=True, check=True)
+    assert "pass 1" in run.stdout
+    assert [step["scope"] for step in local["execution"]["ci_scope"]["steps"]] == ["omitted", "selected", "needs_review"]
+
+    isolated.write_text("export const value = 2;\n")
+    assert plan_project(root, cache_dir=cache)["changes"] == []
+    put(root, "packages/shared/value.mjs", "export const value = 1 + 1;\n")
+    shared = plan_project(root, cache_dir=cache)
+    assert {command["cwd"] for command in shared["execution"]["commands"]} == {"packages/shared", "packages/dependent"}
+    target = next(row for row in shared["execution"]["targets"] if row["cwd"] == "packages/dependent")
+    assert target["reason"] == "package_dependency"
+    assert shared["scan"]["javascript_parsed"] == 1
+    assert shared["scan"]["dependency_cache_hits"] == shared["scan"]["dependency_files"] - 1
+    uncached = plan_project(root, use_cache=False)
+    assert shared["execution"] == uncached["execution"]
+
+    full = plan_project(root, mode="full", cache_dir=cache)
+    assert full["execution"]["ci_scope"]["steps"][0]["collection_in_plan"]
+    assert not full["execution"]["ci_scope"]["steps"][2]["collection_in_plan"]
+
+
 def test_bun_metadata_fallback_and_existing_junit(monkeypatch, tmp_path):
     root = bun_project(tmp_path / "app")
     put(root, "bun.xml", """

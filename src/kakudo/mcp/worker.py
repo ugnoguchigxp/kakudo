@@ -31,7 +31,7 @@ def calculate(request: dict) -> dict:
                or plan["git"]["outside_scope"] or unconfirmed_collection or missing_parser)
     prediction = plan["prediction"]
     planned_time = None
-    if plan["execution"]["commands"] and not (plan["full_runner_scope"] and
+    if plan["execution"]["commands"] and not prediction.get("collection_incomplete") and not (plan["full_runner_scope"] and
                                                 (partial or not plan["selection"]["ordered_tests"])):
         planned_time = {
             "p50": prediction["serial"]["p50"], "p80": prediction["serial"]["p80"],

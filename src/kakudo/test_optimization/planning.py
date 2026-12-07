@@ -1,15 +1,20 @@
 """Assemble executable runner plans and report what the available evidence supports."""
 
-from pathlib import PurePosixPath
+from collections import Counter, defaultdict
+from dataclasses import replace
+from pathlib import Path, PurePosixPath
 import shlex
 import time
 
 from .ci_scope import compare_ci_scope
 from .covering import CoveringSpec, generate
-from .impact import graph_impact, history_for, resolve_reports, test_cases
-from .javascript import RUNNER_LABELS, candidate_file, javascript_tests
-from .project import COMMON, analyze
+from .evidence import timestamp
+from .impact import graph_impact, history_for, reachable, resolve_reports
+from .javascript import RUNNER_LABELS
+from .project import analyze
 from .runtime import estimate, typical
+from .runtime_impact import baseline_impact
+from .scopes import active_scopes, affected_packages, discover_tests, uncertain_collections
 from .selection import MODES, Candidate, Selection, time_units
 
 
@@ -19,11 +24,16 @@ def strings(items, field):
     return items
 
 
-def command_for(ids, *, full=False):
+def command_for(ids, *, full=False, collection=None):
     if full:
         return {"argv": ["python", "-m", "pytest"], "command": "python -m pytest", "args_file": None}
     if not ids:
         return {"argv": [], "command": None, "args_file": None}
+    if collection:
+        script = Path(__file__).with_name("pytest_collection.py").resolve()
+        argv = ["python", str(script), "run", collection["digest"], "pytest-args.txt"]
+        return {"argv": argv, "command": shlex.join(argv), "args_file": "\n".join(ids) + "\n",
+                "collection_guard": True}
     args = ["--", *(f"./{id}" if id.startswith(("-", "@")) else id for id in ids)]
     argv = ["python", "-m", "pytest", *args]
     if sum(len(arg.encode()) + 1 for arg in args) > 24_000:
@@ -31,13 +41,13 @@ def command_for(ids, *, full=False):
     return {"argv": argv, "command": shlex.join(argv), "args_file": None}
 
 
-def runner_commands(runner, ids, full, scopes):
+def runner_commands(runner, ids, full, scopes, collection):
     if runner == "pytest":
-        command = command_for(ids, full=full)
+        command = command_for(ids, full=full, collection=collection)
         return [{**command, "runner": runner, "args_filename": "pytest-args.txt"}] if command["argv"] else []
     base = ["bun", "test"] if runner == "bun" else ["node", "--test"]
     if full:
-        arguments = ["./" + path for path in scopes] if runner == "bun" else []
+        arguments = ["./" + path for path in scopes]
         argv = [*base, *arguments]
         return [{"runner": runner, "argv": argv, "command": shlex.join(argv), "args_file": None}]
     arguments = ["./" + id for id in ids]
@@ -56,12 +66,64 @@ def runner_commands(runner, ids, full, scopes):
     return commands
 
 
+def test_scope(test):
+    return test["cwd"], test["runner"]
+
+
+def execution_groups(active, full_scopes, models, ordered, javascript, changed_packages, affected, pytest_collection):
+    selected = defaultdict(list)
+    for id in ordered:
+        test = models[id]
+        path, sep, suffix = id.partition("::") if test["runner"] == "pytest" else (id, "", "")
+        selected[test_scope(test)].append(str(PurePosixPath(path).relative_to(test["cwd"])) + sep + suffix)
+
+    counts = Counter(map(test_scope, models.values()))
+    commands, targets = [], []
+    for cwd, runner in sorted(active):
+        key = cwd, runner
+        ids = selected.get(key, [])
+        full = key in full_scopes
+        scopes = () if runner == "pytest" else javascript[cwd].scopes
+        collection = pytest_collection if cwd == "." and runner == "pytest" else None
+        for command in runner_commands(runner, ids, full, scopes, collection):
+            value = command["command"]
+            shell = value if cwd == "." else f"(cd {shlex.quote('./' + cwd)} && {value})"
+            commands.append({**command, "cwd": cwd, "shell_command": shell})
+        reason = ("package_change" if cwd in changed_packages else "package_dependency" if cwd in affected else
+                  "selected_tests" if ids or full else "outside_mode_scope")
+        targets.append({
+            "cwd": cwd, "runner": runner, "count": counts[key], "selected_count": len(ids),
+            "unit": "test" if runner == "pytest" else "test_file",
+            "scope": "full" if full else "selected" if ids else "omitted",
+            "reason": reason, "full_reason": full_scopes.get(key), "explicit_paths": list(scopes),
+        })
+    return commands, targets
+
+
 def scope_selection(tests, impacted, direct, important, mode, broad):
     if mode in {"deep", "full"} or (broad and mode != "optimized"):
         return set(tests)
     if mode == "quick":
         return direct | important
     return impacted
+
+
+def project_tests(info, evidence, collection):
+    reports = evidence.get("pytest_collections", ())
+    issues = []
+    if len(reports) == 1:
+        report, = reports
+        paths = {node.partition("::")[0] for node in report["nodeids"]}
+        if all(info["python_owners"].get(path) == "." and path in info["structures"] for path in paths):
+            tests, hooks = discover_tests(info, [*collection, *report["nodeids"]])
+            nodeids = set(report["nodeids"])
+            tests = {id: test for id, test in tests.items() if test_scope(test) != (".", "pytest") or id in nodeids}
+            return tests, hooks, report, issues
+        issues.append(f"{report['file']}: pytest_collection_scope_unconfirmed")
+    elif reports:
+        issues.append("multiple_pytest_collection_reports")
+    tests, hooks = discover_tests(info, collection)
+    return tests, hooks, None, issues
 
 
 def policy_fields(data, tests):
@@ -89,16 +151,22 @@ def policy_fields(data, tests):
     return test_policy, dict(weights), strings(data.get("required_checks", []), "required_checks")
 
 
-def enrich_tests(tests, info, evidence, test_policy, weights, fallback_seconds):
+def enrich_tests(tests, info, evidence, test_policy, weights, fallback_seconds, *, static_impact=False,
+                 unreached=frozenset(), collection_files=()):
     runtime, history, missed_cov, missed_history = resolve_reports(tests, evidence)
     structures = info["structures"]
-    forward, affected, unresolved, changed, test_files, conftests, change_links = graph_impact(
-        structures, info["changes"], tests, info["javascript"],
-    )
+    forward, affected, unresolved, unresolved_sources, changed, test_files, conftests, change_links = graph_impact(info, tests)
     sources = structures.keys() - test_files - conftests
+    collection_impact = set(collection_files)
+    if collection_impact:
+        reverse = defaultdict(set)
+        for source, dependencies in forward.items():
+            for dependency in dependencies:
+                reverse[dependency].add(source)
+        collection_impact = reachable(collection_impact, reverse)
     symbols = {path: {entry["name"].rsplit("::", 1)[-1]: entry for entry in structure["symbols"]}
                for path, structure in structures.items()}
-    unknown, direct, impacted, important = set(), set(), set(), set()
+    unknown, required_unknown, direct, impacted, important = set(), set(), set(), set(), set()
     candidates, models, samples = [], {}, {}
     targets = {}
     aliases = {}
@@ -113,24 +181,31 @@ def enrich_tests(tests, info, evidence, test_policy, weights, fallback_seconds):
         drivers = forward.get(path, set()) & changed
         historical_files = set(coverage) - test_files - conftests
         explicit = rule.get("checks", [])
-        missing_mapping = test["dynamic"] or path in unresolved or not imported
+        importance = rule.get("importance", 0)
+        high_priority = importance >= 4 or "security" in test["markers"]
+        own_uncertainty = test["dynamic"] or path in unresolved_sources or not imported
+        missing_mapping = own_uncertainty or path in unresolved
+        experimental = static_impact and test_scope(test) == (".", "pytest")
         if missing_mapping:
             unknown.add(id)
-        is_direct = path in changed or bool(drivers or historical_files & changed)
+        is_direct = path in changed or path in collection_impact or bool(drivers or historical_files & changed)
+        baseline_unreached = id in unreached and not (is_direct or own_uncertainty or high_priority)
+        protect_unknown = own_uncertainty or (missing_mapping and not experimental and not baseline_unreached)
+        if protect_unknown:
+            required_unknown.add(id)
         if is_direct:
             direct.add(id)
-        if is_direct or path in affected:
+        if is_direct or (path in affected and not baseline_unreached):
             impacted.add(id)
         timing = history_for(history.get(id, ()))
         measured = timing.pop("durations")
         samples[id] = measured if "seconds" not in rule else [rule["seconds"]]
         seconds = typical(samples[id], fallback_seconds)
-        importance = rule.get("importance", 0)
         defects = rule.get("defects", [])
         required = []
         if path in changed:
             required.append("changed_test")
-        if missing_mapping:
+        if protect_unknown:
             required.append("unknown_dependency")
         if "smoke" in test["markers"]:
             required.append("smoke")
@@ -142,7 +217,7 @@ def enrich_tests(tests, info, evidence, test_policy, weights, fallback_seconds):
             required.append("known_regression")
         if set(test["markers"]) & {"boundary", "exception", "invariant"}:
             required.append("protected_check")
-        if required or importance >= 4 or "security" in test["markers"]:
+        if required or high_priority:
             important.add(id)
         runner = test.get("runner", "pytest")
         checks = set(explicit or [f"{runner}:{id}"])
@@ -156,8 +231,8 @@ def enrich_tests(tests, info, evidence, test_policy, weights, fallback_seconds):
         requires = set()
         for prereq in rule.get("requires", []):
             requires.update([prereq] if prereq in tests else aliases.get(prereq, [prereq]))
-        if any(prereq in tests and tests[prereq].get("runner", "pytest") != runner for prereq in requires):
-            raise ValueError(f"Test prerequisites must use the same runner: {id}")
+        if any(prereq in tests and test_scope(tests[prereq]) != test_scope(test) for prereq in requires):
+            raise ValueError(f"Test prerequisites must use the same runner and test directory: {id}")
         fixtures = tuple(test["fixtures"])
         priority = 50 * is_direct + 20 * bool(required) + min(importance, 20) + min(timing["failures"], 10)
         if "integration" in test["markers"] or "system" in test["markers"]:
@@ -179,10 +254,12 @@ def enrich_tests(tests, info, evidence, test_policy, weights, fallback_seconds):
                 "static_dependency": sorted(imported), "transitive_dependency": sorted(indirect),
                 "runtime_coverage": {file: sorted(coverage[file]) for file in sorted(historical_files)},
                 "explicit_checks": explicit, "source_symbols": linked_symbols[:32],
-                "unknown_dependency": missing_mapping, "test_code": bool(test["assertions"]),
+                "unknown_dependency": missing_mapping, "indirect_uncertainty": missing_mapping and not own_uncertainty,
+                "runtime_baseline_unreached": baseline_unreached and (path in affected or missing_mapping),
+                "test_code": bool(test["assertions"]),
             },
         }
-    return (candidates, models, samples, targets, impacted | unknown, direct, important, affected, unknown,
+    return (candidates, models, samples, targets, impacted | required_unknown, direct, important, affected, unknown,
             {"unmatched_coverage_contexts": missed_cov, "unmatched_history_entries": missed_history})
 
 
@@ -226,7 +303,8 @@ def planning_assumptions():
     }
 
 
-def plan_scanned(info, *, mode="standard", budget_seconds=None, fallback_seconds=5, seed=2026, semantic_query=None):
+def plan_scanned(info, *, mode="standard", budget_seconds=None, fallback_seconds=5, seed=2026, semantic_query=None,
+                 static_impact=False):
     start = time.monotonic()
     if mode not in MODES:
         raise ValueError(f"Choose a mode from {', '.join(MODES)}")
@@ -242,45 +320,53 @@ def plan_scanned(info, *, mode="standard", budget_seconds=None, fallback_seconds
     changed_files = {change["file"] for change in info["changes"]}
     collection = [id for id in evidence.get("collection", [])
                   if not affected_collection and id.partition("::")[0] not in changed_files]
-    python = {path: row for path, row in info["structures"].items() if "imports" in row}
-    tests, hooks = test_cases(python, collection)
-    if javascript.present:
-        tests.update(javascript_tests(info["records"], info["structures"], javascript))
-    by_runner = {runner: sum(test.get("runner", "pytest") == runner for test in tests.values()) for runner in RUNNER_LABELS}
-    detected_js = {runner for runner in ("bun", "node") if by_runner[runner] or runner == javascript.runner}
-    active_runners = sorted(detected_js | ({"pytest"} if by_runner["pytest"] or scan["python_files"] else set()))
+    tests, hooks, pytest_collection, collection_issues = project_tests(info, evidence, collection)
+    use_static_impact = bool(static_impact and pytest_collection)
+    if static_impact and not use_static_impact:
+        collection_issues.append("static_impact_requires_pytest_collection")
+    runtime_baseline, unreached = baseline_impact(info, evidence, pytest_collection, {test["file"] for test in tests.values()})
+    active = active_scopes(info, tests)
+    active_runners = sorted({runner for _, runner in active})
+    by_runner = Counter(test["runner"] for test in tests.values())
+    javascript_scopes = {cwd for cwd, runner in active if runner != "pytest"}
     policy = evidence.get("policy", {})
     test_policy, weights, hard_checks = policy_fields(policy, tests)
     (candidates, models, samples, targets, impacted, direct, important, affected, unknown,
-     artifact_gaps) = enrich_tests(tests, info, evidence, test_policy, weights, fallback_seconds)
+     artifact_gaps) = enrich_tests(tests, info, evidence, test_policy, weights, fallback_seconds,
+                                  static_impact=use_static_impact, unreached=unreached,
+                                  collection_files=runtime_baseline.get("collection_files", ()))
 
-    global_reasons = []
-    for change in info["changes"]:
-        path = PurePosixPath(change["file"])
-        source_change = change["kind"] == "python" or change["kind"] == "javascript" and bool(detected_js)
-        if not source_change or any(COMMON.match(part) for part in path.parts):
-            global_reasons.append(change["file"])
-    if info["git"]["status"] != "ok":
-        global_reasons.append(info["git"]["status"])
-    if info["git"]["outside_scope"]:
-        global_reasons.append("outside_git_scope")
-    if scan["unanalysed"]:
-        global_reasons.append("unanalysed_files")
-
-    js_uncertain = bool(detected_js) and (javascript.uncertain_config or javascript.additional_flags)
-    collection_uncertain = (bool(hooks) or info["collection"].custom or not scan["inventory_complete"] or js_uncertain
-                            or any(info["collection"].is_test_file(PurePosixPath(item["file"]))
-                                   or detected_js and candidate_file(PurePosixPath(item["file"]))
-                                   or item["reason"] in {"directory_unreadable", "unreadable", "time_limit"}
-                                   for item in scan["unanalysed"]))
-    if collection_uncertain:
-        global_reasons.append("collection_uncertain")
+    changed_packages, package_impact, scoped_risk, global_reasons = affected_packages(info)
     broad = bool(global_reasons)
+    impacted.update(id for id, test in tests.items() if test["cwd"] != "." and test["cwd"] in package_impact)
     if broad:
         impacted = set(tests)
-    full_command = bool(active_runners) and (mode == "full" or collection_uncertain)
+    impacted_scopes = {test_scope(tests[id]) for id in impacted | important}
+    collection_uncertain = uncertain_collections(info, active, hooks, guarded_pytest=pytest_collection is not None)
+    full_scopes = {}
+    for scope in active:
+        cwd, _ = scope
+        if mode == "full":
+            full_scopes[scope] = "full_mode"
+        elif info["git"]["status"] in {"metadata_limit", "conflicted_index"}:
+            full_scopes[scope] = "git_incomplete"
+        elif scope in collection_uncertain and (broad or cwd == "." or mode == "deep" or cwd in package_impact
+                                                or scope in impacted_scopes or not scan["inventory_complete"]
+                                                or scan["status"] == "time_limit"):
+            full_scopes[scope] = "collection_uncertain"
+        elif cwd in scoped_risk:
+            full_scopes[scope] = "package_inputs_uncertain"
+    if full_scopes.keys() & collection_uncertain:
+        global_reasons.append("collection_uncertain")
+    full_command = bool(active) and full_scopes.keys() == active
+    full_ids = {id for id, test in tests.items() if test_scope(test) in full_scopes}
+    impacted.update(full_ids)
+    if mode == "optimized" and not full_command:
+        candidates = [replace(test, mandatory=True) if test.id in full_ids else test for test in candidates]
+        for id in full_ids:
+            models[id]["mandatory_reasons"].append("full_collection")
     all_pool = Selection(candidates, weights, hard_checks)
-    considered = scope_selection(tests, impacted, direct, important, mode, broad)
+    considered = scope_selection(tests, impacted, direct, important, mode, broad) | full_ids
     exact = greedy = None
     if mode == "optimized" and not full_command:
         considered = all_pool.closure(considered | all_pool.mandatory)
@@ -302,15 +388,23 @@ def plan_scanned(info, *, mode="standard", budget_seconds=None, fallback_seconds
     selection = all_pool.summary(selected, budget_seconds=budget_seconds, impacted=impacted)
     selection.update(greedy=greedy, exact=exact)
     ids = selection["ordered_tests"]
-    commands = [command for runner in active_runners for command in runner_commands(
-        runner, [id for id in ids if models[id]["runner"] == runner], full_command, javascript.scopes,
-    )]
+    commands, execution_targets = execution_groups(
+        active, full_scopes, models, ids, javascript, changed_packages, package_impact, pytest_collection,
+    )
     python_command = next((command for command in commands if command["runner"] == "pytest"), None)
     legacy = {key: python_command[key] for key in ("argv", "command", "args_file")} if python_command else command_for([])
     selected_set = set(ids)
-    reasons = {id: "budget_or_overlap" if id in considered and budget_seconds is not None else
-               "covered_checks_overlap" if id in considered else "outside_mode_scope"
-               for id in sorted(tests.keys() - selected_set)}
+    reasons = {}
+    for id in sorted(tests.keys() - selected_set):
+        test = models[id]
+        if id in considered:
+            reasons[id] = "budget_or_overlap" if budget_seconds is not None else "covered_checks_overlap"
+        elif test["evidence"]["runtime_baseline_unreached"]:
+            reasons[id] = "runtime_baseline_unreached"
+        elif use_static_impact and test_scope(test) == (".", "pytest") and test["evidence"]["indirect_uncertainty"]:
+            reasons[id] = "indirect_dependency_unknown"
+        else:
+            reasons[id] = "outside_mode_scope"
     gaps = unverified_files(info, affected, selected_set, models, targets)
     aggregate = evidence.get("aggregate_coverage", {})
     historical_lines = sum(value["executed"] for value in aggregate.values())
@@ -332,39 +426,56 @@ def plan_scanned(info, *, mode="standard", budget_seconds=None, fallback_seconds
     explicit = {id for id in ids if models[id]["duration_source"] == "explicit"}
     timing = estimate(tests, ids, samples, fallback_seconds, analysis_seconds=analysis + planning, budget=budget_seconds,
                       seed=seed, explicitly_timed=explicit)
+    timing["collection_incomplete"] = bool(full_scopes.keys() & collection_uncertain) or info["git"]["status"] == "metadata_limit"
+    reported_wall_clock = {}
+    for observation in sorted(evidence.get("wall_clock", []), key=lambda row: timestamp(row["recorded_at"]), reverse=True):
+        scope = observation["cwd"], observation["runner"]
+        if scope in active:
+            reported_wall_clock.setdefault(scope, observation)
+    timing["historical_wall_clock"] = list(reported_wall_clock.values())
     parameters = [{"file": file, **candidate}
                   for file in sorted(info["structures"], key=lambda file: (file not in affected, file))
                   for candidate in info["structures"][file]["candidates"]][:200]
     return {
-        "schema_version": "kakudo.test-plan.v1" if detected_js else "kakudo.pytest-plan.v1",
+        "schema_version": "kakudo.test-plan.v1" if javascript_scopes else "kakudo.pytest-plan.v1",
         "data_kind": "project", "project": info["project"],
         "mode": mode, "git": info["git"], "scan": scan, "changes": change_evidence(info["changes"], ids, models),
         "impact": {"affected_files": sorted(affected), "direct_tests": len(direct), "affected_tests": len(impacted),
                    "direct_test_ids": sorted(direct), "unknown_dependencies": len(unknown),
-                   "expanded_for": global_reasons, "collection_hooks": hooks},
+                   "expanded_for": global_reasons, "collection_hooks": sorted(hook for rows in hooks.values() for hook in rows),
+                   "changed_packages": sorted(changed_packages), "affected_packages": sorted(package_impact),
+                   "static_impact": use_static_impact,
+                   "omitted_with_runtime_baseline": sum(reason == "runtime_baseline_unreached" for reason in reasons.values()),
+                   "omitted_with_indirect_uncertainty": sum(reason == "indirect_dependency_unknown" for reason in reasons.values())},
         "selection": selection, "prediction": timing, "analysis_seconds": analysis, "selection_seconds": planning,
         "pytest": legacy, "full_runner_scope": full_command,
         "execution": {"runners": [{"id": runner, "label": RUNNER_LABELS[runner], "count": by_runner[runner],
                                     "unit": "test_file" if runner != "pytest" else "test"} for runner in active_runners],
-                      "commands": commands, "javascript_script": javascript.declared_in,
-                      "additional_javascript_flags": javascript.additional_flags,
-                      "javascript_config_uncertain": javascript.uncertain_config,
-                      "missing_javascript_parser": bool(detected_js) and javascript.parser_version is None,
-                      "ci_scope": compare_ci_scope(info.get("ci", {"status": "incomplete", "steps": []}), active_runners, full_command)},
+                      "commands": commands, "targets": execution_targets, "javascript_script": javascript["."].declared_in,
+                      "additional_javascript_flags": any(javascript[cwd].additional_flags for cwd in javascript_scopes),
+                      "javascript_config_uncertain": any(javascript[cwd].uncertain_config for cwd in javascript_scopes),
+                      "missing_javascript_parser": any(javascript[cwd].parser_version is None for cwd in javascript_scopes),
+                      "ci_scope": compare_ci_scope(info["ci"], execution_targets)},
         "tests": models, "omitted": reasons, "unverified_files": gaps, "combinations": combination,
         "parameter_candidates": parameters, "semantic_candidates": semantic,
         "coverage": {"historical_executed_lines": historical_lines if aggregate else None,
                      "historical_measurable_lines": measurable_lines if aggregate else None,
                      "files_linked_by_selected_tests": len(set().union(*(targets[id] for id in ids))),
                      "historical_per_test_contexts": len(evidence.get("coverage", {}))},
-        "evidence": {"artifacts": evidence.get("artifacts", []), "issues": evidence.get("issues", []),
+        "evidence": {"artifacts": evidence.get("artifacts", []), "issues": [*evidence.get("issues", []), *collection_issues],
+                     "runtime_baseline": runtime_baseline or None,
+                     "pytest_collection": ({key: pytest_collection[key] for key in ("file", "digest", "recorded_at")}
+                                           | {"count": len(pytest_collection["nodeids"])}) if pytest_collection else None,
                      "stale_collection_entries": len(evidence.get("collection", ())) - len(collection),
+                     "history_without_context": sum(
+                         not {"revision", "job", "environment"} <= row.keys() for row in evidence.get("history", [])
+                     ),
                      "cutoff": evidence.get("cutoff"), **artifact_gaps},
         "assumptions": planning_assumptions(),
     }
 
 
 def plan_project(project, *, mode="standard", budget_seconds=None, fallback_seconds=5, seed=2026,
-                 semantic_query=None, **scan_options):
+                 semantic_query=None, static_impact=False, **scan_options):
     return plan_scanned(analyze(project, **scan_options), mode=mode, budget_seconds=budget_seconds,
-                        fallback_seconds=fallback_seconds, seed=seed, semantic_query=semantic_query)
+                        fallback_seconds=fallback_seconds, seed=seed, semantic_query=semantic_query, static_impact=static_impact)

@@ -3,8 +3,10 @@
 from collections import defaultdict, deque
 from pathlib import PurePosixPath
 
+from .cache import dependency_graph
 from .evidence import case_id, timestamp
 from .javascript import scan_dependencies
+from .workspace import package_owner
 
 
 def module_names(path):
@@ -16,24 +18,24 @@ def module_names(path):
         yield ".".join(parts[parts.index("src") + 1:])
 
 
-def import_graph(structures):
+def import_graph(structures, owners, known, records, cache):
     modules = defaultdict(set)
-    for path in structures:
-        for module in module_names(path):
+    for path in known:
+        local = PurePosixPath(path).relative_to(owners[path])
+        for module in {*module_names(path), *module_names(local)}:
             if module:
                 modules[module].add(path)
     namespace_roots = {module.partition(".")[0] for module in modules}
-    forward, unresolved = {}, set()
-    for path, metadata in structures.items():
-        if metadata["dynamic_import"]:
-            unresolved.add(path)
+    def resolve(path):
+        metadata = structures[path]
+        unknown = metadata["dynamic_import"]
         relative = PurePosixPath(path)
-        module = list(module_names(path))[-1]
+        module = list(module_names(relative.relative_to(owners[path])))[-1]
         package = module.split(".") if relative.name == "__init__.py" else module.split(".")[:-1]
         links = set()
         for level, root, imported in metadata["imports"]:
             if level > len(package):
-                unresolved.add(path)
+                unknown = True
                 continue
             prefix = package[:len(package) - level + 1] if level else []
             owner = ".".join(filter(None, (*prefix, root)))
@@ -44,7 +46,7 @@ def import_graph(structures):
             if not level and not matches:
                 local_base = relative.parent / owner.replace(".", "/")
                 local_path = str(local_base.with_suffix(".py")) if local_base.name else ""
-                if local_path in structures:
+                if local_path in known:
                     matches.add(local_path)
             if matches:
                 parent = owner
@@ -52,10 +54,12 @@ def import_graph(structures):
                     parent = parent.rsplit(".", 1)[0]
                     matches.update(modules.get(parent, ()))
             if (not matches and (level or owner.partition(".")[0] in namespace_roots)) or imported == "*":
-                unresolved.add(path)
+                unknown = True
             links.update(matches)
-        forward[path] = links - {path}
-    return forward, unresolved
+        return links - {path}, unknown
+
+    folders = tuple(sorted({owners[path] for path in known}))
+    return dependency_graph(cache, "python", records, known, structures.keys(), folders, resolve)
 
 
 def reachable(seeds, edges):
@@ -122,6 +126,9 @@ def resolve_reports(tests, evidence):
             module = ".".join(PurePosixPath(path).with_suffix("").parts)
             classic = ".".join([module, *qualified[:-1]])
             junit_index[classic, qualified[-1]].add(node)
+            relative = PurePosixPath(path).relative_to(test["cwd"])
+            local_module = ".".join(relative.with_suffix("").parts)
+            junit_index[".".join([local_module, *qualified[:-1]]), qualified[-1]].add(node)
         if node == test["selector"]:
             bare[node] = node
 
@@ -161,6 +168,8 @@ def resolve_reports(tests, evidence):
                 matched, = matches
         if matched is None:
             unmatched_history += 1
+        elif any(key in entry and entry[key] != tests[matched][key] for key in ("cwd", "runner")):
+            unmatched_history += 1
         else:
             outcomes[matched].append((timestamp(entry.get("recorded_at")), entry["outcome"], entry["seconds"],
                                       bool(node and node != matched or "[" in entry.get("name", "") and matched in bare)))
@@ -176,17 +185,37 @@ def history_for(entries):
             "latest_outcome": latest, "durations": samples[-100:]}
 
 
-def graph_impact(structures, changes, tests, javascript):
+def resolve_dependency_graphs(info, cache=None):
+    structures = info["structures"]
+    records = info["records"]
     python = {name: row for name, row in structures.items() if "imports" in row}
-    forward, unresolved = import_graph(python)
-    js_forward, js_unknown = scan_dependencies(structures, javascript)
+    removed = {name for change in info["changes"]
+               if (name := change.get("old_file") or (change["file"] if change["status"] == "deleted" else None))}
+    known = records.keys() | removed
+    known_python = {name for name in known if PurePosixPath(name).suffix == ".py"}
+    owners = {**info["python_owners"], **{name: package_owner(name, info["collections"]) for name in removed}}
+    forward, unresolved, python_reused = import_graph(python, owners, known_python, records, cache)
+    js_forward, js_unknown, js_reused = scan_dependencies(
+        structures, info["javascript"], info["javascript_owners"], records, known, cache,
+    )
     forward.update(js_forward)
     unresolved.update(js_unknown)
+    return forward, unresolved, python_reused + js_reused
+
+
+def graph_impact(info, tests):
+    structures = info["structures"]
+    changes = info["changes"]
+    graph = info.get("dependency_graph")
+    if graph is None and info["scan"]["status"] == "time_limit":
+        forward, unresolved = {}, set(structures)
+    else:
+        forward, unresolved, _ = graph or resolve_dependency_graphs(info)
     test_files = {test["file"] for test in tests.values()}
     conftests = {path for path in structures if PurePosixPath(path).name == "conftest.py"}
     for path in test_files:
         links = forward.setdefault(path, set())
-        if path in python:
+        if path in structures and "imports" in structures[path]:
             links.update(conftest_links(path, conftests))
     reverse = defaultdict(set)
     for path, links in forward.items():
@@ -202,4 +231,4 @@ def graph_impact(structures, changes, tests, javascript):
         for file in changed:
             for test in reachable({file}, reverse) & test_files - {file}:
                 change_links[test].add(file)
-    return forward, affected, unknown, changed, test_files, conftests, change_links
+    return forward, affected, unknown, unresolved, changed, test_files, conftests, change_links

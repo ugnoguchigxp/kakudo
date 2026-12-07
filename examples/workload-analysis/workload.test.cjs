@@ -103,6 +103,22 @@ test("従来の負荷推定JSONから試算条件とメモを復元できる", a
   assert.deepEqual(replay.estimates, profile.estimates);
 });
 
+test("試算前に保存した条件JSONは負荷の判定を保留し、復元した値で同じ試算ができる", async () => {
+  const { scan } = await scanSample();
+  const input = { ...fixedInput(scan), preset: "high", deployment_service: "一覧API", note: "検証環境" };
+  const conditions = JSON.parse(JSON.stringify(WorkloadProfileFile.fromConditions(scan, input)));
+  assert.equal(conditions.estimate_status, "analysis_only");
+  assert.equal(conditions.estimates, undefined);
+  assert.deepEqual(conditions.trials, []);
+  assert.match(PerformanceSlo.reviewProfile(conditions, PerformanceSlo.readProfile(conditions)).pending.join(" "), /需要の推定結果がありません/);
+  assert.deepEqual(CloudSizing.evaluateCandidates(conditions, { entries: [] }).candidates, []);
+  const saved = WorkloadProfileFile.read(conditions);
+  assert.equal(saved.service, input.deployment_service);
+  assert.equal(saved.input.preset, input.preset);
+  assert.throws(() => WorkloadProfileFile.fromConditions(scan, { ...input, trials: 0 }), /試行回数/);
+  assert.deepEqual(simulate(saved.scan, { ...saved.input, deployment_service: saved.service }), simulate(scan, input));
+});
+
 test("外側のディレクトリ付きと直下に展開するZIPは同じ範囲のフォルダ選択と試算が一致する", async () => {
   const temporary = await mkdtemp(join(tmpdir(), "kakudo-zip-test-"));
   const wrapped = join(temporary, "renamed.zip");

@@ -42,11 +42,34 @@
 
   <main class="demo-shell workload">
     <div class="intro">
-      <h1>プロジェクトの負荷推定</h1>
-      <p>フォルダ、ZIP、公開GitHubリポジトリのソースをローカルで解析し、想定する利用者数とデータ量からCPU・メモリ・DBなどの需要を見積もります。</p>
+      <div class="section-heading">
+        <h1>プロジェクトの負荷推定</h1>
+        <div class="profile-actions">
+          <div class="actions">
+            <button class="demo-button" id="open-profile" type="button" disabled>JSONを開く</button>
+            <input id="profile-file" type="file" accept=".json,application/json" aria-label="負荷推定の保存済みJSON" hidden>
+            <button class="demo-button" id="export-conditions" type="button" aria-describedby="conditions-help" disabled>条件JSONを保存</button>
+          </div>
+          <p class="muted" id="conditions-help">スキャン後は試算前でも保存できます。</p>
+        </div>
+      </div>
+      <p class="muted" id="profile-status" role="status" hidden></p>
+      <p class="error" id="profile-error" role="alert" hidden></p>
     </div>
 
-    <section class="panel" aria-labelledby="project-title">
+    <div class="panel project-summary" id="scan-summary" hidden>
+      <dl>
+        <div><dt>プロジェクト</dt><dd id="scanned-project"></dd></div>
+        <div><dt>解析範囲</dt><dd id="scanned-scope"></dd></div>
+      </dl>
+      <span id="scan-summary-status"></span>
+      <div class="actions">
+        <button class="demo-button" id="toggle-project" type="button" aria-controls="project-panel" aria-expanded="true">プロジェクト選択</button>
+        <button class="demo-button" id="toggle-scan" type="button" aria-controls="scan-result" aria-expanded="false">スキャン結果を見る</button>
+      </div>
+    </div>
+
+    <section class="panel" id="project-panel" aria-labelledby="project-title">
       <h2 id="project-title">プロジェクト選択</h2>
       <p id="connection">macOSまたはLinuxの<a href="http://127.0.0.1:4178/workload-analysis/index.html">ローカルアプリ</a>で開いてください。<a href="README.md">起動手順</a></p>
       <div class="project-inputs">
@@ -55,8 +78,6 @@
           <div class="actions">
             <button class="demo-button" id="browse" type="button" disabled>Browse</button>
             <button class="demo-button" id="browse-zip" type="button" disabled>ZIPを開く</button>
-            <button class="demo-button" id="open-profile" type="button" disabled>保存済みJSONを開く</button>
-            <input id="profile-file" type="file" accept=".json,application/json" aria-label="負荷推定の保存済みJSON" hidden>
             <span id="project-name">未選択</span>
           </div>
           <p class="muted archive-note">試算が完了すると、手元から開いたZIPをゴミ箱に移します。</p>
@@ -90,8 +111,6 @@
         <span id="scan-status" role="status"></span>
       </div>
       <p id="scan-error" class="error" role="alert" hidden></p>
-      <p id="profile-status" class="muted" role="status" hidden></p>
-      <p id="profile-error" class="error" role="alert" hidden></p>
     </section>
 
     <section class="panel" id="scan-result" aria-labelledby="scan-title" hidden>
@@ -120,63 +139,89 @@
       </details>
     </section>
 
-    <section class="panel" id="model-panel" aria-labelledby="model-title" hidden>
-      <h2 id="model-title">負荷シミュレーション</h2>
-      <div class="measurement-import">
-        <div class="actions">
-          <label for="measurement-csv">実測値CSV</label>
-          <input id="measurement-csv" type="file" accept=".csv,text/csv" aria-describedby="measurement-csv-help">
-          <a href="README.md#実測値をcsvから取り込む">CSVの形式と入力例</a>
-          <span id="csv-status" role="status"></span>
+    <div class="simulation-workspace" id="simulation-workspace" hidden>
+      <section class="panel" id="model-panel" aria-labelledby="model-title">
+        <h2 id="model-title" tabindex="-1">負荷シミュレーション</h2>
+        <div class="measurement-import">
+          <div class="actions">
+            <label for="preset">プリセット</label>
+            <select id="preset" form="model"><option value="low">低負荷</option><option value="standard" selected>標準負荷</option><option value="high">高負荷</option></select>
+            <button class="demo-button" id="open-measurements" type="button">実測値CSVを開く</button>
+            <input id="measurement-csv" type="file" accept=".csv,text/csv" aria-label="実測値CSV" hidden>
+            <a href="README.md#実測値をcsvから取り込む">CSVの形式と入力例</a>
+          </div>
+          <p class="muted" id="csv-status" role="status"></p>
+          <p id="csv-error" class="error" role="alert" hidden></p>
+          <details id="csv-applied" hidden><summary id="csv-title">CSVから反映中の項目</summary><ul id="csv-values"></ul></details>
         </div>
-        <p class="muted" id="measurement-csv-help">APIの遅延分布にはワーカーの処理開始から応答完了までの時間を、到着間隔には連続するリクエストの到着時刻の差を指定します。</p>
-        <p id="csv-error" class="error" role="alert" hidden></p>
-        <details id="csv-applied" hidden><summary id="csv-title">CSVから反映中の項目</summary><ul id="csv-values"></ul></details>
-      </div>
-      <form id="model" novalidate>
-        <label class="assumption-note">配置対象のサービス（任意）<input id="deployment-service" maxlength="160" type="text"></label>
-        <div class="actions"><label for="preset">プリセット</label><select id="preset"><option value="low">低負荷</option><option value="standard" selected>標準負荷</option><option value="high">高負荷</option></select></div>
-        <p class="muted">初期値は合成値です。数値を編集すると「利用者の想定」になり、計測した値は入力後に「実測」を選べます。小さめ・標準・多めを同じ値にすると固定値になります。</p>
-        <div class="range-header" aria-hidden="true"><span>項目</span><span>小さめ</span><span>標準</span><span>多め</span><span>根拠</span></div>
-        <div id="traffic-ranges"></div>
-        <details class="mix"><summary>APIごとの利用割合</summary><p class="muted">各APIに重みを設定すると、全体に対する割合が更新されます。</p><div id="api-mix"></div></details>
-        <details id="workloads">
-          <summary>CLI・背景処理と処理別の係数</summary>
-          <p class="muted">件数や係数には固定値1つ、または小さめ・標準・多めの3つをカンマ区切りで入力できます。空欄の係数には共通の仮定を使います。</p>
-          <div id="operation-rows"></div>
-          <button class="demo-button" id="add-operation" type="button">処理を追加</button>
-        </details>
-        <details id="database-settings">
-          <summary>DB構成と負荷条件</summary>
-          <div class="run-settings">
-            <label>DB構成<select id="database-mode"><option value="auto">スキャンから判定</option><option value="none">DBなし</option><option value="embedded">組み込みSQLite</option><option value="managed">外部DB</option></select></label>
-            <label id="engine-select" hidden>外部DBの種類<select id="database-engine"><option value="postgres">PostgreSQL</option><option value="mysql">MySQL</option><option value="sqlserver">SQL Server</option></select></label>
-            <div class="basis-field"><label>必要IOPS<input id="database-iops" type="number" min="0" step="any" placeholder="未確認"></label></div>
-            <div class="basis-field"><label>必要接続数<input id="database-connections" type="number" min="0" step="any" placeholder="未確認"></label></div>
-          </div>
-          <label class="check-field"><input id="database-observed" type="checkbox">クエリ特性を計測済み</label>
-        </details>
-        <details>
-          <summary>CPU・メモリ・DB・通信の仮定と試行設定</summary>
-          <div class="run-settings">
-            <div class="basis-field"><label>基準データ数（件）<input id="reference" type="number" min="1" max="1000000000" value="100" required></label></div>
-            <label>試行回数<input id="trials" type="number" min="1" max="50000" value="10000" required></label>
-            <label>乱数シード<input id="seed" type="number" min="0" max="4294967295" value="2026" required></label>
-          </div>
+        <form id="model" novalidate>
+          <p class="muted input-help">初期値は合成値です。計測した値には「実測」を選べます。小さめ・標準・多めを同じ値にすると固定値になります。</p>
           <div class="range-header" aria-hidden="true"><span>項目</span><span>小さめ</span><span>標準</span><span>多め</span><span>根拠</span></div>
-          <div id="cost-ranges"></div>
-        </details>
-        <label class="assumption-note">計測条件・仮定のメモ（任意）<input id="assumption-note" maxlength="1000" type="text"></label>
-        <div class="actions model-actions"><button class="demo-button primary" id="simulate" type="submit">試算する</button><span id="model-status" role="status"></span></div>
-        <p id="model-error" class="error" role="alert" hidden></p>
-      </form>
-    </section>
+          <div id="traffic-ranges"></div>
+          <details class="mix"><summary>APIごとの利用割合</summary><p class="muted">各APIに重みを設定すると、全体に対する割合が更新されます。</p><div id="api-mix"></div></details>
+          <details id="workloads">
+            <summary>CLI・背景処理と処理別の係数</summary>
+            <div class="range-header" aria-hidden="true"><span>項目</span><span>小さめ</span><span>標準</span><span>多め</span><span>根拠</span></div>
+            <div id="batch-ranges"></div>
+            <p class="muted">件数や係数には固定値1つ、または小さめ・標準・多めの3つをカンマ区切りで入力できます。空欄の係数には共通の仮定を使います。</p>
+            <div id="operation-rows"></div>
+            <button class="demo-button" id="add-operation" type="button">処理を追加</button>
+          </details>
+          <details id="database-settings">
+            <summary>DB構成と負荷条件</summary>
+            <div class="run-settings">
+              <label>DB構成<select id="database-mode"><option value="auto">スキャンから判定</option><option value="none">DBなし</option><option value="embedded">組み込みSQLite</option><option value="managed">外部DB</option></select></label>
+              <label id="engine-select" hidden>外部DBの種類<select id="database-engine"><option value="postgres">PostgreSQL</option><option value="mysql">MySQL</option><option value="sqlserver">SQL Server</option></select></label>
+              <div class="basis-field"><label>必要IOPS<input id="database-iops" type="number" min="0" step="any" placeholder="未確認"></label></div>
+              <div class="basis-field"><label>必要接続数<input id="database-connections" type="number" min="0" step="any" placeholder="未確認"></label></div>
+            </div>
+            <label class="check-field"><input id="database-observed" type="checkbox">クエリ特性を計測済み</label>
+          </details>
+          <details>
+            <summary>CPU・メモリ・DB・通信の仮定と試行設定</summary>
+            <div class="run-settings">
+              <div class="basis-field"><label>基準データ数（件）<input id="reference" type="number" min="1" max="1000000000" value="100" required></label></div>
+              <label>試行回数<input id="trials" type="number" min="1" max="50000" value="10000" required></label>
+              <label>乱数シード<input id="seed" type="number" min="0" max="4294967295" value="2026" required></label>
+            </div>
+            <div class="range-header" aria-hidden="true"><span>項目</span><span>小さめ</span><span>標準</span><span>多め</span><span>根拠</span></div>
+            <div id="cost-ranges"></div>
+          </details>
+          <div class="model-notes">
+            <label class="assumption-note">配置対象のサービス（任意）<input id="deployment-service" maxlength="160" type="text"></label>
+            <label class="assumption-note">計測条件・仮定のメモ（任意）<input id="assumption-note" maxlength="1000" type="text"></label>
+          </div>
+          <div class="actions model-actions"><span id="model-status" role="status"></span><button class="demo-button primary" id="simulate" type="submit">試算する</button></div>
+          <p id="model-error" class="error" role="alert" hidden></p>
+        </form>
+      </section>
 
-    <section class="panel" id="estimate" aria-labelledby="estimate-title" hidden>
-      <div class="section-heading"><h2 id="estimate-title">リソース需要の推定結果</h2><button class="demo-button" id="export" type="button">Workload Profile（JSON）を保存</button></div>
-      <p class="muted">保存したJSONを <a href="../performance-slo/index.html">性能の事前推定・SLO評価</a> と <a href="../cloud-architecture/index.html">確率的クラウド構成サイジング</a> で開けます。</p>
-      <p id="export-status" class="muted" role="status" hidden></p>
-      <p id="trial-note" class="muted"></p>
+      <section class="panel" aria-labelledby="estimate-title">
+        <h2 id="estimate-title">推定結果</h2>
+        <p id="estimate-empty" class="muted">試算すると、ピーク時の需要と分布を表示します。</p>
+        <div id="estimate" hidden>
+          <p id="trial-note" class="muted"></p>
+          <div class="table-scroll">
+            <table class="estimate-summary" aria-label="主な需要指標のP90">
+              <thead><tr><th scope="col">指標</th><th scope="col">P90</th></tr></thead>
+              <tbody id="estimate-metrics"></tbody>
+            </table>
+          </div>
+          <div class="distribution">
+            <div class="actions"><label for="histogram-metric">分布を見る</label><select id="histogram-metric"></select></div>
+            <canvas id="histogram" width="420" height="150" role="img"></canvas>
+            <div id="histogram-axis" class="axis muted" aria-hidden="true"></div>
+            <p id="histogram-p90" class="muted"></p>
+          </div>
+          <button class="demo-button" id="export" type="button">Workload Profile（JSON）を保存</button>
+          <p id="export-status" class="muted" role="status" hidden></p>
+          <p class="muted export-uses">保存したJSONを <a href="../performance-slo/index.html">性能の事前推定・SLO評価</a> と <a href="../cloud-architecture/index.html">確率的クラウド構成サイジング</a> で開けます。</p>
+        </div>
+      </section>
+    </div>
+
+    <details class="panel" id="estimate-details" hidden>
+      <summary>推定結果の詳細と根拠</summary>
       <p id="estimate-scope" class="coverage"></p>
       <details open><summary id="estimate-outside-title">対象外のディレクトリ</summary><ul id="estimate-outside"></ul></details>
       <details id="estimate-excluded-files" open hidden><summary id="estimate-excluded-files-title">対象外のファイル</summary><ul id="estimate-excluded-file-rows"></ul></details>
@@ -190,7 +235,6 @@
       <details id="estimate-arrival-intervals" hidden>
         <summary>到着間隔と計測条件</summary><ul id="estimate-arrival-interval-rows"></ul>
       </details>
-      <dl id="estimate-metrics" class="summary"></dl>
       <div class="table-scroll" role="region" aria-label="需要の期待値とパーセンタイル" tabindex="0">
         <table>
           <thead><tr><th scope="col">指標</th><th scope="col">単位</th><th scope="col">期待値</th><th scope="col">P50</th><th scope="col">P80</th><th scope="col">P90</th></tr></thead>
@@ -207,14 +251,9 @@
           </table>
         </div>
       </details>
-      <div class="distribution">
-        <label for="histogram-metric">分布を見る</label><select id="histogram-metric"></select>
-        <canvas id="histogram" width="720" height="140" role="img"></canvas>
-        <div id="histogram-axis" class="axis muted"></div>
-      </div>
       <details open><summary>主要な不確実性と未確認事項</summary><ul id="uncertainties"></ul></details>
       <details><summary>計算の前提</summary><ul id="assumptions"></ul></details>
-    </section>
+    </details>
   </main>
 </body>
 </html>

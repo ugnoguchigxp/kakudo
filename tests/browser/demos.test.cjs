@@ -85,6 +85,39 @@ async function checkScenario(page, id) {
     await equipment.waitFor();
     assert.ok(await equipment.locator("tbody tr").count() > 0);
 
+    const quick = page.getByRole("group", { name: "出荷条件を変えて試す" });
+    const slots = quick.getByRole("button", { name: "コンテナを1本に絞る" });
+    const comparison = page.locator("#quick-comparison");
+    const comparedValues = comparison.locator("dd");
+    const containerOptions = page.locator("#container-selector option");
+    const drawnPackages = page.locator("#drawing .crate:not(.gear)");
+    await floor.press("Enter");
+    await slots.press("Enter");
+    assert.equal(await slots.getAttribute("aria-pressed"), "true");
+    assert.match(await page.locator("#quick-change").innerText(), /アメリカ.*予約枠 3本 → 20 ft 標準 1本/);
+    assert.deepEqual(await comparedValues.allTextContents(), ["2 → 1 本", "129 → 37 梱包", "0 → 2,306 個", "0 → 3,670 個"]);
+    assert.deepEqual(await containerOptions.allTextContents(), ["US-01 · 20GP"]);
+    assert.equal(await drawnPackages.count(), 37);
+
+    await quick.getByRole("button", { name: "搬入締切を3日早める" }).press("Enter");
+    assert.match(await page.locator("#route-description").innerText(), /搬入締切 D\+3/);
+    assert.deepEqual(await containerOptions.allTextContents(), ["US-01 · 40GP"]);
+    assert.equal(await drawnPackages.count(), 38);
+
+    await quick.getByRole("button", { name: "希望数を2割増やす" }).press("Enter");
+    assert.match(await page.locator("#route-description").innerText(), /搬入締切 D\+6/);
+    assert.deepEqual(await comparedValues.allTextContents(), ["2 → 3 本", "129 → 151 梱包", "0 → 0 個", "0 → 560 個"]);
+    assert.equal(await drawnPackages.count(), 62);
+
+    await page.getByRole("button", { name: /^タイ.*レムチャバン/ }).press("Enter");
+    await quick.getByRole("button", { name: "搬入締切を3日早める" }).press("Enter");
+    assert.equal(await page.locator("#no-containers").isVisible(), true);
+    await quick.getByRole("button", { name: "元の条件" }).press("Enter");
+    assert.equal(await comparison.isVisible(), false);
+    assert.equal(await page.locator("#preset").inputValue(), "standard");
+    assert.equal(await containerOptions.count(), 2);
+    await page.getByRole("button", { name: /^アメリカ.*ロサンゼルス/ }).press("Enter");
+
     await page.locator("#open-inventory").press("Enter");
     const table = page.getByRole("region", { name: "現地工場の品目別在庫と不足日" });
     await table.waitFor();
@@ -1113,10 +1146,14 @@ async function checkHostedWorkload(browser) {
     const pageErrors = [];
     page.on("pageerror", (error) => pageErrors.push(error.message));
     await page.goto(`${origin}/${id}/index.html`);
+    const saveConditions = page.getByRole("button", { name: "条件JSONを保存", exact: true });
+    const showScan = page.getByRole("button", { name: "スキャン結果を見る", exact: true });
+    const changeProject = page.locator("#toggle-project");
+    assert.equal(await saveConditions.isDisabled(), true);
     await page.getByRole("button", { name: "Browse", exact: true }).click();
     await page.getByText("sample", { exact: true }).waitFor();
     assert.equal(await page.getByLabel("解析対象ディレクトリ").inputValue(), "src");
-    const scan = page.getByRole("button", { name: "Scan", exact: true });
+    const scan = page.locator("#scan");
     await scan.click();
     await waiting.promise;
     await page.getByRole("progressbar", { name: "スキャン進捗" }).waitFor();
@@ -1125,6 +1162,20 @@ async function checkHostedWorkload(browser) {
     release.resolve();
 
     await scan.click();
+    await page.locator("#scan-summary").getByText("スキャン完了", { exact: true }).waitFor();
+    assert.equal(await page.locator("#project-panel").isHidden(), true);
+    assert.equal(await page.locator("#scan-result").isHidden(), true);
+    const editor = page.locator("#model-panel");
+    const results = page.getByRole("region", { name: "推定結果", exact: true });
+    await page.setViewportSize({ width: 1440, height: 950 });
+    const editorBox = await editor.boundingBox();
+    const resultsBox = await results.boundingBox();
+    assert.equal(resultsBox.y, editorBox.y);
+    assert.ok(resultsBox.x > editorBox.x + editorBox.width);
+    await page.setViewportSize({ width: 390, height: 850 });
+    const mobileEditor = await editor.boundingBox();
+    assert.ok((await results.boundingBox()).y > mobileEditor.y + mobileEditor.height);
+    await showScan.click();
     await page.getByRole("heading", { name: "スキャン結果" }).waitFor();
     await page.locator("#scan-outside-title").click();
     for (const [folder, , label] of outputFolders) {
@@ -1152,9 +1203,15 @@ async function checkHostedWorkload(browser) {
     assert.equal(scanSnapshot.peakRps, null);
     assert.deepEqual(scanSnapshot.project.source_directories, ["src"]);
     assert.match(scanSnapshot.scan.id, /^[a-f0-9-]{36}$/);
+    await showScan.click();
     assert.equal(await page.locator("#estimate").isHidden(), true);
+    const usersBasis = page.getByLabel("1日あたりの利用者数の根拠", { exact: true });
+    await page.locator("#daily_users-1").fill("5000");
+    await saveConditions.click();
+    await page.locator("#profile-error").filter({ hasText: "1日あたりの利用者数の範囲" }).waitFor();
+    await usersBasis.selectOption("default");
     await simulate.click();
-    await page.getByRole("img", { name: /ピークCPU需要のヒストグラム/ }).waitFor();
+    await page.getByRole("img", { name: /ピークRPSのヒストグラム/ }).waitFor();
     const standard = await exportProfile();
     assert.equal(standard.schema_version, "kakudo.workload-profile.v1");
     assert.equal(standard.simulation.trials, 10000);
@@ -1162,6 +1219,11 @@ async function checkHostedWorkload(browser) {
     assert.equal(standard.scan.id, scanSnapshot.scan.id);
     assert.equal(standard.api_count, 3);
     assert.equal(standard.simulation.input_basis.distributions.daily_users, "default");
+    const rps = new Intl.NumberFormat("ja", { maximumSignificantDigits: 6 }).format(standard.estimates.peak_rps.p90);
+    assert.equal(await page.locator("#histogram-p90").textContent(), `P90 ${rps} 回/秒`);
+    await page.locator("#histogram-metric").selectOption("peak_cpu_cores");
+    await page.getByRole("img", { name: /ピークCPU需要のヒストグラム/ }).waitFor();
+    await page.locator("#estimate-details > summary").click();
     assert.match(await page.locator("#estimate-scope").innerText(), /ソース解析範囲 src/);
     assert.match(await page.locator("#estimate-outside").innerText(), /db · ソース解析の選択範囲外 · SQL 1件を参照/);
     assert.match(await page.locator("#estimate-outside").innerText(), /tests · 走査の除外ルール/);
@@ -1179,7 +1241,6 @@ async function checkHostedWorkload(browser) {
     await coefficients.click();
     await page.locator("#daily_users-2").fill("9000");
     await page.locator("#daily_users-1").fill("4000");
-    const usersBasis = page.getByLabel("1日あたりの利用者数の根拠", { exact: true });
     assert.equal(await usersBasis.inputValue(), "assumption");
     await usersBasis.selectOption("measured");
     await page.getByLabel("計測条件・仮定のメモ", { exact: false }).fill("監視ログで確認した日次利用者数");
@@ -1213,6 +1274,7 @@ async function checkHostedWorkload(browser) {
     };
     waiting = Promise.withResolvers();
     release = Promise.withResolvers();
+    await changeProject.click();
     await scan.click();
     await waiting.promise;
     await page.getByRole("button", { name: "キャンセル" }).click();
@@ -1231,7 +1293,7 @@ async function checkHostedWorkload(browser) {
     await zipRoot.selectOption("sample");
     assert.equal(await scope.inputValue(), "src");
     await scan.click();
-    await page.getByRole("heading", { name: "スキャン結果" }).waitFor();
+    await editor.waitFor();
     assert.ok((await readFile(archive)).length > 0);
     await reenterMeasuredUsers();
     await simulate.click();
@@ -1249,6 +1311,7 @@ async function checkHostedWorkload(browser) {
     await simulate.click();
     assert.deepEqual((await exportProfile()).trials, zipped.trials);
 
+    await changeProject.click();
     await page.getByText("公開GitHubリポジトリを取り込む", { exact: true }).click();
     await page.getByLabel("リポジトリURL").fill(repository);
     await page.getByLabel("参照の種類").selectOption("tag");
@@ -1258,7 +1321,7 @@ async function checkHostedWorkload(browser) {
     assert.equal(await zipRoot.inputValue(), "sample");
     assert.equal(await scope.inputValue(), "src");
     await scan.click();
-    await page.getByRole("heading", { name: "スキャン結果" }).waitFor();
+    await editor.waitFor();
     await reenterMeasuredUsers();
     await simulate.click();
     const github = await exportProfile();
@@ -1408,8 +1471,17 @@ async function checkHostedWorkload(browser) {
     await page.getByLabel("必要接続数", { exact: true }).fill("30");
     await page.getByLabel("必要接続数の根拠", { exact: true }).selectOption("measured");
     await page.getByLabel("クエリ特性を計測済み", { exact: true }).check();
+    assert.equal(await saveEstimate.isHidden(), true);
+    const conditionsFile = await downloadJson(saveConditions);
+    assert.equal(conditionsFile.name, "workload-conditions.json");
+    const savedConditions = JSON.parse(conditionsFile.buffer);
+    assert.equal(savedConditions.estimate_status, "analysis_only");
+    assert.deepEqual(savedConditions.trials, []);
     await simulate.click();
     const arrivalProfile = await exportProfile();
+    const { input_size_calibrations, ...arrivalConditions } = arrivalProfile.simulation;
+    assert.ok(input_size_calibrations.length);
+    assert.deepEqual(savedConditions.simulation, arrivalConditions);
     assert.deepEqual(arrivalProfile.simulation.arrival_intervals, { intervals_ms: [0, 0, 0, 8], measured_rps: 500,
       measurements: [{ label: "到着間隔", csv_file: "arrivals.csv", csv_line: 2,
         source: "ゲートウェイ", conditions: "平日ピーク", input_unit: "ms" }] });
@@ -1449,12 +1521,13 @@ async function checkHostedWorkload(browser) {
     await writeFile(join(pickedDirectory, "apps/api/src/embed.tsx"), 'import { createRoot } from "react-dom/client";' +
       'createRoot(document.getElementById("app")).render(<main />);');
     await writeFile(join(pickedDirectory, "src", "browser.min.js"), 'app.get("/client-route", () => 0);');
+    await changeProject.click();
     await page.getByRole("button", { name: "Browse", exact: true }).click();
     await page.getByText("another-project", { exact: true }).waitFor();
     assert.equal(await scope.inputValue(), "apps/api/src");
     await page.locator("#server-entry").filter({ hasText: "apps/api/src/server/index.ts" }).waitFor();
     await scan.click();
-    await page.getByRole("heading", { name: "スキャン結果" }).waitFor();
+    await editor.waitFor();
     assert.equal(await page.locator("#daily_users-1").inputValue(), "10000");
     assert.equal(await usersBasis.inputValue(), "default");
     assert.equal(await page.locator("#csv-applied").isHidden(), true);
@@ -1491,9 +1564,10 @@ async function checkHostedWorkload(browser) {
     await page.reload();
     const savedProfile = page.locator("#profile-file");
     const [profileChooser] = await Promise.all([page.waitForEvent("filechooser"),
-      page.getByRole("button", { name: "保存済みJSONを開く", exact: true }).click()]);
+      page.getByRole("button", { name: "JSONを開く", exact: true }).click()]);
     await profileChooser.setFiles(scanFile);
     await page.locator("#profile-status").getByText(`${scanFile.name} を読み込みました。`, { exact: true }).waitFor();
+    await showScan.click();
     await page.locator("#coverage").filter({ hasText: "解析範囲 src" }).waitFor();
     assert.equal(await scan.isDisabled(), true);
     assert.equal(await page.locator("#estimate").isHidden(), true);
@@ -1512,6 +1586,17 @@ async function checkHostedWorkload(browser) {
     await savedProfile.setInputFiles(workloadFile({ ...scanSnapshot, processes: [{}] }));
     await page.locator("#profile-error").filter({ hasText: "JSONのスキャン情報" }).waitFor();
     assert.equal(await page.locator("#estimate").isVisible(), true);
+
+    await savedProfile.setInputFiles(workloadFile({ ...savedConditions, simulation: { ...savedConditions.simulation, trials: 0 } }));
+    await page.locator("#profile-error").filter({ hasText: "試行回数" }).waitFor();
+    assert.equal(await page.locator("#estimate").isVisible(), true);
+    await savedProfile.setInputFiles(conditionsFile);
+    await page.locator("#profile-status").getByText(`${conditionsFile.name} を読み込みました。`, { exact: true }).waitFor();
+    assert.equal(await page.getByLabel("プリセット").inputValue(), "high");
+    assert.equal(await page.locator("#estimate").isHidden(), true);
+    await simulate.click();
+    const replayedConditions = await exportProfile();
+    assert.deepEqual(replayedConditions, arrivalProfile);
 
     await savedProfile.setInputFiles(workloadFile(arrivalProfile));
     await page.locator("#model-status").filter({ hasText: "保存した試算条件を読み込みました。" }).waitFor();

@@ -29,6 +29,13 @@ function readEvidence(body) {
     }
     evidence[key] = body[key];
   }
+  const revision = body.runtime_baseline;
+  if (revision != null && revision !== "") {
+    if (typeof revision !== "string" || !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(revision)) {
+      throw new WorkflowError(400, "実行履歴の基準コミットには完全な Git コミット ID を指定してください。");
+    }
+    evidence.runtime_baseline = revision;
+  }
   return evidence;
 }
 
@@ -54,7 +61,8 @@ function createTestOptimizationRoutes({ origin, readJson, pickDirectory = native
           const token = randomUUID();
           projects.set(token, project);
           if (projects.size > 24) projects.delete(projects.keys().next().value);
-          return json({ token, name: project.name });
+          return json({ token, name: project.name, path: project.path, git_root: project.git_root,
+            branch_baseline: project.branch_baseline });
         } catch {
           throw new WorkflowError(422, "フォルダ選択ダイアログとKakudoのPython環境を確認してください。");
         }
@@ -71,17 +79,18 @@ function createTestOptimizationRoutes({ origin, readJson, pickDirectory = native
       }
       if (path === "/api/test-optimization/plan") {
         const project = projects.get(body.token);
-        if (!project) throw new WorkflowError(400, "Browseで対象フォルダを選択してください。");
+        if (!project) throw new WorkflowError(400, "プロジェクトフォルダを選択してください。");
         const baseline = body.baseline || "HEAD";
         const fallback = body.fallback ?? 5;
         if (typeof baseline !== "string" || baseline.length > 120 || typeof fallback !== "number" ||
             !Number.isFinite(fallback) || fallback < 0 || fallback > 1e9 ||
+            (body.static_impact != null && typeof body.static_impact !== "boolean") ||
             (body.semantic_query != null && (typeof body.semantic_query !== "string" || body.semantic_query.length > 400))) {
-          throw new WorkflowError(400, "基準コミット、推定秒数、意味検索の入力を確認してください。");
+          throw new WorkflowError(400, "基準コミット、推定秒数、選定条件を確認してください。");
         }
         return json(await runWorker(python, worker, "plan", {
           project, baseline, fallback, cache_dir: cacheDir, evidence: readEvidence(body),
-          semantic_query: body.semantic_query || null, ...options(body),
+          semantic_query: body.semantic_query || null, static_impact: body.static_impact ?? false, ...options(body),
         }, signal(625_000)));
       }
       return json({ error: "操作を確認してください。" }, 404);

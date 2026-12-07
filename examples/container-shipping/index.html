@@ -133,8 +133,30 @@
     <noscript><p class="error">試算するにはブラウザのJavaScriptを有効にしてください。</p></noscript>
 
     <section id="shipping" role="tabpanel" aria-labelledby="tab-shipping" tabindex="0">
-      <div id="summary" class="stats" aria-label="出荷計画の集計"></div>
       <div id="destinations" class="destination-selector" role="group" aria-label="仕向地を選択"></div>
+
+      <section id="quick-plan" class="panel quick-plan" aria-labelledby="quick-plan-title" hidden>
+        <div class="quick-plan-head">
+          <h2 id="quick-plan-title">出荷条件を変えて試す</h2>
+          <p id="quick-destination"></p>
+        </div>
+        <div id="quick-actions" class="quick-actions" role="group" aria-labelledby="quick-plan-title">
+          <button type="button" class="secondary" data-change="original" aria-pressed="true">元の条件</button>
+          <button type="button" class="secondary" data-change="slots" aria-pressed="false">コンテナを1本に絞る</button>
+          <button type="button" class="secondary" data-change="cutoff" aria-pressed="false">搬入締切を3日早める</button>
+          <button type="button" class="secondary" data-change="demand" aria-pressed="false">希望数を2割増やす</button>
+        </div>
+        <div id="quick-pending" class="quick-pending" hidden>
+          <p>編集中の条件を反映すると、ここで試せます。</p>
+          <button type="submit" class="secondary" form="settings-form">編集した条件で試算</button>
+        </div>
+        <div role="status">
+          <div id="quick-comparison" class="quick-comparison" hidden>
+            <p id="quick-change"></p>
+            <dl id="quick-metrics" class="quick-metrics" aria-label="変更前と変更後の比較"></dl>
+          </div>
+        </div>
+      </section>
 
       <article class="panel placement">
         <div class="panel-head">
@@ -186,6 +208,7 @@
         <p id="no-containers" class="empty" hidden>この仕向地への積載はありません。下の品目別実績で不足を確認できます。</p>
       </article>
 
+      <div id="summary" class="stats" aria-label="出荷計画の集計"></div>
       <article class="panel demand-panel">
         <div class="panel-head">
           <div><h2>品目別の出荷量</h2><p id="demand-description"></p></div>

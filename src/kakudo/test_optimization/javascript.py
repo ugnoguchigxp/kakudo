@@ -13,6 +13,7 @@ import tomllib
 
 from kakudo.project_files import read_file
 
+from .cache import dependency_graph
 
 JS_SUFFIXES = frozenset({".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx", ".mts", ".cts"})
 TEST_NAME = re.compile(r"[._](test|spec)$", re.I)
@@ -27,6 +28,7 @@ class JavaScriptSettings:
     runner: str | None = None
     declared_in: str | None = None
     package_name: str = ""
+    dependencies: tuple = ()
     exports: tuple = ()
     scopes: tuple = ()
     aliases: tuple = ()
@@ -95,9 +97,9 @@ def script_runner(script):
     return None
 
 
-def javascript_settings(root, device):
+def javascript_settings(root, device, folder="."):
     try:
-        raw = read_config(root, device, "package.json")
+        raw = read_config(root, device, PurePosixPath(folder, "package.json"))
     except (ValueError, OSError):
         return JavaScriptSettings(present=True, uncertain_config=True)
     if raw is None:
@@ -128,9 +130,13 @@ def javascript_settings(root, device):
                    if (value := safe_relative(package.get(key))) not in {None, "."}]
         if not exports.get("."):
             exports["."] = tuple(dict.fromkeys([*entries, "index"]))
+        dependencies = {
+            name for field in ("dependencies", "devDependencies", "optionalDependencies", "peerDependencies")
+            if isinstance(package.get(field), dict) for name in package[field]
+        }
         return JavaScriptSettings(
             present=True, runner=runner, declared_in=declared_in, package_name=package_name if isinstance(package_name, str) else "",
-            exports=tuple(sorted(exports.items())), scopes=scopes, additional_flags=additional,
+            dependencies=tuple(sorted(dependencies)), exports=tuple(sorted(exports.items())), scopes=scopes, additional_flags=additional,
         )
     except (ValueError, AttributeError, TypeError, RecursionError):
         return JavaScriptSettings(present=True, uncertain_config=True)
@@ -182,13 +188,13 @@ class JavaScriptParser:
         return self.request(data, suffix=path.suffix.lower())
 
 
-def configure_resolution(settings, parser, root, device):
+def configure_resolution(settings, parser, root, device, folder="."):
     version = parser.version if parser else None
     settings = replace(settings, parser_version=version)
     if not settings.present:
         return settings
     try:
-        raw_bun = read_config(root, device, "bunfig.toml")
+        raw_bun = read_config(root, device, PurePosixPath(folder, "bunfig.toml"))
         if raw_bun:
             options = tomllib.loads(raw_bun.decode("utf-8-sig")).get("test", {})
             preloads = options.get("preload", [])
@@ -200,7 +206,7 @@ def configure_resolution(settings, parser, root, device):
             scopes = settings.scopes or ((root_scope,) if root_scope else ())
             custom = any(key in options for key in ("include", "exclude", "pathIgnorePatterns", "globalSetup", "globalTeardown"))
             settings = replace(settings, preloads=tuple(preloads), scopes=scopes, uncertain_config=custom or settings.uncertain_config)
-        raw_ts = read_config(root, device, "tsconfig.json")
+        raw_ts = read_config(root, device, PurePosixPath(folder, "tsconfig.json"))
         if raw_ts and parser is not None:
             config = parser.request(raw_ts, config=True)["config"]
             options = config.get("compilerOptions", {})
@@ -229,15 +235,18 @@ def root_test_candidate(name, discovered):
            and path.parts[0] in {"test", "tests", "__tests__"} and f"{path.parts[0]}/package.json" not in discovered))
 
 
-def javascript_tests(records, structures, settings):
+def javascript_tests(records, structures, packages, owners):
     found = {}
     for name in records:
         path = PurePosixPath(name)
-        if path.suffix.lower() not in JS_SUFFIXES or not settings.in_scope(path):
+        folder = owners[name]
+        settings = packages[folder]
+        relative = path.relative_to(folder)
+        if not settings.present or path.suffix.lower() not in JS_SUFFIXES or not settings.in_scope(relative):
             continue
         row = structures.get(name, {})
         imports = row.get("javascript_imports", ())
-        if not candidate_file(path) and name not in settings.scopes and "node:test" not in imports:
+        if not candidate_file(path) and str(relative) not in settings.scopes and "node:test" not in imports:
             continue
         runner = settings.runner
         if runner is None and "bun:test" in imports:
@@ -246,11 +255,11 @@ def javascript_tests(records, structures, settings):
             runner = "node"
         if runner is None:
             continue
-        if runner == "bun" and not TEST_NAME.search(path.stem) and name not in settings.scopes:
+        if runner == "bun" and not TEST_NAME.search(path.stem) and str(relative) not in settings.scopes:
             continue
         declarations = row.get("test_declarations", [])
         found[name] = {
-            "id": name, "file": name, "selector": name, "name": path.name, "runner": runner, "identity": "test_file",
+            "id": name, "file": name, "selector": name, "name": path.name, "runner": runner, "cwd": folder, "identity": "test_file",
             "line": declarations[0]["line"] if declarations else None, "type": "UNKNOWN", "fixtures": [], "markers": [],
             "calls": row.get("calls", []), "assertions": row.get("assertions", []),
             "test_declarations": declarations, "dynamic": not row or row["dynamic_import"], "parameter_id": None,
@@ -272,17 +281,26 @@ def path_variants(path):
             yield str(direct / ("index" + ext))
 
 
-def scan_dependencies(structures, settings):
-    known = {path for path, row in structures.items() if "javascript_imports" in row}
-    exports = dict(settings.exports)
-    def resolve(from_path, spec):
+def scan_dependencies(structures, packages, owners, records, paths, cache):
+    known = {path for path in paths if PurePosixPath(path).suffix.lower() in JS_SUFFIXES}
+    exports = {folder: dict(settings.exports) for folder, settings in packages.items()}
+    by_name = {}
+    for folder, settings in packages.items():
+        if settings.package_name:
+            by_name.setdefault(settings.package_name, []).append(folder)
+
+    def resolve(from_path, spec, folder):
+        settings = packages[folder]
         choices = []
         local = True
+        full_name = "/".join(spec.split("/")[:2]) if spec.startswith("@") else spec.partition("/")[0]
         if spec.startswith("."):
             choices.append(posixpath.normpath(str(PurePosixPath(from_path).parent / spec)))
-        elif settings.package_name and (spec == settings.package_name or spec.startswith(settings.package_name + "/")):
-            key = "." + spec[len(settings.package_name):]
-            choices.extend(exports.get(key, ()))
+        elif full_name in by_name:
+            key = "." + spec[len(full_name):]
+            for target_folder in by_name[full_name]:
+                choices.extend(str(PurePosixPath(target_folder, entry))
+                               for entry in exports[target_folder].get(key, ()))
         else:
             alias_matched = False
             for pattern, targets in settings.aliases:
@@ -294,32 +312,36 @@ def scan_dependencies(structures, settings):
                 else:
                     continue
                 alias_matched = True
-                choices.extend(str(PurePosixPath(settings.base_url or ".") / target.replace("*", match)) for target in targets)
+                choices.extend(str(PurePosixPath(folder, settings.base_url or ".", target.replace("*", match))) for target in targets)
             if not choices and settings.base_url and not spec.startswith(("node:", "bun:")):
-                choices.append(str(PurePosixPath(settings.base_url) / spec))
+                choices.append(str(PurePosixPath(folder, settings.base_url, spec)))
             local = alias_matched or spec.startswith(("@/", "#", "~", "/"))
         matches = {name for choice in choices if safe_relative(choice) for name in path_variants(choice) if name in known}
         return matches, not matches and local
 
-    preload_paths, preload_unknown = set(), False
-    for preload in settings.preloads:
-        files, unresolved = resolve("__project_root__.ts", preload)
-        preload_paths.update(files)
-        preload_unknown |= unresolved
+    preloads = {}
+    for folder, settings in packages.items():
+        origin = str(PurePosixPath(folder, "__project_root__.ts"))
+        paths, unknown = set(), False
+        for preload in settings.preloads:
+            files, unresolved = resolve(origin, preload, folder)
+            paths.update(files)
+            unknown |= unresolved
+        preloads[folder] = paths, unknown
 
-    forward, unknown = {}, set()
-    for path in known:
+    def dependencies(path):
         row = structures[path]
+        folder = owners[path]
         edges = set()
         unresolved = row["dynamic_import"]
         for spec in row["javascript_imports"]:
-            neighbours, missing = resolve(path, spec)
+            neighbours, missing = resolve(path, spec, folder)
             edges.update(neighbours)
             unresolved |= missing
         if candidate_file(PurePosixPath(path)):
+            preload_paths, preload_unknown = preloads[folder]
             edges.update(preload_paths)
             unresolved |= preload_unknown
-        if unresolved:
-            unknown.add(path)
-        forward[path] = edges - {path}
-    return forward, unknown
+        return edges - {path}, unresolved
+
+    return dependency_graph(cache, "javascript", records, known, known & structures.keys(), packages, dependencies)
