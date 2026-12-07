@@ -18,7 +18,7 @@ entries:
     kind: constraint
     author: デモ設計
     recorded_on: 2026-12-05
-    statement: 計画は比較後の最終月を基準とする。製品別需要を全量満たし、工場能力、製造可否、品質目標、投資予算、各発地からの移管上限を守る。試算中の工場・製品別不良リスクは配分量に対して固定する。
+    statement: 計画は比較後の最終月を基準とする。製品別需要を全量満たし、工場能力、製造可否、品質目標、投資予算、各発地からの移管上限を守る。稼働率は工場の全製品の数量を計画用月産能力で割る。稼働率補正の倍率は移管・需要変更前の基準月を1とし、その工場の全製品に適用する。固定率の試算では全帯で倍率1を使う。
   - id: C-004
     kind: constraint
     author: デモ設計
@@ -174,12 +174,52 @@ entries:
     typical: 4
     high: 8
     unit: pp
+  - id: E-016
+    kind: estimate
+    author: デモ設計
+    recorded_on: 2026-12-07
+    statement: 不良リスク補正に使う中稼働帯の開始点。
+    basis: 合成の計画仮定。工場全体の割当数が計画用月産能力の80%以上で中稼働帯に入る。
+    low: 70
+    typical: 80
+    high: 85
+    unit: '%'
+  - id: E-017
+    kind: estimate
+    author: デモ設計
+    recorded_on: 2026-12-07
+    statement: 不良リスク補正に使う高稼働帯の開始点。
+    basis: 合成の計画仮定。工場全体の割当数が計画用月産能力の95%以上で高稼働帯に入る。
+    low: 90
+    typical: 95
+    high: 100
+    unit: '%'
+  - id: E-018
+    kind: estimate
+    author: デモ設計
+    recorded_on: 2026-12-07
+    statement: 中稼働帯の不良リスク係数。
+    basis: 低稼働帯を1としたデモ用の仮定。試算時は基準月の帯の係数で割り、工場・製品別リスクに掛ける。
+    low: 1
+    typical: 1.10
+    high: 1.20
+    unit: 倍
+  - id: E-019
+    kind: estimate
+    author: デモ設計
+    recorded_on: 2026-12-07
+    statement: 高稼働帯の不良リスク係数。
+    basis: 低稼働帯を1としたデモ用の仮定。試算時は基準月の帯の係数で割り、工場・製品別リスクに掛ける。
+    low: 1.20
+    typical: 1.25
+    high: 1.50
+    unit: 倍
   - id: D-001
     kind: decision
     author: デモ設計
     recorded_on: 2026-12-05
     statement: 実績の分解、標準化、施策試算と最適化を確認して採用候補を選び、台帳が改訂されたら再計算する。
-    depends_on: [O-001, C-001, C-002, C-003, C-004, E-001, E-002, E-003, E-004, E-005, E-006, E-007, E-008, E-009, E-010, E-014]
+    depends_on: [O-001, C-001, C-002, C-003, C-004, E-001, E-002, E-003, E-004, E-005, E-006, E-007, E-008, E-009, E-010, E-014, E-016, E-017, E-018, E-019]
   - id: D-002
     kind: decision
     author: デモ設計

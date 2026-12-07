@@ -115,7 +115,7 @@
       (api.after && trials && apiRisk != null ? " 調整後のAPI上限超過は " + trials + " 試行中 " + Math.round(apiRisk * trials) + " 回。" : "");
     const winner = decision.compared.find(({ key }) => key === decision.recommendation);
     const review = decision.workloadReview;
-    const conditional = review?.conditions.length > 0;
+    const conditional = decision.status === "conditional";
     $("recommendation").textContent = winner ? (conditional ? "条件付き · " : "") + winner.label :
       decision.status === "unknown" ? (review ? "判定保留" : "情報の確認が必要") : conditional ? "条件付きの試算" : "成立する構成なし";
     $("recommendation-cost").textContent = winner ?
@@ -125,7 +125,7 @@
       (decision.limits.baselineFeasible ? "。" : "。現行は制約超過があります。") : decision.reasons[0];
     const unknowns = review && decision.status === "unknown" && !review.pending.length ?
       [...new Set(decision.compared.filter(candidate => candidate.status === "unknown").flatMap(candidate => candidate.unknowns))].slice(0, 4) : [];
-    $("recommendation-reason").textContent = [...new Set([...(review?.pending ?? []), ...(review?.conditions ?? []), ...unknowns, reason])].join(" ");
+    $("recommendation-reason").textContent = [...new Set([...(review?.pending ?? []), ...decision.conditions, ...unknowns, reason])].join(" ");
     WorkloadProfileEvidence.render($("workload-evidence"), review, review?.destination);
     items("summary-bar", [
       ["Batch ピークCPU（コア相当）", compareLabel(baseline.peaks.batch.peaks.cpu, workload.assessment.peaks.batch.peaks.cpu)],
@@ -391,10 +391,10 @@
   function renderPlacements() {
     const { decision, simulation } = result;
     const review = decision.workloadReview;
-    const fitLabel = review?.pending.length ? "参考試算" : review?.conditions.length ? "条件付き" : statusText.fit;
+    const fitLabel = review?.pending.length ? "参考試算" : decision.conditions.length ? "条件付き" : statusText.fit;
     $("placement-note").textContent = (simulation.trialCount ?
       "同時充足率の目標 " + percent(decision.requiredReliability) + "。" : "代表条件で比較。") +
-      " Service性能は容量不足時間で評価しています。";
+      " Service性能は容量不足時間で評価しています。" + (decision.conditions.length ? " " + decision.conditions.join(" ") : "");
     const rows = decision.compared.map((candidate) => {
       const button = element("button", candidate.label);
       button.type = "button";
@@ -459,7 +459,8 @@
   function renderMap() {
     const { cells, axis } = result.map, kinds = BatchPlacement.kinds;
     const review = result.decision.workloadReview;
-    const basis = review && result.decision.status === "unknown" ? "判定保留中の参考試算。 " : review?.conditions.length ? "条件付きの試算。 " : "";
+    const basis = review && result.decision.status === "unknown" ? "判定保留中の参考試算。 " :
+      result.decision.status === "conditional" ? "条件付きの試算。 " : "";
     const label = (cell) => cell.selected ?? (cell.status === "unknown" ? "情報不足" : "成立なし");
     const rows = axis.map((_, y) => {
       const row = cells.slice(y * axis.length, (y + 1) * axis.length);

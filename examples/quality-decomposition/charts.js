@@ -152,17 +152,18 @@
     });
   }
 
-  function sensitivity(canvas, { start, end, references, range, selected }) {
+  function sensitivity(canvas, { series = [], points = [], references, ranges = [], selected }) {
     paint(canvas, (context, width, height) => {
-      if (!Number.isFinite(start) || !Number.isFinite(end)) {
+      const observations = [...series.flat(), ...points];
+      if (!observations.length) {
         text(context, "計算に使える生産数量がありません", width / 2, height / 2);
         return;
       }
-      const values = [start, end, ...references.map(({ value }) => value)];
+      const values = [...observations.map(([, rate]) => rate), ...references.map(({ value }) => value)];
       const min = Math.min(...values), max = Math.max(...values);
       const padding = Math.max(0.00006, (max - min) * 0.08);
       const plot = plotArea(context, width, height, Math.max(0, min - padding), max + padding, { legendHeight: 14 });
-      if (range) {
+      for (const range of ranges) {
         context.fillStyle = "#e5f2ec";
         context.fillRect(plot.x(range[0]), plot.top, Math.max(1, plot.x(range[1]) - plot.x(range[0])), plot.bottom - plot.top);
       }
@@ -174,8 +175,13 @@
         line(context, [[labelX, height - 8], [labelX + 15, height - 8]], color, 1.4, [4, 3]);
         text(context, name, labelX + 20, height - 8, { align: "left" });
       }
-      line(context, [[plot.left, plot.y(start)], [plot.right, plot.y(end)]], colors.teal, 2.3);
-      dot(context, plot.x(selected), plot.y(start + selected * (end - start)), colors.navy, 4);
+      for (const segment of series) {
+        const pixels = segment.map(([share, rate]) => [plot.x(share), plot.y(rate)]);
+        if (pixels.some(([x]) => x !== pixels[0][0])) line(context, pixels, colors.teal, 2.3);
+        else dot(context, ...pixels[0], colors.teal, 2);
+      }
+      for (const [share, rate] of points) dot(context, plot.x(share), plot.y(rate), colors.teal, 1.6);
+      if (selected) dot(context, plot.x(selected[0]), plot.y(selected[1]), colors.navy, 4);
       for (const share of [0, 0.25, 0.5, 0.75, 1]) text(context, percent(share, 0), plot.x(share), plot.bottom + 14);
     });
   }

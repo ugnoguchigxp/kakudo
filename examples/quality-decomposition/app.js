@@ -41,12 +41,10 @@
 
   function refreshPlan() {
     const month = period.after[1];
-    monthlyPlan = planning.monthPlan(dataset, month, assumptions);
-    const precisionShare = monthlyPlan.precision / monthlyPlan.total;
+    monthlyPlan = planning.monthPlan(dataset, month, assumptions, read("risk-mode"));
     const slider = get("demand-change");
     const current = Number(slider.value);
-    const minimum = Math.ceil(-100 * precisionShare);
-    const maximum = Math.floor(100 * (1 - precisionShare));
+    const [minimum, maximum] = planning.demandChangeLimits(monthlyPlan);
     slider.min = minimum;
     slider.max = maximum;
     slider.value = data.clamp(current, minimum, maximum);
@@ -216,6 +214,11 @@
   get("plan-destination").addEventListener("change", () => {
     selectedAction = null;
     refreshSimulation();
+  });
+  get("risk-mode").addEventListener("change", () => {
+    selectedAction = null;
+    resetOptimization("不良リスクの計算条件を変更しました。");
+    refreshPlan();
   });
   get("action-rows").addEventListener("change", ({ target }) => {
     if (target.name === "action-candidate") selectedAction = decision.renderActionChoice(alternatives, target.value);

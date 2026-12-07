@@ -84,6 +84,9 @@
     }
     const pending = profileReview?.pending ?? [];
     const conditions = [...(profileReview?.conditions ?? [])];
+    if (profile.arrivals?.meanProcessingMs && !useMeasuredArrivals) {
+      conditions.push("実測した処理の順序に対して、到着間隔をポアソン過程で置き換えています。");
+    }
     if (profileReview && (inputs.arrivalRps !== profile.peakRps || inputs.serviceMs !== profile.service?.base)) {
       conditions.push("ピーク負荷または平均処理時間に画面で指定した値を使っています。");
     }
@@ -97,7 +100,8 @@
     $("utilization").textContent = format(result.utilization * 100);
     $("service-limit").textContent = format(result.serviceLimitMs);
     const arrivalDescription = useMeasuredArrivals ? "実測の到着間隔を記録順に再生し、平均到着率が想定負荷に合うよう間隔を伸縮します。" : "リクエストはポアソン過程で到着すると仮定します。";
-    const serviceDescription = profile.latency?.model ? "API別の実測分布を構成比で混ぜて処理時間を割り当てます。" : "処理時間は指数分布を仮定します。";
+    const serviceDescription = profile.arrivals?.meanProcessingMs ? "処理時間を実測時と同じ順序で再生します。" :
+      profile.latency?.model ? "API別の実測分布を構成比で混ぜて処理時間を割り当てます。" : "処理時間は指数分布を仮定します。";
     $("model-description").textContent = `1つの待ち行列と ${result.workers} 個の同等なワーカーを仮定し、リクエストを到着順に処理します。` +
       arrivalDescription + serviceDescription;
     const p95 = result.p95Ms === null ? "飽和" : `p95 ${format(result.p95Ms)} ms`;
@@ -124,7 +128,8 @@
     const arrivals = parsed.arrivals;
     $("arrival-settings").hidden = !arrivals;
     $("arrival-mode").value = arrivals ? "measured" : "poisson";
-    $("arrival-summary").textContent = arrivals ? `${format(arrivals.count)}間隔 · 計測時の到着率 ${format(arrivals.measuredRps)} 件/秒` : "";
+    $("arrival-summary").textContent = arrivals ? `${format(arrivals.count)}間隔 · 計測時の到着率 ${format(arrivals.measuredRps)} 件/秒` +
+      (arrivals.meanProcessingMs ? " · リクエストごとの処理時間あり" : "") : "";
     const routes = parsed.latency?.model ? parsed.latency.routes : [];
     $("latency-mix").hidden = !routes.length;
     $("latency-mix-rows").replaceChildren(...routes.map(({ label, share, samples, interpolated }) => {
@@ -147,7 +152,7 @@
     fileInput.value = "";
     const version = ++importVersion;
     try {
-      if (file.size > 64 * 1024 * 1024) throw new RangeError("64 MiB 以下の Workload Profile を選んでください。");
+      if (file.size > WorkloadProfileEvidence.SLO_MAX_FILE_BYTES) throw new RangeError("64 MiB 以下の Workload Profile を選んでください。");
       const text = await file.text();
       if (version === importVersion) {
         const raw = JSON.parse(text);

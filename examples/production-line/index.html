@@ -1,0 +1,244 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="架空の工場で生産方式と休憩時刻を変え、納期と仕掛品の違いを比べるシミュレーター。">
+  <title>生産ラインシミュレーター | Kakudo</title>
+  <link rel="stylesheet" href="../shared/demo-layout.css">
+  <link rel="stylesheet" href="styles.css">
+  <script defer src="../shared/demo-navigation.js"></script>
+  <script defer src="../shared/calculation-help.js"></script>
+  <script defer src="engine.js"></script>
+  <script defer src="optimizer.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <header class="demo-header">
+    <div class="demo-header-inner demo-shell">
+      <span class="demo-brand">Kakudo</span>
+      <calculation-help>
+        <template>
+          <p id="help-summary">切断から検査までの1日の生産を再現し、生産方式と休憩の取り方を比べます。</p>
+          <div class="method-grid">
+            <section class="method">
+              <h3>部品と設備</h3>
+              <p>切断・加工・組み立て・検査に各1人、熱処理に主担当と段取り・搬送の担当を置きます。炉は自動で加熱します。16:30までに取り出しを終えられるロットを投入します。</p>
+            </section>
+            <section class="method">
+              <h3>生産方式と休憩</h3>
+              <p>全力生産は置き場がある限り生産し、かんばんは空いた枠を補充します。早番と遅番の開始時刻を30分ずらし、全員が45分休憩を取ります。</p>
+            </section>
+            <section class="method">
+              <h3>DBR（Drum-Buffer-Rope）</h3>
+              <p>ドラムは最も能力が低い工程の稼働予定です。バッファはその予定に部品を間に合わせる余裕時間、ロープは予定から逆算した材料投入の合図です。</p>
+            </section>
+            <section class="method">
+              <h3>投入ルールの探索</h3>
+              <p>同じ勤務表で、かんばん枚数やDBRの投入余裕を試します。選定に使っていない試行で納期内個数と仕掛品を比べます。</p>
+            </section>
+          </div>
+          <p class="scope"><a href="README.md">工程パラメータと計算の前提</a></p>
+        </template>
+      </calculation-help>
+      <details class="demo-nav" data-demo="production-line">
+        <summary>デモ一覧</summary>
+        <nav aria-label="デモ一覧"><p>デモ一覧を読み込めない場合は、ファイル一式を確認して開き直してください。</p></nav>
+      </details>
+    </div>
+  </header>
+
+  <main class="demo-shell">
+    <div class="intro">
+      <div>
+        <h1>生産ラインシミュレーター</h1>
+        <p>5工程の1日の生産を再現し、生産方式と休憩の取り方を比べます。</p>
+      </div>
+      <a class="jump-link" href="#comparison">方式別の結果を見る <span aria-hidden="true">↓</span></a>
+    </div>
+
+    <noscript><p>シミュレーターを使うには、ブラウザでJavaScriptを有効にしてください。</p></noscript>
+    <div class="workspace">
+      <div class="live-column">
+        <div class="mode-picker" id="mode-picker" role="group" aria-label="生産方式"></div>
+        <section class="line-panel" id="line-panel" aria-labelledby="line-title">
+          <div class="line-head">
+            <div>
+              <h2 id="line-title" tabindex="-1">ラインの稼働状況</h2>
+              <p id="mode-description"></p>
+              <p class="dbr-explainer" id="dbr-explainer" hidden></p>
+            </div>
+            <div class="clock">
+              <strong id="clock">08:00</strong>
+              <span id="playback-state">再生待ち</span>
+            </div>
+          </div>
+          <div class="line-floor">
+            <div class="endpoints">
+              <span><i aria-hidden="true"></i> 材料投入 <strong id="released">0</strong> 個</span>
+              <span>完成 <strong id="finished">0</strong> 個 <i aria-hidden="true"></i></span>
+            </div>
+            <ol class="stations" id="stations" aria-label="材料から完成までの工程"></ol>
+          </div>
+          <div class="transport-legend" aria-label="主な稼働状態">
+            <span><i class="running" aria-hidden="true"></i>稼働</span>
+            <span><i class="rest" aria-hidden="true"></i>休憩</span>
+            <span><i class="waiting" aria-hidden="true"></i>待ち</span>
+            <span><i class="moving" aria-hidden="true"></i>搬送中 <b id="moving-count">0</b> 個</span>
+            <span id="drum-readout" hidden></span>
+          </div>
+          <div class="player">
+            <div class="play-actions">
+              <button type="button" class="play" id="play"><span id="play-icon" aria-hidden="true">▶</span><span id="play-label">再生</span></button>
+              <button type="button" class="player-button" id="rewind" aria-label="始業に戻る" title="始業に戻る">↶</button>
+              <button type="button" class="player-button" id="step" aria-label="次の変化へ" title="次の変化へ">›|</button>
+            </div>
+            <div class="scrub">
+              <input id="time" type="range" min="0" max="510" step="1" value="0" aria-label="再生位置" aria-valuetext="08:00">
+              <div class="ticks" id="timeline-ticks" aria-hidden="true"></div>
+            </div>
+            <label class="speed-control" for="speed">再生速度
+              <select id="speed">
+                <option value="1">1×</option>
+                <option value="2" selected>2×</option>
+                <option value="4">4×</option>
+                <option value="8">8×</option>
+              </select>
+            </label>
+          </div>
+        </section>
+
+        <section class="shift-results" aria-labelledby="result-title">
+          <div class="section-head compact">
+            <h2 id="result-title">16:30までの見込み</h2>
+            <span id="result-mode"></span>
+          </div>
+          <div class="kpis">
+            <div><span>良品完成</span><strong id="kpi-good">–</strong><small id="kpi-scrap"></small></div>
+            <div><span>納期内</span><strong id="kpi-on-time">–</strong><small id="kpi-unfilled"></small></div>
+            <div><span>平均仕掛品</span><strong id="kpi-wip">–</strong><small id="kpi-end-wip"></small></div>
+            <div><span>平均リードタイム</span><strong id="kpi-lead">–</strong><small>材料投入から検査合格まで</small></div>
+          </div>
+          <ul class="delivery-checks" id="delivery-checks" aria-label="納期別の達成状況"></ul>
+        </section>
+
+        <section class="crew-panel panel" aria-labelledby="crew-title">
+          <div class="section-head">
+            <div>
+              <h2 id="crew-title">勤務と炉の稼働</h2>
+              <p id="crew-summary"></p>
+            </div>
+            <button type="button" class="demo-button" id="jump-lunch">12:15へ</button>
+          </div>
+          <div class="crew-legend" aria-label="タイムラインの凡例">
+            <span><i data-state="available"></i>勤務・待機</span><span><i data-state="work"></i>手作業</span>
+            <span><i data-state="heat"></i>自動加熱</span><span><i data-state="rest"></i>休憩</span>
+            <span><i data-state="waiting"></i>炉の担当待ち</span>
+          </div>
+          <div id="crew-chart">
+            <div class="crew-row crew-axis" aria-hidden="true"><span></span><div class="crew-track"><span>08:00</span><span class="crew-noon">12:00</span><span>16:30</span></div><span></span></div>
+            <div id="crew-rows"></div>
+          </div>
+        </section>
+      </div>
+
+      <aside class="settings panel" aria-labelledby="settings-title">
+        <h2 id="settings-title">シミュレーション条件</h2>
+        <form id="conditions">
+          <label class="field">受注数 <span class="value-input"><input id="demand" name="demand" type="number" min="4" max="120" required><span>個</span></span></label>
+          <p class="form-note" id="deadlines"></p>
+          <label class="field">工程ごとの休憩
+            <select name="breaks" id="breaks">
+              <option value="together">一斉休憩</option>
+              <option value="staggered">時差休憩</option>
+            </select>
+          </label>
+          <label class="field">炉担当の休憩
+            <select name="furnaceBreaks" id="furnaceBreaks">
+              <option value="together">同時休憩</option>
+              <option value="rotation">交代休憩</option>
+            </select>
+          </label>
+          <p class="form-note">全員45分。選んだ勤務条件は比較表の4方式に共通です。</p>
+
+          <details class="config-details" id="equipment-details">
+            <summary>工程時間・熱処理ロット</summary>
+            <div class="detail-fields" id="process-inputs"></div>
+          </details>
+          <details class="config-details">
+            <summary>かんばん・DBR・ばらつき</summary>
+            <div class="detail-fields">
+              <label class="field">かんばん枚数（各工程間） <span class="value-input"><input name="cards" type="number" min="1" max="24" required><span>枚</span></span></label>
+              <label class="field">DBRの余裕時間 <span class="value-input"><input name="buffer" type="number" min="0" max="90" required><span>分</span></span></label>
+              <label class="field">処理時間のばらつき <span class="value-input"><input name="variation" type="number" min="0" max="40" required><span>±%</span></span></label>
+              <label class="field">検査不合格率 <span class="value-input"><input name="scrapRate" type="number" min="0" max="30" required><span>%</span></span></label>
+              <label class="field">乱数シード <input name="seed" type="number" min="1" max="999999" required></label>
+            </div>
+          </details>
+          <div class="settings-actions">
+            <button type="submit" id="recalculate">4方式を再計算</button>
+            <button type="button" id="restore">初期条件</button>
+          </div>
+          <p class="settings-message" id="settings-message" role="status"></p>
+        </form>
+      </aside>
+    </div>
+
+    <section class="comparison panel" id="comparison" aria-labelledby="comparison-title">
+      <div class="section-head">
+        <div>
+          <h2 id="comparison-title">4方式の比較</h2>
+          <p id="comparison-schedule"></p>
+        </div>
+        <label class="chart-select">推移の指標
+          <select id="chart-metric"><option value="wip">仕掛品</option><option value="good">良品完成</option></select>
+        </label>
+      </div>
+      <div class="comparison-grid">
+        <div class="table-region" role="region" aria-label="方式別の試算結果" tabindex="0">
+          <table>
+            <thead><tr><th scope="col">生産方式</th><th scope="col">投入ルール</th><th scope="col">良品<br>個</th><th scope="col">納期内<br>個</th><th scope="col">平均仕掛<br>個</th><th scope="col">リードタイム<br>分</th><th scope="col">炉の担当待ち<br>分</th></tr></thead>
+            <tbody id="comparison-rows"></tbody>
+          </table>
+        </div>
+        <figure class="chart">
+          <canvas id="history-chart" role="img" aria-label="4方式の仕掛品と再生位置の推移"></canvas>
+          <figcaption>縦線はラインの再生位置です。表は設定した乱数シードで再現した1日の結果です。</figcaption>
+        </figure>
+      </div>
+      <details class="config-details">
+        <summary>共通の勤務表と評価用10試行</summary>
+        <dl class="rest-plan" id="common-rest-plan" aria-label="4方式に共通する担当者別休憩時刻"></dl>
+        <div class="table-region" role="region" aria-label="選定に使っていない10試行の結果" tabindex="0">
+          <table>
+            <thead><tr><th scope="col">生産方式</th><th scope="col">全納期達成</th><th scope="col">平均納期内<br>個</th><th scope="col">平均仕掛<br>個</th><th scope="col">平均炉待ち<br>分</th></tr></thead>
+            <tbody id="review-rows"></tbody>
+          </table>
+        </div>
+      </details>
+      <div class="proposal" aria-labelledby="proposal-title">
+        <div>
+          <h3 id="proposal-title">休憩込み改善案</h3>
+          <p id="proposal-choice"></p>
+          <p id="proposal-score"></p>
+          <p id="proposal-rotation"></p>
+          <div class="settings-actions" id="proposal-actions"></div>
+        </div>
+        <dl class="rest-plan" id="rest-plan" aria-label="休憩込み改善案の担当者別休憩時刻"></dl>
+      </div>
+    </section>
+  </main>
+
+  <template id="station-template">
+    <li class="station">
+      <div class="station-heading"><h3></h3><span class="constraint" hidden>制約</span></div>
+      <div class="machine-art" aria-hidden="true"><div class="equipment"><i></i><b></b><em></em></div></div>
+      <div class="station-status"><i aria-hidden="true"></i><span></span></div>
+      <div class="operation-meter" aria-hidden="true"><span></span></div>
+      <div class="station-stock"><span>待ち</span><strong></strong><span>個</span></div>
+      <div class="station-crew"></div>
+      <div class="transfer" hidden aria-hidden="true"></div>
+    </li>
+  </template>
+</body>
+</html>

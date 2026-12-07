@@ -17,6 +17,7 @@ import tomllib
 from kakudo.project_files import ScanDeadline, SECRET_NAME, deadline_alarm, directory, fingerprint, inspect_root, read_file
 
 from .cache import open_cache
+from .ci_scope import read_ci_scope
 from .git_snapshot import Git, blob_id
 from .javascript import JS_SUFFIXES, JavaScriptSettings, configure_resolution, javascript_settings, open_parser, root_test_candidate
 from .python_ast import python_structure
@@ -298,6 +299,7 @@ def analyze(project_path, *, baseline="HEAD", cache_dir=None, use_cache=True, se
     git = Git(path, deadline)
     skipped, discovered, unavailable, records = Counter(), {}, [], {}
     evidence = None
+    ci = {"status": "incomplete", "steps": []}
     snapshot = None
     changes = []
     collection = Collection()
@@ -383,6 +385,7 @@ def analyze(project_path, *, baseline="HEAD", cache_dir=None, use_cache=True, se
                 if not apply_symbol_changes(git, changes, records, cache, deadline, parser):
                     partial = "time_limit"
                 evidence = read_evidence(root, path, device, cache, **(evidence_options or {}))
+                ci = read_ci_scope(root, device)
         except ScanDeadline:
             partial = "time_limit"
         if seen or inventory_complete:
@@ -422,5 +425,5 @@ def analyze(project_path, *, baseline="HEAD", cache_dir=None, use_cache=True, se
                  "excluded": dict(skipped), "unanalysed": pending,
                  "coverage_fraction": parsed_files / (python_files + js_files) if python_files + js_files and inventory_complete else None,
                  "seconds": time.monotonic() - started, "limit_seconds": seconds},
-        "evidence": evidence,
+        "evidence": evidence, "ci": ci,
     }

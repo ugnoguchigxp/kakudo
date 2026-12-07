@@ -203,6 +203,56 @@ test("CSVの到着間隔の並びを再生し、ポアソン到着でも処理�
   assert.ok(reviewProfile(profile, parsed).measurements.some(row => row.label === "到着間隔" && row.conditions === "平日ピーク"));
 });
 
+test("リクエストごとの処理時間を到着順に再生し、重いAPIが連続する場合のSLO超過を捉える", () => {
+  const intervals_ms = Array(1000).fill(20);
+  const legacy = { schema_version: PROFILE_VERSION, peakRps: 50, simulation: { seed: 42,
+    api_mix: [{ id: "fast", share: 0.9 }, { id: "slow", share: 0.1 }],
+    api_latency: [{ route: "fast", distributions: [histogram(null, 1, 900)] },
+      { route: "slow", distributions: [histogram(null, 100, 100)] }],
+    arrival_intervals: { intervals_ms },
+  } };
+  const predict = ({ service, arrivals }) => evaluate({ arrivalRps: 50, workers: 1, serviceMs: service.base,
+    targetMs: 500, latencyModel: arrivals.measuredModel });
+  const unpaired = readProfile(legacy);
+  assert.equal(predict(unpaired).status, "within");
+  assert.match(reviewProfile(legacy, unpaired).conditions.join(" "), /個々の処理時間の対応が未確認/);
+
+  const predictSequence = processing_ms => predict(readProfile({ ...legacy, simulation: { ...legacy.simulation,
+    arrival_intervals: { intervals_ms, processing_ms },
+  } }));
+  const burst = predictSequence(intervals_ms.map((_, index) => index < 100 ? 100 : 1));
+  assert.equal(Number(burst.p95Ms.toFixed(6)), 7241);
+  assert.equal(burst.status, "exceeds");
+  const spread = predictSequence(intervals_ms.map((_, index) => index % 10 === 0 ? 100 : 1));
+  close(spread.p95Ms, 100);
+  assert.equal(spread.status, "within");
+  assert.throws(() => predictSequence([100, 1]), /同じリクエストに対応/);
+});
+
+test("偏った処理トレースをサービス全体のSLO判定に使わない", () => {
+  const intervals_ms = Array(1000).fill(2000);
+  const simulation = { api_mix: [{ id: "lookup", share: 0.1 }, { id: "report", share: 0.9 }],
+    api_latency: [{ route: "lookup", distributions: [histogram(null, 1, 1000)] },
+      { route: "report", distributions: [histogram(null, 1000, 1000)] }] };
+  const evaluateTrace = (route_ids) => {
+    const processing_ms = intervals_ms.map((_, index) => route_ids?.[index] === "report" ? 1000 : 1);
+    const profile = { schema_version: PROFILE_VERSION, peakRps: 0.5,
+      simulation: { ...simulation, arrival_intervals: { intervals_ms, processing_ms, route_ids } } };
+    const parsed = readProfile(profile);
+    return { review: reviewProfile(profile, parsed), result: evaluate({ arrivalRps: 0.5, workers: 1,
+      targetMs: 500, serviceMs: parsed.service.base, latencyModel: parsed.arrivals.measuredModel }) };
+  };
+  const legacy = evaluateTrace(undefined);
+  assert.equal(legacy.result.p95Ms, 1);
+  assert.match(legacy.review.pending.join(" "), /対象APIと構成比を確認できません/);
+  assert.match(evaluateTrace(Array(1000).fill("lookup")).review.pending.join(" "), /対象APIが想定負荷/);
+  assert.match(evaluateTrace(intervals_ms.map((_, index) => index < 900 ? "lookup" : "report")).review.pending.join(" "), /構成比が想定負荷/);
+  const complete = evaluateTrace(intervals_ms.map((_, index) => index < 100 ? "lookup" : "report"));
+  assert.deepEqual(complete.review.pending, []);
+  close(complete.result.p95Ms, 1000);
+  assert.equal(complete.result.status, "unattainable");
+});
+
 test("処理時間分布が未指定でも実測到着間隔を使い、無効な到着間隔は理由を表示する", () => {
   const intervals_ms = Array(12001).fill(1);
   intervals_ms[12000] = 3;

@@ -5,7 +5,8 @@ const fmt = (n, d = 0) => n == null || !isFinite(n) ? "—" : Number(n).toLocale
 let profile = null, results = [], mc = null, currentOpts = {}, recommended = null;
 
 function opts() {
-  return { liveRetentionDays: Number($("retention").value), syncId: $("sync").value || null, useCache: $("cache").checked };
+  return { liveRetentionDays: Number($("retention").value), syncId: $("sync").value || null, useCache: $("cache").checked,
+    cache: { ttlSec: $("cache-ttl").valueAsNumber, refreshDelaySec: $("cache-refresh-delay").valueAsNumber } };
 }
 function loadProfile(p) {
   const errors = E.validateProfile(p);
@@ -15,6 +16,8 @@ function loadProfile(p) {
     return;
   }
   profile = p;
+  $("cache-ttl").value = p.cache?.ttlSec ?? "";
+  $("cache-refresh-delay").value = p.cache?.refreshDelaySec ?? "";
   $("selectionMap").replaceChildren();
   $("profileSummary").textContent = `${p.name ?? "名称未設定"} / データセット ${p.datasets.length} 件 / クエリ ${p.queries.length} 件 / 単価は合成単価（実価格ではない）`;
   run();

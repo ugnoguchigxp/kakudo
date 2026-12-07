@@ -20,6 +20,8 @@ test("Chromiumで組合せ生成、Browse、差分キャッシュとpytest計画
     const project = join(temp, "order-app");
     await mkdir(project);
     await mkdir(join(project, "tests"));
+    await mkdir(join(project, ".github", "workflows"), { recursive: true });
+    await writeFile(join(project, ".github", "workflows", "ci.yml"), "jobs:\n  browser:\n    steps:\n      - run: npm test --prefix tests/browser\n");
     const git = (...args) => execFileSync("git", ["-C", project, ...args], { stdio: "pipe" });
     const source = join(project, "orders.py");
     await writeFile(source, "def total(qty): return qty * 10\n");
@@ -71,6 +73,7 @@ test("Chromiumで組合せ生成、Browse、差分キャッシュとpytest計画
     await page.locator("#plan-submit").press("Enter");
     await page.getByRole("status").filter({ hasText: "計画を作成しました" }).waitFor();
     assert.match(await page.locator("#pytest-command").innerText(), /tests\/test_orders.py::test_total/);
+    assert.match(await page.locator("#plan-notices").innerText(), /CIのテスト手順 1 件。browser \/ npm test/);
     await page.locator("#scan-detail summary").press("Enter");
     assert.match(await page.locator("#scan-metrics").innerText(), /AST 再解析\s+2/);
     await page.locator("#plan-submit").press("Enter");
@@ -87,6 +90,7 @@ test("Chromiumで組合せ生成、Browse、差分キャッシュとpytest計画
     const plan = JSON.parse(await readFile(await file.path(), "utf8"));
     assert.equal(plan.selection.selected_count, 1);
     assert.equal(plan.changes[0].file, "orders.py");
+    assert.equal(plan.execution.ci_scope.steps[0].collection_in_plan, false);
     assert.deepEqual(errors, []);
     assert.equal(await readFile(source, "utf8"), "def total(qty): return qty * 10 + 0\n");
     if (process.env.KAKUDO_TEST_OPTIMIZATION_SCREENSHOT) {

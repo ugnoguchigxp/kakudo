@@ -25,6 +25,23 @@ function checkInput(input, overrides = {}) {
   return { model, calendar, offsets, ...run(model, calendar, offsets, overrides) };
 }
 
+test("Serviceの応答時間目標を持つ場合、容量がすべて満たされても配置判断は条件付きになる", () => {
+  const { input, job, catalog } = loadFixture();
+  input.jobs = [job("periodic")];
+  input.trials = 20;
+  const service = { cpu: 1, baseMemoryGb: 1, requestsPerSecond: 100, users: 200 };
+  input.sites[0].service = service;
+  const capacity = evaluate(input, { ...options, catalog });
+  assert.equal(capacity.decision.status, "fit");
+  input.sites[0].service = { ...service, latencyTargetMs: 1 };
+  const withTarget = evaluate(input, { ...options, catalog });
+  assert.equal(withTarget.simulation.selected.jointSatisfaction, 1);
+  assert.equal(withTarget.decision.recommendation, capacity.decision.recommendation);
+  assert.equal(withTarget.decision.status, "conditional");
+  assert.match(withTarget.decision.conditions.join(" "), /応答時間は未評価/);
+  assert.deepEqual(withTarget.decision.risks.find(risk => risk.id === "unmeasured-latency").targets, [{ siteId: "a", targetMs: 1 }]);
+});
+
 test("case A: 24 UTC schedules preserve 3.2 core average and achieve the four-core lower bound", () => {
   const input = create("stagger");
   input.trials = 0;
@@ -456,6 +473,36 @@ test("batch placement distinguishes a conditional profile from one without an ap
   assert.equal(evaluate({ ...bound, workloadProfile: complete }, { ...options, catalog }).decision.status, "fit");
   const partial = { ...complete, scan_coverage: { status: "incomplete" } };
   assert.equal(evaluate({ ...bound, workloadProfile: partial }, { ...options, catalog }).decision.recommendation, null);
+});
+
+test("負荷推定の注意事項を保持したまま必要な容量を満たす配置を推奨する", () => {
+  const { input, job, catalog } = loadFixture();
+  input.jobs = [job("periodic")];
+  input.trials = 20;
+  input.workloadBinding = { siteId: "a" };
+  const scan = { project: { name: "ready-api", primary_language: "Python", runtime: [], source_directories: ["src"] },
+    coverage: { status: "complete", analysed_fraction: 1 }, manifest_evidence: [], processes: [{
+      id: "ready", file: "src/api.py", name: "ready", line: 3, kind: "api", inputs: {},
+      routes: [{ method: "GET", line: 3 }], events: [], time: { terms: [[]] }, space: { terms: [[]] },
+    }] };
+  const profile = workloadEngine.simulate(scan, { limits: { ...workloadEngine.defaults(), batch_runs_per_day: [0, 0, 0] },
+    reference_items: 100, trials: 32, seed: 42, deployment_service: "Ready", note: "検証環境の昼間ピーク" });
+  const advisory = "最大実行時間、SLAと必要な冗長化は未確認です。";
+  assert.deepEqual(profile.unknowns, [advisory]);
+  const result = evaluate({ ...input, workloadProfile: profile }, { ...options, catalog });
+  assert.equal(result.simulation.selected.jointSatisfaction, 1);
+  assert.equal(result.decision.status, "fit");
+  assert.equal(result.decision.recommendation, "shared");
+  assert.ok(result.decision.unknowns.includes(advisory));
+  assert.ok(result.workload.unknowns.includes(advisory));
+
+  input.workloadBinding.dbQueriesResource = "db";
+  input.resources = [{ id: "db", kind: "db", mode: "rate", capacity: 1 }];
+  const legacy = { ...profile, db: { mode: "managed", engine: "postgres", qpsAtPeak: 0.5, queriesPerRequest: 0.5 }, trials: [],
+    unknowns: ["DB件数は、検出または指定できた発行分の概算です。"] };
+  const held = evaluate({ ...input, workloadProfile: legacy }, { ...options, catalog });
+  assert.equal(held.decision.recommendation, null);
+  assert.match(held.decision.workloadReview.pending.join(" "), /DBクエリ需要/);
 });
 
 test("Workload Profile import preserves configured DB usage for unknown demand and accepts verified zero", () => {

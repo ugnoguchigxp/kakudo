@@ -348,7 +348,7 @@ def scan_project(project, source, *, extra_sources=(), max_seconds=MAX_SECONDS, 
     inventory_incomplete = False
     scanned_bytes = records = 0
     focused = False
-    omitted_processes = limited_processes = 0
+    omitted_processes = limited_processes = unresolved_registrations = 0
     parser = None
     parser_version = None
     parser_checked = False
@@ -404,9 +404,10 @@ def scan_project(project, source, *, extra_sources=(), max_seconds=MAX_SECONDS, 
             "project": project_summary,
             "api_count": sum(len(item["routes"]) for item in processes), "sql_sites": len(sql_sites),
             "processes": processes, "manifest_evidence": manifest, "unanalysed": missing,
-            "coverage": {"status": status or ("incomplete" if missing or limited_processes else "complete"),
+            "coverage": {"status": status or ("incomplete" if missing or limited_processes or unresolved_registrations else "complete"),
                          "inventory_incomplete": inventory_incomplete, "analysis_detail": "entry_points" if focused else "full",
                          "omitted_processes": omitted_processes, "limited_processes": limited_processes,
+                         "unresolved_http_registrations": unresolved_registrations,
                          "eligible_files": eligible, "analysed_files": len(analyzed), "skipped_files": sum(skipped_files.values()),
                          "source_files": source_count, "analysed_source_files": source_analysed,
                          "skipped_reasons": dict(skipped_files), "excluded_directories": dict(directories),
@@ -504,6 +505,7 @@ def scan_project(project, source, *, extra_sources=(), max_seconds=MAX_SECONDS, 
                     records += count
                     omitted_processes += omitted
                     limited_processes += sum(item.get("detail_limited", False) for item in found)
+                    unresolved_registrations += sum(item.get("unresolved_registration", False) for item in found)
                     file = str(path)
                     # Commit each file as a unit so the timeout report can retain its predecessors.
                     analyzed.append((path, [{**item, "file": file} for item in found],

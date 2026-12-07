@@ -14,7 +14,7 @@ uv run --locked kakudo design examples/order-shipping/comparison.json --compare
 標準見積もりでは、注文担当が確認した配送先を使う案が採用順位 1 位です。レポートでは、マスタ住所を使える条件の確認先と、注文担当側の変換工数が **7 時間**で両案の工数が並ぶことを確認できます。[受注・出荷の通し例](#受注出荷の通し例)
 
 - [自分の仕様で設計を始める](#新しい接続設計を始める) では、JSON Schema または OpenAPI から台帳と設計のひな形を作ります。
-- [開発スイートと応用デモ](#ブラウザデモ) では、条件を変更して試算結果を比較できます。
+- [開発スイート・生産工程スイート・応用デモ](#ブラウザデモ) では、条件を変更して試算結果を比較できます。
 - [開発環境](#開発環境) に、自動検証と配布物の確認手順があります。
 
 ## ブラウザデモ
@@ -25,7 +25,7 @@ uv run --locked kakudo design examples/order-shipping/comparison.json --compare
 uv run dev
 ```
 
-初回は Node.js、npm など必要な依存関係を自動で取得します。起動後は「デモ一覧」から選びます。ポートの変更は `--port 4180`、停止は `Ctrl+C` です。[ローカル版を開く](http://127.0.0.1:4178/)
+初回は Node.js、npm など必要な依存関係を自動で取得します。起動後は、ジャンル別の画面プレビューと説明からデモを選べます。ポートの変更は `--port 4180`、停止は `Ctrl+C` です。[デモ一覧を開く](http://127.0.0.1:4178/)
 
 各デモの `index.html` もブラウザで直接開けます。負荷推定、テスト集合の最適化、フェルミ推定、魔法瓶の魔人の Web 検索、工数見積と救急トリアージの AI 機能はローカル版を使います。
 
@@ -43,24 +43,30 @@ uv run dev
 | [グローバルバッチ計画](examples/global-batch-scheduling/index.html) | 24拠点の開始時刻を分散し、共有資源のピーク、Service・Batchの配置、完了期限と月額費用を比較 | [入力・計算・検証](examples/global-batch-scheduling/README.md) · [仮定台帳](examples/global-batch-scheduling/ledger.yaml) |
 | [障害診断・復旧計画](examples/incident-recovery/index.html) | 24拠点の観測から原因と次の調査を絞り込み、停止時間・再処理件数・安全条件をもとに復旧案を比較 | [入力・CLI・評価](examples/incident-recovery/README.md) · [仮定台帳](examples/incident-recovery/ledger.yaml) |
 
+### 生産工程スイート
+
+| デモ | 試せること | 手順・資料 |
+| --- | --- | --- |
+| [生産ラインシミュレーター](examples/production-line/index.html) | 切断から検査までの5工程を再生し、全力生産・かんばん・DBR・投入ルール探索を共通の勤務条件で比較 | [工程パラメータと計算の前提](examples/production-line/README.md) |
+| [製造品質のKPI分析](examples/quality-decomposition/index.html) | 架空の 24 か月の実績から、不良率の変化を区分ごとの率と生産構成の寄与に分ける | [操作と計算式](examples/quality-decomposition/README.md) · [仮定台帳](examples/quality-decomposition/ledger.yaml) |
+| [公差解析と選択組立](examples/tolerance-analysis/index.html) | 寸法のばらつきと選択組立の適合率を試算し、目標適合率を満たす公差と原価を比較 | [モデルと検証](examples/tolerance-analysis/README.md) · [仮定台帳](examples/tolerance-analysis/ledger.yaml) |
+| [少ない検査で不良品を見つける](examples/group-testing/index.html) | 架空の工場で、個別検査や混合検査の回数、時間、費用、見逃しリスクを比較 | [操作と計算式](examples/group-testing/README.md) · [仮定台帳](examples/group-testing/ledger.yaml) |
+| [少ない実験で品質を満たす製造条件](examples/experiment-design/index.html) | 架空の FDM 造形工程で、実験予算と品質制約のもとで探索方式を比較 | [数学的背景と操作](examples/experiment-design/README.md) · [仮定台帳](examples/experiment-design/ledger.yaml) |
+| [樹脂製造の歩留まり最適化](examples/polymer-yield/index.html) | 架空の 3D プリンター工場で、バッチ構成、材料切替、端材転用と再生材配合を比較 | [数理モデルと検証](examples/polymer-yield/README.md) · [仮定台帳](examples/polymer-yield/ledger.yaml) |
+| [コンテナ最適化](examples/container-shipping/index.html) | 10 工場・20 品目の国内輸送、港の在庫、4 仕向地への積付けと補充期限を試算 | [操作と計算の前提](examples/container-shipping/README.md) |
+
 ### 応用デモ
 
 | デモ | 試せること | 手順・資料 |
 | --- | --- | --- |
 | [ごみ収集](examples/waste-collection/index.html) | 地形と収集量に応じた巡回順、必要な往復数、積載リスクを比較 | [操作と検証](#ごみ収集ルートのデモ) |
-| [コンテナ最適化](examples/container-shipping/index.html) | 10 工場・20 品目の国内輸送、港の在庫、4 仕向地への積付けと補充期限を試算 | [操作と計算の前提](examples/container-shipping/README.md) |
 | [教室の冷房](examples/classroom-cooling/index.html) | 通常運転と予冷を許可した運転の室温、最大電力、総消費電力量を比較 | [操作と任意条件での計算](examples/classroom-cooling/README.md) |
 | [山岳捜索](examples/mountain-search/index.html) | 架空の山で手がかりや人員を変え、発見までの時間と確率を比較 | [操作と検証](#山岳捜索計画のデモ) |
 | [フェルミ推定](examples/fermi-estimation/index.html) | 問いを分解し、出典付きの統計や仮定から中心値と推定幅を計算 | [ローカルアプリの起動と推定手順](#フェルミ推定のデモ) |
 | [魔法瓶の魔人](examples/answer-detective/index.html) | 3 択の回答から候補を絞り、次の質問を選ぶ過程を確認 | [遊び方と Web 検索の起動](#魔法瓶の魔人のデモ) |
 | [救急トリアージ](examples/disaster-response/index.html) | 合成症例 200 人をスタッフ 20 人で受け入れ、処置配分を比較 | [訓練の前提と AI 相談の起動](examples/disaster-response/README.md) |
 | [閲覧数の推定演算](examples/hyperloglog/index.html) | 疑似閲覧を再生し、HyperLogLog の推定誤差と保存データ量を比較 | [再生と結果の見方](#閲覧数の推定演算デモ) |
-| [製造品質のKPI分析](examples/quality-decomposition/index.html) | 架空の 24 か月の実績から、不良率の変化を区分ごとの率と生産構成の寄与に分ける | [操作と計算式](examples/quality-decomposition/README.md) · [仮定台帳](examples/quality-decomposition/ledger.yaml) |
 | [花火大会の群集流動](examples/crowd-flow/index.html) | 架空の花火大会で、自由帰宅や時差退場を含む 6 施策を比較 | [数理モデルと検証](examples/crowd-flow/README.md) · [仮定台帳](examples/crowd-flow/ledger.yaml) |
-| [公差解析と選択組立](examples/tolerance-analysis/index.html) | 寸法のばらつきと選択組立の適合率を試算し、目標適合率を満たす公差と原価を比較 | [モデルと検証](examples/tolerance-analysis/README.md) · [仮定台帳](examples/tolerance-analysis/ledger.yaml) |
-| [少ない検査で不良品を見つける](examples/group-testing/index.html) | 架空の工場で、個別検査や混合検査の回数、時間、費用、見逃しリスクを比較 | [操作と計算式](examples/group-testing/README.md) · [仮定台帳](examples/group-testing/ledger.yaml) |
-| [少ない実験で品質を満たす製造条件](examples/experiment-design/index.html) | 架空の FDM 造形工程で、実験予算と品質制約のもとで探索方式を比較 | [数学的背景と操作](examples/experiment-design/README.md) · [仮定台帳](examples/experiment-design/ledger.yaml) |
-| [樹脂製造の歩留まり最適化](examples/polymer-yield/index.html) | 架空の 3D プリンター工場で、バッチ構成、材料切替、端材転用と再生材配合を比較 | [数理モデルと検証](examples/polymer-yield/README.md) · [仮定台帳](examples/polymer-yield/ledger.yaml) |
 
 ## 受注・出荷の通し例
 
@@ -286,7 +292,7 @@ uv run --locked python examples/mountain-search/sync_ledger.py --check
 uv run dev
 ```
 
-起動後にブラウザで問いを入力します。[フェルミ推定のローカル版](http://127.0.0.1:4178/)
+起動後にブラウザで問いを入力します。[フェルミ推定のローカル版](http://127.0.0.1:4178/fermi-estimation/index.html)
 
 基礎統計の調査後、Lunaが式の入力と比較先を選びます。実績の検索には、対象を含まない比較先、統計項目、同じ対象年を渡します。出典を確認できた比較先が 12 グループ以上そろうと、グループ単位で学習と検証を行います。FBIの2019年州別表を使う場合は、Lunaが出典を確認し、アプリが `curl` で原表を取得して各都市の人口と警察官数を読み取ります。初回の州で件数が足りない場合は、事前に選んだ予備の州も調べます。比率の分子と母数を取得した場合は、アプリが比率を計算します。推定対象の特徴量が未取得の場合も、比較先での検証誤差を確認できます。
 

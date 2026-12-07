@@ -71,7 +71,34 @@ $$
 
 ### 2.6 フィラメント在庫割当 (`spool-allocator.js`) と実測校正 (`calibration.js`)
 
-途中交換不可機種には単一スプール残量制約を厳密適用し、途中交換可能機種には交換ごとの追加パージ・作業時間・リスクを加算します。実測データ（手入力・CSV・JSON）を取り込むと、パージ・サポート・時間のバイアス係数とベータ二項事後失敗率を計算し、Kakudo 仮定台帳の再評価対象（`D-001`〜`D-004`）を特定します。
+途中交換不可機種には単一スプール残量制約を適用し、途中交換可能機種には交換ごとの追加パージ・作業時間・リスクを加算します。
+
+校正ログは機種・樹脂・投入予定数ごとに集計します。バッチ停止率の分母は完走または途中停止を記録したバッチ数です。個別不良率の分母は完走バッチの検査済み個数です。それぞれのシナリオ基準率を事前平均とし、事前の有効標本数を50とするベータ二項モデルで更新します。校正結果には分子・分母・事前平均・事後平均を表示します。校正値は条件が一致するFDMの試算に適用し、観測のない項目はシナリオの仮定値で計算します。台帳への再評価理由は停止率（`E-004`）と個別不良率（`E-023`）を区別します。
+
+### 校正ログの形式
+
+実測校正タブから、見出し付きCSV、JSONの配列、または `records` に配列を持つJSONを取り込めます。取り込んだログがその試算の記録一式になります。同じ機種・バッチIDの同一記録は1件にまとめ、同じキーに異なる結果があると取り込みエラーを表示します。
+
+| 項目 | 入力 |
+| --- | --- |
+| `batchId`, `printerModel`, `resin`, `plannedCount` | バッチID、機種名（例 `CoreXY-A`）、材料名（例 `PLA`）、1以上の投入予定数 |
+| `batchStatus` | `completed`（完走）、`stopped`（途中停止）、`unknown`（結果不明） |
+| `inspectedCount`, `defectCount` | 完走後に検査した個数と、そのうちの不良数。どちらも実際に記録した値を入力 |
+| `measuredOn`, `slicerVersion`, `color`, `measurementConditions` | 測定日、スライサーの版、色、測定条件 |
+| `slicerSupportG`, `supportWeightG` と `slicerPurgeG`, `purgeWeightG` | サポートの1個あたり、パージの1バッチあたりの予測値・実測値（g） |
+| `estimatedTimeMin`, `actualTimeMin` | 1バッチの予測・実測造形時間（分） |
+| `partWeightG`, `beforeWeightG`, `afterWeightG` | 重量比較図に使う部品1個の重量、造形前・後に量った重量（g） |
+
+```json
+[
+  {"batchId":"B-01","printerModel":"CoreXY-A","resin":"PLA","plannedCount":10,"batchStatus":"stopped"},
+  {"batchId":"B-02","printerModel":"CoreXY-A","resin":"PLA","plannedCount":10,"batchStatus":"completed","inspectedCount":10,"defectCount":0}
+]
+```
+
+このログでの停止は1/2、完走後の不良は0/10です。両方が完走し20個を検査して10個が不良であれば、停止は0/2、完走後の不良は10/20です。
+
+旧ログは `totalCount` を投入予定数、`id` をバッチIDとして扱い、造形結果の記載がなければ結果不明として読み込みます。重量・時間の係数は、同じ単位・測定範囲の予測値と実測値がそろった項目で、実測合計を予測合計で割って求めます。途中停止の記録は停止率の集計に使います。未記録の測定値は画面に「—」と表示します。
 
 ## 3. 操作方法・テスト・Python ソルバー
 
@@ -79,7 +106,7 @@ $$
 # ブラウザデモ: ローカルブラウザで直接開く
 open examples/polymer-yield/index.html
 
-# Node.js 検証テスト（16項目の数理・制約・再現性検証）
+# Node.js 検証テスト（材料収支、校正、制約、再現性）
 node --test examples/polymer-yield/polymer-yield.test.cjs
 
 # Kakudo 仮定台帳の検証と再評価確認

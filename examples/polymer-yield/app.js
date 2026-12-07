@@ -16,6 +16,7 @@
     scenario: null,
     calibrationActive: false,
     calibrationResult: null,
+    importRevision: 0,
     comparison: null,
   };
 
@@ -79,6 +80,8 @@
   }
 
   function loadPreset(presetId) {
+    state.importRevision++;
+    $("measurement-import-status").textContent = "";
     state.presetId = presetId;
     const sc = scenarios.buildScenario(presetId);
     state.scenario = sc;
@@ -91,21 +94,10 @@
     recomputeAndRender();
   }
 
-  function recomputeAndRender() {
-    let workingScenario = state.scenario;
-    if (state.calibrationActive && workingScenario.sampleMeasurements?.length) {
-      const cal = calibration.calibrateFromMeasurements(workingScenario, workingScenario.sampleMeasurements);
-      state.calibrationResult = cal;
-      workingScenario = cal.calibratedScenario;
-    } else {
-      state.calibrationResult = calibration.calibrateFromMeasurements(
-        workingScenario,
-        workingScenario.sampleMeasurements || []
-      );
-    }
-
+  function recomputeAndRender(scenario = state.scenario, applyCalibration = state.calibrationActive) {
+    const cal = calibration.calibrateFromMeasurements(scenario, scenario.sampleMeasurements);
+    const workingScenario = applyCalibration ? cal.calibratedScenario : scenario;
     const comp = planner.runMultiObjectiveComparison(workingScenario, state.priority);
-    state.comparison = comp;
 
     // ユーザーが明示したバッチサイズ用の評価も算出（バッチ可視化用）
     const userBatchEval = planner.evaluateIntegratedPlan(workingScenario, {
@@ -115,6 +107,10 @@
       enableRecycledBlend: true,
     });
 
+    state.scenario = scenario;
+    state.calibrationActive = applyCalibration;
+    state.calibrationResult = cal;
+    state.comparison = comp;
     renderAll(workingScenario, comp, userBatchEval);
   }
 
@@ -156,7 +152,7 @@
     $("kpi-cost-sub").textContent = `材料 ¥${sel.metrics.materialCostYen} / 設備 ¥${sel.metrics.machineCostYen}`;
 
     $("kpi-time").textContent = `${Math.round(sel.metrics.makespanMin)} 分`;
-    $("kpi-ontime").textContent = `納期遵守 ${(sel.metrics.onTimeRate * 100).toFixed(0)}% (失敗確率 ${(sel.metrics.failureRisk * 100).toFixed(1)}%)`;
+    $("kpi-ontime").textContent = `納期遵守 ${(sel.metrics.onTimeRate * 100).toFixed(0)}% / バッチ停止等のリスク ${(sel.metrics.failureRisk * 100).toFixed(1)}%`;
 
     $("kpi-recycled").textContent = `${(sel.metrics.recycledContentRate * 100).toFixed(1)}%`;
     $("kpi-conservation").textContent = `質量保存誤差 ${sel.balance.conservationErrorG.toFixed(4)} g`;
@@ -187,7 +183,8 @@
     $("batch-exact-note").textContent = `全成功理論消費量: 1個=${Math.round(det1)}g / 5個=${Math.round(det5)}g / 10個=${Math.round(det10)}g / 20個=${Math.round(det20)}g`;
 
     const optima = comp.batchCurve.optima;
-    $("batch-optima-note").textContent = `最適バッチサイズ — 材料最小: ${optima.byResinPerGood}個 / 費用最小: ${optima.byCost}個 / 損失最小: ${optima.byCatastrophicLoss}個`;
+    const { printerModel, resin } = workingScenario.batchParams;
+    $("batch-optima-note").textContent = `${printerModel}・${resin}の試算。材料最小 ${optima.byResinPerGood}個、費用最小 ${optima.byCost}個、損失最小 ${optima.byCatastrophicLoss}個。`;
 
     charts.drawBatchCurves($("chart-batch-material"), $("chart-batch-risk"), comp.batchCurve, workingScenario.batchParams.batchSize);
     charts.drawPlate2D($("chart-plate"), workingScenario.batchParams.batchSize, workingScenario.batchParams.maxPlateCapacity);
@@ -294,29 +291,65 @@
       objRows.append(tr);
     }
 
-    // Tab 6: Calibration & Ledger
+    renderCalibration(workingScenario);
+    renderLedgerTable();
+  }
+
+  function setRows(id, rows, columns, empty) {
+    const table = $(id);
+    table.replaceChildren();
+    if (!rows.length) {
+      table.insertRow().insertCell().textContent = empty;
+      table.rows[0].cells[0].colSpan = columns;
+      return;
+    }
+    for (const values of rows) {
+      const tr = table.insertRow();
+      for (const value of values) tr.insertCell().textContent = value;
+    }
+  }
+
+  function formatRate({ events, trials, prior, posterior }) {
+    const percent = (value) => `${(value * 100).toFixed(1)}%`;
+    return trials
+      ? `${events} / ${trials}。事前 ${percent(prior)}、校正後 ${percent(posterior)}`
+      : `観測なし。事前 ${percent(prior)}`;
+  }
+
+  function renderCalibration(workingScenario) {
     const cal = state.calibrationResult;
-    $("calibration-summary").textContent = state.calibrationActive
-      ? `校正適用中: パージ係数 ${cal.purgeBiasRatio}倍 / 時間係数 ${cal.timeBiasRatio}倍 / 事後失敗率 ${(cal.posteriorFailureRate * 100).toFixed(1)}%`
-      : `校正未適用（下の「実測値でモデルを校正」でパージ係数 ${cal.purgeBiasRatio}倍・失敗率 ${(cal.posteriorFailureRate * 100).toFixed(1)}% を反映可能）`;
+    const applied = Boolean(workingScenario.batchParams.calibrationProfiles?.length);
+    $("calibration-summary").textContent = applied
+      ? "校正適用中。機種・樹脂・バッチ個数が一致する試算に反映します。"
+      : state.calibrationActive ? "適用できる測定がないため、シナリオの仮定値で試算しています。" : "校正未適用。シナリオの仮定値で試算しています。";
     charts.drawCalibrationComparison($("chart-calibration"), cal);
 
     const reEl = $("reassessment-summary");
     if (cal.reassessmentTargets.length) {
       reEl.textContent = `再評価が必要な台帳項目: ${cal.reassessmentTargets.map((r) => `${r.estimateId}→${r.decisions.join(",")} (${r.reason})`).join(" / ")}`;
     } else {
-      reEl.textContent = "実測値と仮定値に大きな乖離はありません。";
+      reEl.textContent = cal.profiles.length ? "再評価の目安を超えた項目はありません。" : "照合できる条件の記録がありません。";
     }
 
-    const mRows = $("measurement-rows");
-    mRows.replaceChildren();
-    for (const rec of workingScenario.sampleMeasurements || []) {
-      const tr = document.createElement("tr");
-      tr.innerHTML = `<td>${rec.id}</td><td>${rec.printerModel} / ${rec.slicerVersion}</td><td>${rec.resin} (${rec.color})</td><td class="num">${rec.slicerPurgeG}g</td><td class="num">${rec.purgeWeightG}g</td><td class="num">${rec.goodCount}/${rec.totalCount}</td><td>${rec.measurementConditions}</td>`;
-      mRows.append(tr);
-    }
-
-    renderLedgerTable();
+    setRows("calibration-profile-rows", cal.profiles.map((profile) => [
+      `${profile.printerModel}・${profile.resin}・${profile.batchSize}個（${profile.recordCount}バッチ／結果不明${profile.unknownCount}）`,
+      formatRate(profile.batchStops),
+      formatRate(profile.partDefects),
+      [["パージ", profile.purge], ["サポート", profile.support], ["時間", profile.time]]
+        .map(([label, item]) => `${label} ${item.count ? `${item.ratio.toFixed(2)}倍（${item.count}件）` : "観測なし"}`).join("、"),
+    ]), 4, "機種・樹脂・投入予定数がそろった記録がありません。");
+    const outcomes = { completed: "完走", stopped: "途中停止", unknown: "結果不明" };
+    const shown = (value) => value ?? "—";
+    setRows("measurement-rows", cal.records.map((record) => [
+      `${record.batchId ?? record.id}（${record.sourceType === "synthetic" ? "合成" : "実測"}）`,
+      `${record.printerModel || "—"} / ${record.slicerVersion || "—"}`,
+      `${record.resin || "—"} / ${record.color || "—"}`,
+      `${shown(record.plannedCount)}個・${outcomes[record.batchStatus]}`,
+      `${shown(record.inspectedCount)} / ${shown(record.defectCount)}`,
+      `${shown(record.slicerPurgeG)} / ${shown(record.purgeWeightG)}`,
+      `${shown(record.estimatedTimeMin)} / ${shown(record.actualTimeMin)}`,
+      [record.measuredOn, record.measurementConditions].filter(Boolean).join("・") || "—",
+    ]), 8, "測定ログがありません。");
   }
 
   function renderLedgerTable() {
@@ -378,30 +411,43 @@
       recomputeAndRender();
     });
 
+    const importText = $("import-text");
+    const importStatus = $("measurement-import-status");
+    function applyMeasurements(input) {
+      const text = input.trim();
+      const parsed = text.startsWith("[") || text.startsWith("{")
+        ? calibration.parseMeasurementsJSON(text)
+        : calibration.parseMeasurementsCSV(text);
+      if (!parsed.length) throw new Error("取り込む測定記録がありません。");
+      recomputeAndRender({ ...state.scenario, sampleMeasurements: parsed }, true);
+      importStatus.textContent = `${parsed.length}件の測定ログを取り込みました。`;
+    }
+    function importError(error) {
+      importStatus.textContent = `測定ログを取り込めませんでした。${error.message}`;
+    }
+    importText.addEventListener("input", () => { state.importRevision++; });
     $("btn-parse-text").addEventListener("click", () => {
-      const txt = $("import-text").value.trim();
-      if (!txt) return;
+      state.importRevision++;
       try {
-        const parsed = txt.startsWith("[") || txt.startsWith("{")
-          ? calibration.parseMeasurementsJSON(txt)
-          : calibration.parseMeasurementsCSV(txt);
-        if (parsed.length > 0) {
-          state.scenario.sampleMeasurements = parsed;
-          state.calibrationActive = true;
-          recomputeAndRender();
-        }
-      } catch (err) {
-        $("plan-alert").hidden = false;
-        $("plan-alert").textContent = `実測データの読込エラー: ${err.message}`;
+        applyMeasurements(importText.value);
+      } catch (error) {
+        importError(error);
       }
     });
-
-    $("file-import").addEventListener("change", async (e) => {
-      const file = e.target.files?.[0];
+    $("file-import").addEventListener("change", async (event) => {
+      const field = event.currentTarget;
+      const file = field.files[0];
       if (!file) return;
-      const text = await file.text();
-      $("import-text").value = text;
-      $("btn-parse-text").click();
+      field.value = "";
+      const revision = ++state.importRevision;
+      try {
+        const text = await file.text();
+        if (revision !== state.importRevision) return;
+        importText.value = text;
+        applyMeasurements(text);
+      } catch (error) {
+        if (revision === state.importRevision) importError(error);
+      }
     });
 
     $("export-json").addEventListener("click", () => {

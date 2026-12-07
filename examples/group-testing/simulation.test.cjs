@@ -306,11 +306,82 @@ test("最適化は見逃し上限・予算・未確定を制限し、条件に�
   assert.ok(quality.best.upper <= 0.06);
   const zero = study(settings({ count: 25, trials: 8, riskLimit: 0 }));
   assert.equal(zero.best, null);
+  assert.equal(zero.requiredDays, Infinity);
   const stopped = study(settings({ count: 25, trials: 8, riskLimit: 100, budgetEnabled: true, budget: 0 }));
   assert.equal(stopped.best, null);
   const held = study(settings({ count: 4, trials: 8, rate: 100, groupSize: 2, verify: false, riskLimit: 100, holdLimit: 0 }));
   assert.ok(held.byPlan.get("matrix-dd:2").worstHold > 0);
   assert.equal(held.byPlan.get("matrix-dd:2").eligible, false);
+});
+
+test("推奨は探索と別の試行で1案を評価し、32日では保留し299日で1%を判定する", (t) => {
+  const engine = require("./simulation.js");
+  const runDay = engine.runDay;
+  const seen = [];
+  t.mock.method(engine, "runDay", (...args) => {
+    seen.push({ plan: args[2].id, seed: args[3] });
+    return runDay(...args);
+  });
+  function study(validationTrials) {
+    seen.length = 0;
+    const run = createStudy(settings({ count: 30, trials: 8, ideal: true, rate: 10, riskLimit: 1, validationTrials }));
+    while (run.step()) {}
+    const result = run.result();
+    const search = seen.slice(0, run.totalPlans * 8);
+    const validation = seen.slice(search.length);
+    assert.equal(new Set(search.map(({ seed }) => seed)).size, 8);
+    assert.equal(validation.length, validationTrials);
+    assert.equal(new Set(validation.map(({ seed }) => seed)).size, validationTrials);
+    assert.ok(validation.every(({ plan, seed }) => plan === result.candidate.plan.id && !search.some((day) => day.seed === seed)));
+    assert.equal(result.validation.trials, validationTrials);
+    assert.equal(result.validation.requiredDays, 299);
+    return result;
+  }
+  const short = study(32);
+  assert.equal(short.validation.status, "insufficient");
+  assert.ok(Math.abs(short.validation.upper - 0.0893682) < 1e-6);
+  assert.equal(short.best, null);
+  const sufficient = study(299);
+  assert.equal(sufficient.candidate.plan.id, short.candidate.plan.id);
+  assert.equal(sufficient.validation.status, "confirmed");
+  assert.ok(sufficient.best.upper <= 0.01);
+});
+
+test("独立評価で見逃し上限・予算・未確定のいずれかが条件を超えると推奨を保留する", (t) => {
+  const engine = require("./simulation.js");
+  const original = engine.runDay;
+  let update;
+  let calls;
+  let selectionCalls;
+  t.mock.method(engine, "runDay", (...args) => {
+    const result = original(...args);
+    if (++calls === selectionCalls + 1) update(result);
+    return result;
+  });
+  const config = settings({
+    count: 24, trials: 8, validationTrials: 32, ideal: true, riskLimit: 10, holdLimit: 0, budgetEnabled: true, budget: 1e6,
+  });
+  function study(change) {
+    calls = 0;
+    update = change;
+    const run = createStudy(config);
+    selectionCalls = run.totalPlans * config.trials;
+    while (run.step()) {}
+    return run.result();
+  }
+  const confirmed = study(() => {});
+  assert.ok(confirmed.best);
+  for (const [change, observed] of [
+    [({ evaluation }) => { evaluation.escaped = true; }, ({ upper }) => upper > 0.1],
+    [({ schedule }) => { schedule.stopped = true; }, ({ stoppedDays }) => stoppedDays === 1],
+    [({ evaluation }) => { evaluation.unresolved = 1; }, ({ worstHold }) => worstHold === 1 / config.count],
+  ]) {
+    const result = study(change);
+    assert.equal(result.candidate.plan.id, confirmed.candidate.plan.id);
+    assert.ok(observed(result.validation));
+    assert.equal(result.validation.status, "failed");
+    assert.equal(result.best, null);
+  }
 });
 
 test("再生は測定開始から進み、巻き戻しても終了時の判定を先に表示しない", () => {

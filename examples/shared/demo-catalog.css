@@ -1,0 +1,137 @@
+:root {
+  --page: #f7f7f1;
+  --ink: #142f28;
+  --rule: #d4ddd2;
+  --catalog-hero: #103c30;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+body { margin: 0; }
+.demo-shell { max-inline-size: 1320px; }
+
+.catalog-hero { background: var(--catalog-hero); color: #fff; }
+.catalog-hero-inner {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, .9fr);
+  align-items: center;
+  gap: clamp(12px, 2vw, 28px);
+  padding-block: clamp(14px, 1.5vw, 22px);
+}
+.catalog-hero h1 {
+  margin: 0;
+  font-size: clamp(1.8rem, 3.3vw, 2.75rem);
+  font-weight: 800;
+  line-height: 1.12;
+  letter-spacing: -.04em;
+}
+.catalog-hero p {
+  max-inline-size: 24em;
+  margin: 8px 0 0;
+  color: #e0eee7;
+  font-size: clamp(.9rem, 1.15vw, 1rem);
+  line-height: 1.55;
+}
+.catalog-mosaic {
+  position: relative;
+  justify-self: end;
+  inline-size: min(100%, 28rem);
+  aspect-ratio: 3 / 1;
+}
+.catalog-mosaic img {
+  position: absolute;
+  inline-size: 45%;
+  block-size: auto;
+  border: 2px solid #f5f7f1;
+  border-radius: 6px;
+  background: #f0f4ed;
+  box-shadow: 0 5px 14px rgb(6 24 18 / 30%);
+}
+.catalog-mosaic-cloud { inset: 5% auto auto 0; }
+.catalog-mosaic-mountain { inset: 0 0 auto auto; }
+.catalog-mosaic-production { inset: auto auto 0 27.5%; }
+
+.catalog-shortcuts, .catalog-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: clamp(12px, 1.65vw, 22px);
+}
+.catalog-shortcuts { margin-block: clamp(16px, 2.2vw, 28px) 0; }
+.catalog-shortcuts a {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-block-size: 54px;
+  padding: 10px 16px;
+  border: 1px solid #9aac9d;
+  border-radius: 9px;
+  background: var(--surface);
+  color: var(--ink);
+  font-weight: 720;
+  text-decoration: none;
+}
+.catalog-shortcuts a:hover { background: var(--demo-highlight); border-color: var(--demo-accent); }
+.catalog-shortcuts [aria-hidden], .catalog-card-title [aria-hidden] { color: var(--demo-accent); font-size: 1.25rem; line-height: 1; }
+
+.catalog-group { margin-block-start: clamp(34px, 4vw, 55px); scroll-margin-block-start: 18px; }
+.catalog-group-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  padding-block-end: 11px;
+  border-block-end: 1px solid #9aac9d;
+}
+.catalog-group-heading h2 { margin: 0; font-size: clamp(1.5rem, 2.45vw, 2.1rem); line-height: 1.25; }
+.catalog-group-heading span { flex: none; color: var(--muted); font-size: .875rem; }
+.catalog-grid { margin: 18px 0 0; padding: 0; list-style: none; }
+.catalog-card {
+  display: flex;
+  flex-direction: column;
+  block-size: 100%;
+  padding: 11px;
+  border: 1px solid var(--rule);
+  border-radius: var(--demo-panel-radius);
+  background: var(--surface);
+  color: var(--ink);
+  text-decoration: none;
+}
+.catalog-card:hover { border-color: var(--demo-accent); box-shadow: 0 5px 16px rgb(24 66 50 / 9%); }
+.catalog-card:hover h3 { text-decoration: underline; text-underline-offset: .2em; }
+.catalog-preview {
+  display: block;
+  inline-size: 100%;
+  block-size: auto;
+  aspect-ratio: 16 / 9;
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  background: #edf1eb;
+}
+.catalog-card-body { padding: 12px 4px 6px; }
+.catalog-card-title { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.catalog-card h3 { margin: 0; font-size: clamp(1.06rem, 1.4vw, 1.22rem); line-height: 1.4; }
+.catalog-card p { margin: 6px 0 0; color: var(--muted); font-size: .9rem; line-height: 1.65; }
+.catalog-footer { display: flex; justify-content: flex-end; padding-block: 28px 34px; }
+.catalog-footer a { color: var(--demo-accent); text-underline-offset: .25em; }
+a:focus-visible { outline: 2px solid var(--demo-accent); outline-offset: 3px; }
+
+@media (max-width: 900px) {
+  .catalog-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (max-width: 640px) {
+  .catalog-hero-inner { grid-template-columns: minmax(0, 1fr); }
+  .catalog-mosaic { inline-size: min(100%, 17rem); justify-self: center; }
+  .catalog-shortcuts { gap: 7px; }
+  .catalog-shortcuts a {
+    flex-direction: column;
+    justify-content: center;
+    padding: 7px 4px;
+    gap: 4px;
+    text-align: center;
+    font-size: .8rem;
+    line-height: 1.35;
+  }
+  .catalog-shortcuts [aria-hidden] { font-size: 1rem; }
+  .catalog-grid { grid-template-columns: minmax(0, 1fr); }
+}

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import re
+from decimal import Decimal
 from pathlib import Path
 from typing import Any, Literal
 from urllib.parse import unquote
@@ -230,9 +231,101 @@ def _scale_from_node(node: dict[str, Any], data_type: DataType) -> int | None:
     return None
 
 
+_UNSUPPORTED_COMPOSITION = {
+    "oneOf", "anyOf", "not", "if", "then", "else", "dependentSchemas", "dependentRequired",
+}
+_UNSUPPORTED_IN_INTERSECTION = {
+    "additionalProperties", "unevaluatedProperties", "patternProperties", "propertyNames",
+    "contains", "prefixItems", "uniqueItems", "minItems", "maxItems", "minProperties",
+    "maxProperties", "const", "pattern", "exclusiveMinimum", "exclusiveMaximum",
+}
+
+
+def _pointer_token(token: str) -> str:
+    return token.replace("~", "~0").replace("/", "~1")
+
+
+def _schema_types(schema: dict[str, Any]) -> set[str]:
+    type_ = schema["type"]
+    types = set(type_ if isinstance(type_, list) else [type_])
+    if schema.get("nullable"):
+        types.add("null")
+    return types
+
+
+def _intersect_schema(left: dict[str, Any], right: dict[str, Any], location: str) -> dict[str, Any]:
+    unsupported = _UNSUPPORTED_IN_INTERSECTION.intersection(left.keys() | right.keys())
+    if unsupported:
+        raise ValueError(f"{location}: allOf constraint not supported: {', '.join(sorted(unsupported))}")
+    result = {**left, **right}
+    if "type" in left and "type" in right:
+        a, b = _schema_types(left), _schema_types(right)
+        types = a & b
+        if "number" in a and "integer" in b or "integer" in a and "number" in b:
+            types.add("integer")
+        if not types:
+            raise ValueError(f"{location}: incompatible allOf types")
+        result["type"] = next(iter(types)) if len(types) == 1 else sorted(types)
+        result.pop("nullable", None)
+    if "properties" in left and "properties" in right:
+        props = {**left["properties"], **right["properties"]}
+        for name in left["properties"].keys() & right["properties"].keys():
+            props[name] = _intersect_schema(left["properties"][name], right["properties"][name],
+                                            f"{location}/properties/{_pointer_token(name)}")
+        result["properties"] = props
+    if "items" in left and "items" in right:
+        result["items"] = _intersect_schema(left["items"], right["items"], f"{location}/items")
+    if "required" in left and "required" in right:
+        result["required"] = list(dict.fromkeys([*left["required"], *right["required"]]))
+    for key, pick in (("minimum", max), ("maximum", min), ("minLength", max), ("maxLength", min)):
+        if key in left and key in right:
+            result[key] = pick(left[key], right[key], key=lambda value: Decimal(str(value)))
+    for lower, upper in (("minimum", "maximum"), ("minLength", "maxLength")):
+        if lower in result and upper in result and Decimal(str(result[lower])) > Decimal(str(result[upper])):
+            raise ValueError(f"{location}: incompatible allOf bounds {lower} and {upper}")
+    if "enum" in left and "enum" in right:
+        result["enum"] = [value for value in left["enum"] if value in right["enum"]]
+        if not result["enum"]:
+            raise ValueError(f"{location}: incompatible allOf enum values")
+    for key in ("format", "multipleOf", "x-unit", "x-currency", "x-scale", "x-code-system"):
+        if key in left and key in right and left[key] != right[key]:
+            raise ValueError(f"{location}: incompatible allOf constraint {key}")
+    return result
+
+
+def _normalize_schema(root: dict[str, Any], node: Any, location: str,
+                      trail: tuple[str, ...] = ()) -> dict[str, Any]:
+    if not isinstance(node, dict):
+        raise ValueError(f"{location}: unsupported schema, expected an object")
+    unsupported = _UNSUPPORTED_COMPOSITION.intersection(node)
+    if unsupported:
+        raise ValueError(f"{location}: unsupported schema keyword {', '.join(sorted(unsupported))}")
+    own = {key: value for key, value in node.items() if key not in {"$ref", "allOf"}}
+    if "properties" in own:
+        own["properties"] = {
+            name: _normalize_schema(root, value, f"{location}/properties/{_pointer_token(name)}", trail)
+            for name, value in own["properties"].items()
+        }
+    if "items" in own:
+        own["items"] = _normalize_schema(root, own["items"], f"{location}/items", trail)
+    if "$ref" in node:
+        target, refs = _resolve_pointer(root, node["$ref"], trail)
+        resolved = _normalize_schema(root, target, location, refs)
+        own = _intersect_schema(resolved, own, location) if own else resolved
+    if "allOf" in node:
+        branches = node["allOf"]
+        if not isinstance(branches, list) or not branches:
+            raise ValueError(f"{location}/allOf: expected a non-empty list of schemas")
+        combined: dict[str, Any] = {}
+        for index, branch in enumerate(branches):
+            value = _normalize_schema(root, branch, f"{location}/allOf/{index}", trail)
+            combined = _intersect_schema(combined, value, location)
+        own = _intersect_schema(combined, own, location)
+    return own
+
+
 def _flatten_schema(
-    root: dict[str, Any],
-    node: dict[str, Any],
+    resolved: dict[str, Any],
     *,
     system_id: str,
     api_id: str,
@@ -245,39 +338,21 @@ def _flatten_schema(
     lifecycle_default: LifecycleStage,
     source_doc: str,
     parent_array_path: str | None = None,
-    trail: tuple[str, ...] = (),
     overlay_fields: dict[str, dict[str, Any]] | None = None,
 ) -> list[FieldSpec]:
-    resolved, trail = _resolve_node(root, node, trail)
-    if "allOf" in resolved:
-        merged: dict[str, Any] = {}
-        merged_props: dict[str, Any] = {}
-        merged_req: list[str] = []
-        for sub in resolved["allOf"]:
-            sub_res, _ = _resolve_node(root, sub, trail)
-            merged_props.update(sub_res.get("properties", {}))
-            merged_req.extend(sub_res.get("required", []))
-            merged.update({k: v for k, v in sub_res.items() if k not in {"properties", "required"}})
-        if merged_props:
-            merged["properties"] = merged_props
-        if merged_req:
-            merged["required"] = list(dict.fromkeys(merged_req))
-        resolved = {**merged, **{k: v for k, v in resolved.items() if k != "allOf"}}
-
     schema_type = resolved.get("type")
     if isinstance(schema_type, list):
         non_null = [t for t in schema_type if t != "null"]
         schema_type = non_null[0] if non_null else "object"
 
-    if schema_type == "object" and "properties" in resolved:
+    if schema_type in {None, "object"} and "properties" in resolved:
         req_set = set(resolved.get("required", []))
         fields: list[FieldSpec] = []
         for prop_name, prop_node in resolved.get("properties", {}).items():
             child_path = f"{json_path}.{prop_name}"
-            child_pointer = f"{pointer}/properties/{prop_name}"
+            child_pointer = f"{pointer}/properties/{_pointer_token(prop_name)}"
             fields.extend(
                 _flatten_schema(
-                    root,
                     prop_node,
                     system_id=system_id,
                     api_id=api_id,
@@ -290,7 +365,6 @@ def _flatten_schema(
                     lifecycle_default=resolved.get("x-lifecycle", lifecycle_default),
                     source_doc=source_doc,
                     parent_array_path=parent_array_path,
-                    trail=trail,
                     overlay_fields=overlay_fields,
                 )
             )
@@ -300,7 +374,6 @@ def _flatten_schema(
         item_path = f"{json_path}[*]"
         item_pointer = f"{pointer}/items"
         return _flatten_schema(
-            root,
             resolved["items"],
             system_id=system_id,
             api_id=api_id,
@@ -313,7 +386,6 @@ def _flatten_schema(
             lifecycle_default=resolved.get("x-lifecycle", lifecycle_default),
             source_doc=source_doc,
             parent_array_path=item_path,
-            trail=trail,
             overlay_fields=overlay_fields,
         )
 
@@ -415,26 +487,30 @@ def load_openapi_system(openapi_path: Path, semantic_overlay_path: Path | None =
             granularity_default: Granularity = api_meta.get("granularity", op.get("x-granularity", "header"))
             lifecycle_default: LifecycleStage = api_meta.get("lifecycle_stage", op.get("x-lifecycle", "master"))
             field_overlays = api_meta.get("fields", {})
+            path_pointer = f"#/paths/{_pointer_token(path_str)}"
+            operation_pointer = f"{path_pointer}/{method}"
+            source_doc = openapi_path.name
 
             param_fields: list[FieldSpec] = []
             for idx, raw_param in enumerate([*path_params, *op.get("parameters", [])]):
                 param, _ = _resolve_node(doc, raw_param)
                 pname = param.get("name", f"param_{idx}")
                 pschema = param.get("schema", {"type": "string"})
+                pointer = (f"{path_pointer}/parameters/{idx}" if idx < len(path_params)
+                           else f"{operation_pointer}/parameters/{idx - len(path_params)}")
                 param_fields.extend(
                     _flatten_schema(
-                        doc,
-                        pschema,
+                        _normalize_schema(doc, pschema, f"{source_doc}{pointer}/schema"),
                         system_id=system_id,
                         api_id=api_id,
                         direction="param",
                         json_path=f"$.{pname}",
-                        pointer=f"#/paths/{path_str}/{method}/parameters/{idx}",
+                        pointer=pointer,
                         required=bool(param.get("required", False)),
                         entity_default=entity_default,
                         granularity_default=granularity_default,
                         lifecycle_default=lifecycle_default,
-                        source_doc=openapi_path.name,
+                        source_doc=source_doc,
                         overlay_fields=field_overlays,
                     )
                 )
@@ -448,19 +524,19 @@ def load_openapi_system(openapi_path: Path, semantic_overlay_path: Path | None =
                     .get("schema")
                 )
                 if req_schema is not None:
+                    pointer = f"{operation_pointer}/requestBody/content/application~1json/schema"
                     request_fields = _flatten_schema(
-                        doc,
-                        req_schema,
+                        _normalize_schema(doc, req_schema, f"{source_doc}{pointer}"),
                         system_id=system_id,
                         api_id=api_id,
                         direction="request",
                         json_path="$",
-                        pointer=f"#/paths/{path_str}/{method}/requestBody/content/application~1json/schema",
+                        pointer=pointer,
                         required=True,
                         entity_default=entity_default,
                         granularity_default=granularity_default,
                         lifecycle_default=lifecycle_default,
-                        source_doc=openapi_path.name,
+                        source_doc=source_doc,
                         overlay_fields=field_overlays,
                     )
 
@@ -475,19 +551,19 @@ def load_openapi_system(openapi_path: Path, semantic_overlay_path: Path | None =
                     .get("schema")
                 )
                 if resp_schema is not None:
+                    pointer = f"{operation_pointer}/responses/{ok_status}/content/application~1json/schema"
                     response_fields = _flatten_schema(
-                        doc,
-                        resp_schema,
+                        _normalize_schema(doc, resp_schema, f"{source_doc}{pointer}"),
                         system_id=system_id,
                         api_id=api_id,
                         direction="response",
                         json_path="$",
-                        pointer=f"#/paths/{path_str}/{method}/responses/{ok_status}/content/application~1json/schema",
+                        pointer=pointer,
                         required=True,
                         entity_default=entity_default,
                         granularity_default=granularity_default,
                         lifecycle_default=lifecycle_default,
-                        source_doc=openapi_path.name,
+                        source_doc=source_doc,
                         overlay_fields=field_overlays,
                     )
 

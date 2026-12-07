@@ -6,6 +6,7 @@ const shippingPlanner = (() => {
   const packing = local ? require("./packing.js") : containerPacking;
   const inland = local ? require("./inland.js") : inlandShipping;
   const inventory = local ? require("./inventory.js") : destinationInventory;
+  const { matches } = local ? require("./securing.js") : containerSecuring;
   const sum = (items, value) => items.reduce((total, item, index) => total + value(item, index), 0);
 
   function prepare(model, timetable) {
@@ -31,7 +32,8 @@ const shippingPlanner = (() => {
         const rank = (row) => (row.destination - strategy.first + pools.length) % pools.length;
         if (rank(a) !== rank(b)) return rank(a) - rank(b);
       }
-      return b.part.volume - a.part.volume || a.route.cutoffDay - b.route.cutoffDay;
+      return (strategy.heavy ? Number(b.part.floorOnly) - Number(a.part.floorOnly) || b.part.grossGrams - a.part.grossGrams : 0)
+        || b.part.volume - a.part.volume || a.route.cutoffDay - b.route.cutoffDay;
     });
 
     while (pending.length) {
@@ -81,10 +83,10 @@ const shippingPlanner = (() => {
     return candidate.pools.flatMap((pool, destination) => {
       const route = model.destinations[destination];
       const required = model.parts.map((part, index) => Math.ceil(route.demand[index].minimum / part.unitsPerPack));
-      return pool.bins.flatMap((bin) => bin.columns.flatMap(({ partId, sources }) => {
+      return pool.bins.flatMap((bin) => bin.placements.map(({ partId, factoryId }) => {
         const partIndex = partIndexes.get(partId);
-        return sources.map((id) => ({ factory: factoryIndexes.get(id), destination, partIndex, part: model.parts[partIndex],
-          cutoffDay: route.cutoffDay, required: required[partIndex]-- > 0 }));
+        return { factory: factoryIndexes.get(factoryId), destination, partIndex, part: model.parts[partIndex],
+          cutoffDay: route.cutoffDay, required: required[partIndex]-- > 0 };
       }));
     });
   }
@@ -94,28 +96,19 @@ const shippingPlanner = (() => {
     const inventory = model.factories.map((factory) => [...factory.stock]);
     const rows = candidate.rows.map((row) => ({ ...row, proposed: row.loaded, loaded: 0 }));
     const pools = candidate.pools.map((pool, destination) => ({ bins: pool.bins.flatMap((bin) => {
-      const counts = new Map();
-      const columns = bin.columns.flatMap((column) => {
-        const index = partIndexes.get(column.partId);
+      const retained = packing.retainLoad(bin, ({ partId, factoryId }) => {
+        const index = partIndexes.get(partId);
         const row = rows[destination * model.parts.length + index];
-        const sources = column.sources.filter((id) => {
-          const factory = factoryIndexes.get(id);
-          const code = inland.key(factory, destination, index);
-          const remaining = delivered.get(code) ?? 0;
-          if (!remaining) return false;
-          delivered.set(code, remaining - 1);
-          inventory[factory][index] -= 1;
-          row.loaded += 1;
-          return true;
-        });
-        if (!sources.length) return [];
-        counts.set(column.partId, (counts.get(column.partId) ?? 0) + sources.length);
-        return [{ ...column, sources }];
+        const factory = factoryIndexes.get(factoryId);
+        const code = inland.key(factory, destination, index);
+        const remaining = delivered.get(code) ?? 0;
+        if (!remaining) return false;
+        delivered.set(code, remaining - 1);
+        inventory[factory][index] -= 1;
+        row.loaded += 1;
+        return true;
       });
-      if (!columns.length) return [];
-      return [{ ...bin, columns, counts,
-        grams: sum(columns, (column) => column.sources.length * model.parts[partIndexes.get(column.partId)].grossGrams),
-        volume: sum(columns, (column) => column.sources.length * model.parts[partIndexes.get(column.partId)].volume) }];
+      return retained.placements.length ? [retained] : [];
     }) }));
     return { rows, pools, inventory, assignment, score: solutionScore(rows, pools, assignment.costYen) };
   }
@@ -145,31 +138,70 @@ const shippingPlanner = (() => {
     }
     if (bins.length > 1) {
       for (const [index, available] of route.slots.entries()) {
+        if (available) add(counts.map((_, type) => Number(type === index)));
         if (available >= bins.length - 1) add(counts.map((_, type) => type === index ? bins.length - 1 : 0));
       }
     }
     return [...configurations.values()];
   }
 
-  function consolidate(bins, route, model, partsById) {
+  function* alternateOrders(manifest) {
+    const dimensions = [(part) => part.grossGrams, (part) => part.volume, (part) => part.width, (part) => part.height];
+    const scales = dimensions.map((measure) => manifest.reduce((largest, { part }) => Math.max(largest, measure(part)), 1));
+    const items = manifest.map((item) => ({ item, sizes: dimensions.map((measure, index) => measure(item.part) / scales[index]) }));
+    let state = 8191;
+    const random = () => ((state = Math.imul(state, 1664525) + 1013904223) >>> 0) / 4294967296;
+    for (let attempt = 0; attempt < 384; attempt += 1) {
+      const weights = dimensions.map(() => random());
+      const spread = random() * 0.15;
+      yield items.map(({ item, sizes }) => ({
+        item, score: sum(sizes, (size, index) => size * weights[index]) + random() * (spread + (item.part.floorOnly ? 0.2 : 0)),
+      })).sort((a, b) => b.score - a.score).map(({ item }) => item);
+    }
+  }
+
+  function consolidate(bins, route, model) {
     if (!bins.length) return bins;
-    const manifest = bins.flatMap((bin) => bin.columns.flatMap((column) => column.sources.map((factoryId) => ({
-      factoryId, part: partsById.get(column.partId),
-    })))).sort((a, b) => b.part.volume - a.part.volume);
+    const manifest = bins.flatMap((bin) => bin.placements);
+    const orders = [
+      (a, b) => b.volume - a.volume,
+      (a, b) => b.grossGrams - a.grossGrams,
+      (a, b) => b.length * b.width - a.length * a.width || b.grossGrams - a.grossGrams,
+      (a, b) => b.height - a.height || b.grossGrams - a.grossGrams,
+    ].map((compareParts) => [...manifest].sort((a, b) => Number(b.part.floorOnly) - Number(a.part.floorOnly)
+      || compareParts(a.part, b.part)));
     const charge = sum(manifest, ({ part }) => part.grossGrams);
     const cargoVolume = sum(manifest, ({ part }) => part.volume);
+    const hasEquipment = model.containers.some((type, index) => route.slots[index] && type.restraint);
+    const hasGrouping = model.containers.some((type, index) => route.slots[index] && type.restraint?.method === "group");
+    function layoutScore(trial) {
+      const plans = hasEquipment ? trial.map((bin) => packing.report(bin, true, { mode: "sea", seaArea: route.seaArea }).securingPlan) : [];
+      const unfinished = plans.filter(({ status }) => status !== "calculated").length;
+      const equipment = hasGrouping ? sum(plans, (plan) => plan.blocks.length + plan.belts.length + (plan.groups?.length ?? 0)) : 0;
+      return [unfinished, trial.length, equipment, ...binScore(trial).slice(1)];
+    }
     let best = bins;
-    let score = binScore(best);
+    let score = layoutScore(best);
     for (const counts of smallerConfigurations(bins, route)) {
-      if (sum(counts, (count, index) => count * (packing.payload(model.containers[index], route) - model.securingGrams)) < charge
-        || sum(counts, (count, index) => count * model.containers[index].volume) < cargoVolume) continue;
-      for (const mode of ["large", "mix"]) {
+      if (sum(counts, (count, index) => count * Math.max(0, packing.cargoLimit(model.containers[index], route, model.securingGrams))) < charge
+        || sum(counts, (count, index) => count * (model.containers[index].volume - model.containers[index].materialVolume)) < cargoVolume) continue;
+      function tryOrder(order, mode) {
         const pool = packing.makePool(model.containers, route, model.securingGrams, counts);
-        if (!manifest.every(({ factoryId, part }) => packing.place(pool, part, factoryId, mode))) continue;
-        const trial = binScore(pool.bins);
-        if (packing.compare(trial, score) < 0) {
-          best = pool.bins;
-          score = trial;
+        if (!order.every(({ factoryId, part }) => packing.place(pool, part, factoryId, mode))) return false;
+        const trial = layoutScore(pool.bins);
+        if (packing.compare(trial, score) >= 0) return false;
+        best = pool.bins;
+        score = trial;
+        return trial[0] === 0;
+      }
+      for (const order of orders) {
+        for (const mode of ["large", "mix"]) {
+          tryOrder(order, mode);
+        }
+      }
+      if (hasEquipment && sum(counts, (count) => count) < best.length) {
+        for (const order of alternateOrders(manifest)) {
+          if (tryOrder(order, "large")) break;
         }
       }
     }
@@ -200,13 +232,11 @@ const shippingPlanner = (() => {
       overTarget: Math.max(0, units - target), notes };
   }
 
-  function containerLowerBound(model, route, demand) {
+  function capacityBounds(model, route, demand) {
     const offers = model.containers.flatMap((type, index) => route.slots[index] ? [{ type, slots: route.slots[index] }] : []);
     const floor = sum(demand, ({ packages }, index) => {
-      if (!packages) return 0;
       const part = model.parts[index];
-      const tallest = Math.max(...offers.map(({ type }) => Math.floor(type.height / part.height)));
-      return Math.ceil(packages / Math.min(tallest, part.stack)) * part.length * part.width;
+      return part.floorOnly ? packages * part.length * part.width : 0;
     });
     const volume = sum(demand, ({ packages }, index) => packages * model.parts[index].volume);
     const charge = sum(demand, ({ packages }, index) => packages * model.parts[index].grossGrams);
@@ -223,33 +253,36 @@ const shippingPlanner = (() => {
       return count;
     }
     // Each bound favors the most capacious booked equipment for that measure independently.
-    return Math.max(bound(floor, (type) => type.length * type.width), bound(volume, (type) => type.volume),
-      bound(charge, (type) => packing.payload(type, route) - model.securingGrams));
+    return {
+      floor: bound(floor, (type) => type.length * type.width - type.materialFloor),
+      volume: bound(volume, (type) => type.volume - type.materialVolume),
+      weight: bound(charge, (type) => packing.cargoLimit(type, route, model.securingGrams)),
+    };
   }
 
-  function report(model, best, partsById, timetable) {
+  function report(model, best, timetable) {
     const domestic = inland.report(best.assignment, model, timetable);
     const origins = new Map(model.factories.map(({ id }) => [id, { masses: [], destinations: new Map() }]));
     const destinations = model.destinations.map((route, destination) => {
       const demand = best.rows.filter((row) => row.destination === destination).map((row) => rowReport(row, model, best.inventory));
-      const bins = consolidate(best.pools[destination].bins, route, model, partsById);
+      const bins = consolidate(best.pools[destination].bins, route, model);
       const containers = bins.map((bin, index) => {
-        const { center, columns } = packing.centerCargo(bin, partsById);
-        for (const column of columns) {
-          for (const factoryId of column.sources) {
-            const origin = origins.get(factoryId);
-            origin.masses.push(partsById.get(column.partId).grossGrams);
-            origin.destinations.set(route.id, (origin.destinations.get(route.id) ?? 0) + 1);
-          }
+        const layout = packing.report(bin, true, { mode: "sea", seaArea: route.seaArea });
+        const securingGrams = bin.securingGrams + layout.securingPlan.grams;
+        for (const { factoryId, grossGrams } of layout.placements) {
+          const origin = origins.get(factoryId);
+          origin.masses.push(grossGrams);
+          origin.destinations.set(route.id, (origin.destinations.get(route.id) ?? 0) + 1);
         }
-        return { id: `${route.id}-${String(index + 1).padStart(2, "0")}`, typeId: bin.type.id, columns, center,
-          packages: sum(columns, (column) => column.sources.length), variety: bin.counts.size, cargoGrams: bin.grams,
-          securingGrams: bin.securingGrams, grossGrams: bin.grams + bin.securingGrams + bin.type.tareGrams, limitGrams: bin.limitGrams,
-          cargoVolume: sum(columns, (column) => partsById.get(column.partId).volume * column.sources.length),
-          insideVolume: bin.type.volume };
+        return { id: `${route.id}-${String(index + 1).padStart(2, "0")}`, typeId: bin.type.id, ...layout,
+          packages: layout.placements.length, variety: bin.counts.size, cargoGrams: bin.grams,
+          securingGrams, grossGrams: bin.grams + securingGrams + bin.type.tareGrams, limitGrams: bin.limitGrams,
+          cargoVolume: bin.volume, materialVolume: bin.type.materialVolume + layout.securingPlan.volume, insideVolume: bin.type.volume };
       });
+      const bounds = capacityBounds(model, route, demand);
       return { id: route.id, containers, demand, inventory: inventory.forecast(route.local, model.parts, demand),
-        containerLowerBound: containerLowerBound(model, route, demand),
+        readiness: inland.readiness(domestic, route, model.warehouse.handlingDays),
+        capacityBounds: bounds, containerLowerBound: Math.max(...Object.values(bounds)),
         requiredKinds: demand.filter((row) => row.minimum).length,
         coveredKinds: demand.filter((row) => row.minimum && !row.minimumShortfall).length,
         minimumShortfall: sum(demand, (row) => row.minimumShortfall), targetShortfall: sum(demand, (row) => row.targetShortfall) };
@@ -288,25 +321,27 @@ const shippingPlanner = (() => {
         const typeIndex = typeIndexes.get(container.typeId);
         const type = model.containers[typeIndex];
         assert(type && slots[typeIndex]-- > 0, `${route.id}の予約枠`);
-        const { grams: mass, volume, packages, counts } = packing.inspect(type, container.columns, partsById, assert, container.id);
-        for (const column of container.columns) {
-          const partIndex = partIndexes.get(column.partId);
+        const { grams: mass, volume, packages, counts } = packing.inspect(type, container, partsById, assert, container.id,
+          { mode: "sea", seaArea: route.seaArea });
+        for (const { partId, factoryId } of container.placements) {
+          const partIndex = partIndexes.get(partId);
           const part = model.parts[partIndex];
-          for (const origin of column.sources) {
-            const factoryIndex = plantIndexes.get(origin);
-            assert(factoryIndex !== undefined && (part.factoryId === undefined || part.factoryId === origin), `${origin}の生産品目`);
-            assert(remaining[factoryIndex][partIndex]-- > 0, `${origin}の供給数`);
-            collectedGrams[factoryIndex] += part.grossGrams;
-            const key = inland.key(factoryIndex, index, partIndex);
-            shipped.set(key, (shipped.get(key) ?? 0) + 1);
-          }
-          loaded[partIndex] += column.sources.length;
+          const factoryIndex = plantIndexes.get(factoryId);
+          assert(factoryIndex !== undefined && (part.factoryId === undefined || part.factoryId === factoryId), `${factoryId}の生産品目`);
+          assert(remaining[factoryIndex][partIndex]-- > 0, `${factoryId}の供給数`);
+          collectedGrams[factoryIndex] += part.grossGrams;
+          const key = inland.key(factoryIndex, index, partIndex);
+          shipped.set(key, (shipped.get(key) ?? 0) + 1);
+          loaded[partIndex] += 1;
         }
-        const limit = Math.min(type.payloadGrams, route.loadGrams);
-        assert(packages > 0 && packages === container.packages && volume === container.cargoVolume && counts.size === container.variety,
+        const limit = packing.payload(type, route);
+        const securingGrams = model.securingGrams + type.materialGrams + container.securingPlan.grams;
+        assert(packages > 0 && packages === container.packages && volume === container.cargoVolume && counts.size === container.variety
+          && container.materialVolume === type.materialVolume + container.securingPlan.volume && container.insideVolume === type.volume,
           `${container.id}の梱包集計`);
-        assert(mass + model.securingGrams <= limit && limit === container.limitGrams && mass === container.cargoGrams
-          && container.securingGrams === model.securingGrams && container.grossGrams === mass + model.securingGrams + type.tareGrams,
+        assert(mass <= packing.cargoLimit(type, route, model.securingGrams) && mass + securingGrams <= limit
+          && limit === container.limitGrams && mass === container.cargoGrams
+          && container.securingGrams === securingGrams && container.grossGrams === mass + securingGrams + type.tareGrams,
         `${container.id}の重量`);
       }
       for (const [partIndex, { minimum, target }] of route.demand.entries()) {
@@ -316,7 +351,9 @@ const shippingPlanner = (() => {
           && item.packages === loaded[partIndex] && item.units === units && loaded[partIndex] <= Math.ceil(target / model.parts[partIndex].unitsPerPack)
           && item.minimumShortfall === Math.max(0, minimum - units) && item.targetShortfall === Math.max(0, target - units), `${route.id}の品目別数量`);
       }
-      assert(planned.containerLowerBound === containerLowerBound(model, route, planned.demand)
+      const bounds = capacityBounds(model, route, planned.demand);
+      assert(Object.entries(bounds).every(([key, value]) => planned.capacityBounds?.[key] === value)
+        && planned.containerLowerBound === Math.max(...Object.values(bounds))
         && planned.containerLowerBound <= planned.containers.length, `${route.id}のコンテナ本数下限`);
     }
     for (const [index, factory] of model.factories.entries()) {
@@ -328,6 +365,12 @@ const shippingPlanner = (() => {
         && sum(loads, (load) => load.grams) === planned.grams && sum(loads, (load) => load.packages) === count, `${factory.id}の陸送集計`);
     }
     inland.verify(model, timetable, result.domestic, shipped, assert);
+    for (const [index, route] of model.destinations.entries()) {
+      const planned = result.destinations[index];
+      const readiness = inland.readiness(result.domestic, route, model.warehouse.handlingDays);
+      assert(matches(readiness, planned.readiness) && readiness.packages === sum(planned.demand, ({ packages }) => packages)
+        && planned.minimumShortfall === sum(planned.demand, ({ minimumShortfall }) => minimumShortfall), `${route.id}の荷揃い`);
+    }
     return true;
   }
 
@@ -339,7 +382,7 @@ const shippingPlanner = (() => {
     const factoryIndexes = new Map(model.factories.map(({ id }, index) => [id, index]));
     const strategies = [
       { balanced: true, mode: "large" }, { balanced: true, mode: "small" }, { balanced: true, mode: "mix" },
-      { mode: "large" }, { mode: "small" },
+      { mode: "large" }, { mode: "small" }, { heavy: true, mode: "large" }, { heavy: true, balanced: true, mode: "mix" },
       ...model.destinations.map((_, first) => ({ first, mode: "large" })),
       { balanced: true, mode: "large", minimumOnly: true },
     ];
@@ -360,7 +403,7 @@ const shippingPlanner = (() => {
         if (!best || packing.compare(plan.score, best.score) < 0) best = plan;
       }
     }
-    const result = report(model, best, new Map(model.parts.map((part) => [part.id, part])), timetable);
+    const result = report(model, best, timetable);
     verify(model, timetable, result);
     return result;
   }

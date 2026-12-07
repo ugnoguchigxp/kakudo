@@ -12,6 +12,16 @@ from kakudo.ledger import load_ledger
 EXAMPLES = Path(__file__).resolve().parents[1] / "examples"
 
 
+def test_tolerance_analysis_ledger_passes_cli_validation():
+    source = EXAMPLES / "tolerance-analysis" / "ledger.yaml"
+    result = subprocess.run(
+        [sys.executable, "-m", "kakudo", "ledger", "validate", str(source)],
+        text=True,
+        capture_output=True,
+    )
+    assert result.returncode == 0, result.stderr
+
+
 @pytest.mark.parametrize(("demo", "estimate_id", "value", "output"), [
     ("waste-collection", "E-002", "0.95", lambda data: data["defaults"]["dailyKg"]),
     ("mountain-search", "E-003", "8", lambda data: data["E-003"][1]),

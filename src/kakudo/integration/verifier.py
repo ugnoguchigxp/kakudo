@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import time
 from collections import defaultdict
-from decimal import Decimal
+from decimal import ROUND_CEILING, ROUND_FLOOR, Decimal
 from typing import TYPE_CHECKING, Any, Literal
 
 import z3
@@ -40,8 +40,10 @@ class VerificationSuiteResult(IntegrationModel):
 
 def _to_int_bounds(field: FieldSpec, scale: int = 0) -> tuple[int | None, int | None]:
     mul = 10**scale
-    lo = int(Decimal(str(field.minimum)) * mul) if field.minimum is not None else None
-    hi = int(Decimal(str(field.maximum)) * mul) if field.maximum is not None else None
+    lo = (int((Decimal(str(field.minimum)) * mul).to_integral_value(rounding=ROUND_CEILING))
+          if field.minimum is not None else None)
+    hi = (int((Decimal(str(field.maximum)) * mul).to_integral_value(rounding=ROUND_FLOOR))
+          if field.maximum is not None else None)
     return lo, hi
 
 

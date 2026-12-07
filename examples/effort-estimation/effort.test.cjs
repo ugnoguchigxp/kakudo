@@ -1,6 +1,9 @@
 "use strict";
 
 const assert = require("node:assert/strict");
+const { mkdtempSync, rmSync, writeFileSync } = require("node:fs");
+const { tmpdir } = require("node:os");
+const { join } = require("node:path");
 const test = require("node:test");
 const model = require("../shared/effort-model.js");
 const engine = require("../shared/effort-engine.js");
@@ -11,6 +14,7 @@ const workspace = require("./workspace.js");
 const history = require("./history.js");
 const report = require("./report.js");
 const { outcomes, predictions } = require("./benchmark.cjs");
+const { main } = require("./run.cjs");
 const retrieval = require("./retrieval-data.js");
 
 const constant = number => ({ low: number, base: number, high: number });
@@ -26,6 +30,58 @@ const input = (tasks, people = [person("A")], options = {}) => ({
   settings: { trials: 40, seed: 105, start: "2026-12-07", deadline: "2027-01-07",
     environment: { docs: 1, tests: 1, structure: 1, clarity: 1, harness: 1 },
     risk: { scope: 0, technology: 0, external: 0, testing: 0, tools: 0 }, ...options },
+});
+
+test("backtest scores the saved first estimate and scope changes against the same observations", () => {
+  const folder = mkdtempSync(join(tmpdir(), "kakudo-effort-backtest-"));
+  try {
+    const estimate = { schemaVersion: 1, modelVersion: "fixture", result: { summary: {
+      original: { p50: 90, p80: 120 }, effort: { p50: 85, p80: 110 }, completion: { p50: 29 },
+    } } };
+    writeFileSync(join(folder, "estimate.json"), JSON.stringify(estimate));
+    const records = join(folder, "observed.json");
+    const observation = { id: "test", estimate: "estimate.json", estimatedOn: "2026-09-01", observedOn: "2026-11-01",
+      originalScopePersonDays: 100, additionalScopePersonDays: 15, reworkPersonDays: 8, elapsedDays: 35, externalWaitDays: 5 };
+    writeFileSync(records, JSON.stringify([observation]));
+    const result = JSON.parse(main(["backtest", "--records", records]));
+    assert.deepEqual(result.estimateDates, { recorded: 0, declaredOnly: 1 });
+    assert.equal(result.cases[0].reworkPersonDays, 8);
+    assert.equal(result.cases[0].externalWaitDays, 5);
+    close(result.models["three-point"].originalScope.wape, 0.1);
+    close(result.models.detailed.includingChanges.wape, 30 / 115);
+    assert.equal(result.models["three-point"].includingChanges.coverageP80, 1);
+    assert.equal(result.models.detailed.includingChanges.coverageP80, 0);
+    assert.equal(result.models.detailed.includingChanges.durationMAE, 6);
+    writeFileSync(records, JSON.stringify([{ ...observation, estimatedOn: observation.observedOn }]));
+    assert.throws(() => main(["backtest", "--records", records]), /実績確定日は見積日より後/);
+
+    writeFileSync(records, JSON.stringify([observation]));
+    const savedAt = "2026-09-01T00:00:00.000Z";
+    writeFileSync(join(folder, "estimate.json"), JSON.stringify({ ...estimate, savedAt }));
+    const withTimestamp = JSON.parse(main(["backtest", "--records", records]));
+    assert.deepEqual(withTimestamp.estimateDates, { recorded: 1, declaredOnly: 0 });
+    assert.equal(withTimestamp.cases[0].estimateSavedAt, savedAt);
+    assert.deepEqual(withTimestamp.models, result.models);
+    writeFileSync(join(folder, "estimate.json"), JSON.stringify({ ...estimate, savedAt: "2026-09-02T00:00:00.000Z" }));
+    assert.throws(() => main(["backtest", "--records", records]), /保存日より前/);
+  } finally { rmSync(folder, { recursive: true, force: true }); }
+});
+
+test("backtest rejects a saved estimate made after the outcome, including legacy version history", () => {
+  const folder = mkdtempSync(join(tmpdir(), "kakudo-effort-saved-date-"));
+  try {
+    const estimate = JSON.parse(main(["estimate", "--trials", "100", "--format", "json", "--reason", "再見積の検証"]));
+    assert.match(estimate.savedAt, /^\d{4}-\d{2}-\d{2}T/);
+    assert.match(estimate.history.at(-1).savedAt, /^\d{4}-\d{2}-\d{2}T/);
+    const path = join(folder, "estimate.json"), records = join(folder, "actuals.json");
+    writeFileSync(records, JSON.stringify([{ id: "past", estimate: "estimate.json", estimatedOn: "2025-01-01", observedOn: "2025-02-01",
+      originalScopePersonDays: 50, additionalScopePersonDays: 0, reworkPersonDays: 0, elapsedDays: 20, externalWaitDays: 0 }]));
+    writeFileSync(path, JSON.stringify(estimate));
+    assert.throws(() => main(["backtest", "--records", records]), /実績確定日より前に保存/);
+    delete estimate.savedAt;
+    writeFileSync(path, JSON.stringify(estimate));
+    assert.throws(() => main(["backtest", "--records", records]), /実績確定日より前に保存/);
+  } finally { rmSync(folder, { recursive: true, force: true }); }
 });
 
 test("inverse multiplier, support, and independent appearance match the mathematical presets", () => {

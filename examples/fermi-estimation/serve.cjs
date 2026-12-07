@@ -22,7 +22,6 @@ const { createWorkloadRoutes } = require("../workload-analysis/routes.cjs");
 const { createTestOptimizationRoutes } = require("../test-optimization/routes.cjs");
 
 const DEFAULT_ORIGIN = "http://127.0.0.1:4178";
-const HOME = "/fermi-estimation/index.html";
 const INTAKE_PATH = "/api/disaster-response/intake";
 const SEMANTIC_ACTIONS = new Map([["/api/reoptimize", "reoptimize"], ["/api/execute", "execute"]]);
 const SEMANTIC_WORKER = join(__dirname, "../semantic-integration/worker.py");
@@ -81,7 +80,7 @@ function readUnavailable(body) {
   });
 }
 
-const staticFile = createDemoFiles(HOME);
+const staticFile = createDemoFiles();
 
 function createApp({
   origin = DEFAULT_ORIGIN,

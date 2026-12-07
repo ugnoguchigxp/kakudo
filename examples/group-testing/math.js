@@ -57,7 +57,15 @@
     return high;
   }
 
-  const api = { bestDorfman, countingBound, dorfmanMoments, riskUpper };
+  function minimumValidationDays(limit, confidence) {
+    if (limit === 0) return Infinity;
+    const days = Math.max(1, Math.ceil(Math.log1p(-confidence) / Math.log1p(-limit)));
+    if (!Number.isSafeInteger(days)) return Infinity;
+    if (days > 1 && riskUpper(0, days - 1, confidence) <= limit) return days - 1;
+    return riskUpper(0, days, confidence) <= limit ? days : days + 1;
+  }
+
+  const api = { bestDorfman, countingBound, dorfmanMoments, riskUpper, minimumValidationDays };
   if (typeof module === "object" && module.exports) module.exports = api;
   else globalThis.GroupTestingMath = api;
 })();

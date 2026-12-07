@@ -27,6 +27,42 @@ test("READMEとデモ一覧でグループとリンクの順序が一致する",
   })), demoGroups.map(({ label, demos: entries }) => ({ label, ids: entries.map(({ id }) => id) })));
 });
 
+test("共通ローカル版のルートからデモ一覧と全プレビューを取得できる", async () => {
+  const base = "http://127.0.0.1:4178";
+  const app = fermi();
+  const home = await app(new Request(base + "/"));
+  assert.equal(home.status, 200);
+  assert.equal(home.headers.get("location"), null);
+  assert.equal(home.headers.get("content-type"), "text/html; charset=utf-8");
+  const html = await home.text();
+  assert.match(html, /<title>デモ一覧 \| Kakudo<\/title>/);
+
+  const index = await app(new Request(base + "/index.html"));
+  assert.equal(index.status, 200);
+  assert.equal(await index.text(), html);
+  const head = await app(new Request(base + "/", { method: "HEAD" }));
+  assert.equal(head.status, 200);
+  assert.deepEqual(Object.fromEntries(head.headers), Object.fromEntries(home.headers));
+  assert.equal(await head.text(), "");
+  assert.equal((await app(new Request(base + "/", { method: "POST" }))).status, 404);
+
+  const css = await app(new Request(base + "/shared/demo-catalog.css", { method: "HEAD" }));
+  assert.equal(css.status, 200);
+  assert.equal(css.headers.get("content-type"), "text/css; charset=utf-8");
+  for (const { id, description } of demos) {
+    assert.ok(description.trim(), id);
+    const path = `/demo-previews/${id}.webp`;
+    assert.ok(html.includes(`src="${path}"`), id);
+    const image = await app(new Request(base + path));
+    assert.equal(image.status, 200, id);
+    assert.equal(image.headers.get("content-type"), "image/webp");
+    assert.equal(Buffer.from(await image.arrayBuffer()).toString("ascii", 8, 12), "WEBP");
+  }
+  const standalone = await detective()(new Request("http://127.0.0.1:4179/"));
+  assert.equal(standalone.status, 302);
+  assert.equal(standalone.headers.get("location"), "/answer-detective/index.html");
+});
+
 test("双方のローカル版から一覧の全画面と資材を取得できる", async () => {
   const pages = globSync("*/index.html", { cwd: resolve(__dirname, "..") });
   assert.deepEqual(demos.map(({ id }) => id).sort(), pages.map(dirname).sort());

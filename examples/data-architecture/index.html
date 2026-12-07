@@ -40,6 +40,8 @@
 <label>Live DB 履歴保持期間 <select id="retention"><option value="7">7日</option><option value="30">30日</option><option value="90" selected>90日</option><option value="180">180日</option><option value="365">365日</option><option value="36500">全期間</option></select></label>
 <label>同期方式 <select id="sync"><option value="">自動（鮮度要求を満たす最小費用）</option></select></label>
 <label>Cache を追加 <input id="cache" type="checkbox"></label>
+<label>Cache の TTL（秒）<input id="cache-ttl" type="number" min="0" step="any" placeholder="未確認"></label>
+<label>Cache の更新反映遅延上限（秒）<input id="cache-refresh-delay" type="number" min="0" step="any" placeholder="未確認"></label>
 <label>モンテカルロ試行数 <input id="trials" type="number" step="1000" min="100" value="10000"></label>
 <label>シード <input id="seed" type="number" value="42"></label>
 <button id="run" class="primary" type="button">再計算</button>

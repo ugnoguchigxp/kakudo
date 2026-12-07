@@ -78,10 +78,30 @@ for (const restriction of [{ replicable: false }, { sensitivity: "confidential",
 const permittedReplica = E.evaluate(get("A"), "B");
 assert.ok(permittedReplica.feasible && permittedReplica.placements.every((p) => p.copies.includes("replica")));
 assert.equal(permittedReplica.queryPlans.find((q) => q.id === "Q3").to, "replica");
-assert.equal(E.evaluate(get("A"), "A", { useCache: true }).queryPlans.find((q) => q.id === "Q3").to, "cache");
-const cacheMiss = E.evaluate(get("A"), "A", { useCache: true, cacheHitRate: 0 });
+const cacheOptions = { useCache: true, cache: { ttlSec: 0.5, refreshDelaySec: 0.5 } };
+assert.equal(E.evaluate(get("A"), "A", cacheOptions).queryPlans.find((q) => q.id === "Q3").to, "cache");
+const cacheMiss = E.evaluate(get("A"), "A", { ...cacheOptions, cacheHitRate: 0 });
 assert.equal(cacheMiss.loads.cache.queriesPerDay, 0);
 assert.equal(cacheMiss.liveAfter.queriesPerDay, cacheMiss.liveBefore.queriesPerDay);
+
+const stock = { datasets: [{ id: "d", table: "products", currentGB: 2, replicable: true, updatePerDay: 86400 }],
+  queries: [{ id: "stock", operation: "SELECT", tables: ["products"], execPerDay: 60_000, cpuSecPerExec: 0.05,
+    freshnessSec: 1, consistency: "eventual" }] };
+assert.equal(E.evaluate(stock, "A", { useCache: true }).queryPlans[0].to, "live");
+assert.equal(E.evaluate(stock, "A", { useCache: true, cache: { ttlSec: 1, refreshDelaySec: 0.1 } }).queryPlans[0].to, "live");
+const freshCache = E.evaluate(stock, "A", cacheOptions);
+assert.equal(freshCache.queryPlans[0].to, "cache");
+assert.equal(freshCache.cacheDelaySec, 1);
+assert.deepEqual(E.validateCandidate(stock, freshCache, cacheOptions), []);
+const unknownConsistency = { ...stock, queries: [{ ...stock.queries[0], consistency: "unknown" }] };
+const heldCache = E.evaluate(unknownConsistency, "A", cacheOptions);
+assert.equal(heldCache.queryPlans[0].to, "live");
+assert.equal(heldCache.queryPlans[0].confirmed, false);
+assert.match(heldCache.queryPlans[0].reasons.join(" "), /整合性が未確認/);
+assert.equal(heldCache.loads.cache.queriesPerDay, 0);
+assert.equal(heldCache.liveAfter.queriesPerDay, 60_000);
+assert.match(E.validateCandidate(unknownConsistency, freshCache, cacheOptions).join(" "), /整合性が未確認/);
+assert.match(E.validateCandidate(stock, freshCache).join(" "), /更新反映遅延が未確認/);
 
 const missingTable = structuredClone(get("C"));
 missingTable.queries.find((q) => q.id === "Q3").tables = ["unlisted_sales"];

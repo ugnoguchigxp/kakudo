@@ -3,17 +3,20 @@
 const { readFile } = require("node:fs/promises");
 const { join } = require("node:path");
 const { demos } = require("./demo-navigation.js");
+const { demoCatalog } = require("./demo-catalog.cjs");
 
 const types = {
   html: "text/html; charset=utf-8",
   css: "text/css; charset=utf-8",
   js: "text/javascript; charset=utf-8",
   png: "image/png",
+  webp: "image/webp",
   yaml: "application/yaml; charset=utf-8",
   md: "text/plain; charset=utf-8",
 };
-const asset = /^\/([a-z0-9-]+)\/([a-z0-9-]+|README)\.(html|css|js|png|yaml|md)$/;
+const asset = /^\/([a-z0-9-]+)\/([a-z0-9-]+|README)\.(html|css|js|png|webp|yaml|md)$/;
 const csp = "default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'";
+const catalogPath = "/index.html";
 const policies = {
   "fermi-estimation": csp,
   "answer-detective": csp,
@@ -27,12 +30,19 @@ const policies = {
 const demoDocuments = new Set(demos.flatMap(({ id, documents = [] }) =>
   documents.map((file) => "/" + id + "/" + file)));
 
-function createDemoFiles(home, additionalDirectories = []) {
-  const directories = new Set(["shared", ...demos.map(({ id }) => id), ...additionalDirectories]);
+function createDemoFiles(home = catalogPath, additionalDirectories = []) {
+  const directories = new Set(["shared", "demo-previews", ...demos.map(({ id }) => id), ...additionalDirectories]);
   return async function staticFile(path, method) {
     const notFound = () => new Response(null, { status: 404 });
     if (method !== "GET" && method !== "HEAD") return notFound();
-    if (path === "/") return new Response(null, { status: 302, headers: { Location: home } });
+    if (path === "/" && home !== catalogPath) return new Response(null, { status: 302, headers: { Location: home } });
+    if (path === "/" || path === catalogPath) {
+      return new Response(method === "HEAD" ? null : demoCatalog, { headers: {
+        "Content-Type": types.html,
+        "Content-Security-Policy": csp + "; form-action 'none'",
+        "X-Content-Type-Options": "nosniff",
+      } });
+    }
     const match = asset.exec(path);
     if (!match) return notFound();
     const [, directory, filename, extension] = match;

@@ -220,6 +220,10 @@
         <article class="panel section-panel">
           <h3 id="scenario-controls" tabindex="-1">移管・品質改善・需要を調整</h3>
           <div class="route-controls">
+            <label>不良リスクの計算 <select id="risk-mode">
+              <option value="utilization">稼働率に応じて補正</option>
+              <option value="fixed">固定率</option>
+            </select></label>
             <label>移管する製品 <select id="plan-product"></select></label>
             <div class="route-pair">
               <label>移管元 <select id="plan-source"></select></label>
@@ -246,6 +250,17 @@
           <p id="quality-needed" class="decision-line small"></p>
         </article>
       </div>
+
+      <details class="panel section-panel">
+        <summary>工場別の稼働率と不良リスク補正</summary>
+        <p id="risk-basis" class="muted small"></p>
+        <div class="scroll-table" tabindex="0" role="region" aria-label="移管前後の工場別稼働率">
+          <table>
+            <thead><tr><th scope="col">工場</th><th scope="col">月産能力</th><th scope="col">基準月</th><th scope="col">移管前</th><th scope="col">移管後</th></tr></thead>
+            <tbody id="action-factory-loads"></tbody>
+          </table>
+        </div>
+      </details>
 
       <div class="two-columns">
         <article class="panel section-panel">
@@ -293,7 +308,7 @@
             <summary>工場・製品別の配分を見る</summary>
             <div class="scroll-table" tabindex="0" role="region" aria-label="配分案の工場別生産能力">
               <table>
-                <thead><tr><th scope="col">工場</th><th scope="col">計画数量</th><th scope="col">生産能力</th><th scope="col">改善投資</th></tr></thead>
+                <thead><tr><th scope="col">工場</th><th scope="col">計画数量</th><th scope="col">生産能力</th><th scope="col">基準月の稼働率</th><th scope="col">配分案の稼働率・補正</th><th scope="col">改善投資</th></tr></thead>
                 <tbody id="allocation-factories"></tbody>
               </table>
             </div>

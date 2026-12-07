@@ -8,6 +8,7 @@
 <script defer src="../shared/demo-navigation.js"></script>
 <script defer src="../shared/calculation-help.js"></script>
 <script defer src="../shared/workload-profile-evidence.js"></script>
+<script defer src="../shared/arrival-intervals.js"></script>
 <script defer src="catalog-data.js"></script>
 <script defer src="profile-data.js"></script>
 <script defer src="engine.js"></script>
@@ -53,7 +54,7 @@
         <label for="peakRps">ピーク時リクエスト<span class="number-field"><input id="peakRps" type="number" min="0" step="any" required aria-label="ピーク時リクエスト（件/秒）"><span aria-hidden="true">件/秒</span></span></label>
         <label for="monthlyRequests">月間リクエスト<span class="number-field"><input id="monthlyRequests" type="number" min="0" step="0.0001" required aria-label="月間リクエスト（万件）"><span aria-hidden="true">万件</span></span></label>
         <label>ランタイム<select id="runtime"><option value="node">Node.js</option><option value="python">Python</option><option value="bun">Bun</option><option value="other">その他（確認済み）</option><option value="">未確認</option></select></label>
-        <label for="baseGB">基礎メモリ<span class="number-field"><input id="baseGB" type="number" min="0" step="any" required aria-label="基礎メモリ（GB）"><span aria-hidden="true">GB</span></span></label>
+        <label for="baseGB">アプリの基礎メモリ<span class="number-field"><input id="baseGB" type="number" min="0" step="any" required aria-label="アプリの基礎メモリ（GB）"><span aria-hidden="true">GB</span></span></label>
         <label>DB構成<select id="database"><option value="postgres">外部DB（PostgreSQL）</option><option value="mysql">外部DB（MySQL）</option><option value="sqlserver">外部DB（SQL Server）</option><option value="sqlite">組み込みSQLite</option><option value="none">DBなし</option><option value="unknown">未確認</option></select></label>
       </div>
       <fieldset class="time-range">
@@ -78,7 +79,7 @@
           </fieldset>
           <div class="field-grid">
             <label>同時処理1件あたりのメモリ（GB）<input id="perConcurrentGB" type="number" min="0" step="any" required></label>
-            <label>追加オーバーヘッド（GB）<input id="overheadGB" type="number" min="0" step="any" required></label>
+            <label>アプリ側の追加メモリ（GB）<input id="overheadGB" type="number" min="0" step="any" required></label>
             <label>CPUと経過時間の相関<input id="correlation" type="number" min="-0.95" max="0.95" step="any" required></label>
             <label>最大実行時間（秒）<input id="longestExecutionSec" type="number" min="0" step="any" required></label>
             <label>月間稼働時間（時間）<input id="hoursPerMonth" type="number" min="1" step="any" required></label>
@@ -135,8 +136,10 @@
             <label>利用者倍率<input id="userFactor" type="number" min="0.1" step="any" value="1" required></label>
             <label>CPU時間倍率<input id="cpuFactor" type="number" min="0.1" step="any" value="1" required></label>
             <label>メモリ倍率（同時処理分）<input id="memFactor" type="number" min="0.1" step="any" value="1" required></label>
+            <label>VM・WebアプリのOS予約（GB/台）<input id="vmOsMemoryGB" type="number" min="0" step="any" required aria-describedby="vm-os-memory-help"></label>
             <label>可用性目標<select id="availTarget"><option value="">指定なし</option><option value="0.99">99%</option><option value="0.999">99.9%</option><option value="0.9995">99.95%</option><option value="0.9999">99.99%</option></select></label>
           </div>
+          <p id="vm-os-memory-help" class="note">EC2、Azure VM、Elastic Beanstalk、App Serviceの1台ごとに、OSやプラットフォームの常駐処理が使う分を確保します。</p>
           <div class="ingress-field">
             <label for="ingress">HTTP公開経路</label>
             <select id="ingress" aria-describedby="ingress-help">
@@ -150,7 +153,7 @@
           </div>
           <fieldset class="check-fields"><legend>使うクラウドサービス</legend><div id="serviceToggles" class="check-grid"></div></fieldset>
           <div class="catalog-input">
-            <label>カタログ補足JSON（価格・ストレージ性能）<input id="priceFile" type="file" accept=".json"></label>
+            <label>カタログ補足JSON（価格・性能・関数の呼び出し枠）<input id="priceFile" type="file" accept=".json"></label>
             <p id="priceStatus" class="note" role="status">価格・性能は一致したSKUに反映します。</p>
           </div>
         </div>
@@ -176,7 +179,7 @@
               </section>
               <section class="method">
                 <h3>需要充足率を求める</h3>
-                <p>CPU処理時間と経過時間の分布から、モンテカルロ法で負荷を試行します。読み込んだプロファイルに試行データがあれば、その試行を使います。CPU・メモリ・必要なDB QPSを同時に満たした試行数を全試行数で割ります。</p>
+                <p>CPU処理時間と経過時間の分布から、モンテカルロ法で負荷を試行します。読み込んだプロファイルに試行データがあれば、その試行を使います。CPU・メモリ・必要なDB QPSを同時に満たした試行数を全試行数で割ります。VM・WebアプリとKubernetesのメモリは、OSなどの予約分を差し引いて判定します。</p>
               </section>
               <section class="method">
                 <h3>月額費用を積み上げる</h3>
@@ -192,6 +195,7 @@
               <dl>
                 <dt>需要充足率の目標</dt><dd id="recommendation-demand-target"></dd>
                 <dt>目標CPU利用率</dt><dd id="recommendation-cpu-target"></dd>
+                <dt>VM・WebアプリのOS予約</dt><dd id="recommendation-os-memory"></dd>
                 <dt>可用性目標</dt><dd id="recommendation-availability"></dd>
                 <dt>災害対策</dt><dd id="recommendation-dr"></dd>
                 <dt>使用した試行数</dt><dd id="recommendation-trials"></dd>

@@ -100,6 +100,10 @@ def run(args):
             commands = report["execution"]["commands"]
             if not commands:
                 raise ValueError("No execution command was selected. Check the baseline and test mode.")
+            ci_scope = report["execution"].get("ci_scope", {})
+            pending_ci = sum(not step["collection_in_plan"] for step in ci_scope.get("steps", []))
+            if pending_ci or ci_scope.get("status") == "incomplete":
+                print(f"CIの実行範囲を確認してください。照合が必要なテスト手順 {pending_ci}件。", file=sys.stderr)
             print("\n".join(command["command"] for command in commands))
             return 0
         renderers = {"csv": plan_csv, "markdown": plan_markdown}

@@ -1,5 +1,6 @@
 "use strict";
 const workloadEvidence = typeof module === "object" && module.exports ? require("../shared/workload-profile-evidence.js") : globalThis.WorkloadProfileEvidence;
+const arrivalEvidence = typeof module === "object" && module.exports ? require("../shared/arrival-intervals.js") : globalThis.KakudoArrivalIntervals;
 /* クラウド構成サイジングエンジン（合成データ対応）。ブラウザと Node の両方で動く。
    候補集合は catalog.json の有限集合のみ。大域的最適解は主張しない。 */
 function mulberry32(seed) { let a = (seed >>> 0) || 1; return function () { a |= 0; a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
@@ -21,6 +22,7 @@ function generateTrials(profile, n = 10000, seed = 42) {
     return profile.trials.map(t => ({
       ...t, memFixedGB: t.memFixedGB ?? profile.memory?.baseGB ?? 0,
       memConcurrentGB: t.memConcurrentGB ?? t.memoryGB ?? 0,
+      peakRps: t.peakRps === undefined ? profile.peakRps : t.peakRps,
       dbQps: dbDemandUnknown ? null : (t.dbQps === undefined ? peakDbQps : t.dbQps),
       elapsedSec: t.elapsedSec ?? distBase(profile.elapsedSecondsPerRequest ?? 0),
       cpuSec: t.cpuSec ?? distBase(profile.cpuSecondsPerRequest ?? 0),
@@ -39,7 +41,7 @@ function generateTrials(profile, n = 10000, seed = 42) {
     const elapsed = triangularFromU(profile.elapsedSecondsPerRequest ?? profile.cpuSecondsPerRequest, normalCdf(z2));
     const concurrency = profile.peakRps * elapsed;
     trials.push({
-      cpuVcpu: profile.peakRps * cpuSec,
+      cpuVcpu: profile.peakRps * cpuSec, peakRps: profile.peakRps,
       memFixedGB: (mem.baseGB || 0) + (mem.alreadyIncludesOverhead ? 0 : (mem.overheadGB || 0)),
       memConcurrentGB: concurrency * (mem.perConcurrentGB || 0),
       dbQps: dbDemandUnknown ? null : peakDbQps * (cpuBase ? cpuSec / cpuBase : 1),
@@ -68,6 +70,8 @@ function pointMemoryGB(profile) {
 
 const SEVERITY = { FIT: 0, CONDITIONAL: 1, UNKNOWN: 2, NOT_FIT: 3 };
 const known = (value) => Number.isFinite(value) && value >= 0;
+const validFunctionLimits = (limits) => Number.isSafeInteger(limits?.maxConcurrentExecutions) &&
+  limits.maxConcurrentExecutions >= 0 && known(limits.maxRequestsPerSecond);
 const medianDbQps = (trials) => trials.every(({ dbQps }) => known(dbQps)) ? trialMedian(trials, ({ dbQps }) => dbQps) : null;
 const databaseMode = (profile) => profile.db?.mode ?? (profile.db ? (profile.db.engine === "sqlite" ? "embedded" : "managed") : "none");
 const IO_UNITS_PER_MIB = 256; // 1 MiB = 256 I/O × 4 KiB
@@ -148,29 +152,111 @@ function judgeFitness(entry, profile, opts = {}) {
 function effectiveVcpu(entry) { return Math.min(entry.vcpu || 0, entry.vcpuSustained ?? Infinity) * (entry.perfFactor ?? 1); }
 function formatVcpu(value) { return value > 0 && value < 0.01 ? value.toPrecision(2) : value.toFixed(2); }
 
+const DEFAULT_VM_OS_MEMORY_GB = 0.5;
+const DEFAULT_NODE_RESERVE = 0.15;
+
+function usableMemoryGiB(entry, opts) {
+  const nominalGiB = entry.memoryGB || 0;
+  if (entry.kind === "k8s") return Math.max(0, nominalGiB * (1 - (opts.nodeReserve ?? DEFAULT_NODE_RESERVE)));
+  if (entry.kind === "vm" || entry.kind === "webapp") {
+    const reservedGB = opts.vmOsMemoryGB ?? DEFAULT_VM_OS_MEMORY_GB;
+    if (!known(reservedGB)) throw new RangeError("VM・WebアプリのOS予約は0以上の数値で指定してください。");
+    return Math.max(0, nominalGiB - gbToGib(reservedGB));
+  }
+  return nominalGiB;
+}
+
+function tracePeakConcurrency(trace) {
+  const summary = arrivalEvidence?.summarizeIntervals(trace?.intervals_ms, trace?.processing_ms, trace?.route_ids);
+  const recordedLoad = summary?.measuredRps * (summary?.meanProcessingMs / 1000);
+  if (!Number.isFinite(recordedLoad) || recordedLoad <= 0) return null;
+  const arrivals = [], durations = [];
+  let arrival = 0;
+  for (let i = 0; i < trace.intervals_ms.length; i++) {
+    arrival += trace.intervals_ms[i];
+    if (trace.processing_ms[i] > 0) {
+      arrivals.push(arrival);
+      durations.push(trace.processing_ms[i]);
+    }
+  }
+  return (load) => {
+    if (load === 0) return 0;
+    const factor = load / recordedLoad;
+    const finishes = Float64Array.from(arrivals, (start, i) => start + durations[i] * factor).sort();
+    let completed = 0, peak = 0;
+    for (let i = 0; i < arrivals.length; i++) {
+      while (finishes[completed] <= arrivals[i]) completed++;
+      peak = Math.max(peak, i + 1 - completed);
+    }
+    // A finite trace can contain fewer arrivals than the sustained load implies.
+    return Math.max(peak, Math.ceil(load));
+  };
+}
+
+function functionTrafficDemand(trials, trace) {
+  const knownTraffic = trials.length > 0 && trials.every(({ peakRps, elapsedSec }) =>
+    known(peakRps) && known(elapsedSec) && (peakRps === 0 || elapsedSec > 0) && Number.isFinite(peakRps * elapsedSec));
+  if (!knownTraffic) return { peakConcurrency: null, peakRps: null, traced: false };
+  const peakRps = trials.reduce((maximum, trial) => Math.max(maximum, trial.peakRps), 0);
+  const loads = trials.map(trial => trial.peakRps * trial.elapsedSec);
+  const maxLoad = loads.reduce((maximum, load) => Math.max(maximum, load), 0);
+  const peakAt = tracePeakConcurrency(trace);
+  if (!peakAt) return { peakConcurrency: Math.ceil(maxLoad), peakRps, traced: false, loadLimit: limit => limit };
+
+  const sorted = [...new Set(loads)].sort((a, b) => a - b);
+  const peaks = new Map([[maxLoad, peakAt(maxLoad)]]), limits = new Map();
+  const peakConcurrency = peaks.get(maxLoad);
+  function loadLimit(limit) {
+    if (peakConcurrency <= limit) return maxLoad;
+    if (limits.has(limit)) return limits.get(limit);
+    // Stretching all service times relative to the gaps can only increase overlap.
+    let low = 0, high = sorted.length - 1;
+    while (low < high) {
+      const mid = (low + high) >>> 1, load = sorted[mid];
+      if (!peaks.has(load)) peaks.set(load, peakAt(load));
+      if (peaks.get(load) <= limit) low = mid + 1;
+      else high = mid;
+    }
+    const bound = sorted[low - 1] ?? -Infinity;
+    limits.set(limit, bound);
+    return bound;
+  }
+  return { peakConcurrency, peakRps, traced: true, loadLimit };
+}
+
 /* 需要充足率: 全リソースを同時に満たした試行の割合。SLA・可用性とは別物。 */
-function satisfaction(trials, entry, replicas, { targetCpuUtilization = 0.7, database } = {}) {
-  let ok = 0, cpuOk = 0, memOk = 0, computeOk = 0, dbOk = 0;
+function satisfaction(trials, entry, replicas, opts = {}) {
+  const { targetCpuUtilization = 0.7, database } = opts;
+  let ok = 0, cpuOk = 0, memOk = 0, computeOk = 0, dbOk = 0, invocationOk = 0;
   const cpuCap = effectiveVcpu(entry) * replicas * targetCpuUtilization;
-  const memCapGib = (entry.memoryGB || 0) * replicas;
+  const memCapGib = usableMemoryGiB(entry, opts) * replicas;
   const dbEvaluated = database?.status === "FIT" || database?.status === "CONDITIONAL";
+  const isFunction = entry.kind === "function";
+  const limits = entry.functionLimits;
+  const traffic = isFunction ? opts.functionTraffic ?? functionTrafficDemand(trials) : null;
+  const capacityKnown = traffic?.loadLimit && validFunctionLimits(limits);
+  const loadLimit = capacityKnown ? traffic.loadLimit(limits.maxConcurrentExecutions) : null;
   for (const t of trials) {
-    let c, m;
-    if (entry.kind === "function") {
+    let c, m, invocation = true;
+    if (isFunction) {
       c = t.cpuSec <= (entry.vcpu || 0) * Math.max(t.elapsedSec, 1e-9) && t.elapsedSec <= (entry.maxExecutionSec ?? Infinity);
       m = t.memPerInvocationGB <= (entry.memoryGB || 0);
+      invocation = capacityKnown && t.peakRps * t.elapsedSec <= loadLimit && t.peakRps <= limits.maxRequestsPerSecond;
     } else {
       c = t.cpuVcpu <= cpuCap;
-      m = gbToGib(t.memFixedGB + t.memConcurrentGB) <= memCapGib;
+      m = memCapGib > 0 && gbToGib(t.memFixedGB + t.memConcurrentGB) <= memCapGib;
     }
     const db = !database || database.status === "NONE" || (dbEvaluated && known(t.dbQps) && t.dbQps <= database.maxQps);
     if (c) cpuOk++; if (m) memOk++; if (db) dbOk++;
     if (c && m) computeOk++;
-    if (c && m && db) ok++;
+    if (invocation) invocationOk++;
+    if (c && m && db && invocation) ok++;
   }
   const n = trials.length || 1;
-  return { rate: database?.status === "UNKNOWN" ? null : ok / n, computeRate: computeOk / n,
-    cpuRate: cpuOk / n, memoryRate: memOk / n, dbRate: dbEvaluated ? dbOk / n : null, trials: trials.length };
+  return { rate: database?.status === "UNKNOWN" || (isFunction && !capacityKnown) ? null : ok / n, computeRate: computeOk / n,
+    cpuRate: cpuOk / n, memoryRate: memOk / n, dbRate: dbEvaluated ? dbOk / n : null, trials: trials.length,
+    ...(isFunction ? { invocationRate: capacityKnown ? invocationOk / n : null,
+      peakConcurrency: traffic.peakConcurrency, peakRps: traffic.peakRps, concurrencyFromTrace: traffic.traced } : {}) };
 }
 
 function priceState(p) { if (!p || p.status === "unknown" || p.amount == null) return "unknown"; return p.status || "manual"; }
@@ -230,11 +316,12 @@ function replicasForAvailability(entry, target, dr = "single", maxReplicas = 10)
 }
 /* Kubernetes: ノードのシステム予約15%を差し引き、CPU/メモリの大きい方でノード数を決める（簡易ビンパッキング）。 */
 function k8sNodes(entry, profile, opts = {}) {
-  const reserve = opts.nodeReserve ?? 0.15;
+  const reserve = opts.nodeReserve ?? DEFAULT_NODE_RESERVE;
   const U = opts.targetCpuUtilization ?? 0.7;
   const reqCpu = requiredVcpu(profile, { targetCpuUtilization: U, perfFactor: entry.perfFactor ?? 1 }).requiredVcpu;
   const reqMemGib = gbToGib(pointMemoryGB(profile));
-  const usableCpu = effectiveVcpu(entry) * (1 - reserve), usableMem = (entry.memoryGB || 1) * (1 - reserve);
+  const usableCpu = effectiveVcpu(entry) * (1 - reserve);
+  const usableMem = usableMemoryGiB(entry, opts);
   const minNodes = (DR_LEVELS[opts.dr] || DR_LEVELS.single).minReplicas >= 2 ? 3 : 2; // HAは3ノード以上を仮定
   const nodes = Math.max(minNodes, Math.ceil(Math.max(reqCpu / usableCpu, reqMemGib / usableMem)));
   return { nodes, reqCpu: +reqCpu.toFixed(2), reqMemGib: +reqMemGib.toFixed(2), usableCpuPerNode: +usableCpu.toFixed(2), usableMemPerNode: +usableMem.toFixed(2), reserve };
@@ -242,7 +329,7 @@ function k8sNodes(entry, profile, opts = {}) {
 /* 公式価格と構成別の永続ディスク性能をカタログに反映する。 */
 function applyPriceTable(catalog, table) {
   const next = JSON.parse(JSON.stringify(catalog));
-  let applied = 0, storageApplied = 0; const unmatched = [];
+  let applied = 0, storageApplied = 0, functionLimitsApplied = 0; const unmatched = [];
   for (const row of table.entries || []) {
     const e = next.entries.find(x => x.provider === row.provider && x.service === row.service && x.sku === row.sku && (!row.region || x.region === row.region));
     if (!e) { unmatched.push(`${row.provider}/${row.service}/${row.sku}`); continue; }
@@ -261,14 +348,29 @@ function applyPriceTable(catalog, table) {
       e.embeddedStorage = { ...disk };
       storageApplied++;
     }
+    if (row.functionLimits != null) {
+      if (e.kind !== "function" || !row.region || !validFunctionLimits(row.functionLimits)) {
+        throw new Error(`${row.sku} のリージョン、同時実行枠とピーク処理上限を確認してください。`);
+      }
+      e.functionLimits = { ...row.functionLimits };
+      functionLimitsApplied++;
+    }
   }
   for (const [k, v] of Object.entries(table.sharedCosts || {})) if (next.sharedCosts?.[k]) { next.sharedCosts[k] = { ...next.sharedCosts[k], amount: v.amount, status: "official-import", source: v.source || "price-table", checkedOn: v.checkedOn || null }; applied++; }
-  return { catalog: next, applied, storageApplied, unmatched };
+  return { catalog: next, applied, storageApplied, functionLimitsApplied, unmatched };
 }
 
 function evaluateCandidates(profile, catalog, opts = {}) {
+  const partialDbDemand = databaseMode(profile) !== "none" && workloadEvidence?.hasPartialDbDemand(profile);
+  if (partialDbDemand) {
+    profile = { ...profile, db: { ...profile.db, qpsAtPeak: null } };
+  }
   const imported = workloadEvidence && (opts.profileImported || profile.schema_version === workloadEvidence.VERSION || profile.source === "workload-analysis");
   const profileReview = imported ? workloadEvidence.read(profile) : null;
+  if (partialDbDemand) profileReview?.pending.push("ピークDB QPSは確認できた発行分だけです。全処理のSQL発行回数を確認してください。");
+  else if (profile.db?.qpsCoverage === "assumed") {
+    profileReview?.conditions.push("ピークDB QPSに、未確認のSQL発行回数の仮定を含めています。");
+  }
   const missingDemand = [];
   if (profileReview && profile.estimate_status !== "analysis_only" && !(opts.trials?.length || profile.trials?.length)) {
     const cpu = profile.cpuSecondsPerRequest;
@@ -285,7 +387,8 @@ function evaluateCandidates(profile, catalog, opts = {}) {
     profileReview?.pending.push(...missingDemand);
     return { candidates: [], trials: 0, requiredVcpu: null, evaluatedScope: "需要が未確認のため構成の評価を保留", profileReview };
   }
-  const trials = opts.trials || generateTrials(profile, opts.trialCount || 10000, opts.seed || 42);
+  const trials = opts.trials ? opts.trials.map(t => t.peakRps === undefined ? { ...t, peakRps: profile.peakRps } : t) :
+    generateTrials(profile, opts.trialCount || 10000, opts.seed || 42);
   const demand = opts.trials?.length ? { ...profile, trials } : profile;
   if (opts.trials?.length && known(demand.db?.qpsAtPeak)) {
     demand.db = { ...demand.db, qpsAtPeak: medianDbQps(trials) };
@@ -295,6 +398,7 @@ function evaluateCandidates(profile, catalog, opts = {}) {
   const memPoint = pointMemoryGB(demand);
   const out = [];
   const dbMode = databaseMode(profile);
+  let functionTraffic;
   for (const entry of catalog.entries.filter(e => ["vm", "container", "function", "webapp", "k8s"].includes(e.kind))) {
     if (opts.provider && entry.provider !== opts.provider) continue;
     if (opts.services && !opts.services.includes(entry.service)) continue; // 使うサービスの切替
@@ -303,12 +407,14 @@ function evaluateCandidates(profile, catalog, opts = {}) {
     if (profileReview?.pending.length && fitness.status !== "NOT_FIT") fitness.status = "UNKNOWN";
     else if (profileReview?.conditions.length && fitness.status === "FIT") fitness.status = "CONDITIONAL";
     const isFn = entry.kind === "function";
+    if (isFn) functionTraffic ??= functionTrafficDemand(trials, profile.simulation?.arrival_intervals);
+    const usableGiB = usableMemoryGiB(entry, opts);
     let repList; let k8s = null;
     if (entry.kind === "k8s") { k8s = k8sNodes(entry, demand, opts); repList = [k8s.nodes, k8s.nodes + 1].filter(r => r <= (entry.maxReplicas || 10) + 5); }
     else if (isFn) repList = [1];
     else {
       const byCpu = effectiveVcpu(entry) ? req.requiredVcpu / effectiveVcpu(entry) : Infinity;
-      const byMem = entry.memoryGB ? gbToGib(memPoint) / entry.memoryGB : Infinity;
+      const byMem = usableGiB > 0 ? gbToGib(memPoint) / usableGiB : Infinity;
       const availNeed = opts.availabilityTarget ? (replicasForAvailability(entry, opts.availabilityTarget, opts.dr || "single", entry.maxReplicas || 10) ?? Infinity) : 1;
       const start = Math.max(entry.minReplicas || 1, drLevel.minReplicas, availNeed === Infinity ? (entry.maxReplicas || 1) : availNeed, Math.ceil(Math.min(Math.max(byCpu, byMem), entry.maxReplicas || 1)));
       repList = [start, start + 1, start + 2].filter(r => r <= (entry.maxReplicas || 1));
@@ -346,7 +452,24 @@ function evaluateCandidates(profile, catalog, opts = {}) {
         status: db.status === "NOT_FIT" ? "NOT_FIT" : "UNKNOWN",
         unknowns: [...db.unknowns, "組み込みDBの複数ノード間のデータ同期が未確認"],
       } : db;
-      const sat = satisfaction(trials, entry, replicas, { targetCpuUtilization: U, database });
+      const sat = satisfaction(trials, entry, replicas, { ...opts, targetCpuUtilization: U, database, functionTraffic });
+      let computeStatus = fitness.status;
+      const fitReasons = [...fitness.reasons];
+      const fitUnknowns = [...fitness.unknowns];
+      if (isFn) {
+        if (!validFunctionLimits(entry.functionLimits)) {
+          fitUnknowns.push("関数に割り当てる同時実行枠とピーク処理上限が未確認");
+        }
+        if (sat.peakConcurrency === null) fitUnknowns.push("同時実行需要を確認するためのピークRPSまたは処理時間が未確認");
+        if (sat.invocationRate === null && computeStatus !== "NOT_FIT") computeStatus = "UNKNOWN";
+        if (sat.invocationRate === 0) {
+          computeStatus = "NOT_FIT";
+          fitReasons.push("全試行で関数の同時実行枠またはピーク処理上限を超過");
+        } else if (sat.invocationRate !== null && !sat.concurrencyFromTrace) {
+          if (computeStatus === "FIT") computeStatus = "CONDITIONAL";
+          fitUnknowns.push("到着と処理時間の対応が未確認のため、短時間の同時到着は同時実行需要に含めていません");
+        }
+      }
       const avail = availabilityOf(entry, replicas, opts.dr || "single");
       const items = computeCost(entry, profile, replicas, catalog);
       if (items.compute != null) items.compute *= drLevel.computeFactor; // 待機系などのDR追加分
@@ -356,23 +479,28 @@ function evaluateCandidates(profile, catalog, opts = {}) {
         ingress = profile.monthlyRequests > 0 && !directVm ? "both" : "direct";
       }
       Object.assign(items, sharedCostItems(profile, catalog, database.entry, ingress));
-      const status = SEVERITY[database.status] > SEVERITY[fitness.status] ? database.status : fitness.status;
+      const status = SEVERITY[database.status] > SEVERITY[computeStatus] ? database.status : computeStatus;
       if (items.database != null) items.database *= drLevel.dbFactor; // マルチAZ/リージョンレプリカ分
       const disk = dbMode === "embedded" ? entry.embeddedStorage : null;
       items.storage = disk ? (disk.monthlyAmount == null ? null : disk.monthlyAmount * replicas) : storageCost(profile, catalog, entry.provider);
       const incomplete = Object.values(items).some(v => v === null);
       const total = incomplete ? null : Object.values(items).reduce((a, b) => a + b, 0);
+      const resources = [["CPU", sat.cpuRate], ["メモリ", sat.memoryRate], ["DB", sat.dbRate], ["関数の呼び出し枠", sat.invocationRate]];
+      const bottleneck = resources.filter(([, rate]) => rate != null).reduce((a, b) => a[1] <= b[1] ? a : b)[0];
       out.push({
         provider: entry.provider, service: entry.service, sku: entry.sku, kind: entry.kind, replicas: isFn ? "auto" : replicas,
         vcpuTotal: isFn ? entry.vcpu : +(effectiveVcpu(entry) * replicas).toFixed(2), memoryGBTotal: isFn ? entry.memoryGB : entry.memoryGB * replicas,
-        fitness: status, fitnessReasons: [...fitness.reasons, ...database.reasons], unknowns: [...fitness.unknowns, ...database.unknowns, ...(profile.unknowns || [])],
-        satisfaction: sat, bottleneck: sat.dbRate !== null && sat.dbRate < Math.min(sat.cpuRate, sat.memoryRate) ? "DB" : sat.cpuRate <= sat.memoryRate ? "CPU" : "メモリ",
+        usableMemoryGiBTotal: usableGiB * replicas,
+        fitness: status, fitnessReasons: [...fitReasons, ...database.reasons], unknowns: [...fitUnknowns, ...database.unknowns, ...(profile.unknowns || [])],
+        satisfaction: sat, bottleneck,
         dbSku: database.entry?.sku ?? (dbMode === "embedded" ? disk?.label ?? "組み込みDB" : null), dbStatus: database.status,
         availability: avail, meetsAvailability: !opts.availabilityTarget || avail.availability >= opts.availabilityTarget,
         dr: opts.dr || "single", k8s,
         items, incomplete, monthlyCost: total, yearlyCost: total == null ? null : total * 12,
         priceStatus: priceState(entry.price),
-        reasons: [`必要vCPU概算 ${formatVcpu(req.requiredVcpu)}（D=${formatVcpu(req.demandVcpu)}, U=${U}）`, `充足率 CPU ${(sat.cpuRate * 100).toFixed(1)}% / メモリ ${(sat.memoryRate * 100).toFixed(1)}%`],
+        reasons: [`必要vCPU概算 ${formatVcpu(req.requiredVcpu)}（D=${formatVcpu(req.demandVcpu)}, U=${U}）`, `充足率 CPU ${(sat.cpuRate * 100).toFixed(1)}% / メモリ ${(sat.memoryRate * 100).toFixed(1)}%`,
+          ...(isFn && sat.peakConcurrency !== null ? [`${sat.concurrencyFromTrace ? "トレースを反映した最大同時実行需要" : "平均同時実行需要の概算"} ${sat.peakConcurrency}、ピーク ${sat.peakRps}件/秒`] : []),
+          ...(isFn && validFunctionLimits(entry.functionLimits) ? [`同時実行枠 ${entry.functionLimits.maxConcurrentExecutions}、処理上限 ${entry.functionLimits.maxRequestsPerSecond}件/秒`] : [])],
       });
     }
   }
@@ -439,7 +567,8 @@ function scaleTrials(trials, _profile, f = {}) {
     const ratio = t.elapsedSec > 0 ? elapsedSec / t.elapsedSec : 1;
     const dbQps = known(t.dbQps) && known(fixed.dbQps) ? ((t.dbQps - fixed.dbQps) * traffic + fixed.dbQps) * db : null;
     return { ...t, cpuVcpu: ((t.cpuVcpu - fixed.cpuVcpu) * traffic + fixed.cpuVcpu) * cpu,
-      cpuSec, elapsedSec, memPerInvocationGB: t.memPerInvocationGB * memory,
+      cpuSec, elapsedSec, peakRps: known(t.peakRps) ? t.peakRps * traffic : t.peakRps,
+      memPerInvocationGB: t.memPerInvocationGB * memory,
       memConcurrentGB: ((t.memConcurrentGB - fixed.memConcurrentGB) * traffic * ratio + fixed.memConcurrentGB) * memory,
       dbQps,
       ...(known(t.operationsPerDay) ? { operationsPerDay: (t.operationsPerDay - fixed.operationsPerDay) * user + fixed.operationsPerDay } : {}),
@@ -496,5 +625,5 @@ function parseProfile(text) {
   return root;
 }
 
-const api = { UNIT_AVAILABILITY, DR_LEVELS, availabilityOf, replicasForAvailability, k8sNodes, applyPriceTable, mulberry32, generateTrials, requiredVcpu, pointMemoryGB, gbToGib, gibToGb, databaseMode, estimateSqliteIo, judgeFitness, satisfaction, computeCost, evaluateCandidates, selectForTarget, presets, paretoFront, scaleProfile, scaleTrials, heatmap, parseProfile, priceState, distBase };
+const api = { UNIT_AVAILABILITY, DR_LEVELS, DEFAULT_VM_OS_MEMORY_GB, availabilityOf, replicasForAvailability, k8sNodes, applyPriceTable, mulberry32, generateTrials, requiredVcpu, pointMemoryGB, gbToGib, gibToGb, databaseMode, estimateSqliteIo, judgeFitness, satisfaction, computeCost, evaluateCandidates, selectForTarget, presets, paretoFront, scaleProfile, scaleTrials, heatmap, parseProfile, priceState, distBase };
 if (typeof module === "object" && module.exports) module.exports = api; else globalThis.CloudSizing = api;

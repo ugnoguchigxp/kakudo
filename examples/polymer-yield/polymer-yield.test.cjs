@@ -311,3 +311,97 @@ test("15 & 16. 実測データCSV/JSON校正および8プリセットすべて�
   // Preset 5: 残存スプール消化
   assert.ok(results["spool-remnants"].selected.spoolResult.lowRemnantSpoolsCleared > 0);
 });
+
+test("バッチ停止と完走後の個別不良を別の分母・事前率で校正する", () => {
+  const scenario = scenarios.buildScenario("batch-multicolor");
+  const sample = { printerModel: "CoreXY-A", resin: "PLA", plannedCount: 10 };
+  const completed = { ...sample, batchId: "B-2", batchStatus: "completed", inspectedCount: 10, defectCount: 0 };
+  const stopped = { ...sample, batchId: "B-1", batchStatus: "stopped", inspectedCount: 4, defectCount: 4 };
+  const uneven = calibration.calibrateFromMeasurements(scenario, [stopped, completed, { ...completed }]);
+  const defectsOnly = calibration.calibrateFromMeasurements(scenario, [
+    { ...completed, defectCount: 5 }, { ...completed, batchId: "B-1", defectCount: 5 },
+  ]);
+  const [stopProfile] = uneven.profiles;
+  const [defectProfile] = defectsOnly.profiles;
+  assert.equal(uneven.recordCount, 2);
+  assert.deepEqual([stopProfile.batchStops.events, stopProfile.batchStops.trials], [1, 2]);
+  assert.deepEqual([stopProfile.partDefects.events, stopProfile.partDefects.trials], [0, 10]);
+  assert.deepEqual([defectProfile.batchStops.events, defectProfile.batchStops.trials], [0, 2]);
+  assert.deepEqual([defectProfile.partDefects.events, defectProfile.partDefects.trials], [10, 20]);
+  assert.ok(stopProfile.batchStops.posterior > defectProfile.batchStops.posterior);
+  assert.ok(stopProfile.partDefects.posterior < defectProfile.partDefects.posterior);
+  assert.equal(stopProfile.batchStops.prior, scenario.batchParams.baseBatchFailProb);
+  assert.equal(stopProfile.partDefects.prior, scenario.batchParams.basePartFailProb);
+  assert.equal(stopProfile.batchStops.posterior, (50 * stopProfile.batchStops.prior + 1) / 52);
+  assert.equal(stopProfile.partDefects.posterior, 50 * stopProfile.partDefects.prior / 60);
+  assert.equal(defectProfile.batchStops.posterior, 50 * defectProfile.batchStops.prior / 52);
+  assert.equal(defectProfile.partDefects.posterior, (50 * defectProfile.partDefects.prior + 10) / 70);
+  assert.ok(uneven.reassessmentTargets.some((target) => target.estimateId === "E-004" && target.reason.includes("バッチ停止率")));
+  assert.ok(defectsOnly.reassessmentTargets.some((target) => target.estimateId === "E-023" && target.reason.includes("個別不良率")));
+  const params = { ...uneven.calibratedScenario.batchParams, printerModel: "CoreXY-A", resin: "PLA" };
+  const evaluate = (p, n) => batchOpt.simulateBatchMonteCarlo(p, n, { trials: 20 });
+  const calibrated = evaluate(params, 10);
+  assert.equal(calibrated.nominalBatchFailureProb, stopProfile.batchStops.posterior);
+  assert.equal(calibrated.nominalPartFailureProb, stopProfile.partDefects.posterior);
+  for (const [context, count] of [[{ ...params, printerModel: "CoreXY-B" }, 10], [{ ...params, resin: "PETG" }, 10], [params, 8]]) {
+    const base = { ...context, calibrationProfiles: undefined };
+    assert.deepEqual(evaluate(context, count), evaluate(base, count));
+  }
+});
+
+test("旧ログの重量と時間を保持し、結果不明・欠測から失敗率や測定値を補わない", () => {
+  const scenario = scenarios.buildScenario("batch-multicolor");
+  const csv = [
+    "\uFEFFid,printerModel,resin,totalCount,goodCount,defectCount,stopTimeMin,slicerPurgeG,purgeWeightG,estimatedTimeMin,actualTimeMin,date,measurementConditions",
+    'LEGACY,CoreXY-A,PLA,10,10,2,45,20,30,100,120,2026-12-06,"23C, 校正済天秤"',
+  ].join("\r\n");
+  const [log] = calibration.parseMeasurementsCSV(csv);
+  assert.equal(log.batchStatus, "unknown");
+  assert.equal(log.plannedCount, 10);
+  assert.equal(log.inspectedCount, null);
+  assert.equal(log.measuredOn, "2026-12-06");
+  assert.equal(log.measurementConditions, "23C, 校正済天秤");
+  const { profiles: [profile], comparisons } = calibration.calibrateFromMeasurements(scenario, [log, {
+    printerModel: "CoreXY-A", resin: "PLA", plannedCount: 10, purgeWeightG: 60,
+  }]);
+  assert.equal(profile.batchStops.posterior, null);
+  assert.equal(profile.partDefects.posterior, null);
+  assert.deepEqual(profile.purge, { ratio: 1.5, count: 1 });
+  assert.deepEqual(profile.time, { ratio: 1.2, count: 1 });
+  assert.deepEqual(profile.support, { ratio: 1, count: 0 });
+  assert.deepEqual(comparisons, []);
+
+  const partial = { batchId: "NO-INSPECTION", printerModel: "CoreXY-A", resin: "PLA", plannedCount: 10, batchStatus: "completed" };
+  const parsed = calibration.parseMeasurementsJSON(JSON.stringify({ records: [partial] }));
+  const [withoutInspection] = calibration.calibrateFromMeasurements(scenario, parsed).profiles;
+  assert.equal(withoutInspection.batchStops.trials, 1);
+  assert.equal(withoutInspection.partDefects.trials, 0);
+  assert.throws(() => calibration.parseMeasurementsJSON(JSON.stringify([partial, { ...partial, batchStatus: "stopped" }])), /記録 2 件目.*重複/);
+  assert.throws(() => calibration.parseMeasurementsJSON(JSON.stringify([{ ...partial, inspectedCount: 3, defectCount: 4 }])), /検査個数・良品数・不良数/);
+});
+
+test("統合計画は割当先の機種・樹脂・実際のバッチ個数で重量と造形時間を校正する", () => {
+  const scenario = scenarios.buildScenario("batch-multicolor");
+  const measurement = {
+    batchId: "M-1", printerModel: "CoreXY-A", resin: "PLA", plannedCount: 10,
+    supportWeightG: 10, slicerSupportG: 5, purgeWeightG: 30, slicerPurgeG: 20, estimatedTimeMin: 100, actualTimeMin: 200,
+  };
+  function evaluate(printerId, calibrated) {
+    const job = {
+      ...scenario.jobs[0], demandQty: 18, supportPerPartG: 5, batchPurgeG: 20, allowedPrinters: [printerId],
+    };
+    const input = { ...scenario, jobs: [job] };
+    const working = calibrated ? calibration.calibrateFromMeasurements(input, [measurement]).calibratedScenario : input;
+    return planner.evaluateIntegratedPlan(working, { batchSize: 10, enablePurgeReuse: false });
+  }
+  const before = evaluate("P1", false);
+  const after = evaluate("P1", true);
+  assert.ok(after.balance.massConserved);
+  assert.equal(after.balance.supportG - before.balance.supportG, 50);
+  const [beforeTask] = before.printerSchedule.find(({ printerId }) => printerId === "P1").tasks;
+  const [afterTask] = after.printerSchedule.find(({ printerId }) => printerId === "P1").tasks;
+  assert.equal(afterTask.purgeG - beforeTask.purgeG, 10);
+  assert.ok(Math.abs((afterTask.endMin - afterTask.setupMin) / (beforeTask.endMin - beforeTask.setupMin) - 28 / 18) < 0.001);
+  assert.ok(after.spoolResult.assignments[0].requiredG > before.spoolResult.assignments[0].requiredG);
+  assert.deepEqual(evaluate("P2", true).metrics, evaluate("P2", false).metrics);
+});

@@ -11,6 +11,7 @@ const Ac = require("./acquisitions.js");
 const P = require("./process.js");
 const S = require("./strategies.js");
 const E = require("./engine.js");
+const Measurements = require("./measurements.js");
 
 const factors = C.defaultFactors;
 const candidates = C.generateCandidates(factors);
@@ -137,4 +138,61 @@ test("パレートフロントは支配される点を除外する", () => {
   ];
   const front = E.paretoFront(hist);
   assert.equal(front.length, 2);
+});
+
+const validMeasurement = {
+  success: true, dimError: 0.08, surface: 90, warp: 0.05, strength: 41, materialG: 18, timeMin: 45,
+};
+
+test("旧形式のJSONは因子値で照合し、保存時のID・スコア・制約判定を再利用しない", () => {
+  const old = {
+    run: 12, candidate: candidates[2].values,
+    obs: { ...validMeasurement, candidateId: 0, printer: "架空機", batch: "B-011" }, score: 100, feasible: false,
+  };
+  const records = Measurements.importRecords(JSON.stringify([old]), "json", factors, candidates);
+  const [entry] = Measurements.evaluate(records, candidates, { ...constraints, strengthMin: 40 });
+  assert.equal(entry.candidate.id, 2);
+  assert.equal(entry.obs.candidateId, 2);
+  assert.equal(entry.score, C.qualityScore(validMeasurement));
+  assert.equal(entry.feasible, true);
+  assert.equal(Measurements.evaluate(records, candidates, { ...constraints, strengthMin: 42 })[0].feasible, false);
+});
+
+test("候補にない実測条件は行と値を報告し、因子変更後も登録済みの測定条件を保持する", () => {
+  const priorValues = candidates[0].values;
+  const revisedValues = [198, ...priorValues.slice(1)];
+  const payload = JSON.stringify([{ candidate: priorValues, obs: validMeasurement }, { candidate: revisedValues, obs: validMeasurement }]);
+  assert.throws(() => Measurements.importRecords(payload, "json", factors, candidates), /JSON 2件目.*198℃/);
+  const revisedFactors = [{ ...factors[0], levels: [198, 205, 220] }, ...factors.slice(1)];
+  const revisedCandidates = C.generateCandidates(revisedFactors);
+  const records = [Measurements.normalize(priorValues, validMeasurement, factors)];
+  const [excluded] = Measurements.evaluate(records, revisedCandidates, constraints);
+  assert.equal(excluded.candidate, null);
+  assert.equal(excluded.feasible, false);
+  assert.deepEqual(excluded.values, priorValues);
+  assert.equal(Measurements.evaluate(records, candidates, constraints)[0].candidate, candidates[0]);
+  const matching = JSON.stringify([{ candidate: revisedValues, obs: validMeasurement }]);
+  assert.deepEqual(Measurements.importRecords(matching, "json", revisedFactors, revisedCandidates)[0].values, revisedValues);
+});
+
+test("成功時の測定値は必須で、失敗による品質の欠測はCSVとJSONで保持する", () => {
+  const values = candidates[0].values;
+  assert.throws(() => Measurements.normalize(values, { ...validMeasurement, dimError: "" }, factors), /寸法誤差/);
+  assert.throws(() => Measurements.normalize(values, { ...validMeasurement, surface: 101 }, factors), /表面品質/);
+  assert.throws(() => Measurements.normalize(values, { ...validMeasurement, materialG: "Infinity" }, factors), /樹脂/);
+  const records = [
+    Measurements.normalize(values, { ...validMeasurement, printer: '装置A, "試験"\n2号機', env: "23℃", batch: "B-1" }, factors),
+    Measurements.normalize(candidates[1].values, { success: false, materialG: 8, timeMin: 10, dimError: "未測定" }, factors),
+  ];
+  const history = Measurements.evaluate(records, candidates, constraints);
+  assert.equal(history[1].score, null);
+  assert.equal(history[1].feasible, false);
+  assert.equal(history[1].obs.dimError, null);
+  const csv = Measurements.toCSV(history, factors);
+  const json = Measurements.toJSON(history, factors);
+  assert.deepEqual(Measurements.importRecords("\uFEFF" + csv, "csv", factors, candidates), records);
+  assert.deepEqual(Measurements.importRecords(json, "json", factors, candidates), records);
+  const badUnits = JSON.parse(json);
+  badUnits[0].candidateUnits[0] = "K";
+  assert.throws(() => Measurements.importRecords(JSON.stringify(badUnits), "json", factors, candidates), /JSON 1件目.*ノズル温度.*℃/);
 });

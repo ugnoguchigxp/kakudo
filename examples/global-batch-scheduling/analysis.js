@@ -246,7 +246,11 @@
     const workloadReview = input.workloadProfile ? model.profile.workloadReview : null;
     const held = workloadReview?.pending.length > 0;
     const recommended = held ? null : choice.recommended;
-    const status = held ? "unknown" : recommended && workloadReview?.conditions.length ? "conditional" : choice.status;
+    const latencyTargets = [...model.sites.values()].filter(site => site.latencyTargetMs !== null)
+      .map(site => ({ siteId: site.id, targetMs: site.latencyTargetMs }));
+    const latencyCondition = "Serviceの応答時間は未評価です。採用前に、計画したBatchと同時に稼働させて応答時間の目標を確認してください。";
+    const conditions = [...(workloadReview?.conditions ?? []), ...(latencyTargets.length ? [latencyCondition] : [])];
+    const status = held ? "unknown" : recommended && conditions.length ? "conditional" : choice.status;
     const selectedContext = recommended?.id === "onDemand" ? cold : warm;
     const { peaks } = selectedContext.loads;
     const separate = peaks.service.peaks.cpu + peaks.batch.peaks.cpu;
@@ -254,7 +258,7 @@
       benefit: separate > 0 ? Math.max(0, 1 - peaks.shared.peaks.cpu / separate) : 0,
       targetCpuUtilization: model.config.target };
     const difference = recommended?.monthlyCost != null && before.monthlyCost != null ? before.monthlyCost - recommended.monthlyCost : null;
-    const pending = [...new Set([...(recommended?.unknowns ?? model.unknowns),
+    const pending = [...new Set([...(recommended?.unknowns ?? model.unknowns), ...(workloadReview?.advisories ?? []),
       ...ledger.entries.filter(({ kind, status }) => kind === "question" && status !== "withdrawn").map(({ statement }) => statement)])];
     const reasons = held ? workloadReview.pending : recommended ? [
       "開始・依存関係・鮮度・完了期限と入力された共有容量を満たしました。",
@@ -268,13 +272,12 @@
       distributions: summaries, perTrial: detail };
     const decision = {
       schema_version: "kakudo.architecture-decision.v1", status, recommendation: recommended?.id ?? null,
-      separation: recommended?.separation ?? null, reasons, compared, difference,
+      separation: recommended?.separation ?? null, reasons, conditions, compared, difference,
       ...(workloadReview ? { workloadReview } : {}),
       currency: catalog.currency ?? "USD", pooling, requiredReliability: model.config.targetReliability,
       risks: [{ id: "shared-dependencies", resources: Object.keys(warm.loads.resources),
         statement: "配置を分けた構成でも、同じDB・API・ネットワークを共有する範囲では障害と容量制約が共通です。" },
-      { id: "unmeasured-latency", targets: [...model.sites.values()].filter((site) => site.latencyTargetMs !== null)
-        .map((site) => ({ siteId: site.id, targetMs: site.latencyTargetMs })),
+      { id: "unmeasured-latency", targets: latencyTargets,
         statement: "応答時間の判断には実測が必要です。試算ではCPU・メモリ・I/Oの不足時間を評価しています。" }],
       unknowns: pending, priceStatuses: [...new Set(compared.flatMap(({ pools }) => pools.map(({ entry }) => entry.price?.status ?? "unknown")))],
       policyComparison: ["service-first", "equal", "batch-limit"].map((policy) => {

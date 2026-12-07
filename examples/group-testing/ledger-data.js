@@ -276,6 +276,12 @@ const groupTestingLedger = {
       "typical": 3.0,
       "high": 5.0,
       "sourceId": "E-046"
+    },
+    "E-047": {
+      "low": 1.0,
+      "typical": 32.0,
+      "high": 512.0,
+      "sourceId": "E-047"
     }
   },
   "notes": [
@@ -312,7 +318,7 @@ const groupTestingLedger = {
     {
       "id": "D-001",
       "kind": "decision",
-      "statement": "検査案は見逃しリスクの片側推定上限・未確定割合・予算を満たす候補から、平均費用または平均時間で選ぶ。"
+      "statement": "見逃しの観測率・未確定割合・予算から候補を絞り、平均費用または平均時間で選んだ1案を固定する。選定に使っていない合成日で、片側上限・未確定割合・予算が条件内のときに推奨する。"
     },
     {
       "id": "D-002",

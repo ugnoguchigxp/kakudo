@@ -24,7 +24,7 @@
 .github-reference { align-items: end; margin-block-start: 10px; }
 .scan-actions, .model-actions { margin-block: 18px 2px; }
 #scan-progress { inline-size: min(185px, 100%); accent-color: var(--demo-accent); }
-#project-name, td, li { overflow-wrap: anywhere; }
+#project-name, #profile-status, td, li { overflow-wrap: anywhere; }
 .workload :is(input, select) { box-sizing: border-box; min-inline-size: 0; max-inline-size: 100%; min-block-size: 38px; font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--demo-control-border); border-radius: 7px; padding: 5px 8px; }
 .workload :is(input, select, button, summary, [tabindex]):focus-visible { outline: 2px solid var(--demo-accent); outline-offset: 3px; }
 .workload .demo-button { box-sizing: border-box; }

@@ -33,9 +33,10 @@
     }
     const rows = profile.trials ?? [];
     const { db } = profile;
+    const partialDbDemand = db?.mode !== "none" && workloadEvidence.hasPartialDbDemand(profile);
     // 旧プロファイルではピークが未確認でも試行に0が入ることがある。
-    const dbDemandUnknown = db?.qpsAtPeak === null || (db?.mode === "unknown" && db.qpsAtPeak === undefined);
-    const confirmedZeroQps = db?.qpsAtPeak === 0 ? 0 : null;
+    const dbDemandUnknown = partialDbDemand || db?.qpsAtPeak === null || (db?.mode === "unknown" && db.qpsAtPeak === undefined);
+    const confirmedZeroQps = !dbDemandUnknown && db?.qpsAtPeak === 0 ? 0 : null;
     const { siteId, aggregateBatchJobId, dbQueriesResource } = binding;
     const countBindings = { dbQueries: dbQueriesResource, dbReads: binding.dbReadQueriesResource,
       dbWrites: binding.dbWriteQueriesResource, externalCalls: binding.apiCallsResource };
@@ -119,8 +120,11 @@
       job.usage = { ...job.usage, ...item.usage };
       for (const [field, id] of Object.entries(countBindings)) {
         if (id == null || item[field] === undefined) continue;
-        if (item[field] === null) missing(`${item.id} の ${id} に対する需要が未確認です。`, job.usage[id]);
-        else job.usage[id] = item[field];
+        if (item[field] === null || partialDbDemand && field !== "externalCalls") {
+          missing(`${item.id} の ${id} に対する需要が未確認です。`, job.usage[id]);
+        } else {
+          job.usage[id] = item[field];
+        }
       }
       job.workloadSource = { processId: item.id, source: item.source ?? "estimate", file: item.file ?? null, line: item.line ?? null };
       assumptions.push(item.id + " の処理別需要を " + job.id + " に適用。");
@@ -130,7 +134,9 @@
       workloadReview.pending.push("DB需要を割り当てる共有リソースが未指定です。");
     }
     workloadReview.destination = [...new Set(destinations)].join("、");
-    if (source.source === "workload-analysis" && (profile.unknowns ?? []).length) unknowns.push(...profile.unknowns);
+    if (source.source === "workload-analysis" && Array.isArray(profile.unknowns)) {
+      workloadReview.advisories = [...new Set(profile.unknowns.filter(note => typeof note === "string" && note.trim()))];
+    }
     raw.profile = {
       ...raw.profile, runtime: profile.runtime ?? raw.profile?.runtime, needsGpu: profile.needsGpu,
       needsPersistentLocalStorage: profile.needsPersistentLocalStorage, containerized: profile.containerized,
@@ -253,7 +259,7 @@
       workloadSource: profile.source ?? null, ledger: ledger.estimates,
       assumptions: [...(model.raw.assumptions ?? []), "CPU・メモリの試行値はUTC時系列を合算して算出。",
         "分離後の共有DB・APIも同じリソースIDで集計。複数DBは同じ時刻の需要を合算。"],
-      unknowns: [...model.unknowns, ...(!profile.db?.engine && Object.values(loads.resources).some((item) => item.kind === "db") ?
+      unknowns: [...model.unknowns, ...(profile.workloadReview?.advisories ?? []), ...(!profile.db?.engine && Object.values(loads.resources).some((item) => item.kind === "db") ?
         ["クラウドSKU選定用のDBエンジン、容量、IOPSは要確認。"] : [])],
     };
   }

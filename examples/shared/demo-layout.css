@@ -52,6 +52,18 @@
   line-height: 1.25;
 }
 
+a.demo-brand {
+  min-block-size: var(--demo-control-height);
+  color: inherit;
+  text-decoration: none;
+}
+
+a.demo-brand:hover {
+  color: var(--demo-accent);
+  text-decoration: underline;
+  text-underline-offset: .2em;
+}
+
 .demo-brand::before {
   content: "";
   display: block;
@@ -95,7 +107,7 @@
   background: var(--demo-highlight);
 }
 
-.demo-button:focus-visible, .demo-nav :focus-visible, calculation-help::part(trigger):focus-visible,
+a.demo-brand:focus-visible, .demo-button:focus-visible, .demo-nav :focus-visible, calculation-help::part(trigger):focus-visible,
 main.demo-shell select:focus-visible {
   outline: 2px solid var(--demo-accent);
   outline-offset: 2px;

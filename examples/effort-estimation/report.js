@@ -15,7 +15,7 @@
 
   function compact(result, suite = {}) {
     const { config, scope, assumptions, summary, settings, version, confidence } = result;
-    return { schemaVersion: 1, modelVersion: version,
+    return { schemaVersion: 1, modelVersion: version, savedAt: new Date().toISOString(),
       config: { ...config, settings }, scope, assumptions,
       result: { summary, estimate: result.headline, wbs: result.wbs, completed: result.completed,
         size: result.size, schedule: result.representative, team: result.team, people: result.people,

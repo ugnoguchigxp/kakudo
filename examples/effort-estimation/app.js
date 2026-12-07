@@ -114,7 +114,7 @@
     metricCards("metrics", [
       ["平均消化工数", number(s.effort.mean), "人日", "未受入の試行を含む"],
       ["受入工数 P80", number(s.acceptedEffort.p80), "人日", s.acceptedEffort.p80 === null
-        ? "受入到達率が80%未満" : "P90 " + number(s.acceptedEffort.p90) + " 人日"],
+        ? "受入到達率が80%未満" : "P90 " + number(s.acceptedEffort.p90) + " 人日 · " + result.confidence.level],
       ["受入まで P80", number(s.completion.p80, 0), "暦日", s.completionDates.p80 ?? "80%の試行が受入に未到達"],
       ["納期を守る確率", percent(s.onTime), "", "目標 " + settings.deadline],
     ]);

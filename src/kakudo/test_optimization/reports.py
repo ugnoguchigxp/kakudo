@@ -44,6 +44,10 @@ def plan_markdown(plan):
     summary = plan["selection"]
     runtime = plan["prediction"]
     git = plan.get("git", {})
+    execution = plan.get("execution", {})
+    runners = execution.get("runners", [])
+    ci_scope = execution.get("ci_scope", {})
+    ci_steps = ci_scope.get("steps", [])
     lines = [
         "# テスト実行計画", "",
         f"- データ種別 `{plan['data_kind']}`、モード `{plan['mode']}`",
@@ -53,6 +57,12 @@ def plan_markdown(plan):
         f"- 選定前の解析と選定に {plan['analysis_seconds'] + plan['selection_seconds']:.3f} 秒。",
         f"- 追加検証価値 {summary['covered_weight']:.2f} / {summary['available_weight']:.2f}。",
     ]
+    if runners:
+        lines.insert(3, "- 計画の対象ランナー " + "、".join(runner["label"] for runner in runners) + "。")
+    pending_ci = sum(not step["collection_in_plan"] for step in ci_steps)
+    if pending_ci or ci_scope.get("status") == "incomplete":
+        lines.insert(4 if runners else 3, f"- 計画との照合が必要なCIのテスト手順 {pending_ci}件。" +
+                     (" CI定義に未確認箇所があります。" if ci_scope.get("status") == "incomplete" else ""))
     if git:
         lines.append(f"- Git 比較基準 `{git['baseline'] or 'UNKNOWN'}`、HEAD `{git['head'] or 'UNKNOWN'}`。")
     if summary["over_budget"]:
@@ -65,8 +75,7 @@ def plan_markdown(plan):
         lines.append(f"- 組合せ設計 {len(combination['cases'])} ケース。独立検証 {check['status']}。")
     if plan.get("full_runner_scope"):
         lines.append("- ランナーの収集範囲全体を実行対象にします。上記件数は静的に把握した範囲です。")
-    execution = plan.get("execution", {})
-    for runner in execution.get("runners", []):
+    for runner in runners:
         unit = "ファイル" if runner["unit"] == "test_file" else "テスト"
         lines.append(f"- {runner['label']} の収集候補 {runner['count']:,} {unit}。")
     if execution.get("additional_javascript_flags"):
@@ -74,6 +83,11 @@ def plan_markdown(plan):
     if execution.get("commands"):
         lines.extend(["", "## 実行コマンド", ""])
         lines.extend("    " + command["command"] for command in execution["commands"])
+    if ci_steps:
+        lines.extend(["", "## CIのテスト手順との照合", ""])
+        lines.extend(f"- {markdown_value(step['workflow'])} / {markdown_value(step['job'])} / 手順 {step['step']} / "
+                     f"`{markdown_value(step['command'])}` · " +
+                     ("計画に収集範囲を含む" if step["collection_in_plan"] else "実行範囲の照合が必要") for step in ci_steps)
     for title, values in (
         ("実行順序", (id for id in summary["ordered_tests"])),
         ("省略候補", (f"{id} — {reason}" for id, reason in plan["omitted"].items())),

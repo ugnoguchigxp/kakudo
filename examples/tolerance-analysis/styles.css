@@ -45,3 +45,4 @@ input[type="number"] {
 table { border-collapse: collapse; }
 th, td { border: 1px solid var(--rule); padding: 6px 9px; font-size: .82rem; white-space: nowrap; }
 canvas { display: block; max-inline-size: 100%; border: 1px solid var(--rule); }
+canvas[hidden] { display: none; }

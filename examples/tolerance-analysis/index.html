@@ -46,34 +46,38 @@
 
 <section class="analysis-panel"><h2>モデルA：寸法累積（ケース − 部品A−B−C = 隙間）</h2>
 <div class="grid controls">
-<label>部品A/B/C 公差 ±<input id="tolPart" type="number" step="0.01" value="0.10"> mm</label>
-<label>ケース公差 ±<input id="tolCase" type="number" step="0.01" value="0.05"> mm</label>
-<label>製造σ（部品、公差とは独立）<input id="sigmaPart" type="number" step="0.005" value="0.033"> mm</label>
-<label>相関 ρ（correlated選択時）<input id="rho" type="number" step="0.1" min="-0.9" max="0.9" value="0.5"></label>
+<label>部品A/B/C 公差 ±<input id="tolPart" type="number" step="any" min="0" value="0.10"> mm</label>
+<label>ケース公差 ±<input id="tolCase" type="number" step="any" min="0" value="0.05"> mm</label>
+<label>部品A/B/Cの製造σ <input id="sigmaPart" type="number" step="any" min="0" value="0.033"> mm</label>
+<label>ケースの製造σ <input id="sigmaCase" type="number" step="any" min="0" value="0.016666666666666666"> mm</label>
+<label>相関 ρ <input id="rho" type="number" step="any" max="1" value="0.5" aria-describedby="rho-help"></label>
 <label>ばらつきモデル <select id="dist"><option value="normal">正規分布</option><option value="uniform">一様分布</option><option value="biased">平均値の偏り</option><option value="lot">ロット間平均変動</option><option value="correlated">設備間の相関</option><option value="wear">工具摩耗ドリフト</option></select></label>
-<label>試行数 <input id="trials" type="number" step="1000" value="10000"></label>
+<label>試行数 <input id="trials" type="number" min="0" step="1" value="10000"></label>
 <label>シード <input id="seed" type="number" value="42"></label>
 <label><input id="screen" type="checkbox" checked> 規格外を除外してから組立（選別あり）</label>
 <button id="runA" type="button">モデルAを計算</button>
 </div>
-<p id="assump">仮定：設計公差と実製造σは独立パラメータです。最適化タブでのみ「公差＝±3σ」と明示して換算します。</p>
+<p id="rho-help">4寸法のすべての組に同じ相関 ρ を適用します。範囲は −1/3〜1 です。モンテカルロでは「設備間の相関」を選ぶと反映されます。</p>
+<p id="assump">設計公差と製造σは個別に設定できます。原価の試算では「公差＝±3σ」と仮定します。</p>
+<p id="errorA" role="alert" class="note" hidden></p>
 <div id="resultA" class="cards"></div>
-<canvas id="hist" width="860" height="260"></canvas>
-<h3 id="sensitivity-heading">感度分析（分散寄与と σ+20% 時の完成品適合率）</h3><div id="sens" class="table-scroll" role="region" aria-labelledby="sensitivity-heading" tabindex="0"></div>
+<canvas id="hist" width="860" height="260" role="img" aria-label="組み立てた製品の隙間分布と規格の上下限"></canvas>
+<h3 id="sensitivity-heading">感度分析（独立の正規近似）</h3><div id="sens" class="table-scroll" role="region" aria-labelledby="sensitivity-heading" tabindex="0"></div>
 <h3 id="cost-heading">製造原価最適化（公差倍率の一様探索）</h3><p>原価 = Σ(100 + 50×(基準公差/公差)²)。目標適合率 99% を満たす最小原価の倍率を示します。</p><div id="opt" class="table-scroll" role="region" aria-labelledby="cost-heading" tabindex="0"></div>
 </section>
 
 <section class="analysis-panel"><h2>モデルB：シャフトと穴の嵌合（選択組立とMES組立指示）</h2>
 <div class="grid controls">
-<label>個数 <input id="fitCount" type="number" value="60"></label>
-<label>シャフトσ <input id="shaftSigma" type="number" step="0.005" value="0.03"></label>
-<label>穴σ <input id="holeSigma" type="number" step="0.005" value="0.03"></label>
+<label>個数 <input id="fitCount" type="number" min="0" value="60"></label>
+<label>シャフトσ <input id="shaftSigma" type="number" step="any" min="0" value="0.03"></label>
+<label>穴σ <input id="holeSigma" type="number" step="any" min="0" value="0.03"></label>
 <label>クリアランス規格 <input id="fitLo" type="number" step="0.01" value="0.02"> 〜 <input id="fitHi" type="number" step="0.01" value="0.20"> mm</label>
 <button id="runB" type="button">モデルBを計算</button>
 </div>
+<p id="errorB" role="alert" class="note" hidden></p>
+<p>適合率の分母は、規格内のシャフト数と穴数の少ない方です。選択組立では隙間の規格を満たす組を最大数作ります。</p>
 <div id="resultB" class="cards"></div>
 <h3 id="mes-heading">組立指示（選択組立・先頭20件）</h3><div id="mes" class="table-scroll" role="region" aria-labelledby="mes-heading" tabindex="0"></div>
 </section>
-<p class="note">分母の定義：部品合格率＝規格内部品数/製造数、組立可能率＝組立数/製造数、完成品適合率（組立分母）＝適合完成品/組立数、同（製造分母）＝適合完成品/製造数、廃棄率＝規格外部品を含む組/製造数として画面に併記します。選別なしでは選別前の製造ばらつきそのものを分析します。</p>
 </main>
 </body></html>

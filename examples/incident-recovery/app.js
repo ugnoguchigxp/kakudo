@@ -3,11 +3,12 @@
 
   const scenarios = globalThis.IncidentScenarios;
   const engine = globalThis.IncidentRecoveryEngine;
+  const { choosePlans } = globalThis.IncidentRecovery;
   const view = globalThis.IncidentViews;
   const { $, element, fmt, min, pct, replaceOptions } = view;
   const { mask } = globalThis.IncidentObservations;
   const canvas = $("topology-canvas");
-  let input, report, names, model, version = 0;
+  let input, report, names, model, displayedRecovery, version = 0;
   let graphWidth = 0;
 
   function name(id) {
@@ -46,25 +47,45 @@
   function showPlan(prefer) {
     const plans = report.recovery.options;
     const objective = $("objective").value;
-    const feasible = plans.filter(({ verification }) => verification.status === "FEASIBLE");
-    const selectable = feasible.length ? feasible : plans.filter(({ steps }) => steps.length);
-    const chosen = prefer ?? report.recovery.choices[objective] ?? report.recovery.choices.fastest ??
+    const rto = report.recoveryTimeEstimate;
+    const estimates = new Map(rto.plans.map(estimate => [estimate.planId, estimate]));
+    const threshold = $("rto-minimum");
+    const filter = rto.rtoMinutes !== null && (threshold.value !== "" || threshold.validity.badInput);
+    const valid = threshold.validity.valid;
+    const minimumRtoProbability = filter && valid ? threshold.valueAsNumber / 100 : null;
+    $("rto-filter").hidden = rto.rtoMinutes === null;
+    const feasible = plans.filter(({ id, verification }) => verification.status === "FEASIBLE" &&
+      (!filter || valid && Number.isFinite(estimates.get(id)?.rtoProbability) && estimates.get(id).rtoProbability >= minimumRtoProbability));
+    const choices = filter ? choosePlans(feasible) : report.recovery.choices;
+    const selectable = filter || feasible.length ? feasible : plans.filter(({ steps }) => steps.length);
+    const selected = selectable.find(item => item.id === prefer);
+    const chosen = selected?.id ?? choices[objective] ?? choices.fastest ??
       selectable.slice().sort((a, b) => a.verification.excluded.length - b.verification.excluded.length ||
         a.verification.blocked.length - b.verification.blocked.length || a.operationCount - b.operationCount)[0]?.id;
     replaceOptions($("plan-choice"), selectable.length ? selectable.map((item) => [item.id, item.label]) : [["", "担当者の確認待ち"]], chosen);
     const plan = plans.find((item) => item.id === $("plan-choice").value);
+    displayedRecovery = { choices, selection: { objective, planId: plan?.id ?? null, minimumRtoProbability,
+      ...(filter && !valid ? { invalidRtoThreshold: true } : {}) } };
     $("plan-choice").disabled = !selectable.length;
     view.showPlan(report, plan, name);
-    if (!report.recovery.choices[objective] && objective !== "fastest" && feasible.length) {
+    const estimate = estimates.get(plan?.id);
+    $("recovery-p50").textContent = min(estimate?.recoveryMinutes.p50);
+    $("recovery-note").textContent = estimate ? `${plan.label} · RTO達成率 ${pct(estimate.rtoProbability)}` : "復旧条件の確認待ち";
+    if (filter && !selectable.length) {
+      const note = valid ? "指定のRTO達成率を満たす案がありません" : "RTO達成率の下限は0〜100%で指定してください";
+      $("plan-status").textContent = "要確認";
+      $("plan-status").className = "state caution";
+      $("plan-note").textContent = note;
+      $("recovery-note").textContent = note;
+    } else if (!choices[objective] && objective !== "fastest" && feasible.length) {
       $("plan-note").append(" · この条件で選べる案がないため最短時間の案を表示");
     }
   }
 
   function render() {
     names = new Map(report.topology.nodes.map(({ id, name: title }) => [id, title]));
-    const { diagnosis, topology, reprocessing, recovery, recoveryTimeEstimate } = report;
+    const { diagnosis, topology, reprocessing } = report;
     const lead = diagnosis.ranked[0];
-    const estimate = recoveryTimeEstimate.plans.find(({ planId }) => planId === recovery.choices.fastest);
     $("case-description").textContent = mask(String(input.description ?? report.name));
     $("as-of").value = report.asOf;
     $("affected-count").textContent = fmt(diagnosis.observedImpact.sites.length) + " / " + fmt(topology.sites.length);
@@ -75,8 +96,6 @@
     $("replay-count").textContent = fmt(reprocessing.replayCount) + "件";
     $("replay-note").textContent = reprocessing.inventoryProvided ? "再処理不要 " + fmt(reprocessing.completed) + "件 · 保留 " +
       fmt(reprocessing.heldCount) + "件" : "処理一覧が未確認";
-    $("recovery-p50").textContent = min(estimate?.recoveryMinutes.p50);
-    $("recovery-note").textContent = estimate ? "最短時間の案 · RTO達成率 " + pct(estimate.rtoProbability) : "復旧条件の確認待ち";
     const backup = diagnosis.commonDependencies.slice(0, 4).map(name);
     $("impact-note").textContent = "観測された影響 API " + fmt(diagnosis.observedImpact.apis.length) + "件 · Batch " +
       fmt(diagnosis.observedImpact.jobs.length) + "件 · 業務機能 " + fmt(diagnosis.observedImpact.functions.length) + "件" +
@@ -156,6 +175,7 @@
   $("time-zone").addEventListener("change", () => view.showTimeline(report, name, $("graph-site").value));
   $("fault-choice").addEventListener("change", () => view.showArchitecture(report));
   $("objective").addEventListener("change", () => showPlan());
+  $("rto-minimum").addEventListener("input", () => showPlan($("plan-choice").value));
   $("plan-choice").addEventListener("change", () => showPlan($("plan-choice").value));
   $("as-of-form").addEventListener("submit", (event) => {
     event.preventDefault();
@@ -178,7 +198,8 @@
     }
     update(parsed, "構成を読み込みました", "custom");
   }));
-  $("export-report").addEventListener("click", () => download(report, "incident-report.json"));
+  $("export-report").addEventListener("click", () => download({ ...report, recovery: { ...report.recovery, ...displayedRecovery } },
+    "incident-report.json"));
   $("export-input").addEventListener("click", () => download(engine.exportInput(input), "incident-input.json"));
   new ResizeObserver(() => draw()).observe(canvas.parentElement);
   tryUpdate(() => update(scenarios.create(), "合成ケースを読み込みました"));

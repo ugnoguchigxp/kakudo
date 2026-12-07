@@ -21,6 +21,102 @@ function fixture(overrides = {}) {
   return { factories, products, routes, assumptions, demand: new Map([["X", 70], ["Y", 30]]), total: 100, precision: 30 };
 }
 
+function loadFixture(mode = "utilization") {
+  const factories = [{ id: "A", capacity: 100, cost: 5, projectFactor: 1 }, { id: "B", capacity: 100, cost: 3, projectFactor: 1 }];
+  const products = [{ id: "X", precision: false, launch: 0, difficulty: 1 }, { id: "Y", precision: true, launch: 0, difficulty: 1 }];
+  const rows = [
+    ["A", "X", 70, .04], ["A", "Y", 25, .06],
+    ["B", "X", 30, .04], ["B", "Y", 40, .06],
+  ].map(([factory, product, count, expectedRate]) => ({ factory, product, count, expectedRate, month: 0 }));
+  return planning.monthPlan({ factories, products, rows }, 0, {
+    ...data.defaults, target: 4.68, transferLimit: 100, projectEffect: 20, projectCost: 10, budget: 10, transferCost: 3,
+  }, mode);
+}
+
+test("utilization adjusts all products by factory and preserves disconnected feasible transfer intervals", () => {
+  const plan = loadFixture();
+  const baseline = planning.evaluate(plan);
+  close(baseline.expected, 7.9);
+  assert.equal(baseline.factoryRisk.get("A").multiplier, 1);
+  const quantities = (moved) => new Map([["A:X", 70 - moved], ["B:X", 30 + moved]]);
+  const outcome = planning.evaluate(plan, quantities(16));
+  assert.equal(outcome.factoryRisk.get("A").load, 79);
+  assert.equal(outcome.factoryRisk.get("B").load, 86);
+  close(outcome.factoryRisk.get("A").multiplier, .8);
+  close(outcome.factoryRisk.get("B").multiplier, 1.1);
+  close(outcome.factoryRisk.get("A").expected, 2.928);
+  close(outcome.factoryRisk.get("B").expected, 4.664);
+  const boundary = planning.transferBoundary(plan, "A", "B", "X", 0, baseline.rate);
+  assert.deepEqual(boundary.operational, [0, 30]);
+  assert.deepEqual(boundary.goal, [[1, 9], [16, 24]]);
+  for (let moved = 0; moved <= 70; moved++) {
+    assert.equal(boundary.goal.some(([low, high]) => low <= moved && moved <= high),
+      planning.evaluate(plan, quantities(moved)).feasible, `${moved} units`);
+  }
+  const fixed = loadFixture("fixed");
+  close(planning.evaluate(fixed, quantities(16)).expected, 7.9);
+  assert.equal(planning.evaluate(fixed, quantities(16)).factoryRisk.get("A").multiplier, 1);
+  const changed = planning.shiftDemand(plan, 20);
+  assert.equal(changed.factories[0].baselineLoad, 95);
+  assert.equal(changed.factories[1].baselineLoad, 70);
+  const [minimum, maximum] = planning.demandChangeLimits(plan);
+  const demand = planning.demandBoundary(plan, "B", 20);
+  for (let change = minimum; change <= maximum; change++) {
+    const adjusted = planning.shiftDemand(plan, change);
+    const metrics = planning.evaluate(adjusted, new Map(), new Map([["B", .2]]));
+    const [share, rate] = demand.points[change - minimum];
+    close(share, adjusted.precision / adjusted.total);
+    close(rate, metrics.rate);
+    assert.equal(demand.ranges.some(([low, high]) => low <= share && share <= high), metrics.feasible);
+  }
+});
+
+test("the tiered integer model matches an exhaustive search with conservative ppm rates", async () => {
+  const plan = loadFixture();
+  const best = { cost: Infinity, quality: Infinity, transfer: Infinity, gain: -Infinity };
+  const encoded = (quantities, projects) => {
+    const { factoryRisk } = planning.evaluate(plan, quantities);
+    let defects = 0, gain = 0;
+    for (const route of plan.routes) {
+      const normal = Math.min(1, route.rate * factoryRisk.get(route.factory).multiplier);
+      const ppm = Math.ceil(normal * (1 - (projects.get(route.factory) ?? 0)) * 1e6);
+      const count = quantities.get(route.id);
+      defects += count * ppm;
+      gain += count * (Math.ceil(normal * 1e6) - ppm);
+    }
+    return { defects, gain };
+  };
+  const cap = 46800 * plan.total;
+  for (let x = 0; x <= 100; x++) {
+    for (let y = 0; y <= 65; y++) {
+      const quantities = new Map([["A:X", x], ["A:Y", y], ["B:X", 100 - x], ["B:Y", 65 - y]]);
+      for (const projects of [new Map(), new Map([["A", .2]]), new Map([["B", .2]])]) {
+        const metrics = planning.evaluate(plan, quantities, projects);
+        if (!metrics.feasible) continue;
+        const { defects, gain } = encoded(quantities, projects);
+        if (defects > cap) continue;
+        best.cost = Math.min(best.cost, metrics.cost);
+        best.quality = Math.min(best.quality, defects);
+        best.transfer = Math.min(best.transfer, metrics.moved);
+        best.gain = Math.max(best.gain, gain);
+      }
+    }
+  }
+  const result = await optimize(plan);
+  assert.equal(result.status, "solved");
+  const plans = new Map(result.plans.map((item) => [item.id, item]));
+  for (const solution of result.plans) {
+    assert.equal(solution.status, "optimal");
+    assert.deepEqual(solution.metrics, planning.evaluate(plan, solution.quantities, solution.projects));
+    assert.equal(solution.encodedDefects, encoded(solution.quantities, solution.projects).defects);
+  }
+  assert.equal(plans.get("cost").metrics.cost, best.cost);
+  assert.equal(plans.get("quality").encodedDefects, best.quality);
+  assert.equal(plans.get("transfer").metrics.moved, best.transfer);
+  const { quantities, projects } = plans.get("gain");
+  assert.equal(encoded(quantities, projects).gain, best.gain);
+});
+
 test("demand shift preserves total and each product's sum across factories", () => {
   const original = planning.monthPlan(data.generate(), 23, data.defaults);
   const modified = planning.shiftDemand(original, 12);
@@ -41,8 +137,8 @@ test("integer transfer boundary, limits, and required reduction match the scenar
   close(base.rate, .024);
   const boundary = planning.transferBoundary(plan, "A", "B", "X", 0, base.rate);
   assert.deepEqual(boundary.operational, [0, 12]);
-  assert.deepEqual(boundary.nonWorse, [0, 0]);
-  assert.deepEqual(boundary.goal, [0, 10]);
+  assert.deepEqual(boundary.nonWorse, [[0, 0]]);
+  assert.deepEqual(boundary.goal, [[0, 10]]);
   const shifted = planning.action(plan, options);
   assert.equal(shifted.moved, 12);
   close(shifted.rate, .03);

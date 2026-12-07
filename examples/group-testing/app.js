@@ -31,13 +31,13 @@
     buildFields("basic-fields", ["count", "rate", "maxPool", "groupSize", "machineCount", "seed"]);
     buildFields("equipment-fields", ["individualMinutes", "poolMinutes", "individualCost", "poolCost", "budget"]);
     buildFields("probability-fields", ["individualSensitivity", "individualSpecificity", "poolSensitivity", "poolSpecificity", "dilution"]);
-    buildFields("study-fields", ["riskLimit", "holdLimit", "trials", "lines", "lotsPerLine", "faultChance"]);
+    buildFields("study-fields", ["riskLimit", "holdLimit", "trials", "validationTrials", "lines", "lotsPerLine", "faultChance"]);
     $("defectModel").replaceChildren(...Object.entries(defectModels).map(([value, name]) => new Option(name, value)));
     const units = {
       rate: "%", maxPool: "個", groupSize: "個", machineCount: "台", individualMinutes: "分/回",
       poolMinutes: "分/回", individualCost: "円/回", poolCost: "円/回", budget: "円",
       individualSensitivity: "%", individualSpecificity: "%", poolSensitivity: "%", poolSpecificity: "%",
-      riskLimit: "%", holdLimit: "%", trials: "日", lines: "本", lotsPerLine: "ロット", faultChance: "%",
+      riskLimit: "%", holdLimit: "%", trials: "日", validationTrials: "日", lines: "本", lotsPerLine: "ロット", faultChance: "%",
     };
     for (const [key, unit] of Object.entries(units)) $(key).previousSibling.textContent += `（${unit}）`;
     $("presets").replaceChildren(...presets.map(({ id, label }) => {
@@ -155,7 +155,8 @@
     const progress = $("study-progress");
     progress.value = 0;
     progress.hidden = false;
-    $("study-status").textContent = "合成日を試算中";
+    const status = $("study-status");
+    status.textContent = "選定用の合成日を試算中";
     $("comparison-caption").textContent = "同じ合成日を使って方式とプールサイズを比較します。";
     function chunk() {
       if (token !== state.revision) return;
@@ -166,12 +167,15 @@
       } while (pending && performance.now() < until);
       progress.value = study.progress();
       if (pending) {
+        const phase = study.phase() === "validation" ? "固定した1案を別の合成日で評価中" : "選定用の合成日を試算中";
+        if (status.textContent !== phase) status.textContent = phase;
         setTimeout(chunk, 0);
         return;
       }
       state.studyResult = study.result();
       progress.hidden = true;
-      $("study-status").textContent = `${config.trials} 日 × ${study.totalPlans} 案を比較`;
+      const { validation } = state.studyResult;
+      status.textContent = `${config.trials} 日 × ${study.totalPlans} 案で選定${validation ? `、別の ${validation.trials} 日で評価` : ""}`;
       studyView.renderTables(state);
       studyView.renderTradeoff(state);
       studyView.renderDistributions(state);
@@ -366,7 +370,9 @@
       });
     }
     $("choose-best").addEventListener("click", () => {
-      setPlan(state.studyResult.best.plan);
+      const best = state.studyResult?.best;
+      if (!best) return;
+      setPlan(best.plan);
       $("factory-title").scrollIntoView();
       $("plan-select").focus({ preventScroll: true });
     });

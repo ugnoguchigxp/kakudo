@@ -2,6 +2,7 @@
 const $ = id => document.getElementById(id);
 const yen = v => v == null ? "未算出" : `$${v.toFixed(2)}`;
 const pct = v => v == null ? "未評価" : `${(v * 100).toFixed(1)}%`;
+const formatGiB = value => `${value.toLocaleString("ja-JP", { maximumFractionDigits: 2 })} GiB`;
 const escaped = text => String(text).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const profileNumbers = ["users", "peakRps", "hoursPerMonth", "longestExecutionSec", "correlation", "storageGB", "egressGBPerMonth"];
 const profileFlags = ["containerized", "needsResident", "needsPersistentLocalStorage", "needsGpu", "scheduledBatch"];
@@ -14,6 +15,7 @@ let lastRun;
 
 async function loadDefaults() {
   catalog = globalThis.CloudCatalog || await (await fetch("catalog.json")).json();
+  $("vmOsMemoryGB").value = CloudSizing.DEFAULT_VM_OS_MEMORY_GB;
   fillSample();
   $("profileText").value = JSON.stringify(CloudProfile, null, 2);
   buildServiceToggles();
@@ -99,6 +101,7 @@ function importedProfile() {
 function comparisonOptions() {
   return {
     targetCpuUtilization: $("util").valueAsNumber / 100,
+    vmOsMemoryGB: $("vmOsMemoryGB").valueAsNumber,
     trialCount: $("trials").valueAsNumber,
     seed: $("seed").valueAsNumber,
     provider: $("provider").value || undefined,
@@ -236,6 +239,11 @@ function summarizeProfile(profile) {
   }
 }
 
+function memoryCapacityLabel(candidate) {
+  const usable = formatGiB(candidate.usableMemoryGiBTotal);
+  return candidate.usableMemoryGiBTotal < candidate.memoryGBTotal ? `${usable}（公称 ${formatGiB(candidate.memoryGBTotal)}）` : usable;
+}
+
 function resultMetrics(candidate) {
   return `<dl class="result-metrics">
     <div><dt>月額見積</dt><dd>${yen(candidate.monthlyCost)}</dd></div>
@@ -279,11 +287,14 @@ function renderSummary({ candidate, target }, candidates, ranked, { waiting, emb
   const disk = embeddedDb && candidate.dbSku ? ` · ${escaped(candidate.dbSku)}` : "";
   const dbNote = embeddedDb && candidate.dbStatus === "CONDITIONAL" ?
     "<p>組み込みDBはディスクI/Oをもとに概算しています。</p>" : "";
+  const memoryNote = candidate.usableMemoryGiBTotal < candidate.memoryGBTotal ?
+    `<p>利用可能メモリ ${memoryCapacityLabel(candidate)}</p>` : "";
   $("summaryCards").innerHTML = `
     <div class="summary-hero">
       <p>${candidate.fitness === "CONDITIONAL" ? "条件付き推奨 · " : ""}需要充足率${threshold}以上で最小費用</p>
       <strong>${escaped(candidate.provider)} ${escaped(candidate.service)}</strong>
       <p>${escaped(candidate.sku)} · ${deployment}${disk}</p>
+      ${memoryNote}
       ${conditions.length ? `<p>${escaped(conditions.join(" "))}</p>` : ""}
       ${dbNote}
     </div>
@@ -330,6 +341,7 @@ function renderRecommendationConditions(options, target, trials) {
   const values = {
     "recommendation-demand-target": percent(target),
     "recommendation-cpu-target": percent(options.targetCpuUtilization),
+    "recommendation-os-memory": `${options.vmOsMemoryGB} GB/台`,
     "recommendation-availability": options.availabilityTarget ? percent(options.availabilityTarget) : "指定なし",
     "recommendation-dr": (CloudSizing.DR_LEVELS[options.dr] || CloudSizing.DR_LEVELS.single).label,
     "recommendation-trials": `${trials.toLocaleString("ja-JP")}回`,
@@ -362,7 +374,7 @@ function render(profile, options) {
   renderSummary(presetList[1], candidates, ranked, { waiting, embeddedDb, pendingDr, profileReview });
   renderSingleAzReference(reference);
   const rankOf = new Map(ranked.map((c, i) => [c, i + 1]));
-  const columns = ["順位", "Provider", "サービス / SKU × 台数", "有効vCPU / メモリ", "適合", "需要充足率", "可用性 / DR", "月額", "DB", "理由・未確認"];
+  const columns = ["順位", "Provider", "サービス / SKU × 台数", "有効vCPU / 利用可能メモリ", "適合", "需要充足率", "可用性 / DR", "月額", "DB", "理由・未確認"];
   table($("candidates"), columns, sorted.map(c => {
     const { rate, cpuRate, memoryRate, dbRate } = c.satisfaction;
     const belowTarget = rankOf.has(c) && rate < target;
@@ -370,7 +382,7 @@ function render(profile, options) {
       <td>${rankOf.get(c) ? `${rankOf.get(c)}位` : "-"}${recommended === c ? "<br>★推奨" : ""}</td>
       <td>${badge(c.provider, c.provider === "AWS" ? "aws" : "azure")}</td>
       <td>${c.service}<br>${c.sku} × ${c.replicas}${c.kind === "k8s" ? "ノード" : ""}</td>
-      <td>${c.vcpuTotal} / ${c.memoryGBTotal}GB</td>
+      <td>${c.vcpuTotal} / ${memoryCapacityLabel(c)}</td>
       <td>${c.fitness}</td>
       <td>${satBar(rate)}（CPU ${pct(cpuRate)}・メモリ ${pct(memoryRate)}${dbRate == null ? "" : `・DB ${pct(dbRate)}`}）${belowTarget ? `<br>推奨目標${target * 100}%未達` : ""}</td>
       <td>${(c.availability.availability * 100).toFixed(2)}%（停止 ${c.availability.downtimeMinPerMonth.toFixed(1)}分/月）<br>${c.availability.drLabel} / RTO ${c.availability.rto} / RPO ${c.availability.rpo}${c.meetsAvailability ? "" : "<br>可用性目標未達"}</td>
@@ -445,7 +457,7 @@ $("priceFile").addEventListener("change", async event => {
     const result = CloudSizing.applyPriceTable(catalog, JSON.parse(text));
     catalog = result.catalog;
     const unmatched = result.unmatched.length ? ` / 未一致 ${result.unmatched.join("、")}` : "";
-    $("priceStatus").textContent = `取り込み済み　価格 ${result.applied}件 / ストレージ性能 ${result.storageApplied}件${unmatched}`;
+    $("priceStatus").textContent = `取り込み済み　価格 ${result.applied}件 / ストレージ性能 ${result.storageApplied}件 / 関数の呼び出し枠 ${result.functionLimitsApplied}件${unmatched}`;
     runSizing();
   } catch (error) {
     if (input.files[0] === file) $("priceStatus").textContent = `カタログ補足の読み込みエラー　${error.message}`;

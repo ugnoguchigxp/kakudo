@@ -3,7 +3,7 @@
 
   const { ranges, bounds, maxima, calibrationFields, basisLabels, presetKeys, defaults, metrics, apiRoutes } = WorkloadAnalysis;
   const { MAX_CSV_BYTES, parseMeasurements } = WorkloadMeasurements;
-  const { directoryReasonLabel, excludedFileLabel } = WorkloadProfileEvidence;
+  const { SLO_MAX_FILE_BYTES, directoryReasonLabel, excludedFileLabel } = WorkloadProfileEvidence;
   const $ = (id) => document.getElementById(id);
   const reasons = {
     complete: "解析対象の走査が完了しました", incomplete: "一部のファイルまたは処理の詳細を解析できませんでした",
@@ -63,7 +63,7 @@
   function busy(mode) {
     const working = Boolean(mode || worker || project?.finishing);
     const scopeDisabled = working || !project || project.finished;
-    for (const id of ["browse", "browse-zip", "github-url", "github-kind", "github-ref", "import-github", "simulate", "measurement-csv"]) {
+    for (const id of ["browse", "browse-zip", "open-profile", "github-url", "github-kind", "github-ref", "import-github", "simulate", "measurement-csv"]) {
       $(id).disabled = working;
     }
     $("zip-root").disabled = scopeDisabled || !project?.roots;
@@ -72,7 +72,7 @@
       input.disabled = scopeDisabled || $("scope").value === "." || input.value === $("scope").value;
     }
     $("scan").disabled = scopeDisabled;
-    $("cancel").hidden = !mode;
+    $("cancel").hidden = !pending;
     $("scan-progress").hidden = mode !== "scan";
   }
 
@@ -86,6 +86,7 @@
     if (changed) $("model-status").textContent = "条件が変わりました。再試算してください。";
     profile = undefined;
     $("estimate").hidden = true;
+    alert("export-status");
   }
 
   function clearScan() {
@@ -124,6 +125,12 @@
     $("scan-status").textContent = "";
   }
 
+  function showProject(name, revision) {
+    $("project-name").textContent = name;
+    $("project-revision").hidden = !revision;
+    $("project-revision").textContent = revision ? `コミット ${revision}` : "";
+  }
+
   async function selectProject(action, status, canceled, input) {
     pending = new AbortController();
     busy("browse");
@@ -136,10 +143,9 @@
         return;
       }
       project = await response.json();
-      $("project-name").textContent = project.name;
-      const revision = project.snapshot?.commit_sha;
-      $("project-revision").hidden = !revision;
-      $("project-revision").textContent = revision ? `コミット ${revision}` : "";
+      showProject(project.name, project.snapshot?.commit_sha);
+      alert("profile-status");
+      alert("profile-error");
       const roots = project.roots ?? [];
       $("zip-root-field").hidden = roots.length < 2;
       $("zip-root").replaceChildren(...roots.map(({ root }) => new Option(root === "." ? "ZIP直下" : root, root)));
@@ -203,6 +209,11 @@
     return result;
   }
 
+  function showScan(result) {
+    scan = { ...result, scan: { ...result.scan, id: result.scan.id || crypto.randomUUID() } };
+    renderScan();
+  }
+
   $("scan").addEventListener("click", async () => {
     pending = new AbortController();
     const extra_sources = [...$("extra-sources").querySelectorAll("input:checked:enabled")].map(input => input.value);
@@ -213,8 +224,7 @@
       const root = project.roots ? $("zip-root").value : undefined;
       const result = await scanStream(await request("scan", pending.signal, { token: project.token, root, source: $("scope").value, extra_sources }));
       clearScan();
-      scan = result;
-      renderScan();
+      showScan(result);
       $("scan-status").textContent = reasons[scan.coverage.status] + "。";
     } catch (error) {
       $("scan-status").textContent = pending.signal.aborted ? "スキャンをキャンセルしました。" : "";
@@ -437,6 +447,7 @@
     arrivalMeasurement = null;
     $("assumption-note").value = "";
     $("database-observed").checked = $("database-observed").defaultChecked;
+    $("database-observed").indeterminate = false;
   }
 
   function updateShares() {
@@ -560,12 +571,16 @@
     return `${numbers} ${unit}`;
   }
 
+  function rangeText(values) {
+    return values[0] === values[2] ? String(values[1]) : values.join(", ");
+  }
+
   function displayInputItems(min, max) {
     return (min === max ? number.format(min) : `${number.format(min)}〜${number.format(max)}`) + "件";
   }
 
-  function measurementEvidence({ csv_file, csv_line, source, conditions, input_unit }) {
-    return `${source}\n${conditions}\n${csv_file} ${csv_line}行目（元の単位 ${input_unit}）`;
+  function measurementEvidence({ csv_file, csv_line, source, conditions, input_unit } = {}) {
+    return [source, conditions, csv_file && `${csv_file} ${csv_line}行目（元の単位 ${input_unit}）`].filter(Boolean).join("\n");
   }
 
   function latencySummary({ input_items, bins, measurements }) {
@@ -574,8 +589,9 @@
     return [input + ` · ${number.format(count)}回計測`, ...measurements.map(measurementEvidence)].join("\n");
   }
 
-  function arrivalNotes({ intervals_ms, measured_rps, measurements }) {
+  function arrivalNotes({ intervals_ms, processing_ms, measured_rps, measurements }) {
     return [`${number.format(intervals_ms.length)}間隔 · 計測時の到着率 ${number.format(measured_rps)} 件/秒`,
+      ...(processing_ms ? ["リクエストごとの処理時間あり"] : []),
       ...measurements.map(measurementEvidence)];
   }
 
@@ -599,7 +615,7 @@
     const activeApiRows = apiCalibrationRows(operationRows());
     const items = [];
     for (const [basis, measurement] of csvMeasurements) {
-      if (!basis.isConnected || basis.value !== "measured") {
+      if (!basis.isConnected || (basis.value !== "measured" && !measurement.points)) {
         clearCsvMeasurement(basis);
         continue;
       }
@@ -655,7 +671,7 @@
         if (points) {
           input.value = "";
           input.placeholder = `件数別の実測（${displayInputItems(points[0].input_items, points.at(-1).input_items)}）`;
-        } else input.value = values[0] === values[2] ? String(values[1]) : values.join(", ");
+        } else input.value = rangeText(values);
         basis.disabled = false;
       }
       basis.value = "measured";
@@ -694,6 +710,134 @@
     }
   });
 
+  function restoreConditions(saved) {
+    const grounds = saved.input_basis;
+    const evidence = grounds.measurements ?? {};
+    function restoreBasis(basis, kind, path, { label, unit, values, metric } = {}) {
+      basis.value = [...basis.options].some(option => option.value === kind) ? kind : "assumption";
+      if (values?.points) {
+        const points = values.points.map(point => ({ ...point, evidence: evidence[`${path}.${point.input_items}`] }));
+        csvMeasurements.set(basis, { label, unit, metric, points });
+      } else if (basis.value === "measured" && evidence[path]) {
+        csvMeasurements.set(basis, { label: evidence[path].label || label, unit, values, evidence: evidence[path] });
+      }
+    }
+    function restoreOperationRange(row, field, values, kind, path, label, unit) {
+      const control = operationField(row, field);
+      const basis = operationField(row, `${field}-basis`);
+      if (values.points) {
+        const { points } = values;
+        control.placeholder = `件数別の実測（${displayInputItems(points[0].input_items, points.at(-1).input_items)}）`;
+      } else control.value = rangeText(values);
+      basis.disabled = false;
+      restoreBasis(basis, kind, path, { metric: field, label, unit, values });
+    }
+    function restoreCalibration(row, calibration, kinds, path, name) {
+      for (const [field, values] of Object.entries(calibration)) {
+        const [label, unit] = calibrationFields[field];
+        restoreOperationRange(row, field, values, kinds?.[field], `${path}.${field}`, `${name}の${label}`, unit);
+      }
+    }
+    for (const [key, { inputs, basis }] of rangeInputs) {
+      const values = saved.limits[key];
+      inputs.forEach((input, index) => { input.value = values[index]; });
+      const [label, unit] = ranges[key];
+      restoreBasis(basis, grounds.distributions[key], `distributions.${key}`, { label, unit, values });
+    }
+    for (const [id, { input, basis }] of weightInputs) {
+      input.value = saved.weights[id] ?? 1;
+      restoreBasis(basis, grounds.api_weights[id]);
+    }
+    $("trials").value = saved.trials;
+    $("seed").value = saved.seed;
+    $("assumption-note").value = saved.note ?? "";
+    const database = saved.database;
+    $("database-mode").value = database.mode;
+    $("engine-select").hidden = database.mode !== "managed";
+    if (database.mode === "managed") $("database-engine").value = database.engine;
+    $("database-observed").checked = database.complexity === "observed";
+    $("database-observed").indeterminate = database.complexity === "estimated";
+    for (const [key, value, kind] of [["reference_items", saved.reference_items, grounds.reference_items],
+      ["iops", database.iops, grounds.database.iops], ["connections", database.connections, grounds.database.connections]]) {
+      const { input, basis } = settingInputs.get(key);
+      input.value = value ?? "";
+      basis.disabled = !input.value;
+      restoreBasis(basis, kind);
+    }
+    saved.operations.forEach(({ process, name, trigger, frequency, calibration }, index) => {
+      const row = addOperation();
+      operationField(row, "process").value = process ?? "";
+      operationField(row, "name").value = name;
+      operationField(row, "trigger").value = trigger;
+      const kinds = grounds.operations[index];
+      const path = `operations.${index}`;
+      restoreOperationRange(row, "frequency", frequency, kinds.frequency, `${path}.frequency`, `${name}の頻度`, "回/日");
+      restoreCalibration(row, calibration, kinds.calibration, `${path}.calibration`, name);
+    });
+    const names = new Map(scan.processes.map(({ id, name }) => [id, name]));
+    for (const [process, calibration] of Object.entries(saved.calibrations)) {
+      if (!Object.keys(calibration).length) continue;
+      restoreCalibration(addOperation(process), calibration, grounds.api_calibrations[process], `api_calibrations.${process}`, names.get(process));
+    }
+    for (const { id, file, line, label, csvTarget } of apiRoutes(scan)) {
+      if (saved.api_latency[id]) latencyMeasurements.set(csvTarget, { label: `${label}（${file}:${line}）の処理時間の分布`,
+        distributions: saved.api_latency[id] });
+    }
+    if (saved.arrival_intervals) arrivalMeasurement = { ...saved.arrival_intervals, label: "到着間隔" };
+    updateShares();
+    renderImportedMeasurements();
+  }
+
+  function restoreSavedProfile({ scan: savedScan, input, service, review: savedReview }) {
+    clearScan();
+    project = undefined;
+    $("model").reset();
+    $("operation-rows").replaceChildren();
+    resetProjectMeasurements();
+    applyPreset(Object.keys(ranges), { preserveMeasured: false });
+    for (const { input, basis } of settingInputs.values()) basis.disabled = !input.value;
+    $("engine-select").hidden = true;
+    $("deployment-service").value = service;
+
+    const savedProject = savedScan.project;
+    showProject(savedProject.name, savedProject.source_snapshot?.commit_sha);
+    $("zip-root-field").hidden = true;
+    $("zip-root").replaceChildren();
+    $("server-entry").hidden = true;
+    $("extra-scope").hidden = true;
+    $("extra-sources").replaceChildren();
+    $("scope").replaceChildren(new Option(sourceDirectories(savedProject), savedProject.source));
+    $("scan-status").textContent = "";
+    alert("scan-error");
+    showScan(savedScan);
+    if (input) {
+      restoreConditions(input);
+      $("model-status").textContent = "保存した試算条件を読み込みました。";
+    }
+    review = savedReview;
+    if (review) renderReview();
+  }
+
+  $("open-profile").addEventListener("click", () => $("profile-file").click());
+  $("profile-file").addEventListener("change", async ({ currentTarget }) => {
+    const [file] = currentTarget.files;
+    currentTarget.value = "";
+    if (!file || $("open-profile").disabled) return;
+    busy("profile");
+    alert("profile-error");
+    alert("profile-status", "保存済みJSONを読み込んでいます…");
+    try {
+      const saved = WorkloadProfileFile.read(JSON.parse(await file.text()));
+      restoreSavedProfile(saved);
+      alert("profile-status", `${file.name} を読み込みました。`);
+    } catch (error) {
+      alert("profile-status");
+      alert("profile-error", error instanceof SyntaxError ? "選んだファイルをJSONとして読み取れませんでした。" : error.message);
+    } finally {
+      busy();
+    }
+  });
+
   function recordMeasurement(measurements, path, basis) {
     const record = csvMeasurements.get(basis);
     if (!record || basis.value !== "measured") return;
@@ -722,7 +866,7 @@
       const calibration = Object.fromEntries(Object.keys(calibrationFields).map(key => {
         const basis = operationField(row, `${key}-basis`);
         const points = csvMeasurements.get(basis)?.points;
-        if (points && basis.value === "measured") return [key, { points: points.map(({ input_items, values }) => ({ input_items, values })) }];
+        if (points) return [key, { points: points.map(({ input_items, values }) => ({ input_items, values })) }];
         return [key, range(key)];
       }));
       const numericBasis = Object.fromEntries(Object.keys(calibrationFields).filter(key => calibration[key] != null)
@@ -751,7 +895,7 @@
         database: { iops: settingInputs.get("iops").basis.value, connections: settingInputs.get("connections").basis.value } },
       database: { mode: $("database-mode").value, engine: $("database-mode").value === "managed" ? $("database-engine").value : null,
         iops: numeric("database-iops"), connections: numeric("database-connections"),
-        complexity: $("database-observed").checked ? "observed" : null } };
+        complexity: $("database-observed").checked ? "observed" : $("database-observed").indeterminate ? "estimated" : null } };
   }
 
   async function finishZip(selection) {
@@ -796,7 +940,7 @@
       }
       profile = output;
       let message = "試算が完了しました。";
-      if (project.roots && !project.finished && output.estimate_status !== "analysis_only") message = await finishZip(project);
+      if (project?.roots && !project.finished && output.estimate_status !== "analysis_only") message = await finishZip(project);
       else busy();
       if (profile !== output) return;
       $("model-status").textContent = message;
@@ -962,6 +1106,17 @@
     }
   }
 
+  function renderReview() {
+    const { model, findings } = review;
+    const processes = new Map(scan.processes.map(process => [process.id, process]));
+    $("review-status").textContent = `${model}の補足 ${findings.length} 件`;
+    list("review-results", findings.map(({ process_id, reason, measure }) => {
+      const process = processes.get(process_id);
+      return [process && `${process.file}:${process.line}`, reason, measure].filter(Boolean).join(" ");
+    }));
+    $("review-results").hidden = !findings.length;
+  }
+
   $("review").addEventListener("click", async () => {
     const current = new AbortController();
     reviewRequest = current;
@@ -981,9 +1136,7 @@
       const { model, findings } = await response.json();
       if (current.signal.aborted) return;
       review = { model, findings: findings.map(({ id, ...finding }) => ({ process_id: shortlist[id].id, ...finding })) };
-      $("review-status").textContent = `${model}の補足 ${findings.length} 件`;
-      list("review-results", findings.map(({ id, reason, measure }) => `${shortlist[id].file}:${shortlist[id].line} ${reason} ${measure}`));
-      $("review-results").hidden = !findings.length;
+      renderReview();
     } catch (error) {
       if (!current.signal.aborted) $("review-status").textContent = error.message;
     } finally {
@@ -991,14 +1144,25 @@
     }
   });
 
+  function download(data, filename) {
+    const blob = new Blob([JSON.stringify({ ...data, ai_review: review ?? null }, null, 2) + "\n"], { type: "application/json" });
+    const link = element("a");
+    const url = URL.createObjectURL(blob);
+    link.href = url;
+    link.download = filename;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    return blob.size;
+  }
+
+  $("export-scan").addEventListener("click", () => {
+    if (scan) download(WorkloadProfileFile.fromScan(scan, $("deployment-service").value.trim()), "workload-scan.json");
+  });
   $("export").addEventListener("click", () => {
     if (!profile) return;
-    const blob = new Blob([JSON.stringify({ ...profile, ai_review: review ?? null }, null, 2) + "\n"], { type: "application/json" });
-    const link = element("a");
-    link.href = URL.createObjectURL(blob);
-    link.download = "workload-profile.json";
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+    const size = download(profile, "workload-profile.json");
+    const status = size > SLO_MAX_FILE_BYTES ? "SLO評価の入力上限（64 MiB）を超えています。" : "SLO評価の入力上限（64 MiB）以内です。";
+    alert("export-status", `JSONのサイズは ${number.format(size / 1024 ** 2)} MiB です。${status}`);
   });
 
   $("more").addEventListener("click", renderProcesses);

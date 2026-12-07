@@ -9,6 +9,8 @@
   <link rel="stylesheet" href="styles.css">
   <script defer src="../shared/demo-navigation.js"></script>
   <script defer src="inventory.js"></script>
+  <script defer src="securing.js"></script>
+  <script defer src="group-securing.js"></script>
   <script defer src="scenario.js"></script>
   <script defer src="packing.js"></script>
   <script defer src="prediction.js"></script>
@@ -16,6 +18,8 @@
   <script defer src="inland.js"></script>
   <script defer src="planner.js"></script>
   <script defer src="../shared/calculation-help.js"></script>
+  <script defer src="three-bundle.js"></script>
+  <script defer src="packing-view.js"></script>
   <script defer src="app.js"></script>
 </head>
 <body>
@@ -28,14 +32,14 @@
           <div class="method-grid">
             <section class="method">
               <p class="stage">コンテナ積付け</p>
-              <h3>MaxRects系の長方形詰込み</h3>
+              <h3>支持面を使う3D積付け</h3>
               <dl>
                 <dt>入力</dt>
-                <dd>品目ごとの必要数と工場在庫、梱包の外寸・重量、回転と段積みの可否、コンテナの内寸・開口・予約枠。</dd>
+                <dd>梱包後の外寸と重量、段数、許容上載荷重と床置き指定、コンテナの内寸・開口・固定材・予約枠。</dd>
                 <dt>計算</dt>
-                <dd>同品目の箱を段積みできる場所があれば先に使います。新しく床に置く場合は、残る隙間の短辺が小さい空き長方形を優先します。箱を置くたびに空き領域を更新し、固定材込みの重量上限も確認します。</dd>
+                <dd>床と梱包の上面から位置を探します。上段は下段以下の重量とし、底面全体を一つの梱包で支えます。上にある荷重を下へ伝え、段数と荷重の上限を照合します。</dd>
                 <dt>結果</dt>
-                <dd>配置、積載数、重量、容積利用率を表示します。本数の下限は、必要な床面積・容積・重量で個別に求めた下限のうち最大の値です。</dd>
+                <dd>梱包と固定材の配置、積載数、重量、容積と床面の使用率を表示します。荷物を一体化した区画ごとに上掛けベルトの本数と取付位置を計算します。</dd>
               </dl>
             </section>
             <section class="method">
@@ -106,6 +110,7 @@
           <label class="preset-label" for="preset">試算ケース</label>
           <select id="preset">
             <option value="standard">標準</option>
+            <option value="individual">積み山を個別に固定（比較用）</option>
             <option value="late">豊田工場の到着遅延</option>
             <option value="limited">米国向けの予約枠縮小</option>
             <option value="warehouse">倉庫の容量縮小</option>
@@ -136,13 +141,45 @@
           <div><h2>コンテナ積付け</h2><p id="route-description"></p></div>
           <label id="container-selector-label" for="container-selector">表示するコンテナ <select id="container-selector"></select></label>
         </div>
-        <div id="packing-content" class="packing-content">
+        <div id="packing-content" class="packing-content" hidden>
           <div class="diagram">
-            <div class="diagram-caption"><strong>上面図</strong><span id="dimensions"></span></div>
-            <div class="drawing-scroll" tabindex="0" role="region" aria-label="コンテナ内の梱包配置">
+            <div class="diagram-caption">
+              <div class="packing-view-controls" role="group" aria-label="積付けの表示">
+                <button id="packing-show-3d" class="secondary" type="button" aria-controls="packing-3d" aria-pressed="true">3D</button>
+                <button id="packing-show-floor" class="secondary" type="button" aria-controls="packing-floor" aria-pressed="false">上面図</button>
+                <label for="packing-layer">表示段 <select id="packing-layer"></select></label>
+                <label id="packing-gear-control" class="checkbox" hidden><input type="checkbox" id="packing-show-gear" checked>計算した荷締め具を表示</label>
+              </div>
+              <span id="dimensions"></span>
+            </div>
+            <div id="packing-3d">
+              <div id="packing-scene" role="img" aria-label="コンテナ内の梱包の3D配置"></div>
+              <div class="packing-scene-tools">
+                <div class="packing-legend">
+                  <span>扉側</span><span class="packing-material-legend" id="packing-material-key">当て木・固定材</span>
+                  <span class="packing-group-legend" id="packing-group-key">荷まとめの台座・枠・天板</span>
+                  <span class="packing-belt-legend" id="packing-belt-key">固定ベルト</span>
+                </div>
+                <button id="packing-reset-view" class="secondary" type="button">視点を戻す</button>
+              </div>
+              <p class="packing-view-hint">ドラッグで回転、スクロール・ピンチで拡大縮小できます。</p>
+            </div>
+            <p id="packing-view-status" class="packing-view-hint" role="status" hidden>このブラウザ環境では上面図で確認できます。</p>
+            <div id="packing-floor" class="drawing-scroll" tabindex="0" role="region" aria-label="コンテナ内の梱包配置" hidden>
               <div id="drawing"></div>
             </div>
-            <p id="selected-box" aria-live="polite"></p>
+            <div class="packing-selection">
+              <p id="selected-box" aria-live="polite"></p>
+              <button id="selected-model" type="button" class="part-link" hidden>荷姿の3D寸法を見る</button>
+            </div>
+            <details id="securing-positions" class="securing-positions" hidden>
+              <summary>荷締め具の取付位置</summary>
+              <p class="packing-view-hint">荷締め具の名前を選ぶと位置を確認できます。</p>
+              <label for="securing-device-type">表示する荷締め具
+                <select id="securing-device-type"><option value="belt">固定ベルト</option><option value="kit">一体化資材</option><option value="block">当て木</option></select>
+              </label>
+              <div id="securing-table" class="table-scroll"></div>
+            </details>
           </div>
           <div id="container-metrics" class="container-metrics" aria-label="表示中のコンテナの積載量"></div>
         </div>
@@ -154,7 +191,7 @@
           <div><h2>品目別の出荷量</h2><p id="demand-description"></p></div>
           <div class="file-actions">
             <label class="checkbox"><input type="checkbox" id="shortage-only">最低量が不足する品目のみ</label>
-            <button id="open-inventory" class="secondary" type="button">現地での不足を確認</button>
+            <button id="open-inventory" class="secondary" type="button">荷揃い・現地在庫を確認</button>
           </div>
         </div>
         <div id="demand-table" class="table-scroll"></div>
@@ -163,10 +200,19 @@
     </section>
 
     <section id="inventory" role="tabpanel" aria-labelledby="tab-inventory" tabindex="0" hidden>
+      <article class="panel" aria-labelledby="readiness-title">
+        <div class="panel-head">
+          <div><h2 id="readiness-title">名古屋港の締切までの荷揃い</h2><p id="readiness-cutoff"></p></div>
+          <label for="inventory-destination">仕向地 <select id="inventory-destination"></select></label>
+        </div>
+        <p id="readiness-shortfall" class="warn-text" hidden></p>
+        <p id="readiness-result" role="status"></p>
+        <div id="readiness-loads" class="table-scroll"></div>
+        <p id="readiness-evidence" class="panel-note"></p>
+      </article>
       <article class="panel">
         <div class="panel-head">
           <div><h2>現地工場の在庫見通し</h2><p id="inventory-description"></p></div>
-          <label for="inventory-destination">仕向地 <select id="inventory-destination"></select></label>
         </div>
         <div id="inventory-unconfigured" class="empty" hidden>入力条件で、この仕向地の現地在庫試算を有効にできます。</div>
         <div id="inventory-overview">
@@ -240,8 +286,9 @@
         <details class="panel settings-panel">
           <summary>生産工場と梱包サイズ</summary>
           <div class="settings-body">
-            <p>生産工場を変更すると、その品目の供給数も新しい工場へ移ります。梱包重量は「部品1個の質量 × 入数 ＋ 梱包材の質量」です。</p>
+            <p>長さ・幅・高さには既存の梱包を含めた外寸を入力します。追加のパレットや緩衝材は、下で寸法の増分と重量を指定できます。</p>
             <div id="part-settings" class="table-scroll"></div>
+            <div id="additional-packaging-settings" class="local-settings"></div>
           </div>
         </details>
         <details class="panel settings-panel">
@@ -263,13 +310,34 @@
         <details class="panel settings-panel">
           <summary>コンテナ仕様</summary>
           <div class="settings-body">
-            <p>重量上限はコンテナと仕向地のうち小さい方を使います。積載重量には固定材も含めます。</p>
+            <p>配置する固定材は床からの直方体で登録します。位置はコンテナの奥と幅方向の端を起点に指定します。寸法が決まっていない固定材は質量を別に入力できます。</p>
             <div id="container-settings"></div>
+            <div id="material-settings" class="local-settings"></div>
+            <details class="service-fields equipment-settings">
+              <summary>荷締め設備の仕様</summary>
+              <div id="restraint-settings"></div>
+            </details>
           </div>
         </details>
         <button type="submit" class="primary">条件を反映して試算</button>
       </form>
     </section>
+
+    <dialog id="part-model-dialog" aria-labelledby="part-model-title">
+      <div class="panel-head">
+        <h2 id="part-model-title"></h2>
+        <form method="dialog"><button class="secondary" type="submit" autofocus>閉じる</button></form>
+      </div>
+      <div class="part-model-body">
+        <div id="part-model-scene" role="img" aria-label="梱包の3D寸法図"></div>
+        <dl class="part-model-dimensions">
+          <div class="dimension-length"><dt>長さ</dt><dd id="part-model-length"></dd></div>
+          <div class="dimension-width"><dt>幅</dt><dd id="part-model-width"></dd></div>
+          <div class="dimension-height"><dt>高さ</dt><dd id="part-model-height"></dd></div>
+        </dl>
+        <p id="part-model-properties"></p>
+      </div>
+    </dialog>
 
     <footer class="footer">同一仕向地の全品目が最低必要量を満たす案を優先します。<a href="README.md">試算方法と出典</a></footer>
   </main>

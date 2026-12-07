@@ -109,6 +109,68 @@ def test_openapi_parsing_nested_arrays_and_cycle_detection(tmp_path):
         load_openapi_system(cyclic_spec)
 
 
+def _write_delivery_spec(tmp_path, schema, components=None):
+    spec = tmp_path / "delivery.json"
+    spec.write_text(json.dumps({
+        "openapi": "3.1.0",
+        "info": {"title": "Delivery", "version": "1"},
+        "components": {"schemas": components or {}},
+        "paths": {"/fulfill": {"post": {
+            "operationId": "fulfill",
+            "requestBody": {"required": True, "content": {"application/json": {"schema": schema}}},
+            "responses": {"204": {"description": "Accepted"}},
+        }}},
+    }), encoding="utf-8")
+    return spec
+
+
+def test_allof_keeps_both_numeric_bounds_in_formal_verification(tmp_path):
+    spec = _write_delivery_spec(tmp_path, {"allOf": [
+        {"$ref": "#/components/schemas/PositiveUnits"},
+        {"type": "object", "properties": {"units": {"type": "integer", "maximum": 10}}},
+    ]}, {"PositiveUnits": {"type": "object", "required": ["units"],
+                           "properties": {"units": {"type": "integer", "minimum": 1}}}})
+    units, = load_openapi_system(spec).get_api("fulfill").request_fields
+    assert (units.json_path, units.required, units.minimum, units.maximum) == ("$.units", True, 1, 10)
+    verifier = FormalVerifier()
+    for value in (0, 11):
+        source = units.model_copy(update={"minimum": value, "maximum": value})
+        check = verifier.verify_numeric_bounds(source, units)
+        assert check.status == "COUNTEREXAMPLE" and check.counterexample == {"x": str(value)}
+    assert verifier.verify_numeric_bounds(units, units).status == "PROVEN"
+
+
+@pytest.mark.parametrize("minimum, maximum, outside, inside", [(1.5, 10, 1, 2), (-10, -1.5, -1, -2)])
+def test_fractional_allof_bounds_round_inward_for_integer_fields(tmp_path, minimum, maximum, outside, inside):
+    def units_schema(**bounds):
+        return {"type": "object", "required": ["units"],
+                "properties": {"units": {"type": "integer", **bounds}}}
+
+    spec = _write_delivery_spec(tmp_path, {"allOf": [units_schema(minimum=minimum), units_schema(maximum=maximum)]})
+    target, = load_openapi_system(spec).get_api("fulfill").request_fields
+    assert (target.minimum, target.maximum) == (minimum, maximum)
+    source = target.model_copy(update={"minimum": outside, "maximum": outside})
+    verifier = FormalVerifier()
+    result = verifier.verify_numeric_bounds(source, target)
+    assert result.status == "COUNTEREXAMPLE"
+    assert result.counterexample == {"x": str(outside)}
+    accepted = source.model_copy(update={"minimum": inside, "maximum": inside})
+    assert verifier.verify_numeric_bounds(accepted, target).status == "PROVEN"
+
+
+@pytest.mark.parametrize("nested", [False, True])
+def test_oneof_reports_the_input_schema_location_instead_of_creating_a_string_field(tmp_path, nested):
+    branches = [{"type": "object", "required": [key], "properties": {key: {"type": "string"}}}
+                for key in ("shipping_address", "pickup_id")]
+    schema = {"oneOf": branches}
+    spec = _write_delivery_spec(tmp_path, {"type": "object", "properties": {"delivery": schema}} if nested else schema)
+    location = r"delivery\.json#/paths/~1fulfill/post/requestBody/content/application~1json/schema"
+    if nested:
+        location += "/properties/delivery"
+    with pytest.raises(ValueError, match=location + r":.*oneOf"):
+        load_openapi_system(spec)
+
+
 def test_ruri_honest_unavailability_or_live_inference_and_snapshot_replay():
     avail = check_ruri_availability("cl-nagoya/ruri-v3-30m", "cl-nagoya/ruri-v3-reranker-310m", local_files_only=True)
     if not avail["available"]:

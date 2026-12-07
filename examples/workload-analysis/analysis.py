@@ -616,6 +616,14 @@ class ProcessAnalysis(ast.NodeVisitor):
                 self.add_event(node, "signal", "集計")
 
 
+def http_methods(call, default):
+    methods = next((kw.value for kw in call.keywords if kw.arg == "methods"), None) if isinstance(call, ast.Call) else None
+    if isinstance(methods, (ast.List, ast.Tuple, ast.Set)):
+        values = (str(literal(value)).upper() for value in methods.elts)
+        return sorted({method if method in HTTP_METHODS else "UNKNOWN" for method in values}) or ["UNKNOWN"]
+    return [default if methods is None else "UNKNOWN"]
+
+
 def entry_points(node):
     routes = []
     batch = getattr(node, "name", "").startswith(("batch_", "run_batch", "scheduled_"))
@@ -627,11 +635,8 @@ def entry_points(node):
         if len(parts) > 1 and (method in {*HTTP_METHODS, "ROUTE", "API_ROUTE"}) and (
             parts[0] in {"app", "router", "api", "bp", "blueprint"} or parts[0].endswith(("router", "_app", "_bp"))
         ):
-            key = next((kw.value for kw in decorator.keywords if kw.arg == "methods"), None) if isinstance(decorator, ast.Call) else None
-            methods = [method] if method in HTTP_METHODS else ["GET" if method == "ROUTE" and key is None else "UNKNOWN"]
-            if isinstance(key, (ast.List, ast.Tuple, ast.Set)):
-                methods = sorted({str(literal(value)).upper() if str(literal(value)).upper() in HTTP_METHODS else "UNKNOWN"
-                                  for value in key.elts}) or ["UNKNOWN"]
+            default = method if method in HTTP_METHODS else "GET" if method == "ROUTE" else "UNKNOWN"
+            methods = http_methods(decorator, default)
             routes.extend({"method": item, "line": decorator.lineno} for item in methods)
         batch |= method in {"TASK", "SHARED_TASK", "JOB", "SCHEDULE", "SCHEDULED_JOB"}
     return routes, batch
@@ -655,15 +660,33 @@ def process_kind(node, routes, batch, worker):
     return "module" if isinstance(node, ast.Module) else "function"
 
 
-def limited_process(node, kind, routes):
+def unknown_process(node, kind, routes, *, tag, note, **flags):
     name, line = getattr(node, "name", "モジュール直下"), getattr(node, "lineno", 1)
     unknown = complexity({()}, True)
     return {"name": name, "line": line, "kind": kind, "routes": routes, "inputs": {},
-            "events": [{"line": line, "column": 0, "kind": "unknown", "tags": ["解析上限"], "factors": None,
+            "events": [{"line": line, "column": 0, "kind": "unknown", "tags": [tag], "factors": None,
                         "multiplier": 0, "conditional": False, "path": [], "parallel": []}],
             "time": unknown, "space": unknown, "cpu_trend": "unknown", "memory_trend": "unknown",
-            "sql_formula": "UNKNOWN", "external_formula": "UNKNOWN", "detail_limited": True,
-            "notes": ["処理内の解析上限に達したため、需要は要確認"]}
+            "sql_formula": "UNKNOWN", "external_formula": "UNKNOWN", "notes": [note], **flags}
+
+
+def registered_api_routes(tree, nodes, handlers):
+    direct_calls = {stmt.value for stmt in tree.body if isinstance(stmt, ast.Expr)}
+    registrations = {}
+    unresolved = []
+    for call in nodes:
+        if not isinstance(call, ast.Call) or not isinstance(call.func, ast.Attribute) or call.func.attr != "add_api_route":
+            continue
+        endpoint = next((kw.value for kw in call.keywords if kw.arg == "endpoint"), call.args[1] if len(call.args) > 1 else None)
+        routes = [{"method": method, "line": call.lineno} for method in http_methods(call, "GET")]
+        handler = handlers.get(endpoint.id) if call in direct_calls and isinstance(endpoint, ast.Name) else None
+        if handler is None:
+            unresolved.append(unknown_process(call, "api", routes, tag="API登録先未確認",
+                                              note="API登録先の処理を解決できないため需要は要確認",
+                                              unresolved_registration=True))
+        else:
+            registrations.setdefault(handler, []).extend(routes)
+    return registrations, unresolved
 
 
 def inspect_python(text, *, focused=False):
@@ -683,10 +706,12 @@ def inspect_python(text, *, focused=False):
                and names[item.name] == 1}
     module_bindings = {item.id for node in tree.body if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))
                        for item in ast.walk(node) if isinstance(item, ast.Name) and isinstance(item.ctx, ast.Store)}
-    processes = []
+    registrations, processes = registered_api_routes(tree, nodes, {name: item for name, item in helpers.items()
+                                                                  if name not in module_bindings and name not in aliases})
     omitted = 0
     for node in [tree, *(child for child in nodes if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef)))]:
         routes, batch = entry_points(node)
+        routes.extend(registrations.get(node, ()))
         if focused and node is not tree and not routes and not batch and not has_worker_call(node, aliases):
             omitted += 1
             continue
@@ -698,7 +723,8 @@ def inspect_python(text, *, focused=False):
             visitor.visit_statements(node.body)
         except ProcessLimit:
             kind = process_kind(node, routes, batch, has_worker_call(node, aliases))
-            processes.append(limited_process(node, kind, routes))
+            processes.append(unknown_process(node, kind, routes, tag="解析上限",
+                                             note="処理内の解析上限に達したため、需要は要確認", detail_limited=True))
             continue
         if not visitor.events and visitor.time_terms == {()} and node is tree:
             continue

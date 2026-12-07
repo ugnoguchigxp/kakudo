@@ -410,19 +410,7 @@
         lookupCost: context.processing.lookup.cost, affectedProcessingCount: context.processing.total + (context.backlogInput?.initial ?? 0) });
     }
     const feasible = compared.filter(({ verification }) => verification.status === "FEASIBLE");
-    const objectives = {
-      fastest: ["minutes", "operationCount", "impact", "cost"],
-      leastImpact: ["impact", "downtimeSiteMinutes", "minutes", "cost"],
-      leastReplay: ["replayCount", "minutes", "operationCount"],
-      lowestCost: ["cost", "minutes", "impact"],
-      conservative: ["temporary", "residualRisk", "impact", "manualConfirmationMinutes", "operationCount", "minutes"],
-      temporaryThenPermanent: ["minutes", "impact", "cost"],
-    };
-    const choices = Object.fromEntries(Object.entries(objectives).map(([objective, weights]) => {
-      const options = objective === "temporaryThenPermanent" ? feasible.filter((route) => route.temporaryThenPermanent) : feasible;
-      const choice = options.slice().sort((a, b) => weights.map((key) => a[key] - b[key]).find((delta) => delta !== 0) ?? a.id.localeCompare(b.id))[0];
-      return [objective, choice?.id ?? null];
-    }));
+    const choices = choosePlans(feasible);
     const safeChecks = work.filter((action) => {
       if (!readOnly.has(action.type)) return false;
       const blocked = [], excluded = [];
@@ -438,7 +426,23 @@
         ...(context.backlogCanDrain ? [] : ["復旧後の処理能力が新規到着率以下"])] };
   }
 
-  const api = { prepare, plan, verifyPlan, distribution, catalog };
+  function choosePlans(feasible) {
+    const objectives = {
+      fastest: ["minutes", "operationCount", "impact", "cost"],
+      leastImpact: ["impact", "downtimeSiteMinutes", "minutes", "cost"],
+      leastReplay: ["replayCount", "minutes", "operationCount"],
+      lowestCost: ["cost", "minutes", "impact"],
+      conservative: ["temporary", "residualRisk", "impact", "manualConfirmationMinutes", "operationCount", "minutes"],
+      temporaryThenPermanent: ["minutes", "impact", "cost"],
+    };
+    return Object.fromEntries(Object.entries(objectives).map(([objective, weights]) => {
+      const options = objective === "temporaryThenPermanent" ? feasible.filter((route) => route.temporaryThenPermanent) : feasible;
+      const choice = options.slice().sort((a, b) => weights.map((key) => a[key] - b[key]).find((delta) => delta !== 0) ?? a.id.localeCompare(b.id))[0];
+      return [objective, choice?.id ?? null];
+    }));
+  }
+
+  const api = { prepare, plan, choosePlans, verifyPlan, distribution, catalog };
   if (node) module.exports = api;
   else globalThis.IncidentRecovery = api;
 })();

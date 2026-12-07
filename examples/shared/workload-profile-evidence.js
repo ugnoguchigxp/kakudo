@@ -2,6 +2,7 @@
   "use strict";
 
   const VERSION = "kakudo.workload-profile.v1";
+  const SLO_MAX_FILE_BYTES = 64 * 1024 * 1024;
   const clean = value => typeof value === "string" ? value.trim() : "";
   const directoryReasons = {
     outside_scope: "ソース解析の選択範囲外", excluded: "走査の除外ルール",
@@ -22,6 +23,13 @@
   function itemRange(range) {
     if (!Number.isSafeInteger(range?.min) || !Number.isSafeInteger(range?.max) || range.min < 0 || range.max < range.min) return "";
     return (range.min === range.max ? String(range.min) : `${range.min}〜${range.max}`) + "件";
+  }
+
+  function hasPartialDbDemand(profile) {
+    // Older Workload Profile v1 files record this limitation as text alongside a numeric QPS.
+    return profile.db?.qpsCoverage === "partial" || (profile.source === "workload-analysis" &&
+      !profile.simulation?.distributions?.unknown_sql?.high &&
+      Array.isArray(profile.unknowns) && profile.unknowns.includes("DB件数は、検出または指定できた発行分の概算です。"));
   }
 
   function read(profile) {
@@ -73,6 +81,7 @@
       pending.push("解析が完了していない箇所があり、選択範囲全体の需要を確認できません。");
     }
     if (coverage.limited_processes > 0) pending.push("処理内の解析上限により需要を確認できない処理があります。");
+    if (coverage.unresolved_http_registrations > 0) pending.push("登録先の処理を解決できないAPIがあり、HTTP需要を確認できません。");
     if (coverage.omitted_processes > 0) conditions.push("検出できた入口に絞った詳細解析です。一般処理の個別の需要は含めていません。");
     if (!service) conditions.push("配置対象のサービスが未指定です。");
     if (!directories.length) conditions.push("ソース解析範囲が記録されていません。");
@@ -128,7 +137,7 @@
     appendExclusions("対象外のファイル", (evidence.excludedFiles ?? []).map(excludedFileLabel));
   }
 
-  const api = { VERSION, read, render, directoryReasonLabel, excludedFileLabel };
+  const api = { VERSION, SLO_MAX_FILE_BYTES, read, render, directoryReasonLabel, excludedFileLabel, hasPartialDbDemand };
   if (typeof module === "object" && module.exports) module.exports = api;
   else globalThis.WorkloadProfileEvidence = api;
 })();

@@ -6,6 +6,7 @@ const { records } = require("./history.js");
 const { getInput, estimate } = require("./workspace.js");
 const { simulate } = require("../shared/effort-engine.js");
 const { mean, stats, sum, randomGenerator, triangular } = require("../shared/effort-model.js");
+const { dateNumber } = require("../shared/effort-schedule.js");
 
 const methods = [
   "bottom-up", "three-point", "analog", "parametric", "fixed-ai", "people", "people-and-tasks", "calibrated",
@@ -62,21 +63,84 @@ function predictions(case_, trials) {
 function metrics(rows) {
   if (!rows.length) return null;
   const misses = rows.map(row => row.p50 - row.actual);
+  const actual = sum(rows.map(row => row.actual));
+  const ratios = rows.filter(row => row.p50 > 0).map(row => row.actual / row.p50);
+  const percentErrors = rows.filter(row => row.actual > 0).map(row => Math.abs(row.p50 / row.actual - 1));
   const byQuantile = key => {
     const data = rows.filter(row => Number.isFinite(row[key]));
     return data.length ? mean(data.map(row => +(row.actual <= row[key]))) : null;
   };
   const intervals = rows.filter(row => Number.isFinite(row.p10) && Number.isFinite(row.p90));
-  const schedules = rows.filter(row => Number.isFinite(row.daysForecast));
+  const schedules = rows.filter(row => Number.isFinite(row.daysForecast) && Number.isFinite(row.daysActual));
   return {
-    n: rows.length, actualToEstimate: mean(rows.map(row => row.actual / row.p50)), mae: mean(misses.map(Math.abs)),
-    wape: sum(misses.map(Math.abs)) / sum(rows.map(row => row.actual)),
-    mdape: stats(rows.map(row => Math.abs(row.p50 / row.actual - 1))).p50,
+    n: rows.length, actualToEstimate: ratios.length ? mean(ratios) : null, mae: mean(misses.map(Math.abs)),
+    wape: actual > 0 ? sum(misses.map(Math.abs)) / actual : null,
+    mdape: percentErrors.length ? stats(percentErrors).p50 : null,
     underestimate: mean(misses.map(miss => +(miss < 0))), overestimate: mean(misses.map(miss => +(miss > 0))),
     coverageP50: byQuantile("p50"), coverageP80: byQuantile("p80"), coverageP90: byQuantile("p90"),
     intervalWidth: intervals.length ? mean(intervals.map(row => row.p90 - row.p10)) : null,
     durationMAE: schedules.length ? mean(schedules.map(row => Math.abs(row.daysActual - row.daysForecast))) : null,
   };
+}
+
+function compareForecasts(forecasts) {
+  return Object.fromEntries([...forecasts].map(([method, rows]) => [method, {
+    originalScope: metrics(rows),
+    includingChanges: metrics(rows.map(row => ({ ...row, actual: row.realized, daysActual: row.daysIncludingExternalDelay }))),
+  }]));
+}
+
+function observedBacktest(records, readEstimate) {
+  if (!Array.isArray(records) || !records.length) throw new Error("案件の実績を1件以上の配列で指定してください。");
+  const forecasts = new Map([["three-point", []], ["detailed", []]]);
+  const ids = new Set();
+  const cases = records.map((record, index) => {
+    const {
+      id, estimate, estimatedOn, observedOn, originalScopePersonDays, additionalScopePersonDays, reworkPersonDays,
+      elapsedDays, externalWaitDays,
+    } = record ?? {};
+    const name = `案件 ${index + 1}`;
+    if (typeof id !== "string" || !id.trim() || ids.has(id) || typeof estimate !== "string" || !estimate.trim()) {
+      throw new Error(`${name}のIDの重複または初回見積JSONのパスを確認してください。`);
+    }
+    ids.add(id);
+    const estimateDay = dateNumber(estimatedOn), observedDay = dateNumber(observedOn);
+    if (estimateDay >= observedDay) throw new Error(`${id}の実績確定日は見積日より後にしてください。`);
+    const personDays = [originalScopePersonDays, additionalScopePersonDays, reworkPersonDays];
+    if (![...personDays, elapsedDays, externalWaitDays].every(value => Number.isFinite(value) && value >= 0) ||
+        reworkPersonDays > originalScopePersonDays + additionalScopePersonDays || externalWaitDays > elapsedDays) {
+      throw new Error(`${id}の実績人日、総経過日数、外部待ち日数の内訳を確認してください。`);
+    }
+    const report = readEstimate(estimate);
+    if (report?.schemaVersion !== 1 || report.result?.estimate?.actualEffort > 0 || report.config?.progress) {
+      throw new Error(`${id}の作業着手前に保存した見積JSONを指定してください。`);
+    }
+    const estimateSavedAt = report.savedAt ?? (Array.isArray(report.history) ? report.history.at(-1)?.savedAt : null) ?? null;
+    if (estimateSavedAt !== null) {
+      const instant = typeof estimateSavedAt === "string" ? Date.parse(estimateSavedAt) : NaN;
+      if (!Number.isFinite(instant) || new Date(instant).toISOString() !== estimateSavedAt) {
+        throw new Error(`${id}の見積JSONに記録された保存日時を確認してください。`);
+      }
+      const savedDay = dateNumber(estimateSavedAt.slice(0, 10));
+      if (savedDay >= observedDay) throw new Error(`${id}は実績確定日より前に保存した見積JSONを指定してください。`);
+      if (savedDay > estimateDay) throw new Error(`${id}の見積日が見積JSONの保存日より前です。`);
+    }
+    const summary = report.result?.summary;
+    const values = [["three-point", summary?.original], ["detailed", summary?.effort]];
+    for (const [method, forecast] of values) {
+      if (!Number.isFinite(forecast?.p50) || !Number.isFinite(forecast?.p80) || forecast.p50 < 0 || forecast.p80 < forecast.p50) {
+        throw new Error(`${id}の保存済み見積にP50・P80の人日が必要です。`);
+      }
+      forecasts.get(method).push({ ...forecast, actual: originalScopePersonDays,
+        realized: originalScopePersonDays + additionalScopePersonDays, daysActual: null, daysIncludingExternalDelay: elapsedDays,
+        daysForecast: method === "detailed" ? summary.completion?.p50 : null });
+    }
+    return { id, estimatedOn, observedOn, estimateSavedAt, originalScopePersonDays, additionalScopePersonDays, reworkPersonDays,
+      elapsedDays, externalWaitDays, modelVersion: report.modelVersion };
+  });
+  const recorded = cases.filter(row => row.estimateSavedAt !== null).length;
+  return { dataKind: "supplied-observations", estimateDates: { recorded, declaredOnly: cases.length - recorded },
+    cases, models: compareForecasts(forecasts) };
 }
 
 function benchmark(trials = 350) {
@@ -93,10 +157,7 @@ function benchmark(trials = 350) {
         daysForecast: values.duration, ...values.forecast });
     }
   }
-  const models = Object.fromEntries([...forecasts].map(([method, rows]) => [method, {
-    originalScope: metrics(rows),
-    includingChanges: metrics(rows.map(row => ({ ...row, actual: row.realized, daysActual: row.daysIncludingExternalDelay }))),
-  }]));
+  const models = compareForecasts(forecasts);
   const estimateStart = performance.now();
   const demonstration = estimate({ settings: { trials: 10000 } });
   const elapsed = performance.now() - estimateStart;
@@ -120,4 +181,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { benchmark, outcomes, predictions, metrics };
+module.exports = { benchmark, observedBacktest, outcomes, predictions, metrics };

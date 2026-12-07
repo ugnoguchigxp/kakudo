@@ -9,9 +9,11 @@
   <link rel="stylesheet" href="styles.css">
   <script defer src="../shared/demo-navigation.js"></script>
   <script defer src="../shared/calculation-help.js"></script>
+  <script defer src="../shared/csv.js"></script>
   <script defer src="ledger-data.js"></script>
   <script defer src="math.js"></script>
   <script defer src="config.js"></script>
+  <script defer src="measurements.js"></script>
   <script defer src="process.js"></script>
   <script defer src="designs.js"></script>
   <script defer src="models.js"></script>
@@ -46,13 +48,14 @@
   <main class="demo-shell">
     <section class="demo-intro">
       <h1 class="demo-title">少ない実験で品質を満たす製造条件を見つける</h1>
-      <p class="demo-description">架空のFDM方式3Dプリンター造形工程で、6因子・各3水準の729通りから良好な条件を探します。表示値はすべて合成値で、実機への推奨設定ではありません。因子・水準・単位・許容範囲は下の表で変更できます。</p>
+      <p class="demo-description">シミュレーションでは架空のFDM造形工程の6因子・各3水準を比べます。実機データでは記録した測定値を使います。下の表で因子ごとの水準と許容範囲を変更できます。</p>
     </section>
 
     <section class="card" aria-labelledby="factor-title">
       <div class="card-head"><h2 id="factor-title">因子と水準（編集可）</h2><button id="apply-factors" class="demo-button" type="button">因子を反映して再生成</button></div>
       <div class="table-wrap"><table id="factor-table"><thead><tr><th>因子</th><th>単位</th><th>低水準</th><th>中水準</th><th>高水準</th><th>許容下限</th><th>許容上限</th></tr></thead><tbody></tbody></table></div>
       <p class="hint" id="candidate-count"></p>
+      <p class="hint" id="factor-error" role="alert"></p>
     </section>
 
     <div class="workspace">
@@ -89,7 +92,7 @@
         </div>
         <div class="stats" id="stats"></div>
         <p id="stop-note" class="notice" hidden></p>
-        <p id="next-note" class="notice"></p>
+        <p id="next-note" class="notice" role="status"></p>
         <h3>実験回数と最高品質の推移</h3>
         <canvas id="progress-chart" width="860" height="240" role="img" aria-label="実験回数に対する最高品質スコアの推移"></canvas>
         <h3>応答曲面／GP予測の断面ヒートマップ</h3>
@@ -148,9 +151,9 @@
             <button id="real-next" class="demo-button" type="button">次の実験候補を提案</button>
             <button id="export-json" class="demo-button" type="button">JSON保存</button>
             <button id="export-csv" class="demo-button" type="button">CSV保存</button>
-            <label class="demo-button file-label">取り込み <input id="import-file" type="file" accept=".json,.csv" hidden></label>
+            <label class="demo-button file-label">取り込み <input id="import-file" type="file" accept=".json,.csv"></label>
           </div>
-          <p class="hint" id="real-note"></p>
+          <p class="hint" id="real-note" role="status"></p>
         </section>
       </aside>
     </div>

@@ -5,6 +5,7 @@ const inlandShipping = (() => {
   const packing = local ? require("./packing.js") : containerPacking;
   const predictor = local ? require("./prediction.js") : delayPrediction;
   const scheduler = local ? require("./schedule.js") : containerSchedule;
+  const { matches } = local ? require("./securing.js") : containerSecuring;
   const sum = (items, value) => items.reduce((total, item) => total + value(item), 0);
   const key = (factory, destination, part) => `${factory}/${destination}/${part}`;
 
@@ -52,10 +53,40 @@ const inlandShipping = (() => {
     return [...map.values()].sort((a, b) => a.cutoffDay - b.cutoffDay);
   }
 
+  function destinationProbabilities(slot, manifest, model) {
+    const counts = new Map();
+    for (const { destinationId, packages } of manifest) {
+      counts.set(destinationId, (counts.get(destinationId) ?? 0) + packages);
+    }
+    return model.destinations.filter(({ id }) => counts.has(id)).map(({ id, cutoffDay }) => {
+      const slackDays = cutoffDay - slot.nominalReady;
+      return { destinationId: id, packages: counts.get(id), slackDays,
+        probability: slot.outcomes.length ? predictor.onTime(slot.outcomes, slackDays) : null };
+    });
+  }
+
+  function readiness(domestic, route, handlingDays) {
+    const loads = domestic.loads.flatMap(({ id, factoryId, mode, arrivalDay, byDestination }) => {
+      const entry = byDestination.find(({ destinationId }) => destinationId === route.id);
+      return entry ? [{ id, factoryId, mode, arrivalDay, packages: entry.packages,
+        slackDays: entry.slackDays, probability: entry.probability }] : [];
+    });
+    const status = !loads.length ? "no-loads" : loads.some(({ probability }) => probability === null) ? "no-history" : "estimated";
+    let bounds = null;
+    if (status === "estimated") {
+      const upper = Math.min(...loads.map(({ probability }) => probability));
+      const lower = Math.min(upper, Math.max(0, 1 - sum(loads, ({ probability }) => 1 - probability)));
+      bounds = { lower, upper };
+    }
+    return { cutoffDay: route.cutoffDay, handlingDays, packages: sum(loads, ({ packages }) => packages),
+      status, bounds, loads, prediction: domestic.prediction };
+  }
+
   function departureOptions(batch, model, timetable) {
     const cutoffs = cutoffManifest(batch.packages);
-    return timetable.byFactory[batch.factory].flatMap((slot) => {
-      if (slot.readyBy > cutoffs[0].cutoffDay || batch.bin.grams + model.domestic.securingGrams > slot.limitGrams) return [];
+    const options = timetable.byFactory[batch.factory].flatMap((slot) => {
+      if (slot.readyBy > cutoffs[0].cutoffDay
+        || batch.bin.grams + batch.bin.securingGrams + packing.securingReserve(batch.bin.type) > slot.limitGrams) return [];
       const space = timetable.days.flatMap((day, index) => {
         if (day < slot.arrivalDay) return [];
         const volume = sum(cutoffs, (item) => item.cutoffDay >= day ? item.volume : 0);
@@ -63,6 +94,11 @@ const inlandShipping = (() => {
       });
       return [{ slot, space, ...handling(slot, cutoffs, model) }];
     }).sort((a, b) => a.cost - b.cost || a.risk - b.risk || b.slot.departureDay - a.slot.departureDay);
+    if (batch.bin.type.restraint?.method !== "group") return options;
+    const modes = [...new Set(options.map(({ slot }) => slot.mode))];
+    const cleared = new Set(modes.filter((mode) => packing.report(batch.bin, true, { mode }).securingPlan.status === "calculated"));
+    // Keep an unresolved plan visible when no route passes its restraint check.
+    return cleared.size ? options.filter(({ slot }) => cleared.has(slot.mode)) : options;
   }
 
   function batchesFor(packages, model, timetable, variant) {
@@ -149,10 +185,13 @@ const inlandShipping = (() => {
         manifest.get(id).packages += 1;
       }
       const { slot } = option;
+      const layout = packing.report(batch.bin, true, { mode: slot.mode });
+      const items = [...manifest.values()];
       return { factoryId: model.factories[batch.factory].id, mode: slot.mode,
         typeId: model.domestic.type.id, distanceKm: slot.distanceKm, departureDay: slot.departureDay, arrivalDay: slot.arrivalDay,
         readyBy: slot.readyBy, probability: option.probability, cargoGrams: batch.bin.grams, payloadGrams: slot.limitGrams,
-        packages: batch.packages.length, columns: batch.bin.columns, manifest: [...manifest.values()],
+        packages: batch.packages.length, securingGrams: batch.bin.securingGrams + layout.securingPlan.grams,
+        ...layout, manifest: items, byDestination: destinationProbabilities(slot, items, model),
         packDays: option.packDays, fareYen: slot.fareYen, storageYen: option.storageYen };
     }).sort((a, b) => a.departureDay - b.departureDay || a.factoryId.localeCompare(b.factoryId))
       .map((load, index) => ({ id: `IN-${String(index + 1).padStart(2, "0")}`, ...load }));
@@ -169,6 +208,7 @@ const inlandShipping = (() => {
     const delivered = new Map();
     const { type, securingGrams } = model.domestic;
     const ids = new Set();
+    assert(matches(timetable.prediction, domestic.prediction), "国内輸送実績の出典・評価");
     for (const load of domestic.loads) {
       const factory = plantIndexes.get(load.factoryId);
       const slot = timetable.byFactory[factory]?.find((item) => item.mode === load.mode && item.departureDay === load.departureDay);
@@ -178,10 +218,13 @@ const inlandShipping = (() => {
       usedSlots.set(slot.id, used);
       assert(used <= slot.slots && load.arrivalDay === slot.arrivalDay && load.readyBy === slot.readyBy
         && load.fareYen === slot.fareYen && load.distanceKm === slot.distanceKm, `${load.id}の予約・入庫`);
-      const layout = packing.inspect(type, load.columns, partsById, assert, load.id);
+      const layout = packing.inspect(type, load, partsById, assert, load.id, { mode: slot.mode });
       assert(layout.packages > 0 && layout.packages === load.packages && layout.grams === load.cargoGrams
-        && layout.grams + securingGrams <= slot.limitGrams && load.payloadGrams === slot.limitGrams
-        && load.columns.every(({ sources }) => sources.every((origin) => origin === load.factoryId)), `${load.id}の積載・供給元`);
+        && layout.grams <= packing.cargoLimit(type, { loadGrams: slot.limitGrams }, securingGrams)
+        && load.securingGrams === securingGrams + type.materialGrams + load.securingPlan.grams
+        && layout.grams + load.securingGrams <= slot.limitGrams
+        && load.payloadGrams === slot.limitGrams && load.placements.every(({ factoryId }) => factoryId === load.factoryId),
+      `${load.id}の積載・供給元`);
 
       const packages = load.manifest.map((item) => {
         const partIndex = partIndexes.get(item.partId);
@@ -199,6 +242,7 @@ const inlandShipping = (() => {
       const expected = handling(slot, cutoffManifest(packages), model);
       assert(expected.packDays === load.packDays && expected.storageYen === load.storageYen && expected.probability === load.probability,
         `${load.id}の保管費・定時確率`);
+      assert(matches(destinationProbabilities(slot, load.manifest, model), load.byDestination), `${load.id}の仕向地別の荷揃い`);
     }
     assert(shipped.size === delivered.size && [...shipped].every(([code, count]) => delivered.get(code) === count), "倉庫と輸出の品目・供給元・数量");
     const warehouse = warehouseReport(domestic.loads, model);
@@ -210,7 +254,7 @@ const inlandShipping = (() => {
     assert(domestic.fareYen === sum(domestic.loads, (load) => load.fareYen) && domestic.costYen === domestic.fareYen + warehouse.costYen, "国内輸送と保管の費用");
   }
 
-  return { key, prepare, eligible, assign, report, verify };
+  return { key, prepare, eligible, assign, report, verify, readiness };
 })();
 
 if (typeof module === "object" && module.exports) module.exports = inlandShipping;

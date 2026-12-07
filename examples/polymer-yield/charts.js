@@ -880,7 +880,7 @@ const polymerCharts = (() => {
 
     const rows = calibration?.comparisons || [];
     if (!rows.length) {
-      drawEmpty(ctx, w, h, "実測データ未登録");
+      drawEmpty(ctx, w, h, "比較できる重量の記録がありません");
       ctx.restore();
       return;
     }

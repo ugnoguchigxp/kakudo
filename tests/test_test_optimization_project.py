@@ -79,6 +79,58 @@ def repo(tmp_path):
     return root
 
 
+def test_full_plan_reports_ci_steps_that_need_separate_coverage(repo):
+    from kakudo.test_optimization.reports import plan_markdown
+
+    put(repo, ".github/workflows/ci.yml", """
+        jobs:
+          python:
+            steps:
+              - run: uv run --locked pytest
+          demos:
+            steps:
+              - run: |
+                  npm ci --prefix tests/browser
+                  node --test examples/*/*.test.cjs
+                  npm test --prefix tests/browser
+          other:
+            steps:
+              - working-directory: other
+                run: python -m pytest
+    """)
+    result = plan_project(repo, mode="full", use_cache=False)
+    assert [item["id"] for item in result["execution"]["runners"]] == ["pytest"]
+    assert result["execution"]["commands"][0]["argv"] == ["python", "-m", "pytest"]
+    scope = result["execution"]["ci_scope"]
+    assert scope["status"] == "inspected"
+    assert [(item["job"], item["command"], item["collection_in_plan"]) for item in scope["steps"]] == [
+        ("python", "pytest", True), ("demos", "node --test", False), ("demos", "npm test", False), ("other", "pytest", False),
+    ]
+    assert "計画との照合が必要なCIのテスト手順 3件" in plan_markdown(result)
+
+
+def test_full_plan_does_not_claim_ci_collection_after_shell_changes_directory(repo):
+    put(repo, "integration/test_release.py", "def test_release():\n    assert True\n")
+    put(repo, ".github/workflows/ci.yml", """
+        jobs:
+          tests:
+            steps:
+              - run: pytest
+              - run: |
+                  cd integration
+                  pytest
+              - run: cd integration && python -m pytest
+    """)
+    result = plan_project(repo, mode="full", use_cache=False)
+    scope = result["execution"]["ci_scope"]
+    assert [(step["step"], step["collection_in_plan"]) for step in scope["steps"]] == [(1, True), (2, False), (3, False)]
+    command = [sys.executable, *result["execution"]["commands"][0]["argv"][1:], "--collect-only", "-q"]
+    full = subprocess.check_output(command, cwd=repo, text=True)
+    integration = subprocess.check_output(command, cwd=repo / "integration", text=True)
+    assert "integration/test_release.py::test_release" in integration
+    assert "test_release.py" not in full
+
+
 def test_staged_unstaged_new_deleted_rename_and_cache(repo, tmp_path):
     cache = tmp_path / "cache"
     baseline = git(repo, "rev-parse", "HEAD")

@@ -1,6 +1,9 @@
 (function (configModule, factory, math, algorithms, simulation) {
   "use strict";
 
+  const selectionSeedTag = 0xafbed083;
+  const validationSeedTag = 0xb2ea4100;
+
   function planFor(method, config, size = config.groupSize) {
     const requested = algorithms.methodById[method].hwang ? config.maxPool : size;
     const group = method === "individual" ? 1 : Math.min(requested, config.maxPool, config.count);
@@ -49,9 +52,10 @@
     const mean = Object.fromEntries(keys.map((key) => [key, totals[key] / samples.length]));
     const upper = math.riskUpper(totals.escaped, samples.length, configModule.assumptions.confidence);
     const worstHold = Math.max(...samples.map((sample) => sample.unresolved)) / config.count;
-    const eligible = !totals.stopped && upper <= config.riskLimit / 100 && worstHold <= config.holdLimit / 100;
+    const operational = !totals.stopped && worstHold <= config.holdLimit / 100;
     return {
-      plan, mean, eligible, upper, worstHold, escapedDays: totals.escaped, stoppedDays: totals.stopped,
+      plan, mean, eligible: operational && mean.escaped <= config.riskLimit / 100,
+      upper, worstHold, escapedDays: totals.escaped, stoppedDays: totals.stopped,
       detectionRate: totals.defectives ? totals.detected / totals.defectives : null,
       distributions: { tests: quantiles(samples.map((sample) => sample.tests)), cost: quantiles(samples.map((sample) => sample.cost)) },
     };
@@ -67,32 +71,45 @@
   function createStudy(config, prepared = simulation.prepare(config)) {
     const { comparison, plans } = makePlans(config);
     const samples = plans.map(() => []);
+    const reviewDays = config.validationTrials ?? configModule.defaults.validationTrials;
+    const validationSamples = [];
+    const riskLimit = config.riskLimit / 100;
+    const requiredDays = math.minimumValidationDays(riskLimit, configModule.assumptions.confidence);
     let trial = 0;
     let index = 0;
     let seed;
     let day;
+    let selection = null;
+
+    function runSample(plan, seed, day) {
+      const { evaluation, schedule } = simulation.runDay(config, prepared, plan, seed, day);
+      return { ...evaluation, ...schedule, ...schedule.work, work: schedule.work.total, stopped: Number(Boolean(schedule.stopped)) };
+    }
 
     function step() {
-      if (trial >= config.trials) return false;
+      if (selection) {
+        if (!selection.candidate || validationSamples.length >= reviewDays) return false;
+        const validationSeed = factory.mixSeed(config.seed, validationSeedTag + validationSamples.length);
+        const validationDay = factory.drawDay(config, prepared.layout, validationSeed);
+        validationSamples.push(runSample(selection.candidate.plan, validationSeed, validationDay));
+        return validationSamples.length < reviewDays;
+      }
       if (index === 0) {
-        seed = factory.mixSeed(config.seed, 0xafbed083 + trial);
+        seed = factory.mixSeed(config.seed, selectionSeedTag + trial);
         day = factory.drawDay(config, prepared.layout, seed);
       }
-      const { evaluation, schedule } = simulation.runDay(config, prepared, plans[index], seed, day);
-      samples[index].push({
-        ...evaluation, ...schedule, ...schedule.work,
-        work: schedule.work.total, stopped: Number(Boolean(schedule.stopped)),
-      });
+      samples[index].push(runSample(plans[index], seed, day));
       index++;
       if (index === plans.length) {
         index = 0;
         trial++;
       }
-      return trial < config.trials;
+      if (trial < config.trials) return true;
+      selection = select();
+      return Boolean(selection.candidate);
     }
 
-    function result() {
-      if (trial !== config.trials) throw new Error("モンテカルロ試行が完了していません。");
+    function select() {
       const entries = plans.map((plan, position) => summarize(plan, samples[position], config));
       const byPlan = new Map(entries.map((entry) => [entry.plan.id, entry]));
       const objective = config.objective;
@@ -100,10 +117,31 @@
       const ranked = entries.filter((entry) => entry.eligible).sort((a, b) =>
         a.mean[objective] - b.mean[objective] || a.mean[secondary] - b.mean[secondary] || a.upper - b.upper);
       const frontier = pareto(entries.filter(({ stoppedDays, worstHold }) => !stoppedDays && worstHold <= config.holdLimit / 100));
-      return { entries, byPlan, comparison, best: ranked[0] ?? null, frontier, trials: trial };
+      return { entries, byPlan, comparison, candidate: ranked[0] ?? null, frontier, trials: trial };
     }
 
-    return { step, result, progress: () => (trial + index / plans.length) / config.trials, totalPlans: plans.length };
+    function result() {
+      if (!selection || (selection.candidate && validationSamples.length !== reviewDays)) {
+        throw new Error("モンテカルロ試行が完了していません。");
+      }
+      if (!selection.candidate) return { ...selection, requiredDays, validation: null, best: null };
+      const review = summarize(selection.candidate.plan, validationSamples, config);
+      let status = "confirmed";
+      if (review.stoppedDays || review.worstHold > config.holdLimit / 100) status = "failed";
+      else if (reviewDays < requiredDays) status = "insufficient";
+      else if (review.upper > riskLimit) status = "failed";
+      const validation = { ...review, status, trials: reviewDays, requiredDays };
+      return { ...selection, requiredDays, validation, best: status === "confirmed" ? validation : null };
+    }
+
+    return {
+      step, result, totalPlans: plans.length, phase: () => selection ? "validation" : "selection",
+      progress() {
+        if (selection && !selection.candidate) return 1;
+        const completed = trial * plans.length + index + validationSamples.length;
+        return completed / (config.trials * plans.length + reviewDays);
+      },
+    };
   }
 
   const api = { createStudy, makePlans, pareto, planFor, quantiles };

@@ -247,12 +247,14 @@
     const note = typeof input.note === "string" ? input.note.trim().slice(0, 1000) : "";
     const latency = apiLatency(input.api_latency, mix);
     const arrivals = input.arrival_intervals;
-    const arrivalSummary = arrivals && summarizeIntervals(arrivals.intervals_ms);
-    if (arrivals && !arrivalSummary) throw new RangeError("到着間隔の計測値を確認してください。");
+    const arrivalSummary = arrivals && summarizeIntervals(arrivals.intervals_ms, arrivals.processing_ms, arrivals.route_ids);
+    if (arrivals && !arrivalSummary) throw new RangeError("到着間隔の計測値と、同じリクエストに対応する処理時間を確認してください。");
     return { trials, seed, reference_items: reference, days_per_month: month, distributions, operations, database,
       api_mix: mix.map((route) => ({ ...route, share: total ? route.weight / total : 0 })),
       ...(latency.length ? { api_latency: latency } : {}),
       ...(arrivalSummary ? { arrival_intervals: { intervals_ms: arrivals.intervals_ms, measured_rps: arrivalSummary.measuredRps,
+        ...(arrivals.processing_ms ? { processing_ms: arrivals.processing_ms } : {}),
+        ...(arrivals.route_ids ? { route_ids: arrivals.route_ids } : {}),
         measurements: arrivals.measurements ?? [] } } : {}),
       input_basis: inputBasis(input, distributions, mix, operations, database, note),
       notes: note ? [...assumptions, note] : [...assumptions] };
@@ -445,7 +447,8 @@
     };
     const sizing = { cpuVcpu: peakCpu, memFixedGB: values.base_memory_mib * gbPerGib / 1024,
       memConcurrentGB: activeMemory * gbPerGib / 1024, dbQps: peakQueries, elapsedSec: requestElapsed,
-      cpuSec: requestCpu, memPerInvocationGB: requestMemory * gbPerGib / 1024, operationsPerDay: totalOperations, independent };
+      cpuSec: requestCpu, peakRps: metrics.peak_rps, memPerInvocationGB: requestMemory * gbPerGib / 1024,
+      operationsPerDay: totalOperations, independent };
     return { metrics, sizing, requestQueries };
   }
 
@@ -484,7 +487,8 @@
     }]));
   }
 
-  function sizingProfile(scan, model, estimates, trials, sizingInputs, capabilities, unverified, dbMode) {
+  function sizingProfile(scan, model, estimates, trials, sizingInputs, capabilities, unverified, dbDemand) {
+    const { mode: dbMode, ...dbEvidence } = dbDemand;
     const point = (key) => estimates[key]?.p50 ?? null;
     const qpsAtPeak = point("peak_db_qps");
     const median = (values) => quantile(values.sort((a, b) => a - b), 0.5);
@@ -505,6 +509,7 @@
         perConcurrentGB: median(trials.map(({ memPerInvocationGB }) => memPerInvocationGB)), alreadyIncludesOverhead: true },
       db: { mode: dbMode, engine: dbMode === "embedded" ? "sqlite" : model.database.engine,
         qpsAtPeak, queriesPerRequest: point("monthly_requests") > 0 && qpsAtPeak !== null ? median(sizingInputs.requestQueries) : null,
+        ...dbEvidence,
         readRatio: point("db_queries_per_day") ? point("db_reads_per_day") / point("db_queries_per_day") : null,
         dataGB: point("storage_gib") === null ? null : point("storage_gib") * gbPerGib,
         connections: model.database.connections, complexity: model.database.complexity, requiredIops: model.database.iops },
@@ -556,7 +561,8 @@
       (operation.values.sql_reads == null || operation.values.sql_writes == null));
     const embeddedEvidence = scan.manifest_evidence.some(({ tag }) => tag === "組み込みSQLite");
     const dbMode = model.database.mode === "auto" ? (dbEvidence ? (embeddedEvidence ? "embedded" : "managed") : dbUnresolved ? "unknown" : "none") : model.database.mode;
-    const dbCountsUnknown = dbMode === "unknown" || (dbUnresolved && !dbEvidence && dbMode !== "none" && !model.distributions.unknown_sql.high);
+    const dbCountsUnknown = dbMode === "unknown" || (dbUnresolved && dbMode !== "none" && !model.distributions.unknown_sql.high);
+    const dbDemand = { mode: dbMode };
     const axes = [...new Set(scan.processes.flatMap((process) => Object.keys(process.inputs)))].filter((axis) => axis !== "n");
     const random = randomGenerator(model.seed);
     const sampled = Object.entries(model.distributions);
@@ -595,6 +601,7 @@
     if (!routes.length && !operations.some(({ trigger }) => trigger === "http")) {
       estimates.cpu_ms_per_request = estimates.elapsed_ms_per_request = null;
     }
+    const knownDbQps = dbCountsUnknown && dbEvidence ? estimates.peak_db_qps.p50 : null;
     if (dbCountsUnknown) {
       for (const key of ["db_queries_per_day", "peak_db_qps", "db_reads_per_day", "db_writes_per_day", "db_other_per_day"]) estimates[key] = null;
     }
@@ -603,8 +610,16 @@
       "SQLの実発行回数、DBの実行計画、通信の待ち時間と転送サイズ", "バッチの実スケジュールと重なり"];
     const unverified = [];
     if (!routes.length && !operations.some(({ trigger }) => trigger === "http")) unverified.push("処理イベントはCLIまたは背景処理として計算しました。");
-    if (dbCountsUnknown) unverified.push("対象処理のSQL発行回数は未確認です。");
-    else if (dbUnresolved && dbMode !== "none") unverified.push("DB件数は、検出または指定できた発行分の概算です。");
+    if (dbCountsUnknown) {
+      unverified.push("対象全体のSQL発行回数は未確認です。");
+      if (knownDbQps !== null) {
+        Object.assign(dbDemand, { qpsCoverage: "partial", knownCallsQpsAtPeak: knownDbQps });
+        unverified.push(`検出・指定できた発行分のみのピークは ${knownDbQps} QPSです。`);
+      }
+    } else if (dbUnresolved && dbMode !== "none") {
+      dbDemand.qpsCoverage = "assumed";
+      unverified.push("未確認のSQL発行分を指定の補正値で試算しています。");
+    }
     if (scan.coverage.status !== "complete") unverified.push("未解析箇所の負荷は確認できていません。解析カバレッジを参照してください。");
     if (scan.coverage.omitted_processes > 0) unverified.push("入口に絞って詳細を解析しました。一般処理を個別に実行する場合は需要を確認してください。");
     if (scan.coverage.limited_processes > 0) unverified.push("個別の解析上限に達した処理の需要は未確認です。");
@@ -629,12 +644,12 @@
     });
     return { schema_version: "kakudo.workload-profile.v1", ...evidence, ...deployment, scan_coverage: coverage,
       estimate_status: coverage.status !== "complete" ? "partial" : operations.length || coverage.omitted_processes > 0 ? "scenario" : "estimated",
-      ...sizingProfile(scan, model, estimates, trials, sizingInputs, capabilities, unverified, dbMode),
+      ...sizingProfile(scan, model, estimates, trials, sizingInputs, capabilities, unverified, dbDemand),
       requirements: capabilities, simulation: model, estimates, batchJobs, uncertainties, unverified };
   }
 
   const api = { ranges, bounds, maxima, calibrationFields, basisLabels, presetKeys: Object.keys(presets.high), defaults, metrics, apiRoutes,
-    distributionInput, inputSizeMetrics, isInputItemCount, simulate };
+    distributionInput, inputSizeMetrics, isInputItemCount, parameters, simulate };
   if (typeof module === "object" && module.exports) module.exports = api;
   else globalThis.WorkloadAnalysis = api;
 })();

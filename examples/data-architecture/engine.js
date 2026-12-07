@@ -110,6 +110,11 @@ function validateProfile(p) {
   }
   if (p.martCandidates != null && (!Array.isArray(p.martCandidates) || p.martCandidates.some((m) =>
     m?.id == null || (m.queries != null && !Array.isArray(m.queries))))) errors.push("martCandidates には id と参照クエリを持つ候補の配列が必要");
+  if (p.cache != null && (typeof p.cache !== "object" || Array.isArray(p.cache) ||
+    (p.cache.ttlSec != null && (!Number.isFinite(p.cache.ttlSec) || p.cache.ttlSec <= 0)) ||
+    (p.cache.refreshDelaySec != null && (!Number.isFinite(p.cache.refreshDelaySec) || p.cache.refreshDelaySec < 0)))) {
+    errors.push("Cache の TTL は正の秒数、更新反映遅延は0以上の秒数で指定してください");
+  }
   for (const key of ["assumptions", "unknowns"]) {
     if (p[key] != null && !Array.isArray(p[key])) errors.push(`${key} は配列で入力する`);
   }
@@ -126,7 +131,7 @@ function collectUnknowns(p) {
   for (const q of p.queries || []) {
     if (!Number.isFinite(q.freshnessSec)) unknowns.push(`${q.id}: 必要なデータ鮮度が未確認のため、複製先への移動を確定しない`);
     if (q.cpuSecPerExec == null) unknowns.push(`${q.id}: クエリあたりCPU需要が未確認（仮定係数を使用）`);
-    if (!q.consistency || q.consistency === "unknown") unknowns.push(`${q.id}: 必要な整合性が未確認`);
+    if (!q.transactionDependent && !["strong", "eventual"].includes(q.consistency)) unknowns.push(`${q.id}: 必要な整合性が未確認`);
   }
   return [...new Set(unknowns)];
 }
@@ -255,9 +260,19 @@ function canMoveHistory(dataset, kind) {
     Number.isFinite(dataset.retentionDays) && Number.isFinite(dataset.dailyGrowthGB);
 }
 
-function queryDestinationIssue(query, kind, destination, { datasets, placements, historyDest, syncDelay }) {
+function cacheStaleness(profile, opts) {
+  const { ttlSec, refreshDelaySec } = opts.cache ?? profile.cache ?? {};
+  const total = ttlSec + refreshDelaySec;
+  return Number.isFinite(ttlSec) && ttlSec > 0 && Number.isFinite(refreshDelaySec) && refreshDelaySec >= 0 &&
+    Number.isFinite(total) ? total : null;
+}
+
+function queryDestinationIssue(query, kind, destination, { datasets, placements, historyDest, syncDelay, cacheDelay }) {
   if (destination === "live") return null;
   if (kind === "oltp_write" || kind === "txn_read") return { reason: "書込み・強整合の処理は Live DB が必要" };
+  if (query.consistency !== "eventual") {
+    return { reason: "必要な整合性が未確認", code: "unknown_consistency" };
+  }
   if (destination === "mart" && (query.granularity === "detail" || query.preAggregatable === false)) {
     return { reason: "集計済みの Data Mart では必要な明細粒度・事前集計条件を満たせない" };
   }
@@ -269,9 +284,12 @@ function queryDestinationIssue(query, kind, destination, { datasets, placements,
     if (missing !== undefined) return { reason: `${missing}: ${COMPONENTS[destination]} に参照データがない` };
   }
   if (!Number.isFinite(query.freshnessSec)) return { reason: "鮮度要求が未確認", code: "unknown_freshness" };
-  const delay = destination === "replica" ? REPLICA_LAG_SEC : destination === "cache" ? 0 : syncDelay;
-  if (query.freshnessSec < delay) {
-    return { reason: `鮮度要求 ${query.freshnessSec} 秒に対し ${COMPONENTS[destination]} の遅延 ${Math.round(delay)} 秒が超過`, code: "freshness" };
+  if (destination === "cache" && cacheDelay === null) {
+    return { reason: "Cache の TTL または更新反映遅延が未確認", code: "unknown_freshness" };
+  }
+  const delay = destination === "replica" ? REPLICA_LAG_SEC : destination === "cache" ? cacheDelay : syncDelay;
+  if (query.freshnessSec + Number.EPSILON * Math.max(1, query.freshnessSec) < delay) {
+    return { reason: `鮮度要求 ${query.freshnessSec} 秒に対し ${COMPONENTS[destination]} の遅延 ${delay} 秒が超過`, code: "freshness" };
   }
   return null;
 }
@@ -290,14 +308,15 @@ function martRestriction(mart, queries, context) {
 }
 
 /* 候補の生成時の判断に頼らず、入力と確定した配置・実行先を照合する。 */
-function validateCandidate(profile, candidate) {
+function validateCandidate(profile, candidate, opts = {}) {
   const violations = [];
   const { loads, marts } = candidate;
   const datasets = new Map(profile.datasets.map((dataset) => [dataset.table, dataset]));
   const placements = new Map(candidate.placements.map((placement) => [placement.table, placement]));
   const queries = new Map(profile.queries.map((query) => [query.id, query]));
   const queryPlans = new Map(candidate.queryPlans.map((plan) => [plan.id, plan]));
-  const context = { datasets, placements, historyDest: storageDestination(Object.keys(loads)), syncDelay: candidate.sync?.delaySec ?? Infinity };
+  const context = { datasets, placements, historyDest: storageDestination(Object.keys(loads)),
+    syncDelay: candidate.sync?.delaySec ?? Infinity, cacheDelay: cacheStaleness(profile, opts) };
 
   if (placements.size !== profile.datasets.length || placements.size !== candidate.placements.length) {
     violations.push("データセットと配置計画が一対一に対応していない");
@@ -414,7 +433,8 @@ function evaluate(profile, archId, opts = {}, factors = {}) {
   }
 
   /* 同期方式: 移動対象クエリの最も厳しい鮮度要求から自動選定する */
-  const context = { datasets, placements: new Map(placements.map((p) => [p.table, p])), historyDest, syncDelay: 0 };
+  const context = { datasets, placements: new Map(placements.map((p) => [p.table, p])), historyDest, syncDelay: 0,
+    cacheDelay: cacheStaleness(profile, opts) };
   let sync = null, syncReason = "分離先がないため同期なし";
   if (historyDest && placements.some((p) => hasDataAt(p, historyDest))) {
     const knownFresh = analyticsQueries.filter((q) => !queryDestinationIssue(q, classifyQuery(q).kind, analyticsDest, context)).map((q) => q.freshnessSec);
@@ -482,7 +502,7 @@ function evaluate(profile, archId, opts = {}, factors = {}) {
       warnings.push(`${q.id}: ${issue.reason}のため ${COMPONENTS[dest]} へ分離しない`);
       reasons.push(`${issue.reason}のため Live DB に残す`);
       dest = "live";
-      confirmed = issue.code !== "unknown_freshness";
+      confirmed = !["unknown_freshness", "unknown_consistency"].includes(issue.code);
       freshnessFailed = issue.code === "freshness";
     } else if (dest === "mart") {
       reasons.push(`Data Mart ${selectedMartQueries.get(q.id)} で事前集計済み結果を参照する`);
@@ -543,13 +563,14 @@ function evaluate(profile, archId, opts = {}, factors = {}) {
   const candidate = {
     archId, name: arch.name, components: compList, placements, queryPlans, loads,
     liveBefore, liveAfter: loads.live, syncGBPerDay, syncCpuOnLivePerDay: syncCpuOnLive,
+    cacheDelaySec: opts.useCache ? context.cacheDelay : null,
     sync: sync ? { ...sync, delaySec: syncDelay, monthlyCost: syncCostPerMonth(sync, syncGBPerDay, prices) } : null, syncReason,
     marts: { selected: martSel.set.map((m) => m.id), rejected: martEvals.filter((m) => !martSel.set.includes(m)).map((m) => m.id), evaluations: martEvals, method: martSel.method, netCpuSecPerDay: martSel.net },
     costs, warnings,
     freshnessAchievement: freshTargets.length ? freshOk / freshTargets.length : 1,
     liveRetentionDays, pricesNote: prices.currencyNote,
   };
-  violations.push(...validateCandidate(profile, candidate));
+  violations.push(...validateCandidate(profile, candidate, opts));
   return { ...candidate, feasible: violations.length === 0, violations };
 }
 
@@ -610,7 +631,7 @@ function splitWorkloads(profile, evaluation, mc = null) {
       scanGBPerDay: +L.scanGBPerDay.toFixed(2), storageGB: +L.storageGB.toFixed(2),
       networkGBPerDay: +L.networkGBPerDay.toFixed(2),
       syncIntervalSec: c === "sync" ? (evaluation.sync?.intervalSec ?? null) : null,
-      freshnessSec: c === "live" ? 0 : (evaluation.sync?.delaySec ?? null),
+      freshnessSec: c === "live" ? 0 : c === "cache" ? evaluation.cacheDelaySec : (evaluation.sync?.delaySec ?? null),
       persistence: c === "cache" ? "揮発（正本は Live DB）" : "永続",
       distribution: mcArch ? { costP90: mcArch.cost.p90, liveCpuP90: mcArch.liveCpu.p90, storageP90: mcArch.storage.p90 } : null,
       assumptions: [evaluation.pricesNote, "クエリあたりCPU係数は仮定または実測値（プロファイル参照）"],

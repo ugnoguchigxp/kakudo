@@ -11,6 +11,7 @@
   <script defer src="../shared/calculation-help.js"></script>
   <script defer src="ledger-data.js"></script>
   <script defer src="schema.js"></script>
+  <script defer src="../shared/csv.js"></script>
   <script defer src="material-balance.js"></script>
   <script defer src="batch-optimizer.js"></script>
   <script defer src="sequence-optimizer.js"></script>
@@ -344,13 +345,25 @@
         <div class="calibration-actions">
           <button id="btn-parse-text" class="demo-button" type="button">テキストから取込</button>
         </div>
+        <p id="measurement-import-status" class="hint" role="status"></p>
+        <p class="hint">バッチID、機種、樹脂、投入予定数と、完走・途中停止の結果を記録します。完走時は検査個数と不良数を入力します。<a href="README.md">CSVとJSONの項目</a></p>
       </article>
       <article class="card wide">
-        <h2>取り込み済み実測ログと再評価が必要な仮定台帳項目</h2>
+        <h2>校正の内訳と仮定台帳の再評価</h2>
+        <p class="hint">分子 / 分母、事前平均と校正後の値を示します。観測のない条件はシナリオの仮定値で試算します。</p>
         <p class="hint" id="reassessment-summary"></p>
-        <div class="table-wrap">
+        <div class="table-wrap" tabindex="0" role="region" aria-label="機種・樹脂・バッチ個数ごとの校正値">
           <table>
-            <thead><tr><th>ID</th><th>機種 / スライサー</th><th>樹脂・色</th><th class="num">予測パージ(g)</th><th class="num">実測パージ(g)</th><th class="num">良品/総数</th><th>測定条件</th></tr></thead>
+            <thead><tr><th scope="col">機種・樹脂・バッチ個数</th><th scope="col">バッチ停止</th><th scope="col">完走後の個別不良</th><th scope="col">重量・時間の係数</th></tr></thead>
+            <tbody id="calibration-profile-rows"></tbody>
+          </table>
+        </div>
+      </article>
+      <article class="card wide">
+        <h2>取り込み済みの測定ログ</h2>
+        <div class="table-wrap" tabindex="0" role="region" aria-label="取り込んだバッチの測定値">
+          <table>
+            <thead><tr><th scope="col">バッチID</th><th scope="col">機種 / スライサー</th><th scope="col">樹脂・色</th><th scope="col">投入予定・造形結果</th><th scope="col">検査個数 / 不良数</th><th scope="col">予測 / 実測パージ (g)</th><th scope="col">予測 / 実測時間 (分)</th><th scope="col">測定日・条件</th></tr></thead>
             <tbody id="measurement-rows"></tbody>
           </table>
         </div>

@@ -46,6 +46,10 @@ JSONの全項目を含む例は [presets.js](presets.js) にあります。ブ�
 | `architecture` | 目標CPU使用率、プロバイダー・リージョン、VMあたりWorker/メモリ/I/O、レプリカと冗長化、Service CPU予約、Batch上限、オンデマンド準備・課金、費用 |
 | `uncertainty`, `outage`, `seed`, `trials` | 共通の処理時間・サービス／バッチ需要の倍率と障害確率、停止した資源・期間・復旧能力、乱数条件 |
 
+`sites[].service.latencyTargetMs` を指定すると、容量や期限を満たした配置案を条件付きで表示します。Serviceの応答時間はBatchと同時に動かす検証環境で照合してください。JSONの配置判断にも確認条件を記録します。
+
+Workload Profileの注意事項は配置判断とともに保存します。適用先、対象範囲、配置に必要な需要や上限が未確認の場合は、配置判断を保留します。DB発行分が一部しか分からない旧形式でも、既知分はDB容量の確定値に使いません。
+
 `schedule.kind` は次の4方式です。
 
 | 方式 | 内容 |

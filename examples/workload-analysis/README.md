@@ -13,10 +13,16 @@ uv run dev
 解析には uv が選んだ Python を使います。別の Python を使う場合は `KAKUDO_WORKLOAD_PYTHON` に実行ファイルを指定してください。TypeScript・JavaScript の構文解析器は起動時に準備し、ファイルのテキストだけをローカルプロセスで処理します。
 
 1. [負荷推定画面](http://127.0.0.1:4178/workload-analysis/index.html)で **Browse**、**ZIPを開く**、または **公開GitHubリポジトリを取り込む** を選びます。ZIPに外側のディレクトリが1つだけある場合は、ZIP直下とそのディレクトリからプロジェクトルートを選べます。ローカルZIPは拡張子を除いたZIP名とディレクトリ名が同じ場合に、GitHubは外側のディレクトリがある場合に、そのディレクトリを初期選択します。最初はこのディレクトリ内の [sample](sample/) で試せます。
-2. **Scan** を押します。`src/` があれば既定に選ばれます。実行入口やDB操作が別の子ディレクトリにある場合は「解析対象ディレクトリを追加」で選びます。
+2. **Scan** を押します。`src/` があれば既定に選ばれます。実行入口やDB操作が別の子ディレクトリにある場合は「解析対象ディレクトリを追加」で選びます。スキャン結果の **スキャン結果を保存（JSON）** で、試算前に解析範囲と検出結果を保存できます。
 3. 需要とデータ量の範囲を入力します。CLIや背景処理は「CLI・背景処理と処理別の係数」で、ソース上の処理、1日の頻度、CPU時間・メモリ・I/O待ち・発行回数などを設定できます。処理が未検出の場合も、頻度と係数を入力した条件付きの試算を作れます。
 4. **試算する** を押します。次の試算にも同じスキャン結果を使い、プリセットの切り替えでは計測済みの係数を保持します。再スキャンが中断された場合も、取得済みの結果を確認できます。
 5. 分布と前提を確認し、**Workload Profile（JSON）を保存** を押します。保存した JSON は、[性能の事前推定・SLO評価](../performance-slo/index.html) で応答時間と負荷上限の推定に、[クラウド構成サイジング](../cloud-architecture/index.html) で構成の比較に使えます。
+
+### 保存済みJSONから試算を再開する
+
+プロジェクト選択の **保存済みJSONを開く** で、この画面から保存したファイルを選びます。元のフォルダやZIPを用意する操作は省略でき、保存時の解析範囲・処理一覧・未解析箇所が復元されます。試算済みのJSONからは、負荷条件、APIの重み、処理別の係数、計測根拠、試行回数とシードも復元します。条件を確認または変更し、**試算する** を押してください。
+
+スキャン直後のJSONは `estimate_status: "analysis_only"` で、SLO評価と構成サイジングでは需要の判定が保留になります。再試算後に保存した Workload Profile で、SLO評価と構成サイジングを実行できます。保存時に、ファイルサイズがSLO評価の入力上限（64 MiB）に収まるかを確認できます。
 
 スキャンは読み取り専用です。ソースとASTはローカルPythonプロセスのメモリで扱い、ブラウザへは相対ファイル名・行番号と抽出結果を返します。リンク、テスト、依存ディレクトリ、秘密情報を置く名前のファイル、対象外の拡張子を除外します。スキップされたファイル数には列挙できたファイルを数え、走査を省いたディレクトリは別の数で表示します。
 
@@ -38,7 +44,7 @@ GitHubは `https://github.com/所有者/リポジトリ` を指定します。�
 
 `react-dom/client` でDOMに直接マウントする処理だけを公開するモジュールと、モジュール直下でマウントするブラウザの起動ファイルを除外します。同じファイルにSSR・HTTP・サーバー用の処理がある場合は解析対象です。
 
-- PythonはASTで解析します。FastAPI・Flaskでよく使うルートデコレータ、反復、データ構造の展開やソート、SQL発行、SQLAlchemy・Django ORMの代表的なパターン、HTTPクライアント、バッチ候補を検出します。単純な分岐と早期終了、同一ファイルの直接呼び出し1段、変数で参照したDjango QuerySetの評価を扱います。
+- PythonはASTで解析します。FastAPI・Flaskの代表的なルートデコレータと、FastAPIの `add_api_route` によるモジュール直下の登録を検出します。同じファイルの関数に結び付けられない `add_api_route` は登録先を未確認として記録します。反復、データ構造の展開やソート、SQL発行、SQLAlchemy・Django ORMの代表的なパターン、HTTPクライアント、バッチ候補も検出します。単純な分岐と早期終了、同一ファイルの直接呼び出し1段、変数で参照したDjango QuerySetの評価を扱います。
 - TypeScript・JavaScriptはASTで、BunのHTTP・CLIの入口、Honoのインラインハンドラーを持つ連結ルート、タイマー、SQLiteのSQL発行、外部APIの候補などを検出します。実行頻度は処理イベントとして設定します。
 - SQLファイルはルート配下で探し、文の種別と `JOIN`・`GROUP BY` などを記録します。ファイル内のSQLは定義・テンプレートとして扱い、APIからの実行回数はPythonコードで関連を確認できた箇所から推定します。設定ではランタイムや常駐処理の候補を探します。
 - 他言語のソースは言語と未解析ファイルを記録します。間接呼び出し、動的に組まれたSQL、未対応のフレームワーク、実行時の分岐やORMの遅延評価は、検出結果の不明点または `UNKNOWN` を参照してください。
@@ -88,7 +94,7 @@ latency_ms,src/api.py#list_items,20,ms,0.30,95,APM,ワーカー1台・処理開�
 latency_ms,src/api.py#list_items,20,ms,0.70,5,APM,ワーカー1台・処理開始から応答完了まで
 ```
 
-到着間隔の実測値は `metric` を `arrival_interval_ms` にし、全APIのリクエストを到着順に並べたときの、連続する到着時刻の差を `value` に1行ずつ指定します。`target`・`input_items`・`count` は空欄にします。同時到着は `0` で登録でき、間隔全体の平均は正の値が必要です。行順がSLOの試算に使われます。
+到着間隔の実測値は `metric` を `arrival_interval_ms` にし、全APIのリクエストを到着順に並べたときの、連続する到着時刻の差を `value` に1行ずつ指定します。`input_items` と `count` は空欄にします。同時到着は `0` で登録でき、間隔全体の平均は正の値が必要です。行順がSLOの試算に使われます。
 
 ```csv
 metric,unit,value,source,conditions
@@ -96,6 +102,8 @@ arrival_interval_ms,ms,1.21,入口のアクセスログ,ピーク時の連続リ
 arrival_interval_ms,ms,0,入口のアクセスログ,ピーク時の連続リクエスト
 arrival_interval_ms,ms,1.82,入口のアクセスログ,ピーク時の連続リクエスト
 ```
+
+同じリクエストの処理時間も記録した場合は、`arrival_interval_ms` の全行に `processing_ms` 列を指定します。到着間隔はその行のリクエストと直前の到着の差、処理時間はワーカーでの処理開始から応答完了までのミリ秒です。複数のAPIをまとめてSLO評価する場合は、各行の `target` に `latency_ms` と同じ形式でAPIを指定します。
 
 上限は1ファイル8 MiB、到着間隔50,000行、その他の実測値500行です。全行が有効な場合に対象の値を上書きします。入力画面で取り込んだ値を確認でき、遅延分布と到着間隔はそれぞれ解除できます。取り込み後に設定値を手で変更すると、その項目のCSVの計測根拠を外します。
 
@@ -121,7 +129,7 @@ DB需要は検出した発行箇所と反復回数から見積もります。一
 
 `schema_version` は `kakudo.workload-profile.v1` です。トップレベルの `avgRps`・`peakRps`・`memory`・`db` などは [クラウド構成サイジングの入力契約](../cloud-architecture/README.md#workload-profile-入力契約) に合わせています。代表値はP50で、未確認の値は `null` です。`estimate_status` は解析のみ、部分推定、条件付き試算、スキャンに基づく試算を区別します。`trials` には同じ試行のCPU・メモリ・DB需要と、利用者数に連動しない背景処理の寄与を収録します。
 
-DBクエリ需要が未確認の場合は `db.qpsAtPeak`、`db.queriesPerRequest`、試行ごとのDB QPSに `null` を記録します。DBクエリ需要が0と確認できた場合は数値の `0` を記録します。
+DBクエリ需要が未確認の場合は `db.qpsAtPeak`、`db.queriesPerRequest`、試行ごとのDB QPSに `null` を記録します。一部の呼び出しだけを検出・指定できた場合は `db.qpsCoverage: "partial"` とし、その分のピークを `db.knownCallsQpsAtPeak` に残します。未確認の発行回数を利用者の補正値で評価した場合は `db.qpsCoverage: "assumed"` を記録します。DBクエリ需要が0と確認できた場合は数値の `0` を記録します。
 
 | キー | 内容 |
 | --- | --- |
@@ -130,6 +138,8 @@ DBクエリ需要が未確認の場合は `db.qpsAtPeak`、`db.queriesPerRequest
 | `simulation`, `estimates` | 入力分布、APIの割合、試行回数、シード、需要ごとの単位・期待値・分位点・ヒストグラム |
 | `requirements`, `uncertainties`, `unverified` | 常駐、定期バッチ、永続ストレージ、GPUの候補と根拠、確認すべき条件 |
 | `ai_review` | AI補足を実行して得た確認項目 |
+
+`scan.id` は保存・読み戻し・再試算で引き継ぐスキャン識別子です。同じスキャンから通常期と繁忙期の Workload Profile を作る場合にも、共通の識別子で参照できます。
 
 ZIPから作ったプロファイルは、`project.source_snapshot` に元のZIPのSHA-256とZIP内のプロジェクトルートを収録します。GitHubから取り込んだ場合は、リポジトリURL、指定したブランチまたはタグ、解決したコミットSHAも収録します。
 
@@ -153,7 +163,7 @@ CSVの計測根拠は `simulation.input_basis.measurements` に、`distributions
 
 API別の遅延分布は `simulation.api_latency` に保存し、`route` で `simulation.api_mix` の `id` と対応づけます。分布ごとに計測時の入力件数、ミリ秒と観測回数の組、計測元・条件・CSV名・行番号を持ちます。SLO評価は `simulation.api_mix` の構成比を使ってこれらの分布を合成します。
 
-到着間隔は `simulation.arrival_intervals` に保存します。計測順の間隔 `intervals_ms` と、その平均から求めた計測時の到着率 `measured_rps`、計測元・条件・CSV名などの `measurements` を持ちます。到着間隔はSLO評価で使用します。負荷推定の利用者数やピーク負荷には、指定済みの条件を使います。
+到着間隔は `simulation.arrival_intervals` に保存します。計測順の間隔 `intervals_ms` と、その平均から求めた計測時の到着率 `measured_rps`、計測元・条件・CSV名などの `measurements` を持ちます。処理時間とAPIを指定した場合は同じ順序で `processing_ms` と `route_ids` に保存します。負荷推定の利用者数やピーク負荷には、指定済みの条件を使います。
 
 `requirements` の `candidate` は静的な根拠が見つかった項目、`unknown` は構成の確認が必要な項目です。`db.dataGB` は索引などを含むDBストレージ需要で、`db.requiredIops` は必要IOPSを入力した場合に出力します。
 
@@ -187,4 +197,4 @@ node --test examples/workload-analysis/workload.test.cjs
 KAKUDO_DEMOS=workload-analysis npm test --prefix tests/browser
 ```
 
-ブラウザ検証では、OSの選択結果とGitHubの応答をサンプルで代用し、実際の展開とスキャンを使います。同じ解析範囲、負荷条件、乱数シードで、フォルダ、ローカルZIP、GitHubから出した分布と試行結果の一致、試算後のZIP削除を確認します。AI補足は検出種別の送信と失敗時の動作をテスト用の応答で検証しています。
+ブラウザ検証では、OSの選択結果とGitHubの応答をサンプルで代用し、実際の展開とスキャンを使います。同じ解析範囲、負荷条件、乱数シードで、フォルダ、ローカルZIP、GitHubから出した分布と試行結果の一致、試算後のZIP削除を確認します。保存済みのスキャン結果と試算済みJSONから再試算し、同じ条件で試行が一致すること、再試算からダウンロードした同じJSONで SLO評価と構成サイジングを実行できることを確認します。AI補足は検出種別の送信と失敗時の動作をテスト用の応答で検証しています。

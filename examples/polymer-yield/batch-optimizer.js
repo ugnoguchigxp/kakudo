@@ -81,6 +81,11 @@ const polymerBatchOptimizer = (() => {
     },
   };
 
+  function calibrationFor(params, count) {
+    return params.calibrationProfiles?.find(({ printerModel, resin, batchSize }) =>
+      printerModel === params.printerModel && resin === params.resin && batchSize === count);
+  }
+
   /**
    * すべて成功する場合の決定論的バッチ造形結果。
    * modelMode === "simple" のとき、指定の初期シナリオ:
@@ -90,14 +95,6 @@ const polymerBatchOptimizer = (() => {
   function deterministicBatchResin(params, batchSize) {
     const qty = Math.max(1, Math.round(params.requiredGoodQty ?? 20));
     const b = Math.max(1, Math.min(Math.round(batchSize), Math.round(params.maxPlateCapacity ?? 20)));
-    const wPart = Number(params.partWeightG ?? 30);
-    const wSupport = Number(params.supportPerPartG ?? 5);
-    const wPurge = Number(params.purgePerBatchG ?? 60);
-    const timePerPart = Number(params.timePerPartMin ?? 45);
-    const purgeTimeMin = Number(params.purgeTimeMin ?? 8);
-    const setupTimeMin = Number(params.setupTimeMin ?? 12);
-    const modelMode = params.modelMode ?? "simple";
-
     const batches = Math.ceil(qty / b);
     let totalPartG = 0;
     let totalSupportG = 0;
@@ -111,27 +108,13 @@ const polymerBatchOptimizer = (() => {
       const n = Math.min(b, remaining);
       remaining -= n;
 
-      if (modelMode === "simple") {
-        totalPartG += n * wPart;
-        totalSupportG += n * wSupport;
-        totalPurgeG += wPurge;
-        totalTimeMin += setupTimeMin + purgeTimeMin + n * timePerPart;
-      } else {
-        // 発展モデル: バッチ構成によりパージ・サポート・タワー・移動時間・残留が変化
-        const purgeScale = 1 + (params.purgeScalePerPart ?? 0.015) * (n - 1);
-        const supportScale = Math.max(0.85, 1 - (params.supportSharingGain ?? 0.01) * Math.min(n - 1, 10));
-        const sharedBrimG = (params.brimBaseG ?? 3) + (params.brimPerPartG ?? 1.2) * n;
-        const towerG = (params.wipeTowerPerBatchG ?? 0) * (1 + 0.04 * (n - 1));
-        const residueG = params.equipmentResiduePerBatchG ?? 4;
-        const travelPenaltyMin = n > 1 ? 0.6 * n : 0;
-
-        totalPartG += n * wPart;
-        totalSupportG += n * wSupport * supportScale;
-        totalPurgeG += wPurge * purgeScale;
-        totalTowerBrimG += sharedBrimG + towerG;
-        totalResidueG += residueG;
-        totalTimeMin += setupTimeMin + purgeTimeMin * purgeScale + n * timePerPart + travelPenaltyMin;
-      }
+      const spec = singleBatchSpec(params, n);
+      totalPartG += n * spec.partPerUnitG;
+      totalSupportG += n * spec.supportPerUnitG;
+      totalPurgeG += spec.purgeG;
+      totalTowerBrimG += spec.brimG + spec.towerG;
+      totalResidueG += spec.residueG;
+      totalTimeMin += spec.setupTimeMin + spec.printTimeMin;
     }
 
     const totalResinG = totalPartG + totalSupportG + totalPurgeG + totalTowerBrimG + totalResidueG;
@@ -150,14 +133,15 @@ const polymerBatchOptimizer = (() => {
     };
   }
 
-  function singleBatchSpec(params, countInBatch) {
+  function singleBatchSpec(params, countInBatch, profile = calibrationFor(params, countInBatch)) {
     const wPart = Number(params.partWeightG ?? 30);
-    const wSupport = Number(params.supportPerPartG ?? 5);
-    const wPurge = Number(params.purgePerBatchG ?? 60);
+    const wSupport = Number(params.supportPerPartG ?? 5) * (profile?.support.ratio ?? 1);
+    const wPurge = Number(params.purgePerBatchG ?? 60) * (profile?.purge.ratio ?? 1);
     const timePerPart = Number(params.timePerPartMin ?? 45);
     const purgeTimeMin = Number(params.purgeTimeMin ?? 8);
     const setupTimeMin = Number(params.setupTimeMin ?? 12);
     const modelMode = params.modelMode ?? "simple";
+    const timeRatio = profile?.time.ratio ?? 1;
 
     if (modelMode === "simple") {
       return {
@@ -168,7 +152,7 @@ const polymerBatchOptimizer = (() => {
         brimG: 0,
         towerG: 0,
         residueG: 0,
-        printTimeMin: purgeTimeMin + countInBatch * timePerPart,
+        printTimeMin: (purgeTimeMin + countInBatch * timePerPart) * timeRatio,
         setupTimeMin,
       };
     }
@@ -188,7 +172,7 @@ const polymerBatchOptimizer = (() => {
       brimG,
       towerG,
       residueG,
-      printTimeMin: purgeTimeMin * purgeScale + countInBatch * timePerPart + travelPenaltyMin,
+      printTimeMin: (purgeTimeMin * purgeScale + countInBatch * timePerPart + travelPenaltyMin) * timeRatio,
       setupTimeMin,
     };
   }
@@ -217,7 +201,34 @@ const polymerBatchOptimizer = (() => {
     const printersCount = Math.max(1, Math.round(params.printersCount ?? 1));
     const canSkipObject = Boolean(params.canSkipFailedObject ?? true);
 
-    const singleSpec = singleBatchSpec(params, 1);
+    const singleSpec = singleBatchSpec(params, 1, null);
+    const context = {
+      baseBatchFailProb: Number(params.baseBatchFailProb ?? 0.03),
+      basePartFailProb: Number(params.basePartFailProb ?? 0.015),
+      couplingRiskPerPart: Number(params.couplingRiskPerPart ?? 0.014),
+      partCoupling: Number(params.partCoupling ?? 0.002),
+      edgePenaltyCoeff: Number(params.edgePenaltyCoeff ?? 0.35),
+      hazardScale: Number(params.hazardScale ?? 1.0),
+      calibratedBatchFailProb: params.calibratedBatchFailProb,
+      calibratedPartFailProb: params.calibratedPartFailProb,
+      calibratedSlopePerPart: params.calibratedSlopePerPart,
+      singleBatchTimeMin: singleSpec.printTimeMin,
+      maxPlateCapacity: maxCap,
+    };
+    const attempts = new Map();
+    function attempt(count) {
+      if (!attempts.has(count)) {
+        const profile = calibrationFor(params, count);
+        const spec = singleBatchSpec(params, count, profile);
+        const ctx = { ...context, batchTimeMin: spec.printTimeMin };
+        attempts.set(count, {
+          spec,
+          pBatchFail: profile?.batchStops.posterior ?? failureModel.batchFailureProb(count, ctx),
+          pPartFail: profile?.partDefects.posterior ?? failureModel.partFailureProb(count, ctx),
+        });
+      }
+      return attempts.get(count);
+    }
 
     const resinSamples = [];
     const costSamples = [];
@@ -266,24 +277,7 @@ const polymerBatchOptimizer = (() => {
         }
 
         const n = Math.min(b, goodRemaining);
-        const spec = singleBatchSpec(params, n);
-        const ctx = {
-          baseBatchFailProb: Number(params.baseBatchFailProb ?? 0.03),
-          basePartFailProb: Number(params.basePartFailProb ?? 0.015),
-          couplingRiskPerPart: Number(params.couplingRiskPerPart ?? 0.014),
-          partCoupling: Number(params.partCoupling ?? 0.002),
-          edgePenaltyCoeff: Number(params.edgePenaltyCoeff ?? 0.35),
-          hazardScale: Number(params.hazardScale ?? 1.0),
-          calibratedBatchFailProb: params.calibratedBatchFailProb,
-          calibratedPartFailProb: params.calibratedPartFailProb,
-          calibratedSlopePerPart: params.calibratedSlopePerPart,
-          singleBatchTimeMin: singleSpec.printTimeMin,
-          batchTimeMin: spec.printTimeMin,
-          maxPlateCapacity: maxCap,
-        };
-
-        const pBatchFail = failureModel.batchFailureProb(n, ctx);
-        const pPartFail = failureModel.partFailureProb(n, ctx);
+        const { spec, pBatchFail, pPartFail } = attempt(n);
 
         trialLaborMin += spec.setupTimeMin;
         const startMin = printerFreeAt[pIdx] + spec.setupTimeMin;
@@ -397,21 +391,7 @@ const polymerBatchOptimizer = (() => {
     const expectedMaxSingleLossG = mean(maxSingleLossSamples);
 
     const det = deterministicBatchResin(params, b);
-    const refSpec = singleBatchSpec(params, b);
-    const refCtx = {
-      baseBatchFailProb: Number(params.baseBatchFailProb ?? 0.03),
-      basePartFailProb: Number(params.basePartFailProb ?? 0.015),
-      couplingRiskPerPart: Number(params.couplingRiskPerPart ?? 0.014),
-      partCoupling: Number(params.partCoupling ?? 0.002),
-      edgePenaltyCoeff: Number(params.edgePenaltyCoeff ?? 0.35),
-      hazardScale: Number(params.hazardScale ?? 1.0),
-      calibratedBatchFailProb: params.calibratedBatchFailProb,
-      calibratedPartFailProb: params.calibratedPartFailProb,
-      calibratedSlopePerPart: params.calibratedSlopePerPart,
-      singleBatchTimeMin: singleSpec.printTimeMin,
-      batchTimeMin: refSpec.printTimeMin,
-      maxPlateCapacity: maxCap,
-    };
+    const reference = attempt(b);
 
     return {
       batchSize: b,
@@ -421,8 +401,8 @@ const polymerBatchOptimizer = (() => {
       feasible: infeasibleTrials === 0,
       infeasibleTrials,
       deterministic: det,
-      nominalBatchFailureProb: failureModel.batchFailureProb(b, refCtx),
-      nominalPartFailureProb: failureModel.partFailureProb(b, refCtx),
+      nominalBatchFailureProb: reference.pBatchFail,
+      nominalPartFailureProb: reference.pPartFail,
       expectedTotalResinG,
       expectedResinPerGoodPartG: expectedTotalResinG / qty,
       expectedTotalCostYen,
@@ -475,6 +455,7 @@ const polymerBatchOptimizer = (() => {
 
   return {
     FAILURE_MODELS,
+    calibrationFor,
     deterministicBatchResin,
     simulateBatchMonteCarlo,
     evaluateBatchCurve,

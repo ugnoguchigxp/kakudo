@@ -220,6 +220,16 @@ const polymerYieldLedger = {
       "basis": "合成値：構造用・一般筐体のCharpy衝撃強さ下限 12 kJ/m2（新品PLA基準 18 kJ/m2）。",
       "sourceId": "E-022",
       "sourceKind": "estimate"
+    },
+    "E-023": {
+      "low": 0.0,
+      "typical": 1.2,
+      "high": 30.0,
+      "unit": "%",
+      "statement": "完走バッチの検査済み部品に対する個別不良率の基準値。",
+      "basis": "合成デモの事前平均。バッチ途中停止とは別に、完走バッチで検査した個数と不良数から更新する。",
+      "sourceId": "E-023",
+      "sourceKind": "estimate"
     }
   },
   "entries": [
@@ -476,6 +486,15 @@ const polymerYieldLedger = {
       "supports": []
     },
     {
+      "id": "E-023",
+      "kind": "estimate",
+      "status": "active",
+      "statement": "完走バッチの検査済み部品に対する個別不良率の基準値。",
+      "dependsOn": [],
+      "replaces": [],
+      "supports": []
+    },
+    {
       "id": "C-001",
       "kind": "constraint",
       "status": "active",
@@ -630,6 +649,7 @@ const polymerYieldLedger = {
         "E-004",
         "E-005",
         "E-017",
+        "E-023",
         "H-001"
       ],
       "replaces": [],

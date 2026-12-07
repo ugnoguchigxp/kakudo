@@ -10,7 +10,7 @@
   const arrivalMetric = "arrival_interval_ms";
   const requiredColumns = ["metric", "unit", "source", "conditions"];
   const rangeColumns = ["low", "base", "high"];
-  const columns = new Set([...requiredColumns, "target", "input_items", "value", "count", ...rangeColumns]);
+  const columns = new Set([...requiredColumns, "target", "input_items", "value", "count", "processing_ms", ...rangeColumns]);
   const timeUnits = new Map([["ms", 1], ["s", 1000], ["us", 0.001], ["µs", 0.001], ["μs", 0.001], ["ns", 0.000001]]);
   const numeric = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i;
 
@@ -107,7 +107,8 @@
         let destination = {};
         let field;
         if (arrival) {
-          if (target || row.input_items || row.count) throw new Error("到着間隔の target・input_items・count は空欄にしてください。");
+          if (row.input_items || row.count) throw new Error("到着間隔の input_items・count は空欄にしてください。");
+          if (target && !row.processing_ms) throw new Error("到着間隔の target は空欄にするか、processing_ms と一緒に指定してください。");
           field = ["到着間隔", "ms"];
         } else if (Object.hasOwn(ranges, metric)) {
           if (target) throw new Error("共通の入力項目は target を空欄にしてください。");
@@ -129,6 +130,7 @@
         } else {
           throw new Error("metric に指定できる入力項目を確認してください。");
         }
+        if (row.processing_ms && !arrival) throw new Error("processing_ms は到着間隔と同じリクエストの処理時間に指定してください。");
         if (!source || !conditions || source.length > 512 || conditions.length > 2000) {
           throw new Error("計測元 source（512文字まで）と計測条件 conditions（2,000文字まで）を入力してください。");
         }
@@ -147,6 +149,26 @@
         }
         if (arrival) {
           const series = previous ?? { ...measurement, intervals_ms: [], records: new Map() };
+          const paired = Boolean(row.processing_ms);
+          if (previous && Boolean(series.processing_ms) !== paired) {
+            throw new Error("同じ到着間隔の記録に処理時間を指定した行と未指定の行が混在しています。");
+          }
+          if (previous && Boolean(series.route_ids) !== Boolean(target)) {
+            throw new Error("到着間隔の対象APIを指定する場合は全行に target を指定してください。");
+          }
+          if (target) {
+            latencyTargets ??= latencyTargetIndex(processes);
+            const matches = latencyTargets.get(target) ?? [];
+            if (matches.length !== 1) throw new Error("到着間隔の target に検出済みのAPIを一意に指定してください。");
+            (series.route_ids ??= []).push(matches[0].route);
+          }
+          if (paired) {
+            const duration = Number(row.processing_ms);
+            if (!numeric.test(row.processing_ms) || !Number.isFinite(duration) || duration < 0 || duration > 1e9) {
+              throw new Error("processing_ms は0〜10億ミリ秒で指定してください。");
+            }
+            (series.processing_ms ??= []).push(duration);
+          }
           series.intervals_ms.push(values[0]);
           const context = JSON.stringify([source, conditions, row.unit]);
           if (!series.records.has(context)) series.records.set(context, evidence);
@@ -177,8 +199,9 @@
       const { points } = measurement;
       if (measurement.intervals_ms) {
         const { records, ...series } = measurement;
-        const summary = summarizeIntervals(series.intervals_ms);
-        if (!summary) throw new Error("到着間隔には、平均が0より大きく計測時の到着率を求められる値を指定してください。");
+        const summary = summarizeIntervals(series.intervals_ms, series.processing_ms, series.route_ids);
+        if (!summary) throw new Error(series.processing_ms ? "到着間隔と処理時間はそれぞれ平均が0より大きい値を指定してください。" :
+          "到着間隔には、平均が0より大きく計測時の到着率を求められる値を指定してください。");
         return { ...series, measured_rps: summary.measuredRps, measurements: [...records.values()] };
       }
       if (measurement.distributions) {

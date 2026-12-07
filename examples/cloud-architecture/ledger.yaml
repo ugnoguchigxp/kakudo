@@ -24,6 +24,11 @@ entries:
     recorded_on: 2026-12-06
     statement: 小規模Web APIの初期値は月10万件とし、20営業日・1日8時間の平均の10倍を切り上げてピーク2件/秒とする。CPU処理時間はローカル計測を参考にHTTP処理や実行環境の余裕を加え、下限0.05・代表値0.2・上限1 ms/件を使う。
     depends_on: [F-002]
+  - id: H-006
+    kind: hypothesis
+    author: デモ設計
+    recorded_on: 2026-12-07
+    statement: EC2、Azure VM、Elastic Beanstalk、App Serviceでは、OSやプラットフォームの常駐処理に1台あたり0.5 GBを初期値として確保する。台数見積もりと各試行のメモリ判定には予約後の容量を使う。予約量は試算条件で変更できる。
   - id: H-001
     kind: hypothesis
     author: デモ設計

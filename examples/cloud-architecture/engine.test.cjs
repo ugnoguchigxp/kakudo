@@ -57,6 +57,42 @@ const dbDemand = [trials[0], { ...trials[0], dbQps: 5 }];
 assert.equal(E.satisfaction(dbDemand, fargate, 1, { database: { status: "FIT", maxQps: 2 } }).rate, 0.5);
 assert.equal(E.satisfaction(dbDemand, fargate, 1, { database: { status: "UNKNOWN" } }).rate, null);
 
+// OS予約は1台ごとに引き、台数見積もりと各試行の判定に同じ容量を使う。
+const smallEc2 = catalog.entries.find(e => e.sku === "t4g.small (burst)");
+const memoryTrial = gib => ({ ...trials[0], cpuVcpu: 0.1, memFixedGB: E.gibToGb(0.25), memConcurrentGB: E.gibToGb(gib - 0.25) });
+const oneVmTrials = [memoryTrial(1.5), memoryTrial(1.75)];
+assert.equal(E.satisfaction(oneVmTrials, smallEc2, 1).memoryRate, 0.5);
+assert.equal(E.satisfaction(oneVmTrials, smallEc2, 1, { vmOsMemoryGB: 0 }).memoryRate, 1);
+assert.equal(E.satisfaction([memoryTrial(3), memoryTrial(3.5)], smallEc2, 2).memoryRate, 0.5);
+const zeroMemoryTrial = { ...oneVmTrials[0], memFixedGB: 0, memConcurrentGB: 0 };
+assert.equal(E.satisfaction([zeroMemoryTrial], smallEc2, 1, { vmOsMemoryGB: 3 }).memoryRate, 0);
+assert.equal(E.satisfaction(oneVmTrials, fargate, 1, { vmOsMemoryGB: 3 }).memoryRate, 1);
+assert.equal(E.satisfaction(oneVmTrials, lambda, 1, { vmOsMemoryGB: 3 }).memoryRate, 1);
+for (const webapp of catalog.entries.filter(e => e.kind === "webapp")) {
+  assert.equal(E.satisfaction([memoryTrial(webapp.memoryGB - 0.25)], webapp, 1).memoryRate, 0);
+}
+
+const memoryBoundSqlite = { ...lightSample, memory: { baseGB: 1.8, perConcurrentGB: 0 } };
+const reservedCandidates = E.evaluateCandidates(memoryBoundSqlite, catalog, lightOptions).candidates;
+const reservedSmall = reservedCandidates.find(c => c.sku === smallEc2.sku && c.replicas === 1);
+assert.equal(reservedSmall.memoryGBTotal, 2);
+assert.ok(near(reservedSmall.usableMemoryGiBTotal, 2 - E.gbToGib(0.5)));
+assert.equal(reservedSmall.satisfaction.cpuRate, 1);
+assert.equal(reservedSmall.satisfaction.memoryRate, 0);
+assert.equal(E.selectForTarget(reservedCandidates, 0.8).sku, "m7g.large");
+const noReserve = E.evaluateCandidates(memoryBoundSqlite, catalog, { ...lightOptions, vmOsMemoryGB: 0 });
+assert.equal(E.selectForTarget(noReserve.candidates, 0.8).sku, smallEc2.sku);
+
+const pooledProfile = { ...lightSample, db: { mode: "none" }, memory: { ...lightSample.memory, alreadyIncludesOverhead: true },
+  trials: [memoryTrial(1.75)] };
+const pooledCatalog = { ...catalog, entries: [smallEc2, catalog.entries.find(e => e.sku === "s3-standard")] };
+const pooledFirst = E.evaluateCandidates(pooledProfile, pooledCatalog, lightOptions).candidates[0];
+assert.equal(pooledFirst.replicas, 2);
+assert.ok(near(pooledFirst.usableMemoryGiBTotal, 2 * (2 - E.gbToGib(0.5))));
+assert.equal(pooledFirst.satisfaction.rate, 1);
+const pooledMap = E.heatmap(pooledProfile, pooledCatalog, { ...lightOptions, vmOsMemoryGB: 0, userFactors: [1], cpuFactors: [1] });
+assert.equal(pooledMap.cells[0].replicas, 1);
+
 // 相関保持: 提供試行はそのまま使われ、再現性がある
 const t1 = E.generateTrials(profile, 500, 42), t2 = E.generateTrials(profile, 500, 42);
 assert.deepEqual(t1, t2);
@@ -231,9 +267,61 @@ const eks = catalog.entries.find(e => e.kind === "k8s" && e.provider === "AWS");
 const kn = E.k8sNodes(eks, profile, { dr: "multiaz" }); assert.ok(kn.nodes >= 3 && kn.usableCpuPerNode < eks.vcpu);
 const evK = E.evaluateCandidates(profile, catalog, { trialCount: 200, seed: 3, services: ["EKS"], dr: "multiaz" });
 assert.ok(evK.candidates.length >= 1 && evK.candidates.every(c => c.kind === "k8s" && c.k8s && Number(c.replicas) >= 3));
+const nodeDemand = { ...pooledProfile, trials: [memoryTrial(11), memoryTrial(12.25)] };
+const firstNodeCandidate = E.evaluateCandidates(nodeDemand, catalog, { services: ["EKS"], nodeReserve: 0.25, vmOsMemoryGB: 20 }).candidates[0];
+assert.equal(firstNodeCandidate.replicas, 2);
+assert.equal(firstNodeCandidate.k8s.usableMemPerNode, 6);
+assert.equal(firstNodeCandidate.usableMemoryGiBTotal, 12);
+assert.equal(firstNodeCandidate.satisfaction.memoryRate, 0.5);
 // サービス切替: Lambdaだけに絞る
 const evFn = E.evaluateCandidates(profile, catalog, { trialCount: 200, seed: 3, services: ["Lambda"] });
 assert.ok(evFn.candidates.length >= 1 && evFn.candidates.every(c => c.service === "Lambda"));
+assert.equal(E.selectForTarget(evFn.candidates, 0.8), null);
+assert.ok(evFn.candidates.every(c => c.fitness === "UNKNOWN" && c.satisfaction.rate === null));
+
+const functionLimits = { maxConcurrentExecutions: 100, maxRequestsPerSecond: 500 };
+const limitsRow = { provider: lambda.provider, service: lambda.service, sku: lambda.sku, region: lambda.region, functionLimits };
+const withLimits = E.applyPriceTable(catalog, { entries: [limitsRow] });
+assert.equal(withLimits.functionLimitsApplied, 1);
+assert.throws(() => E.applyPriceTable(catalog, { entries: [{ ...limitsRow, functionLimits: { ...functionLimits, maxConcurrentExecutions: -1 } }] }), /同時実行枠/);
+const fnScenario = { ...profile, db: { mode: "none" }, monthlyRequests: 10_000_000,
+  peakRps: 5, cpuSecondsPerRequest: 0.001, elapsedSecondsPerRequest: 0.2 };
+const sizeFunction = (input, listed = withLimits.catalog) => E.evaluateCandidates(input, listed,
+  { provider: "AWS", services: ["Lambda"], trialCount: 50 }).candidates.find(c => c.sku === lambda.sku);
+assert.equal(sizeFunction(fnScenario).satisfaction.rate, 1);
+assert.equal(sizeFunction(fnScenario).fitness, "CONDITIONAL");
+const spike = sizeFunction({ ...fnScenario, peakRps: 1_000_000 });
+assert.equal(spike.satisfaction.peakConcurrency, 200_000);
+assert.equal(spike.satisfaction.rate, 0);
+assert.equal(spike.fitness, "NOT_FIT");
+const rateBound = sizeFunction({ ...fnScenario, peakRps: 501, elapsedSecondsPerRequest: 0.1 });
+assert.equal(rateBound.satisfaction.peakConcurrency, 51);
+assert.equal(rateBound.satisfaction.rate, 0);
+const concurrencyBound = sizeFunction({ ...fnScenario, peakRps: 400, elapsedSecondsPerRequest: 0.26 });
+assert.equal(concurrencyBound.satisfaction.peakConcurrency, 104);
+assert.equal(concurrencyBound.satisfaction.rate, 0);
+const missingLimit = sizeFunction({ ...fnScenario, peakRps: 1_000_000 }, catalog);
+assert.equal(missingLimit.satisfaction.rate, null);
+assert.equal(missingLimit.fitness, "UNKNOWN");
+const burstLimits = E.applyPriceTable(catalog, { entries: [{ ...limitsRow,
+  functionLimits: { maxConcurrentExecutions: 20, maxRequestsPerSecond: 200 } }] }).catalog;
+const traceScenario = { ...fnScenario, peakRps: 100, elapsedSecondsPerRequest: 0.1 };
+const evenlySpaced = { intervals_ms: Array(100).fill(10), processing_ms: Array(100).fill(100) };
+const simultaneous = { ...evenlySpaced, intervals_ms: [1000, ...Array(99).fill(0)] };
+const uniformTrace = { ...traceScenario, simulation: { arrival_intervals: evenlySpaced } };
+const uniformFunction = sizeFunction(uniformTrace, burstLimits);
+assert.equal(uniformFunction.satisfaction.peakConcurrency, 10);
+assert.equal(uniformFunction.satisfaction.rate, 1);
+assert.equal(uniformFunction.satisfaction.concurrencyFromTrace, true);
+const burstFunction = sizeFunction({ ...traceScenario, simulation: { arrival_intervals: simultaneous } }, burstLimits);
+assert.equal(burstFunction.satisfaction.peakConcurrency, 100);
+assert.equal(burstFunction.satisfaction.rate, 0);
+assert.equal(burstFunction.fitness, "NOT_FIT");
+const [traceTrial] = E.generateTrials(uniformTrace, 1);
+const variableFunction = sizeFunction({ ...uniformTrace, trials: [0.09, 0.1, 0.21].map(elapsedSec => ({ ...traceTrial, elapsedSec })) }, burstLimits);
+assert.equal(variableFunction.satisfaction.invocationRate, 2 / 3);
+assert.equal(variableFunction.satisfaction.peakConcurrency, 21);
+assert.equal(E.scaleProfile({ ...fnScenario, trials: E.generateTrials(fnScenario, 1) }, { userFactor: 2 }).trials[0].peakRps, 10);
 // 価格表: 一致SKUだけ official-import、未一致は合成のまま、見積に反映
 const priceTable = JSON.parse(fs.readFileSync(__dirname + "/price-table.sample.json", "utf8"));
 const applied = E.applyPriceTable(catalog, priceTable);

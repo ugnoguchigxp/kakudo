@@ -10,6 +10,18 @@ const polymerPlanner = (() => {
   const recycling = local ? require("./recycling-blend.js") : globalThis.polymerRecyclingBlend;
   const spoolAlloc = local ? require("./spool-allocator.js") : globalThis.polymerSpoolAllocator;
 
+  function batchFactors(params, quantity, capacity) {
+    let purge = 0, support = 0, time = 0;
+    for (const [count, runs] of [[capacity, Math.floor(quantity / capacity)], [quantity % capacity, Number(quantity % capacity > 0)]]) {
+      if (!runs) continue;
+      const profile = batchOpt.calibrationFor(params, count);
+      purge += runs * (profile?.purge.ratio ?? 1);
+      support += count * runs * (profile?.support.ratio ?? 1);
+      time += count * runs * (profile?.time.ratio ?? 1);
+    }
+    return { purge: purge / Math.ceil(quantity / capacity), support: support / quantity, time: time / quantity };
+  }
+
   /**
    * 複数プリンター・全最適化レバーを統合した総合生産計画評価。
    * すべての比較案で「同一の需要数量・品質条件」を維持し、未製造による見せかけの削減を禁止する。
@@ -43,6 +55,7 @@ const polymerPlanner = (() => {
     const batchEval = batchOpt.simulateBatchMonteCarlo(
       {
         ...scenario.batchParams,
+        calibrationProfiles: undefined,
         printersCount: printers.length || 1,
         seed: scenario.seed ?? 20261205,
       },
@@ -62,6 +75,7 @@ const polymerPlanner = (() => {
     const printerSchedule = printers.map((p) => ({
       printerId: p.id,
       printerName: p.name,
+      printerModel: p.model,
       canMidSwap: p.canMidSwap,
       freeAtMin: 0,
       currentState: scenario.initialResinState || "PLA:white",
@@ -79,15 +93,20 @@ const polymerPlanner = (() => {
     let totalMachineMin = 0;
     let totalLaborMin = 0;
     let lateJobsCount = 0;
+    let batchStopRisk = 0;
+    let plannedBatches = 0;
     const purgeEvents = [];
+    const { goodG: baselineGoodG, defectG: baselineDefectG } = batchEval.expectedBreakdown;
+    const baselineLoss = baselineGoodG > 0 ? baselineDefectG / baselineGoodG : 0;
+    const spoolJobs = jobs.map((job) => ({
+      id: job.id,
+      ...schema.parseStateKey(job.stateKey),
+      printerId: printers[0]?.id,
+      requiredG: job.demandQty * (Number(job.partWeightG) + Number(job.supportPerPartG ?? 0)) * (1 + baselineLoss),
+    }));
 
-    const failMultiplier =
-      batchEval.expectedBreakdown.goodG > 0
-        ? batchEval.expectedBreakdown.defectG / batchEval.expectedBreakdown.goodG
-        : 0;
-
-    for (let stepIdx = 0; stepIdx < order.length; stepIdx += 1) {
-      const job = jobs[order[stepIdx]];
+    for (const jobIndex of order) {
+      const job = jobs[jobIndex];
       const eligiblePrinters = printerSchedule.filter(
         (ps) => !job.allowedPrinters || job.allowedPrinters.includes(ps.printerId)
       );
@@ -97,16 +116,37 @@ const polymerPlanner = (() => {
 
       const tr = seqOpt.transitionCost(ps.currentState, job.stateKey, matrices);
       const qty = Math.max(1, Math.round(job.demandQty));
-      const plateCap = Math.min(batchSize, job.maxPlateCapacity ?? scenario.batchParams.maxPlateCapacity ?? 20);
-      const batchesForJob = Math.ceil(qty / Math.max(1, plateCap));
+      const plateCap = Math.max(1, Math.min(batchSize, Math.round(job.maxPlateCapacity ?? scenario.batchParams.maxPlateCapacity ?? 20)));
+      const batchesForJob = Math.ceil(qty / plateCap);
+      const { resin, color } = schema.parseStateKey(job.stateKey);
+      const params = {
+        ...scenario.batchParams, printerModel: ps.printerModel, resin, requiredGoodQty: qty,
+        printersCount: 1, seed: scenario.seed ?? 20261205,
+      };
+      const factors = batchFactors(params, qty, plateCap);
+      const hasRiskCalibration = params.calibrationProfiles?.some((profile) =>
+        profile.printerModel === params.printerModel && profile.resin === params.resin
+        && profile.batchSize <= Math.min(plateCap, qty) && (profile.batchStops.trials || profile.partDefects.trials));
+      const evaluation = hasRiskCalibration ? batchOpt.simulateBatchMonteCarlo(params, plateCap, { trials: scenario.mcTrials ?? 300 }) : batchEval;
+      if (hasRiskCalibration && !evaluation.feasible) {
+        infeasibilityReasons.push(`${job.name}は校正後の条件で必要良品数を完了できません。`);
+      }
+      const { goodG, defectG, batchFailures, batches } = evaluation.expectedBreakdown;
+      const failMultiplier = goodG > 0 ? defectG / goodG : 0;
+      const stopRate = hasRiskCalibration ? batchFailures / batches : batchEval.nominalBatchFailureProb;
+      batchStopRisk += batchesForJob * stopRate;
+      plannedBatches += batchesForJob;
 
       const jobGoodG = qty * Number(job.partWeightG);
-      const jobSupportG = qty * Number(job.supportPerPartG ?? 0);
+      const jobSupportG = qty * Number(job.supportPerPartG ?? 0) * factors.support;
       const jobDefectG = jobGoodG * failMultiplier;
       const jobTowerBrimG = batchesForJob * Number(job.towerBrimPerBatchG ?? 6);
       const jobResidueG = batchesForJob * Number(scenario.batchParams.equipmentResiduePerBatchG ?? 4);
-      const jobBatchPurgeG = batchesForJob * Number(job.batchPurgeG ?? 0);
+      const jobBatchPurgeG = batchesForJob * Number(job.batchPurgeG ?? 0) * factors.purge;
       const totalSwitchPurgeG = tr.purgeG + jobBatchPurgeG;
+      const spoolJob = spoolJobs[jobIndex];
+      spoolJob.printerId = ps.printerId;
+      spoolJob.requiredG = job.demandQty * (Number(job.partWeightG) + Number(job.supportPerPartG ?? 0) * factors.support) * (1 + failMultiplier);
 
       // 多色製品の場合、層切替パージをバッチサイズで按分して反映
       const multiColorExtraPurgeG =
@@ -114,7 +154,7 @@ const polymerPlanner = (() => {
 
       const startMin = ps.freeAtMin;
       const setupAndSwitchMin = tr.timeMin + batchesForJob * 10;
-      const printDurMin = (Number(job.durationMin ?? qty * 30) * (1 + failMultiplier * 0.5)) / 1;
+      const printDurMin = Number(job.durationMin ?? qty * 30) * factors.time * (1 + failMultiplier * 0.5);
       const endMin = startMin + setupAndSwitchMin + printDurMin;
 
       const isLate = Number.isFinite(job.dueMin) && endMin > job.dueMin;
@@ -145,11 +185,10 @@ const polymerPlanner = (() => {
       totalLaborMin += setupAndSwitchMin * 0.65 + batchesForJob * 5;
 
       if (totalSwitchPurgeG > 0) {
-        const parsed = schema.parseStateKey(job.stateKey);
         purgeEvents.push({
           id: `PE-${job.id}`,
-          resin: parsed.resin,
-          color: schema.parseStateKey(ps.tasks[ps.tasks.length - 1].stateKey).color,
+          resin,
+          color,
           printerId: ps.printerId,
           availablePurgeG: totalSwitchPurgeG,
           availableAtMin: startMin + tr.timeMin,
@@ -178,15 +217,6 @@ const polymerPlanner = (() => {
     const dischargedPurgeG = Math.max(0, totalJobPurgeG - redirectedG);
 
     // 5. スプール在庫割当
-    const spoolJobs = jobs.map((j) => ({
-      id: j.id,
-      resin: schema.parseStateKey(j.stateKey).resin,
-      color: schema.parseStateKey(j.stateKey).color,
-      printerId:
-        printerSchedule.find((p) => p.tasks.some((t) => t.jobId === j.id))?.printerId || printers[0]?.id,
-      requiredG:
-        j.demandQty * (Number(j.partWeightG) + Number(j.supportPerPartG ?? 0)) * (1 + failMultiplier),
-    }));
     const spoolResult = spoolAlloc.allocateSpools(spoolJobs, scenario.spools || [], printers, {
       strategy: spoolStrategy,
       swapPurgeG: scenario.spoolSwapPurgeG ?? 14,
@@ -279,7 +309,7 @@ const polymerPlanner = (() => {
       makespanMin: schema.round(makespanMin, 1),
       onTimeRate: schema.round(onTimeRate, 4),
       failureRisk: schema.round(
-        Math.min(0.99, batchEval.nominalBatchFailureProb + spoolResult.maxAddedSwapRisk),
+        Math.min(0.99, (plannedBatches ? batchStopRisk / plannedBatches : batchEval.nominalBatchFailureProb) + spoolResult.maxAddedSwapRisk),
         4
       ),
       materialYield: schema.round(balance.kpis.materialYield.value, 4),

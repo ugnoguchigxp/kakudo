@@ -21,8 +21,9 @@ Workload Analysis の `kakudo.workload-profile.v1` に、テーブル別の `dat
 - `datasets` に `id`、`table`、容量、増加量、保存期間、複製とアーカイブの可否、機密区分を記録します。
 - `queries` に `id`、`operation`、参照テーブル名の配列 `tables`、頻度、CPU需要、鮮度や整合性の要件を記録します。
 - `martCandidates` に Mart の候補と対象クエリを記録できます。`assumptions` と `unknowns` に仮定と未確認事項を引き継ぎます。
+- Cache の `cache.ttlSec` と `cache.refreshDelaySec` は画面でも指定できます。TTLと更新反映遅延の上限を足した値を鮮度要求と照合します。値が未確認か鮮度要求を超える場合は Live DB で処理します。
 
-DB 全体の QPS のような集約値だけの入力では、必要な明細を示して配置の判定を保留します。鮮度が未確認のクエリは Live DB に残します。
+DB 全体の QPS のような集約値だけの入力では、必要な明細を示して配置の判定を保留します。鮮度や整合性が未確認のクエリは Live DB に残します。複製先やCacheで読み取れる場合は `consistency: "eventual"` を指定します。
 
 ## 数理モデル
 

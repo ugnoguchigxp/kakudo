@@ -2,10 +2,32 @@ const shippingScenario = (() => {
   "use strict";
 
   const inventory = typeof module === "object" && module.exports ? require("./inventory.js") : destinationInventory;
+  const securing = typeof module === "object" && module.exports ? require("./securing.js") : containerSecuring;
 
   const modes = ["truck", "rail"];
   const modeNames = { truck: "コンテナトラック", rail: "コンテナ鉄道" };
   const factoryId = (index) => `F${String(index + 1).padStart(2, "0")}`;
+
+  function sampleRestraint() {
+    return { enabled: true, name: "実演用・取付グリッド付き固定床", pitchMm: 10, clearanceMm: 28,
+      blockDepthMm: 28, blockWidthMm: 60, blockHeightMm: 90, blockOffsetMm: 5, blockKn: 5, blockKg: 0.5,
+      beltKn: 8, beltKg: 0.45, beltLengthMm: 600, lugHeightMm: 250, lugKn: 9, anchorKn: 10,
+      baseStopKn: 8, unitKg: 1800, unitKn: 18, liftG: 0.2, deckHorizontalKn: 260, deckVerticalKn: 200, reserveKg: 330 };
+  }
+
+  function sampleGroupedRestraint(type) {
+    const bayCount = type.length < 7000 ? 2 : 4;
+    const pairs = bayCount === 2 ? 8 : 12;
+    return {
+      enabled: true, method: "group", name: "実演用・床リング付きドライコンテナ",
+      bayCount, bayGapMm: 24, endClearanceMm: 50, sideClearanceMm: 65, baseMm: 60, postMm: 30, capMm: 30, capGapMm: 10,
+      unitKg: 4300, unitKn: 48, kitKg: 160, friction: 0.7, capKn: bayCount === 2 ? 40 : 30,
+      anchorKn: 7, sideRailKn: pairs * 7, anchorHeightMm: 30, anchorInsetMm: 20,
+      anchorXsMm: Array.from({ length: pairs }, (_, index) => Math.round((index + 0.5) * type.length / pairs)),
+      stfKn: 5, beltKn: 8, beltKg: 1.8, beltLengthMm: 8000, beltWidthMm: 50, liftG: 0.2,
+      reserveKg: bayCount * 160 + pairs * 1.8,
+    };
+  }
 
   const containers = [
     { id: "20GP", name: "20 ft 標準", length: 5900, width: 2352, height: 2395, doorWidth: 2340, doorHeight: 2292, tareKg: 2350, payloadKg: 28130 },
@@ -37,6 +59,8 @@ const shippingScenario = (() => {
   ].map(([name, length, width, height, unitsPerPack, unitKg, packageKg, stack], index) => ({
     id: `P${String(index + 1).padStart(2, "0")}`,
     name, length, width, height, unitsPerPack, unitKg, packageKg, stack, rotate: name !== "ガイドレール",
+    maxTopKg: Math.round((unitKg * unitsPerPack + packageKg) * (stack - 1) * 1000) / 1000,
+    mixedStack: stack > 1, floorOnly: name === "ハウジング",
     factoryId: factoryId(index % 10),
   }));
 
@@ -80,8 +104,14 @@ const shippingScenario = (() => {
   }
 
   function sample(preset = "standard") {
-    const result = structuredClone({ securingKg: 150, parts, factories, destinations, containers,
-      domestic: { typeId: "20GP", securingKg: 80, onTimePct: 90 },
+    const types = containers.map((type) => ({
+      ...type, restraint: preset === "individual" ? sampleRestraint() : sampleGroupedRestraint(type),
+      securingMaterials: preset === "individual" ? [0, type.width - 160].map((y) => ({
+        name: "扉側の木製当て木", x: type.length - 200, y, length: 200, width: 160, height: 120, kg: 2,
+      })) : [],
+    }));
+    const result = structuredClone({ securingKg: 146, parts, factories, destinations, containers: types,
+      domestic: { typeId: "20GP", securingKg: 76, onTimePct: 90 },
       warehouse: { capacityM3: 145, handlingDays: 1, yenPerPackDay: 110 },
       history: { source: "合成実績", records: sampleHistory() },
     });
@@ -151,6 +181,138 @@ const shippingScenario = (() => {
     return { length, width, height, volume: integer(length * width * height, `${label}の体積（mm³）`, 1) };
   }
 
+  function flag(value, label) {
+    if (value === undefined) return false;
+    if (typeof value !== "boolean") invalid(label, "可否");
+    return value;
+  }
+
+  function packagedPart(part, label = `部品 ${part.id}`) {
+    const unitsPerPack = integer(part.unitsPerPack, `${label}の入数`, 1);
+    const unitGrams = grams(part.unitKg, `${label}の部品質量`, 1);
+    const base = dimensions(part, label);
+    const additional = part.additionalPackaging === undefined ? {} : record(part.additionalPackaging, `${label}の追加梱包材`);
+    const packagingGrams = grams(part.packageKg, `${label}の梱包材質量`)
+      + grams(additional.kg ?? 0, `${label}の追加梱包材質量`);
+    const size = dimensions({
+      length: base.length + integer(additional.length ?? 0, `${label}の追加長さ（mm）`),
+      width: base.width + integer(additional.width ?? 0, `${label}の追加幅（mm）`),
+      height: base.height + integer(additional.height ?? 0, `${label}の追加高さ（mm）`),
+    }, `${label}の梱包後`);
+    const grossGrams = integer(unitGrams * unitsPerPack + packagingGrams, `${label}の梱包総質量（g）`, 1);
+    const stack = integer(part.stack, `${label}の段積み上限`, 1);
+    const maxTopGrams = part.maxTopKg === undefined
+      ? Math.min(Number.MAX_SAFE_INTEGER, grossGrams * (stack - 1))
+      : grams(part.maxTopKg, `${label}の許容上載荷重`);
+    const mixedStack = flag(part.mixedStack, `${label}の異品目段積み`);
+    const floorOnly = flag(part.floorOnly, `${label}の床置き指定`);
+    if (mixedStack && part.maxTopKg === undefined) invalid(`${label}の異品目段積み`, "許容上載荷重も明示");
+    if (typeof part.rotate !== "boolean") invalid(`${label}の平面回転`, "可否");
+    return { ...part, ...size, name: labelText(part.name, `${label}の名称`), unitsPerPack, stack, grossGrams,
+      packagingGrams, maxTopGrams, mixedStack, floorOnly };
+  }
+
+  function securingMaterials(value, type, label) {
+    if (value === undefined) return [];
+    if (!Array.isArray(value)) invalid(label, "一覧");
+    const materials = [];
+    for (const [index, entry] of value.entries()) {
+      const itemLabel = `${label} ${index + 1}件目`;
+      const item = record(entry, itemLabel);
+      const name = labelText(item.name, `${itemLabel}の名称`);
+      const size = dimensions(item, itemLabel);
+      const x = integer(item.x, `${itemLabel}の奥からの位置（mm）`);
+      const y = integer(item.y, `${itemLabel}の幅方向の位置（mm）`);
+      if (x + size.length > type.length || y + size.width > type.width || size.height > type.height) {
+        invalid(itemLabel, "コンテナ内寸に収まる寸法と位置");
+      }
+      if (materials.some((other) => x < other.x + other.length && other.x < x + size.length
+          && y < other.y + other.width && other.y < y + size.width)) invalid(itemLabel, "ほかの固定材と重ならない位置");
+      materials.push({ name, ...size, x, y, z: 0, grams: grams(item.kg, `${itemLabel}の質量`, 1) });
+    }
+    return materials;
+  }
+
+  function normalizeGroupedRestraint(equipment, label, type, length, capacity) {
+    const bayCount = integer(equipment.bayCount, `${label}の最大荷まとめ数`, 1);
+    const bayGapMm = length("bayGapMm", "荷まとめ間の離隔");
+    const endClearanceMm = length("endClearanceMm", "奥と扉側の各作業余白");
+    const sideClearanceMm = length("sideClearanceMm", "左右各側のベルト用余白");
+    const postMm = length("postMm", "枠の支柱幅");
+    const availableLength = type.length - 2 * endClearanceMm - (bayCount - 1) * bayGapMm;
+    const palletWidth = type.width - 2 * sideClearanceMm;
+    if (Math.floor(availableLength / bayCount) <= 2 * postMm || palletWidth <= 2 * postMm || palletWidth > type.doorWidth) {
+      invalid(label, "開口幅と内寸に収まる荷まとめ数と作業余白");
+    }
+    const baseMm = length("baseMm", "一体化パレットと滑り止めの厚さ");
+    const capMm = length("capMm", "荷重分散天板の厚さ");
+    const capGapMm = length("capGapMm", "天板下の上部クリアランス");
+    const anchorHeightMm = integer(equipment.anchorHeightMm, `${label}の床リングの高さ（mm）`);
+    if (baseMm + capMm + capGapMm >= type.doorHeight || anchorHeightMm >= type.doorHeight) invalid(label, "開口高に収まる取付高さと資材寸法");
+    const anchorInsetMm = integer(equipment.anchorInsetMm ?? 0, `${label}の側面から床リングまでの距離（mm）`);
+    if (anchorInsetMm >= sideClearanceMm) invalid(`${label}の床リング`, "荷まとめの台座より側面に近い取付位置");
+    const friction = capacity("friction", "確認済みの設計摩擦係数");
+    if (friction > 1) invalid(`${label}の設計摩擦係数`, "1以下の正の数");
+    const beltWidthMm = length("beltWidthMm", "ベルトの幅");
+    if (!Array.isArray(equipment.anchorXsMm) || !equipment.anchorXsMm.length) invalid(`${label}の床リング位置`, "コンテナの両側で対になる位置の一覧");
+    const anchorXsMm = equipment.anchorXsMm.map((x) => integer(x, `${label}の床リング位置（mm）`, 1)).sort((a, b) => a - b);
+    if (anchorXsMm.some((x, index) => x >= type.length || (index > 0 && x - anchorXsMm[index - 1] < beltWidthMm))) {
+      invalid(`${label}の床リング位置`, "内寸内でベルトの幅以上離れた位置");
+    }
+    const kitGrams = grams(equipment.kitKg, `${label}の一体化資材1セットの質量`, 1);
+    const unitGrams = grams(equipment.unitKg, `${label}の荷まとめの総質量上限`, 1);
+    if (kitGrams >= unitGrams) invalid(`${label}の荷まとめの総質量上限`, "一体化資材1セットの質量を超える値");
+    return {
+      method: "group", name: labelText(equipment.name, `${label}の名称`), bayCount, bayGapMm, endClearanceMm, sideClearanceMm,
+      baseMm, postMm, capMm, capGapMm, friction, anchorHeightMm, anchorInsetMm, anchorXsMm, beltWidthMm,
+      unitGrams,
+      unitKn: capacity("unitKn", "一体化資材の水平許容力（kN）"),
+      kitGrams,
+      capKn: capacity("capKn", "天板と枠の許容押付力（kN）"),
+      anchorKn: capacity("anchorKn", "床リングの使用角度での許容張力（kN）"),
+      sideRailKn: capacity("sideRailKn", "側面レール片側の総許容張力（kN）"),
+      stfKn: capacity("stfKn", "ベルトの標準張力 STF（kN）"), beltKn: capacity("beltKn", "ベルトの許容張力（kN）"),
+      beltGrams: grams(equipment.beltKg, `${label}のベルトの質量`, 1), beltLengthMm: length("beltLengthMm", "ベルトの使用可能長さ"),
+      liftG: capacity("liftG", "上向きの設計荷重（g）"),
+      reserveGrams: grams(equipment.reserveKg, `${label}の荷締め資材の重量予約`, 1),
+    };
+  }
+
+  function normalizeRestraint(value, label, type) {
+    if (value === undefined) return null;
+    const equipment = record(value, label);
+    if (!flag(equipment.enabled, label)) return null;
+    const length = (name, heading) => integer(equipment[name], `${label}の${heading}（mm）`, 1);
+    const capacity = (name, heading) => {
+      const number = equipment[name];
+      if (!Number.isFinite(number) || number <= 0) invalid(`${label}の${heading}`, "正の数");
+      return number;
+    };
+    if (equipment.method === "group") return normalizeGroupedRestraint(equipment, label, type, length, capacity);
+    if (equipment.method !== undefined && equipment.method !== "individual") invalid(`${label}の固定方式`, "登録済みの固定方式");
+    const pitchMm = length("pitchMm", "取付ピッチ");
+    const clearanceMm = length("clearanceMm", "各辺の作業余白");
+    const blockDepthMm = length("blockDepthMm", "当て木の奥行き");
+    if (clearanceMm < Math.max(blockDepthMm, pitchMm + 6)) {
+      invalid(`${label}の作業余白`, "当て木の奥行きと取付ピッチに対して十分な幅");
+    }
+    return {
+      name: labelText(equipment.name, `${label}の名称`), pitchMm, clearanceMm, blockDepthMm,
+      blockWidthMm: length("blockWidthMm", "当て木の接触幅"), blockHeightMm: length("blockHeightMm", "当て木の高さ"),
+      blockOffsetMm: integer(equipment.blockOffsetMm ?? 0, `${label}の当て木の許容偏心（mm）`),
+      blockKn: capacity("blockKn", "当て木の許容力（kN）"), blockGrams: grams(equipment.blockKg, `${label}の当て木の質量`, 1),
+      beltKn: capacity("beltKn", "ベルトの許容張力（kN）"), beltGrams: grams(equipment.beltKg, `${label}のベルトの質量`, 1),
+      beltLengthMm: length("beltLengthMm", "ベルトの使用可能長さ"), lugHeightMm: length("lugHeightMm", "荷姿の取付金具の高さ"),
+      lugKn: capacity("lugKn", "荷姿の取付金具の許容力（kN）"), anchorKn: capacity("anchorKn", "床取付点の許容力（kN）"),
+      baseStopKn: capacity("baseStopKn", "荷姿の当て面の許容力（kN）"),
+      unitGrams: grams(equipment.unitKg, `${label}の一体化荷姿の許容質量`, 1),
+      unitKn: capacity("unitKn", "一体化荷姿の許容力（kN）"), liftG: capacity("liftG", "上向きの設計荷重（g）"),
+      deckHorizontalKn: capacity("deckHorizontalKn", "固定床全体の水平許容力（kN）"),
+      deckVerticalKn: capacity("deckVerticalKn", "固定床全体の鉛直許容力（kN）"),
+      reserveGrams: grams(equipment.reserveKg, `${label}の荷締め具用の重量予約`, 1),
+    };
+  }
+
   function indexed(value, entries, label, convert) {
     const data = record(value, label);
     if (Object.keys(data).length !== entries.length) invalid(label, "コードごとの値を過不足なく");
@@ -210,22 +372,20 @@ const shippingScenario = (() => {
 
   function normalize(conditions) {
     const input = upgrade(conditions);
-    const packingParts = uniqueEntries(input.parts, "部品", (part, label) => {
-      const unitsPerPack = integer(part.unitsPerPack, `${label}の入数`, 1);
-      const unitGrams = grams(part.unitKg, `${label}の部品質量`, 1);
-      const grossGrams = integer(unitGrams * unitsPerPack + grams(part.packageKg, `${label}の梱包材質量`), `${label}の梱包総質量（g）`, 1);
-      if (typeof part.rotate !== "boolean") invalid(`${label}の平面回転`, "可否");
-      return { ...part, ...dimensions(part, label), name: labelText(part.name, `${label}の名称`), unitsPerPack,
-        stack: integer(part.stack, `${label}の段積み上限`, 1), grossGrams };
-    });
+    const packingParts = uniqueEntries(input.parts, "部品", packagedPart);
 
     const types = uniqueEntries(input.containers, "コンテナ", (type, label) => {
       const size = dimensions(type, label);
       const doorWidth = integer(type.doorWidth, `${label}の開口幅（mm）`, 1);
       const doorHeight = integer(type.doorHeight, `${label}の開口高（mm）`, 1);
       if (doorWidth > size.width || doorHeight > size.height) invalid(`${label}の開口幅と高さ`, "内寸以下の値");
+      const materials = securingMaterials(type.securingMaterials, size, `${label}の固定材`);
       return { ...type, ...size, name: labelText(type.name, `${label}の名称`), doorWidth, doorHeight,
-        payloadGrams: grams(type.payloadKg, `${label}の最大積載質量`, 1), tareGrams: grams(type.tareKg, `${label}の自重`) };
+        payloadGrams: grams(type.payloadKg, `${label}の最大積載質量`, 1), tareGrams: grams(type.tareKg, `${label}の自重`),
+        restraint: normalizeRestraint(type.restraint, `${label}の荷締め設備`, { ...size, doorWidth, doorHeight }),
+        materials, materialGrams: integer(materials.reduce((total, item) => total + item.grams, 0), `${label}の固定材総質量`),
+        materialVolume: materials.reduce((total, item) => total + item.volume, 0),
+        materialFloor: materials.reduce((total, item) => total + item.length * item.width, 0) };
     });
 
     const plants = uniqueEntries(input.factories, "工場", (factory, label) => {
@@ -252,6 +412,8 @@ const shippingScenario = (() => {
 
     const routes = uniqueEntries(input.destinations, "仕向地", (route, label) => {
       const cutoffDay = integer(route.cutoffDay, `${label}の搬入締切日`);
+      const seaArea = route.seaArea ?? "C";
+      if (!securing.seaAreas.includes(seaArea)) invalid(`${label}の海域`, "A、B、Cのいずれか");
       const local = normalizeLocal(route.local, label, cutoffDay, packingParts);
       const demand = local?.useForDemand ? inventory.bookingDemand(local) : indexed(route.demand, packingParts, `${label}の需要`, (value, partLabel) => {
         const demand = record(value, partLabel);
@@ -259,7 +421,7 @@ const shippingScenario = (() => {
         const target = integer(demand.target, `${partLabel}の希望数`, minimum);
         return { minimum, target };
       });
-      return { ...route, name: labelText(route.name, `${label}の名称`), port: labelText(route.port, `${label}の到着港`), cutoffDay, local, demand,
+      return { ...route, name: labelText(route.name, `${label}の名称`), port: labelText(route.port, `${label}の到着港`), cutoffDay, local, demand, seaArea,
         loadGrams: grams(route.loadKg, `${label}の貨物重量上限`, 1), slots: indexed(route.slots, types, `${label}の予約枠本数`, integer) };
     });
     const domestic = record(input.domestic, "国内コンテナ輸送");
@@ -279,7 +441,7 @@ const shippingScenario = (() => {
     };
   }
 
-  return { sample, normalize, normalizeHistory, upgrade, modes, modeNames };
+  return { sample, sampleRestraint, sampleGroupedRestraint, normalize, packagedPart, normalizeHistory, upgrade, modes, modeNames };
 })();
 
 if (typeof module === "object" && module.exports) module.exports = shippingScenario;

@@ -1,0 +1,11 @@
+{
+  "name": "kakudo-container-shipping",
+  "private": true,
+  "scripts": {
+    "build": "node build-three.cjs"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "three": "0.187.0"
+  }
+}

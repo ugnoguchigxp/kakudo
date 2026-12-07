@@ -3,212 +3,205 @@ const polymerCalibration = (() => {
 
   const local = typeof module === "object" && module.exports;
   const schema = local ? require("./schema.js") : globalThis.polymerSchema;
-
-  const REQUIRED_FIELDS = [
-    "printerModel",
-    "slicerVersion",
-    "resin",
-    "color",
-    "partWeightG",
-    "supportWeightG",
-    "purgeWeightG",
-    "estimatedTimeMin",
-    "actualTimeMin",
-    "beforeWeightG",
-    "afterWeightG",
-    "totalCount",
-    "goodCount",
-    "defectCount",
+  const { csvRows } = local ? require("../shared/csv.js") : globalThis.KakudoCsv;
+  const measurementFields = [
+    "partWeightG", "supportWeightG", "purgeWeightG", "slicerSupportG", "slicerPurgeG",
+    "estimatedTimeMin", "actualTimeMin", "beforeWeightG", "afterWeightG", "stopTimeMin",
   ];
+  const metadataFields = ["printerModel", "slicerVersion", "resin", "color", "printSettings", "measurementConditions"];
+  const priorStrength = 50;
 
-  function normalizeRecord(raw, idx = 0) {
-    const partWeightG = Number(raw.partWeightG ?? 30);
-    const supportWeightG = Number(raw.supportWeightG ?? 5);
-    const purgeWeightG = Number(raw.purgeWeightG ?? 60);
-    const estPurgeG = Number(raw.slicerPurgeG ?? purgeWeightG);
-    const estSupportG = Number(raw.slicerSupportG ?? supportWeightG);
-    const estimatedTimeMin = Number(raw.estimatedTimeMin ?? 60);
-    const actualTimeMin = Number(raw.actualTimeMin ?? estimatedTimeMin);
-    const beforeWeightG = Number(raw.beforeWeightG ?? 1000);
-    const afterWeightG = Number(raw.afterWeightG ?? beforeWeightG - (partWeightG + supportWeightG + purgeWeightG));
-    const totalCount = Math.max(1, Math.round(Number(raw.totalCount ?? 1)));
-    const goodCount = Math.max(0, Math.min(totalCount, Math.round(Number(raw.goodCount ?? totalCount))));
-    const defectCount = Math.max(0, Math.round(Number(raw.defectCount ?? totalCount - goodCount)));
+  function text(value) {
+    return value == null ? "" : String(value).trim();
+  }
 
-    return {
-      id: raw.id || `MEAS-${idx + 1}`,
-      printerModel: String(raw.printerModel || "CoreXY-250"),
-      slicerVersion: String(raw.slicerVersion || "OrcaSlicer 2.2"),
-      resin: String(raw.resin || "PLA"),
-      color: String(raw.color || "white"),
-      partWeightG,
-      supportWeightG,
-      purgeWeightG,
-      slicerSupportG: estSupportG,
-      slicerPurgeG: estPurgeG,
-      estimatedTimeMin,
-      actualTimeMin,
-      beforeWeightG,
-      afterWeightG,
-      actualScaleConsumedG: Math.max(0, beforeWeightG - afterWeightG),
-      totalCount,
-      goodCount,
-      defectCount,
-      stopTimeMin: raw.stopTimeMin != null && raw.stopTimeMin !== "" ? Number(raw.stopTimeMin) : null,
-      printSettings: String(raw.printSettings || "0.2mm / 210C / 15% gyroid"),
-      measurementConditions: String(raw.measurementConditions || "23C 45%RH 校正済電子天秤"),
-      sourceType: "measured",
+  function number(raw, field, integer = false) {
+    const value = raw[field];
+    if (value == null || (typeof value === "string" && !value.trim())) return null;
+    const parsed = typeof value === "string" ? Number(value) : value;
+    if (!Number.isFinite(parsed) || parsed < 0 || (integer && !Number.isSafeInteger(parsed))) {
+      throw new RangeError(`${field} は 0 以上の${integer ? "整数" : "数値"}で入力してください。`);
+    }
+    return parsed;
+  }
+
+  function normalizeRecord(raw, index = 0) {
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw new TypeError("測定記録を指定してください。");
+    const batchId = text(Object.hasOwn(raw, "batchId") ? raw.batchId : raw.id) || null;
+    const batchStatus = text(raw.batchStatus) || "unknown";
+    if (!["completed", "stopped", "unknown"].includes(batchStatus)) {
+      throw new RangeError("batchStatus は completed、stopped、unknown のいずれかを指定してください。");
+    }
+    const plannedCount = number(raw, "plannedCount", true) ?? number(raw, "totalCount", true);
+    const inspectedCount = number(raw, "inspectedCount", true);
+    const defectCount = number(raw, "defectCount", true);
+    const suppliedGoodCount = number(raw, "goodCount", true);
+    const goodCount = suppliedGoodCount ?? (inspectedCount !== null && defectCount !== null ? inspectedCount - defectCount : null);
+    if (batchStatus !== "unknown" && (!batchId || !plannedCount)) {
+      throw new RangeError("完走・途中停止の記録にはバッチIDと1個以上の投入予定数が必要です。");
+    }
+    if (plannedCount === 0 || (plannedCount !== null && inspectedCount > plannedCount)) {
+      throw new RangeError("投入予定数と検査個数を確認してください。");
+    }
+    const limit = inspectedCount ?? (batchStatus === "unknown" ? null : plannedCount);
+    if ((limit !== null && (goodCount > limit || defectCount > limit || (goodCount ?? 0) + (defectCount ?? 0) > limit))
+      || (inspectedCount !== null && goodCount !== null && defectCount !== null && goodCount + defectCount !== inspectedCount)) {
+      throw new RangeError("検査個数・良品数・不良数が一致しません。");
+    }
+
+    const record = {
+      id: text(raw.id) || batchId || `MEAS-${index + 1}`,
+      batchId, batchStatus, plannedCount, inspectedCount, goodCount, defectCount,
+      measuredOn: text(raw.measuredOn ?? raw.date), sourceType: raw.sourceType === "synthetic" ? "synthetic" : "measured",
     };
+    for (const field of metadataFields) record[field] = text(raw[field]);
+    for (const field of measurementFields) record[field] = number(raw, field);
+    const { beforeWeightG, afterWeightG } = record;
+    if (beforeWeightG !== null && afterWeightG !== null && afterWeightG > beforeWeightG) {
+      throw new RangeError("造形後の重量が造形前の重量を超えています。");
+    }
+    record.actualScaleConsumedG = beforeWeightG !== null && afterWeightG !== null ? beforeWeightG - afterWeightG : null;
+    return record;
+  }
+
+  function normalizeRecords(records, locations = []) {
+    const batches = new Map();
+    return records.flatMap((raw, index) => {
+      try {
+        const record = normalizeRecord(raw, index);
+        if (record.batchId) {
+          const key = JSON.stringify([record.printerModel, record.batchId]);
+          const contents = JSON.stringify(Object.entries(record).filter(([field]) => field !== "id"));
+          if (batches.has(key)) {
+            if (batches.get(key) !== contents) throw new Error(`バッチ ${record.batchId} の記録が重複し、測定内容が一致しません。`);
+            return [];
+          }
+          batches.set(key, contents);
+        }
+        return [record];
+      } catch (error) {
+        throw new Error(`${locations[index] ?? `記録 ${index + 1} 件目`} ${error.message}`, { cause: error });
+      }
+    });
   }
 
   function parseMeasurementsCSV(csvText) {
-    const lines = String(csvText || "")
-      .trim()
-      .split(/\r?\n/)
-      .filter((l) => l.trim().length > 0);
-    if (lines.length < 2) return [];
-    const headers = lines[0].split(",").map((h) => h.trim());
-    return lines.slice(1).map((line, idx) => {
-      const cells = line.split(",").map((c) => c.trim());
-      const obj = {};
-      headers.forEach((h, i) => {
-        if (cells[i] !== undefined) obj[h] = cells[i];
-      });
-      return normalizeRecord(obj, idx);
-    });
+    const [header, ...rows] = csvRows(String(csvText ?? "").replace(/^\uFEFF/, ""));
+    if (!header) return [];
+    const columns = header.fields.map((field) => field.trim());
+    if (columns.some((field) => !field) || new Set(columns).size !== columns.length) {
+      throw new Error("CSVの列名は重複のない見出しを指定してください。");
+    }
+    if (!columns.some((field) => measurementFields.includes(field) || ["batchStatus", "totalCount", "plannedCount"].includes(field))) {
+      throw new Error("CSVに造形結果または測定値の列が必要です。");
+    }
+    return normalizeRecords(rows.map(({ fields, line }) => {
+      if (fields.length !== columns.length) throw new Error(`CSV ${line}行目の列数が見出しと一致しません。`);
+      return Object.fromEntries(columns.map((field, index) => [field, fields[index]]));
+    }), rows.map(({ line }) => `CSV ${line}行目`));
   }
 
   function parseMeasurementsJSON(jsonText) {
-    const data = JSON.parse(jsonText);
-    const arr = Array.isArray(data) ? data : data.records || [];
-    return arr.map((item, idx) => normalizeRecord(item, idx));
+    const data = JSON.parse(jsonText.replace(/^\uFEFF/, ""));
+    const records = Array.isArray(data) ? data : data?.records;
+    if (!Array.isArray(records)) throw new Error("JSONは記録の配列か records 配列を指定してください。");
+    return normalizeRecords(records);
   }
 
-  /**
-   * スライサー推定値と実測値の乖離を集計し、モデルパラメータを校正する。
-   */
-  function calibrateFromMeasurements(baseScenario, records) {
-    if (!records || records.length === 0) {
-      return {
-        recordCount: 0,
-        purgeBiasRatio: 1,
-        supportBiasRatio: 1,
-        timeBiasRatio: 1,
-        observedFailureRate: baseScenario.batchParams.baseBatchFailProb ?? 0.03,
-        posteriorFailureRate: baseScenario.batchParams.baseBatchFailProb ?? 0.03,
-        calibratedScenario: baseScenario,
-        comparisons: [],
-        reassessmentTargets: [],
-      };
+  function ratio(records, estimatedKey, actualKey) {
+    let estimated = 0, actual = 0, count = 0;
+    for (const record of records) {
+      if (record.batchStatus === "stopped" || !(record[estimatedKey] > 0) || record[actualKey] === null) continue;
+      estimated += record[estimatedKey];
+      actual += record[actualKey];
+      count++;
     }
+    return { ratio: count ? actual / estimated : 1, count };
+  }
 
-    let sumEstPurge = 0;
-    let sumActPurge = 0;
-    let sumEstSupport = 0;
-    let sumActSupport = 0;
-    let sumEstTime = 0;
-    let sumActTime = 0;
-    let totalUnits = 0;
-    let totalDefects = 0;
-    let sumEstConsumed = 0;
-    let sumActScaleConsumed = 0;
-
-    const comparisons = records.map((r) => {
-      const estPurge = Math.max(1, r.slicerPurgeG);
-      const estSupport = Math.max(0.1, r.slicerSupportG * r.totalCount);
-      const actSupport = r.supportWeightG * r.totalCount;
-      const estTotalG = r.partWeightG * r.totalCount + estSupport + estPurge;
-      const actTotalG = r.actualScaleConsumedG > 0 ? r.actualScaleConsumedG : r.partWeightG * r.totalCount + actSupport + r.purgeWeightG;
-
-      sumEstPurge += estPurge;
-      sumActPurge += r.purgeWeightG;
-      sumEstSupport += estSupport;
-      sumActSupport += actSupport;
-      sumEstTime += r.estimatedTimeMin;
-      sumActTime += r.actualTimeMin;
-      sumEstConsumed += estTotalG;
-      sumActScaleConsumed += actTotalG;
-      totalUnits += r.totalCount;
-      totalDefects += r.defectCount;
-
-      return {
-        id: r.id,
-        label: `${r.resin} (${r.color}) ×${r.totalCount}`,
-        estimatedG: schema.round(estTotalG, 1),
-        actualG: schema.round(actTotalG, 1),
-        estimatedTimeMin: r.estimatedTimeMin,
-        actualTimeMin: r.actualTimeMin,
-        defectRate: schema.round(r.defectCount / r.totalCount, 4),
-      };
-    });
-
-    const purgeBiasRatio = sumEstPurge > 0 ? sumActPurge / sumEstPurge : 1;
-    const supportBiasRatio = sumEstSupport > 0 ? sumActSupport / sumEstSupport : 1;
-    const timeBiasRatio = sumEstTime > 0 ? sumActTime / sumEstTime : 1;
-    const consumptionBiasRatio = sumEstConsumed > 0 ? sumActScaleConsumed / sumEstConsumed : 1;
-
-    // Beta(alpha0, beta0) 共役事前分布によるベイズ更新
-    const priorAlpha = 1.5;
-    const priorBeta = 48.5; // 事前平均 3%
-    const observedFailureRate = totalUnits > 0 ? totalDefects / totalUnits : 0.03;
-    const posteriorFailureRate = (priorAlpha + totalDefects) / (priorAlpha + priorBeta + totalUnits);
-
-    const calibratedScenario = {
-      ...baseScenario,
-      batchParams: {
-        ...baseScenario.batchParams,
-        purgePerBatchG: schema.round((baseScenario.batchParams.purgePerBatchG ?? 60) * purgeBiasRatio, 1),
-        supportPerPartG: schema.round((baseScenario.batchParams.supportPerPartG ?? 5) * supportBiasRatio, 2),
-        timePerPartMin: schema.round((baseScenario.batchParams.timePerPartMin ?? 45) * timeBiasRatio, 1),
-        baseBatchFailProb: schema.round(posteriorFailureRate, 4),
-        calibratedBatchFailProb: schema.round(posteriorFailureRate, 4),
-        calibratedPartFailProb: schema.round(posteriorFailureRate * 0.5, 4),
-        failureModelId: "calibrated",
-      },
-      jobs: (baseScenario.jobs || []).map((j) => ({
-        ...j,
-        supportPerPartG: schema.round((j.supportPerPartG ?? 5) * supportBiasRatio, 2),
-        batchPurgeG: schema.round((j.batchPurgeG ?? 0) * purgeBiasRatio, 1),
-        durationMin: schema.round((j.durationMin ?? 60) * timeBiasRatio, 1),
-      })),
-      calibrationApplied: true,
-    };
-
-    const reassessmentTargets = [];
-    if (Math.abs(purgeBiasRatio - 1) > 0.05) {
-      reassessmentTargets.push({ estimateId: "E-003", decisions: ["D-001", "D-004"], reason: "パージ実測比 " + schema.round(purgeBiasRatio, 2) + "倍" });
-    }
-    if (Math.abs(supportBiasRatio - 1) > 0.05) {
-      reassessmentTargets.push({ estimateId: "E-002", decisions: ["D-001", "D-004"], reason: "サポート実測比 " + schema.round(supportBiasRatio, 2) + "倍" });
-    }
-    if (Math.abs(timeBiasRatio - 1) > 0.05) {
-      reassessmentTargets.push({ estimateId: "E-005", decisions: ["D-001", "D-004"], reason: "造形時間実測比 " + schema.round(timeBiasRatio, 2) + "倍" });
-    }
-    if (Math.abs(posteriorFailureRate - (baseScenario.batchParams.baseBatchFailProb ?? 0.03)) > 0.01) {
-      reassessmentTargets.push({ estimateId: "E-004", decisions: ["D-001", "D-004"], reason: `失敗率更新 ${(posteriorFailureRate * 100).toFixed(1)}%` });
-    }
-
+  function posterior(events, trials, prior) {
     return {
-      recordCount: records.length,
-      purgeBiasRatio: schema.round(purgeBiasRatio, 3),
-      supportBiasRatio: schema.round(supportBiasRatio, 3),
-      timeBiasRatio: schema.round(timeBiasRatio, 3),
-      consumptionBiasRatio: schema.round(consumptionBiasRatio, 3),
-      observedFailureRate: schema.round(observedFailureRate, 4),
-      posteriorFailureRate: schema.round(posteriorFailureRate, 4),
-      calibratedScenario,
-      comparisons,
-      reassessmentTargets,
+      events, trials, prior, observed: trials ? events / trials : null,
+      posterior: trials ? (prior * priorStrength + events) / (priorStrength + trials) : null,
     };
   }
 
-  return {
-    REQUIRED_FIELDS,
-    normalizeRecord,
-    parseMeasurementsCSV,
-    parseMeasurementsJSON,
-    calibrateFromMeasurements,
-  };
+  function profileFor(records, batchPrior, partPrior) {
+    const { printerModel, resin, plannedCount: batchSize } = records[0];
+    const completed = records.filter(({ batchStatus }) => batchStatus === "completed");
+    const stopped = records.filter(({ batchStatus }) => batchStatus === "stopped");
+    const inspected = completed.filter(({ inspectedCount, defectCount }) => inspectedCount !== null && defectCount !== null);
+    return {
+      printerModel, resin, batchSize, recordCount: records.length, unknownCount: records.length - completed.length - stopped.length,
+      batchStops: posterior(stopped.length, stopped.length + completed.length, batchPrior),
+      partDefects: posterior(inspected.reduce((sum, row) => sum + row.defectCount, 0),
+        inspected.reduce((sum, row) => sum + row.inspectedCount, 0), partPrior),
+      purge: ratio(records, "slicerPurgeG", "purgeWeightG"),
+      support: ratio(records, "slicerSupportG", "supportWeightG"),
+      time: ratio(records, "estimatedTimeMin", "actualTimeMin"),
+    };
+  }
+
+  function comparisonFor(record) {
+    const { id, resin, color, plannedCount, partWeightG, slicerSupportG, slicerPurgeG, actualScaleConsumedG } = record;
+    const canCompare = [plannedCount, partWeightG, slicerSupportG, slicerPurgeG, actualScaleConsumedG].every(Number.isFinite);
+    if (!canCompare || record.batchStatus === "stopped") return null;
+    return {
+      id, label: `${resin || "樹脂不明"} (${color || "色不明"}) ×${plannedCount}`,
+      estimatedG: schema.round((partWeightG + slicerSupportG) * plannedCount + slicerPurgeG, 1),
+      actualG: schema.round(actualScaleConsumedG, 1),
+    };
+  }
+
+  function reassess(profiles) {
+    const reasons = [];
+    for (const profile of profiles) {
+      const scope = `${profile.printerModel}・${profile.resin}・${profile.batchSize}個`;
+      for (const [kind, estimateId, label] of [["purge", "E-003", "パージ"], ["support", "E-002", "サポート"], ["time", "E-005", "造形時間"]]) {
+        const { ratio, count } = profile[kind];
+        if (count && Math.abs(ratio - 1) > 0.05) {
+          reasons.push({ estimateId, decisions: ["D-001", "D-004"], reason: `${scope}の${label}実測比 ${ratio.toFixed(2)}倍` });
+        }
+      }
+      for (const [kind, estimateId, label] of [["batchStops", "E-004", "バッチ停止率"], ["partDefects", "E-023", "個別不良率"]]) {
+        const { posterior, prior } = profile[kind];
+        if (posterior !== null && Math.abs(posterior - prior) > 0.01) {
+          reasons.push({ estimateId, decisions: ["D-001", "D-004"], reason: `${scope}の${label} ${(prior * 100).toFixed(1)}% → ${(posterior * 100).toFixed(1)}%` });
+        }
+      }
+    }
+    return reasons;
+  }
+
+  function calibrateFromMeasurements(scenario, input) {
+    const records = normalizeRecords(input ?? []);
+    const groups = new Map();
+    for (const record of records) {
+      const { printerModel, resin, plannedCount } = record;
+      if (!printerModel || !resin || !plannedCount) continue;
+      const key = JSON.stringify([printerModel, resin, plannedCount]);
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(record);
+    }
+    const { batchParams } = scenario;
+    const profiles = [...groups.values()].map((group) =>
+      profileFor(group, batchParams.baseBatchFailProb ?? 0.03, batchParams.basePartFailProb ?? 0.015));
+    const applicable = profiles.filter(({ batchStops, partDefects, purge, support, time }) =>
+      batchStops.trials || partDefects.trials || purge.count || support.count || time.count);
+    const calibratedScenario = applicable.length && (scenario.processType ?? "fdm") === "fdm"
+      ? { ...scenario, batchParams: { ...batchParams, calibrationProfiles: applicable } }
+      : scenario;
+    return {
+      records, recordCount: records.length, profiles, calibratedScenario,
+      purgeBiasRatio: schema.round(ratio(records, "slicerPurgeG", "purgeWeightG").ratio, 3),
+      supportBiasRatio: schema.round(ratio(records, "slicerSupportG", "supportWeightG").ratio, 3),
+      timeBiasRatio: schema.round(ratio(records, "estimatedTimeMin", "actualTimeMin").ratio, 3),
+      comparisons: records.map(comparisonFor).filter(Boolean),
+      reassessmentTargets: reassess(profiles),
+    };
+  }
+
+  return { normalizeRecord, parseMeasurementsCSV, parseMeasurementsJSON, calibrateFromMeasurements };
 })();
 
 if (typeof module === "object" && module.exports) module.exports = polymerCalibration;

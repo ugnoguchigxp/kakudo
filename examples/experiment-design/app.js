@@ -4,9 +4,10 @@
   const state = {
     factors: structuredClone(expConfig.defaultFactors),
     candidates: [], process: null, engine: null, strategy: null,
-    timer: null, realHistory: [], confirmResults: [],
+    timer: null, measurements: [], importRevision: 0, confirmResults: [],
   };
-  const constraints = () => ({ dimMax: +$("c-dim").value, strengthMin: +$("c-strength").value, surfaceMin: +$("c-surface").value });
+  const constraintInputs = ["c-dim", "c-strength", "c-surface"];
+  const constraints = () => ({ dimMax: $("c-dim").valueAsNumber, strengthMin: $("c-strength").valueAsNumber, surfaceMin: $("c-surface").valueAsNumber });
   const budget = () => ({ runs: +$("budget-runs").value, materialG: +$("budget-material").value, timeMin: +$("budget-time").value, costYen: +$("budget-cost").value, replicateAllowed: $("replicate").checked });
 
   function renderFactorTable() {
@@ -16,19 +17,43 @@
       tr.innerHTML = `<td>${f.label}</td><td>${f.unit}</td>` + f.levels.map((v, j) => `<td><input data-f="${i}" data-l="${j}" type="number" step="any" value="${v}"></td>`).join("") + `<td><input data-f="${i}" data-k="min" type="number" step="any" value="${f.min}"></td><td><input data-f="${i}" data-k="max" type="number" step="any" value="${f.max}"></td>`;
       tb.appendChild(tr);
     });
-    $("heat-x").innerHTML = state.factors.map((f, i) => `<option value="${i}">${f.label}</option>`).join("");
-    $("heat-y").innerHTML = state.factors.map((f, i) => `<option value="${i}" ${i === 2 ? "selected" : ""}>${f.label}</option>`).join("");
+    const options = state.factors.map((f, i) => `<option value="${i}">${f.label}</option>`).join("");
+    for (const [id, defaultValue] of [["heat-x", "0"], ["heat-y", "2"]]) {
+      const axis = $(id);
+      const value = axis.value || defaultValue;
+      axis.innerHTML = options;
+      axis.value = value;
+    }
   }
   function applyFactors() {
+    const factors = structuredClone(state.factors);
     document.querySelectorAll("#factor-table input").forEach((inp) => {
-      const f = state.factors[+inp.dataset.f];
-      if (inp.dataset.l !== undefined) f.levels[+inp.dataset.l] = +inp.value;
-      else f[inp.dataset.k] = +inp.value;
+      const factor = factors[+inp.dataset.f];
+      if (inp.dataset.l !== undefined) factor.levels[+inp.dataset.l] = inp.valueAsNumber;
+      else factor[inp.dataset.k] = inp.valueAsNumber;
     });
-    state.factors.forEach((f) => { f.levels = [...new Set(f.levels)].sort((a, b) => a - b); if (f.levels.length !== 3) f.levels = f.levels.slice(0, 3); });
+    const invalid = factors.find(({ levels, min, max }) =>
+      !Number.isFinite(max - min) || min >= max || new Set(levels).size !== 3 ||
+      levels.some((level) => !Number.isFinite(level) || level < min || level > max));
+    if (invalid) {
+      $("factor-error").textContent = `${invalid.label}の上下限と、その範囲内にある異なる3水準を入力してください。`;
+      return;
+    }
+    for (const { levels } of factors) levels.sort((a, b) => a - b);
+    state.factors = factors;
+    state.importRevision++;
+    $("factor-error").textContent = "";
+    $("real-note").textContent = "";
+    renderFactorTable();
     reset();
   }
-  function makeStrategy(ctx) {
+  function makeStrategy(history) {
+    const ctx = {
+      candidates: state.candidates, factors: state.factors, seed: +$("seed").value, constraints: constraints(),
+      noiseSd: expConfig.defaults.noiseSd, acquisition: $("acquisition").value, kappa: 2,
+      replicateAllowed: $("replicate").checked, constrained: $("constrained").checked,
+      costAware: $("cost-aware").checked, history,
+    };
     const kind = $("strategy").value;
     if (kind === "random") return expStrategies.randomStrategy(ctx);
     if (kind === "ofat") return expStrategies.ofatStrategy(ctx);
@@ -44,18 +69,29 @@
     const isSim = $("mode").value === "sim";
     $("mode-badge").textContent = isSim ? "シミュレーション" : "実機データ";
     $("real-card").hidden = isSim;
+    for (const id of ["step1", "step10", "auto", "pause"]) $(id).disabled = !isSim;
+    $("stop-note").hidden = true;
     if (isSim) {
       state.process = expProcess.createProcess({ functionType: $("function-type").value, seed: +$("seed").value, factors: state.factors, noiseSd: expConfig.defaults.noiseSd });
       state.engine = expEngine.createEngine({ candidates: state.candidates, factors: state.factors, constraints: constraints(), budget: budget(), observe: (c) => state.process.observe(c) });
-      const ctx = { candidates: state.candidates, factors: state.factors, seed: +$("seed").value, constraints: constraints(), noiseSd: expConfig.defaults.noiseSd, acquisition: $("acquisition").value, kappa: 2, replicateAllowed: $("replicate").checked, constrained: $("constrained").checked, costAware: $("cost-aware").checked, history: () => state.engine.history };
-      state.strategy = makeStrategy(ctx);
+      state.strategy = makeStrategy(() => state.engine.history);
       const planNote = state.strategy.plan ? `初期計画: ${state.strategy.plan.length}回（L27等）。水準出現回数と直交性はテストで検証済み。全交互作用は推定不能な場合があります。` : "初期計画なし（逐次提案）。";
       $("plan-note").textContent = planNote;
+    } else {
+      $("plan-note").textContent = "現在の因子と水準に一致する測定を探索に使います。";
     }
     state.confirmResults = [];
     render();
   }
-  function history() { return $("mode").value === "sim" ? (state.engine ? state.engine.history : []) : state.realHistory; }
+  function realHistory() {
+    return expMeasurements.evaluate(state.measurements, state.candidates, constraints());
+  }
+  function history() {
+    return $("mode").value === "sim" ? state.engine.history : realHistory();
+  }
+  function recommended(history) {
+    return expStrategies.bestOf(history.filter((entry) => entry.feasible));
+  }
   function step(n) {
     if ($("mode").value !== "sim") return;
     for (let i = 0; i < n; i++) {
@@ -69,9 +105,9 @@
   function stopAuto() { if (state.timer) { clearInterval(state.timer); state.timer = null; } }
   function render() {
     const hist = history();
-    const scored = hist.filter((h) => h.score !== null);
-    const best = scored.reduce((b, h) => (!b || h.score > b.score ? h : b), null);
-    const feas = hist.filter((h) => h.feasible);
+    const current = hist.filter((entry) => entry.candidate);
+    const best = expStrategies.bestOf(current);
+    const recommendation = recommended(current);
     const totals = $("mode").value === "sim" && state.engine ? state.engine.totals : hist.reduce((a, h) => ({ runs: a.runs + 1, materialG: a.materialG + (h.obs.materialG || 0), timeMin: a.timeMin + (h.obs.timeMin || 0), costYen: a.costYen + (h.obs.costYen || 0) }), { runs: 0, materialG: 0, timeMin: 0, costYen: 0 });
     let post = "";
     if ($("mode").value === "sim" && state.process && best) {
@@ -80,23 +116,28 @@
     }
     $("stats").innerHTML = [
       ["実験回数", `${totals.runs} / ${$("budget-runs").value}`], ["最良スコア（実測）", best ? best.score.toFixed(1) : "—"],
-      ["制約充足（実測）", `${feas.length}件`], ["樹脂消費", `${totals.materialG.toFixed(0)} g`],
+      ["制約充足（実測）", `${current.filter((h) => h.feasible).length}件`], ["樹脂消費", `${totals.materialG.toFixed(0)} g`],
       ["累計時間", `${totals.timeMin.toFixed(0)} 分`], ["累計費用", `${Math.round(totals.costYen)} 円`],
       ["失敗（欠測）", `${hist.filter((h) => !h.obs.success).length}件`], ["再実験", `${hist.filter((h) => h.replicate).length}件`],
     ].map(([k, v]) => `<div><span>${k}</span><strong>${v}</strong></div>`).join("") + (post ? `<p class="hint wide">${post}</p>` : "");
-    // 次の推奨
-    if (best) $("next-note").textContent = `現在の推奨候補（実測最良）: 条件 [${best.candidate.values.join(", ")}] スコア ${best.score.toFixed(1)}。採用前に確認実験を実施してください。予測のみで適合とみなした未確認条件とは区別しています。`;
+    $("confirm").disabled = !recommendation;
+    $("next-note").textContent = recommendation
+      ? `現在の推奨候補（制約充足） 条件 [${recommendation.candidate.values.join(", ")}]、スコア ${recommendation.score.toFixed(1)}。採用前に確認実験を実施してください。`
+      : "制約を満たした測定済みの候補はありません。";
     const tb = $("history-table").querySelector("tbody"); tb.innerHTML = "";
     hist.slice(-60).forEach((h) => {
       const tr = document.createElement("tr");
-      tr.innerHTML = `<td>${h.run}</td><td>${h.candidate.values.join(" / ")}</td><td>${h.score === null ? "欠測（失敗）" : h.score.toFixed(1)}</td><td>${h.obs.success ? (h.feasible ? "充足" : "未充足") : "—"}</td><td>${h.replicate ? "再実験" : h.obs.success ? "成功" : "失敗"}</td>`;
+      const values = h.candidate?.values ?? h.values;
+      const inScope = h.candidate && h.obs.success;
+      const status = h.candidate ? (h.replicate ? "再実験" : h.obs.success ? "成功" : "失敗") : "現行候補外";
+      tr.innerHTML = `<td>${h.run}</td><td>${values.join(" / ")}</td><td>${h.score === null ? "欠測（失敗）" : h.score.toFixed(1)}</td><td>${inScope ? (h.feasible ? "充足" : "未充足") : "—"}</td><td>${status}</td>`;
       tb.appendChild(tr);
     });
-    expCharts.drawProgress($("progress-chart"), hist);
-    expCharts.drawMainEffects($("main-effects"), state.factors, hist);
-    renderHeatmap(hist, best);
-    renderModel(hist);
-    renderPareto(hist);
+    expCharts.drawProgress($("progress-chart"), current);
+    expCharts.drawMainEffects($("main-effects"), state.factors, current);
+    renderHeatmap(current, recommendation ?? best);
+    renderModel(current);
+    renderPareto(current);
   }
   function currentModel(hist) {
     const pts = hist.filter((h) => h.score !== null).map((h) => ({ x: expConfig.codedValues(h.candidate, state.factors), y: h.score }));
@@ -134,8 +175,8 @@
     m.beta.forEach((b, i) => { const tr = document.createElement("tr"); tr.innerHTML = `<td>${names[i]}</td><td>${b.toFixed(3)}</td><td>${(m.se[i] || 0).toFixed(3)}</td>`; tb.appendChild(tr); });
   }
   function renderPareto(hist) {
-    const front = expEngine.paretoFront(hist);
     const feas = hist.filter((h) => h.feasible);
+    const front = expEngine.paretoFront(feas);
     $("pareto-list").innerHTML = feas.length
       ? `実測で制約充足: ${feas.map((h) => `#${h.run} [${h.candidate.values.join(",")}] ${h.score.toFixed(1)}点`).join("<br>")}<br>パレートフロント（品質↑・材料↓・時間↓）: ${front.map((h) => `#${h.run}(${h.score.toFixed(1)}点, ${h.obs.materialG.toFixed(0)}g, ${h.obs.timeMin.toFixed(0)}分)`).join("、") || "なし"}`
       : "実測で制約を満たした条件はまだありません。モデルが適合と予測した未確認条件はここに含めません。";
@@ -143,26 +184,66 @@
       const vals = state.confirmResults.map((r) => r.score).filter((v) => v !== null);
       const robust = vals.length ? `確認実験 ${vals.length}件: 平均 ${(vals.reduce((s, v) => s + v, 0) / vals.length).toFixed(1)}、SD ${vals.length > 1 ? Math.sqrt(vals.reduce((s, v) => s + (v - vals.reduce((a, b) => a + b, 0) / vals.length) ** 2, 0) / (vals.length - 1)).toFixed(1) : "0"}、失敗 ${state.confirmResults.filter((r) => !r.success).length}件。平均最良条件と、ばらつきに強いロバスト条件は分けて評価してください。` : "確認実験は全て失敗しました。";
       $("robust-list").textContent = robust;
+    } else {
+      $("robust-list").textContent = "確認実験後に比較します。";
     }
   }
   // 実機モード
   function realAdd() {
-    const cand = state.candidates[+$("real-candidate").value];
-    if (!cand) return;
-    const success = $("real-success").value === "1";
-    const batch = $("real-batch").value || "B-001";
-    // 同一バッチは独立実験として数えない旨を保持
-    const obs = success ? {
-      candidateId: cand.id, success: true, dimError: +$("real-dim").value, surface: +$("real-surface").value, warp: +$("real-warp").value, strength: +$("real-strength").value,
-      materialG: +$("real-material").value, timeMin: +$("real-time").value, powerWh: null, costYen: 0, printer: $("real-printer").value, resin: $("real-resin").value, date: $("real-date").value, env: $("real-env").value, batch,
-    } : { candidateId: cand.id, success: false, dimError: null, surface: null, warp: null, strength: null, materialG: +$("real-material").value, timeMin: +$("real-time").value, powerWh: null, costYen: 0, printer: $("real-printer").value, resin: $("real-resin").value, date: $("real-date").value, env: $("real-env").value, batch };
-    const sameBatch = state.realHistory.some((h) => h.obs.batch === batch && h.run !== undefined);
-    const entry = { run: state.realHistory.length + 1, candidate: cand, obs, score: expConfig.qualityScore(obs), feasible: expConfig.meetsConstraints(obs, constraints()), replicate: state.realHistory.some((h) => h.candidate.id === cand.id) };
-    state.realHistory.push(entry);
-    $("real-note").textContent = `登録しました（#${entry.run}）。${sameBatch ? "同一バッチの記録があります。独立した反復として数える場合は別バッチで造形してください。" : ""} スコア: ${entry.score === null ? "欠測（失敗）" : entry.score.toFixed(1)}`;
+    const candidate = state.candidates[$("real-candidate").valueAsNumber];
+    if (!candidate) {
+      $("real-note").textContent = "現在の候補にあるIDを入力してください。";
+      return;
+    }
+    const input = {
+      success: $("real-success").value === "1", dimError: $("real-dim").value, surface: $("real-surface").value,
+      warp: $("real-warp").value, strength: $("real-strength").value, materialG: $("real-material").value,
+      timeMin: $("real-time").value, printer: $("real-printer").value, resin: $("real-resin").value,
+      date: $("real-date").value, env: $("real-env").value, batch: $("real-batch").value || "B-001",
+    };
+    let record;
+    try {
+      record = expMeasurements.normalize(candidate.values, input, state.factors);
+    } catch (error) {
+      $("real-note").textContent = error.message;
+      return;
+    }
+    const sameBatch = state.measurements.some(({ obs }) => obs.batch === record.obs.batch);
+    state.importRevision++;
+    state.measurements.push(record);
+    const score = expConfig.qualityScore(record.obs);
+    const batchNote = sameBatch ? "同一バッチの記録があります。独立した反復は別バッチで行ってください。" : "";
+    $("real-note").textContent = `登録しました（#${state.measurements.length}）。${batchNote} スコア ${score === null ? "欠測（失敗）" : score.toFixed(1)}`;
     render();
   }
-  function download(name, text, type) { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; a.click(); }
+  async function importMeasurements(event) {
+    const field = event.currentTarget;
+    const file = field.files[0];
+    if (!file) return;
+    field.value = "";
+    const revision = ++state.importRevision;
+    let measurements;
+    try {
+      const text = await file.text();
+      if (revision !== state.importRevision) return;
+      const format = /\.json$/i.test(file.name) ? "json" : "csv";
+      measurements = expMeasurements.importRecords(text, format, state.factors, state.candidates);
+    } catch (error) {
+      if (revision === state.importRevision) $("real-note").textContent = `取り込みに失敗しました。${error.message}`;
+      return;
+    }
+    state.measurements = measurements;
+    $("real-note").textContent = `${measurements.length}件を取り込みました。`;
+    render();
+  }
+  function download(name, text, type) {
+    const link = document.createElement("a");
+    const url = URL.createObjectURL(new Blob([text], { type }));
+    link.href = url;
+    link.download = name;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 0);
+  }
   function init() {
     $("function-type").innerHTML = Object.entries(expConfig.functionTypes).map(([k, v]) => `<option value="${k}" ${k === "interaction" ? "selected" : ""}>${v}</option>`).join("");
     renderFactorTable();
@@ -173,18 +254,34 @@
     (globalThis.experimentDesignLedger.notes || []).forEach((n) => add(n.id, n.kind, n.statement));
     Object.values(globalThis.experimentDesignLedger.estimates || {}).forEach((e) => add(e.sourceId, "estimate", `${e.statement}（標準 ${e.typical} ${e.unit}）`));
     $("apply-factors").addEventListener("click", applyFactors);
-    ["mode", "function-type", "strategy", "acquisition", "seed", "budget-runs", "budget-material", "budget-time", "budget-cost", "c-dim", "c-strength", "c-surface", "replicate", "constrained", "cost-aware"].forEach((id) => $(id).addEventListener("change", reset));
+    ["mode", "function-type", "strategy", "acquisition", "seed", "budget-runs", "budget-material", "budget-time", "budget-cost", "replicate", "constrained", "cost-aware"].forEach((id) => $(id).addEventListener("change", reset));
+    for (const id of constraintInputs) {
+      $(id).addEventListener("change", () => { if ($("mode").value === "sim") reset(); });
+      $(id).addEventListener("input", () => {
+        if ($("mode").value === "real") {
+          $("real-note").textContent = "";
+          render();
+        }
+      });
+    }
     $("step1").addEventListener("click", () => step(1));
     $("step10").addEventListener("click", () => step(10));
     $("pause").addEventListener("click", stopAuto);
     $("auto").addEventListener("click", () => { stopAuto(); state.timer = setInterval(() => { const before = history().length; step(1); if (history().length === before) stopAuto(); }, 220); });
     $("reset").addEventListener("click", reset);
     $("confirm").addEventListener("click", () => {
-      if ($("mode").value !== "sim") { $("real-note").textContent = "実機モードでは、最良条件を実際に6回造形して結果を登録してください。"; return; }
-      const best = history().filter((h) => h.score !== null).reduce((b, h) => (!b || h.score > b.score ? h : b), null);
-      if (!best) return;
+      const choice = recommended(history());
+      if (!choice) return;
+      if ($("mode").value === "real") {
+        $("real-candidate").value = choice.candidate.id;
+        $("real-note").textContent = `制約を満たした候補ID ${choice.candidate.id}を設定しました。確認実験の測定値を登録してください。`;
+        return;
+      }
       state.confirmResults = [];
-      for (let i = 0; i < 6; i++) { const obs = state.process.observe(best.candidate); state.confirmResults.push({ ...obs, score: expConfig.qualityScore(obs), success: obs.success }); }
+      for (let i = 0; i < 6; i++) {
+        const obs = state.process.observe(choice.candidate);
+        state.confirmResults.push({ ...obs, score: expConfig.qualityScore(obs) });
+      }
       render();
     });
     ["heat-x", "heat-y", "heat-kind"].forEach((id) => $(id).addEventListener("change", render));
@@ -196,33 +293,22 @@
     });
     $("real-add").addEventListener("click", realAdd);
     $("real-next").addEventListener("click", () => {
-      const ctx = { candidates: state.candidates, factors: state.factors, seed: +$("seed").value, constraints: constraints(), noiseSd: 2.5, acquisition: $("acquisition").value, replicateAllowed: $("replicate").checked, history: () => state.realHistory };
-      const strat = makeStrategy(ctx);
-      const next = strat.next(state.realHistory);
-      $("real-note").textContent = next ? `次の推奨実験: 候補ID ${next.id}、条件 [${next.values.join(", ")}]。メーカー仕様と許容範囲内であることを確認してから造形してください。` : "提示できる候補がありません。";
+      const measured = realHistory().filter((entry) => entry.candidate);
+      const strategy = makeStrategy(() => measured);
+      const tested = expStrategies.testedIds(measured);
+      const allowReplicates = $("replicate").checked;
+      for (let i = 0; i < state.candidates.length; i++) {
+        const next = strategy.next(measured);
+        if (!next) break;
+        if (tested.has(next.id) && !allowReplicates) continue;
+        $("real-note").textContent = `次の実験候補（提案段階） 候補ID ${next.id}、条件 [${next.values.join(", ")}]。この提案自体は品質制約の充足を示しません。`;
+        return;
+      }
+      $("real-note").textContent = "提示できる候補がありません。";
     });
-    $("export-json").addEventListener("click", () => download("experiment-results.json", JSON.stringify(state.realHistory.map((h) => ({ run: h.run, candidate: h.candidate.values, obs: h.obs, score: h.score, feasible: h.feasible })), null, 2), "application/json"));
-    $("export-csv").addEventListener("click", () => {
-      const head = "run,nozzleTemp,bedTemp,speed,fan,layer,infill,success,dimError,surface,warp,strength,materialG,timeMin,score,feasible,batch,printer,resin,date\n";
-      const body = state.realHistory.map((h) => [h.run, ...h.candidate.values, h.obs.success, h.obs.dimError ?? "", h.obs.surface ?? "", h.obs.warp ?? "", h.obs.strength ?? "", h.obs.materialG, h.obs.timeMin, h.score ?? "", h.feasible, h.obs.batch || "", h.obs.printer || "", h.obs.resin || "", h.obs.date || ""].join(",")).join("\n");
-      download("experiment-results.csv", head + body, "text/csv");
-    });
-    $("import-file").addEventListener("change", (ev) => {
-      const file = ev.target.files[0]; if (!file) return;
-      file.text().then((text) => {
-        try {
-          if (file.name.endsWith(".json")) {
-            const data = JSON.parse(text);
-            state.realHistory = data.map((d, i) => ({ run: i + 1, candidate: state.candidates.find((c) => c.values.join() === (d.candidate || []).join()) || state.candidates[0], obs: d.obs, score: d.score, feasible: d.feasible, replicate: false }));
-          } else {
-            const lines = text.trim().split("\n").slice(1);
-            state.realHistory = lines.map((line, i) => { const p = line.split(","); const vals = p.slice(1, 7).map(Number); const cand = state.candidates.find((c) => c.values.join() === vals.join()) || state.candidates[0]; const obs = { candidateId: cand.id, success: p[7] === "true", dimError: p[8] ? +p[8] : null, surface: p[9] ? +p[9] : null, warp: p[10] ? +p[10] : null, strength: p[11] ? +p[11] : null, materialG: +p[12], timeMin: +p[13], costYen: 0, batch: p[16] || "" }; return { run: i + 1, candidate: cand, obs, score: expConfig.qualityScore(obs), feasible: expConfig.meetsConstraints(obs, constraints()), replicate: false }; });
-          }
-          $("real-note").textContent = `${state.realHistory.length}件を取り込みました。モデルは実測追加で更新されます。`;
-          render();
-        } catch (e) { $("real-note").textContent = "取り込みに失敗しました: " + e.message; }
-      });
-    });
+    $("export-json").addEventListener("click", () => download("experiment-results.json", expMeasurements.toJSON(realHistory(), state.factors), "application/json"));
+    $("export-csv").addEventListener("click", () => download("experiment-results.csv", expMeasurements.toCSV(realHistory(), state.factors), "text/csv"));
+    $("import-file").addEventListener("change", importMeasurements);
     reset();
   }
   document.addEventListener("DOMContentLoaded", init);

@@ -217,7 +217,7 @@
       </div>
       <progress id="study-progress" max="1" value="0" aria-label="モンテカルロ試行の進捗"></progress>
       <div id="recommendation" class="recommendation" hidden>
-        <div><h3>推奨する検査案</h3><strong id="best-plan"></strong><p id="best-summary" class="hint"></p></div>
+        <div><h3>選んだ検査案の評価</h3><strong id="best-plan"></strong><p id="best-summary" class="hint"></p></div>
         <button class="demo-button" id="choose-best" type="button">この案を再生欄に表示</button>
       </div>
       <div class="scroll" tabindex="0" role="region" aria-label="方式別のモンテカルロ平均と見逃しリスク">
@@ -228,7 +228,7 @@
             <th scope="col">採取 / 混合 / 再分取<br>人分</th><th scope="col">費用<br>円</th><th scope="col">不良品<br>検出率</th>
             <th scope="col">見逃し<br>個</th><th scope="col">誤排除<br>個</th><th scope="col">未確定<br>個</th>
             <th scope="col">全不良<br>検出日</th><th scope="col">全品<br>一致日</th><th scope="col">流出<br>観測日</th>
-            <th scope="col">流出確率<br>片側上限</th><th scope="col">予算<br>停止日</th>
+            <th scope="col">探索日の流出確率<br>片側上限</th><th scope="col">予算<br>停止日</th>
           </tr></thead>
           <tbody id="comparison-rows"></tbody>
         </table>

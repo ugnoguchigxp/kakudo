@@ -57,7 +57,7 @@
         const b = bestOf(history);
         if (b && queue.length === 0) {
           const newBase = b.candidate.values;
-          if (newBase.join() !== roundBase.join()) { roundBase = newBase; queue = planRound(roundBase).filter((c) => !tested.has(c.id)); }
+          if (newBase.join() !== roundBase?.join()) { roundBase = newBase; queue = planRound(roundBase).filter((c) => !tested.has(c.id)); }
         }
         while (queue.length && tested.has(queue[0].id)) queue.shift();
         if (queue.length) return queue.shift();

@@ -14,6 +14,7 @@
   <script defer src="../shared/csv.js"></script>
   <script defer src="../shared/workload-profile-evidence.js"></script>
   <script defer src="simulation.js"></script>
+  <script defer src="profile.js"></script>
   <script defer src="measurements.js"></script>
   <script defer src="app.js"></script>
 </head>
@@ -54,6 +55,8 @@
           <div class="actions">
             <button class="demo-button" id="browse" type="button" disabled>Browse</button>
             <button class="demo-button" id="browse-zip" type="button" disabled>ZIPを開く</button>
+            <button class="demo-button" id="open-profile" type="button" disabled>保存済みJSONを開く</button>
+            <input id="profile-file" type="file" accept=".json,application/json" aria-label="負荷推定の保存済みJSON" hidden>
             <span id="project-name">未選択</span>
           </div>
           <p class="muted archive-note">試算が完了すると、手元から開いたZIPをゴミ箱に移します。</p>
@@ -87,10 +90,12 @@
         <span id="scan-status" role="status"></span>
       </div>
       <p id="scan-error" class="error" role="alert" hidden></p>
+      <p id="profile-status" class="muted" role="status" hidden></p>
+      <p id="profile-error" class="error" role="alert" hidden></p>
     </section>
 
     <section class="panel" id="scan-result" aria-labelledby="scan-title" hidden>
-      <h2 id="scan-title">スキャン結果</h2>
+      <div class="section-heading"><h2 id="scan-title">スキャン結果</h2><button class="demo-button" id="export-scan" type="button">スキャン結果を保存（JSON）</button></div>
       <p id="coverage" class="coverage"></p>
       <details><summary id="scan-outside-title">対象外のディレクトリ</summary><ul id="scan-outside"></ul></details>
       <details id="scan-excluded-files" hidden><summary id="scan-excluded-files-title">対象外のファイル</summary><ul id="scan-excluded-file-rows"></ul></details>
@@ -169,7 +174,8 @@
 
     <section class="panel" id="estimate" aria-labelledby="estimate-title" hidden>
       <div class="section-heading"><h2 id="estimate-title">リソース需要の推定結果</h2><button class="demo-button" id="export" type="button">Workload Profile（JSON）を保存</button></div>
-      <p class="muted">保存した JSON で応答時間と負荷上限を見積もれます。<a href="../performance-slo/index.html">性能の事前推定・SLO評価</a></p>
+      <p class="muted">保存したJSONを <a href="../performance-slo/index.html">性能の事前推定・SLO評価</a> と <a href="../cloud-architecture/index.html">確率的クラウド構成サイジング</a> で開けます。</p>
+      <p id="export-status" class="muted" role="status" hidden></p>
       <p id="trial-note" class="muted"></p>
       <p id="estimate-scope" class="coverage"></p>
       <details open><summary id="estimate-outside-title">対象外のディレクトリ</summary><ul id="estimate-outside"></ul></details>

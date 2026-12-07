@@ -2,6 +2,7 @@
 
 const { parseArgs } = require("node:util");
 const { readFileSync } = require("node:fs");
+const { dirname, resolve } = require("node:path");
 const { estimate, comparisons, investment, getInput } = require("./workspace.js");
 const { encode, versionEntry } = require("./report.js");
 const { queries } = require("./wbs.js");
@@ -16,18 +17,26 @@ function main(args) {
     observations: { type: "string" }, progress: { type: "string" }, project: { type: "string" },
     preset: { type: "string" }, team: { type: "string" }, format: { type: "string", default: "md" },
     trials: { type: "string" }, seed: { type: "string" }, previous: { type: "string" },
+    records: { type: "string" },
     reason: { type: "string" }, help: { type: "boolean" },
   } });
   const [command = "estimate", ...rest] = positionals;
   if (values.help) {
-    return `Usage: node examples/effort-estimation/run.cjs [estimate|queries|history|observations]
+    return `Usage: node examples/effort-estimation/run.cjs [estimate|queries|history|observations|backtest]
   --project ID  --preset ID  --team ID  --trials N  --seed N
   --config INPUT.json  --bundle PREPARED.json  --lookup RANKED.json  --history ACTUALS.json
   --observations RECORDS.json  --progress PROGRESS.json
   --format md|json|yaml|csv  --previous VERSION.json  --reason TEXT
+  backtest --records ACTUALS.json
 `;
   }
   if (rest.length) throw new Error("引数を確認してください。");
+  if (command === "backtest") {
+    if (!values.records) throw new Error("実績のJSONファイルを --records で指定してください。");
+    const { observedBacktest } = require("./benchmark.cjs");
+    const path = resolve(values.records);
+    return JSON.stringify(observedBacktest(read(path), estimate => read(resolve(dirname(path), estimate))), null, 2) + "\n";
+  }
   if (command === "history" || command === "observations") {
     const data = require("./history.js");
     return JSON.stringify(data[command === "history" ? "records" : "observations"], null, 2) + "\n";
@@ -60,7 +69,7 @@ function main(args) {
     if (data.start) config.settings.start = data.start;
   }
   if (command === "queries") return JSON.stringify(queries(getInput(config).project), null, 2) + "\n";
-  if (command !== "estimate") throw new Error("コマンドは estimate / queries / history / observations から指定してください。");
+  if (command !== "estimate") throw new Error("コマンドは estimate / queries / history / observations / backtest から指定してください。");
   if (previous && !values.reason?.trim()) throw new Error("再見積を保存する変更理由を --reason で指定してください。");
   const result = estimate(config);
   const history = [...(previous?.history ?? [])];

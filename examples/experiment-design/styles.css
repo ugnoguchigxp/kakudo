@@ -25,5 +25,7 @@ canvas { max-width: 100%; height: auto; border: 1px solid var(--rule); border-ra
 .badge { background: var(--demo-highlight); border-radius: 999px; padding: 3px 10px; font-size: .8rem; }
 .hint { color: var(--muted); font-size: .85rem; }
 .limits li { margin-block: 4px; }
-.file-label { display: inline-flex; align-items: center; }
+.file-label { position: relative; display: inline-flex; align-items: center; }
+.file-label input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.file-label:focus-within { outline: 2px solid var(--demo-accent); outline-offset: 2px; }
 .side .card:first-child { margin-top: 14px; }

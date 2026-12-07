@@ -34,13 +34,16 @@
       }
       if (base > 0) service = durations;
     }
-    const arrivalTrace = profile.simulation?.arrival_intervals?.intervals_ms;
-    const arrivalSummary = summarizeIntervals(arrivalTrace);
-    const latency = empirical.read(profile, arrivalSummary?.count);
+    const arrivalTrace = profile.simulation?.arrival_intervals;
+    const arrivalSummary = summarizeIntervals(arrivalTrace?.intervals_ms, arrivalTrace?.processing_ms, arrivalTrace?.route_ids);
+    if ((arrivalTrace?.processing_ms !== undefined || arrivalTrace?.route_ids !== undefined) && !arrivalSummary) {
+      throw new RangeError("同じリクエストに対応する到着間隔、処理時間、対象APIを確認してください。");
+    }
+    const latency = arrivalSummary?.meanProcessingMs ? null : empirical.read(profile, arrivalSummary?.count);
     const arrivals = arrivalSummary ? { ...arrivalSummary,
-      ...empirical.arrivalModels(latency?.model, arrivalTrace, arrivalSummary.meanMs, profile.simulation?.seed) } : null;
-    if (latency?.model) {
-      const base = latency.model.meanMs;
+      ...empirical.arrivalModels(latency?.model, arrivalTrace, arrivalSummary, profile.simulation?.seed) } : null;
+    const base = arrivalSummary?.meanProcessingMs ?? latency?.model?.meanMs;
+    if (base !== undefined) {
       // Keep the profile's scenario width while using the weighted measured mean as its representative value.
       service = service ? { low: base * (service.low / service.base), base, high: base * (service.high / service.base) } : { low: base, base, high: base };
     }
@@ -48,23 +51,51 @@
     return { name, peakRps: peakRps ?? null, service, ...(latency ? { latency } : {}), ...(arrivals ? { arrivals } : {}) };
   }
 
+  function pairedCoverageIssue(routeIds, activeRoutes, routeCount, httpCount) {
+    if (!routeIds) return routeCount + httpCount > 1 ? "複数のHTTP処理があり、トレースの対象APIと構成比を確認できません。" : null;
+    const observed = new Map();
+    for (const id of routeIds) observed.set(id, (observed.get(id) ?? 0) + 1);
+    if (!activeRoutes || httpCount || observed.size !== activeRoutes.length || activeRoutes.some(({ id }) => !observed.has(id))) {
+      return "トレースの対象APIが想定負荷のHTTP処理と一致しません。";
+    }
+    const weight = activeRoutes.reduce((total, { share }) => total + share, 0);
+    const mismatched = activeRoutes.some(({ id, share }) => {
+      const p = share / weight;
+      const expected = p * routeIds.length;
+      // Allow the count variation of a finite trace sampled at the configured mix.
+      return Math.abs(observed.get(id) - expected) > Math.max(1, 3 * Math.sqrt(expected * (1 - p)));
+    });
+    return mismatched ? "トレースに含まれるリクエストの構成比が想定負荷と一致しません。" : null;
+  }
+
   function reviewProfile(profile, parsed) {
     const review = evidence.read(profile);
     const recordedArrivals = profile.simulation?.arrival_intervals;
-    if (recordedArrivals != null && !(parsed ? parsed.arrivals : summarizeIntervals(recordedArrivals.intervals_ms))) {
+    const arrivalSummary = parsed ? parsed.arrivals :
+      summarizeIntervals(recordedArrivals?.intervals_ms, recordedArrivals?.processing_ms, recordedArrivals?.route_ids);
+    if (recordedArrivals != null && !arrivalSummary) {
       review.conditions.push("実測到着間隔を読み取れないため、ポアソン到着で試算しています。");
+    }
+    const mix = profile.simulation?.api_mix;
+    const activeRoutes = Array.isArray(mix) && mix.every(route => nonnegative(route?.share)) ?
+      mix.filter(({ share }) => share > 0) : null;
+    const routeCount = activeRoutes?.length ?? profile.api_count ?? 0;
+    const operations = profile.simulation?.operations;
+    const httpCount = Array.isArray(operations) ? operations.filter(item => item?.trigger === "http" && item.frequency?.high > 0).length : 0;
+    if (arrivalSummary?.meanProcessingMs) {
+      const issue = pairedCoverageIssue(recordedArrivals.route_ids, activeRoutes, routeCount, httpCount);
+      if (issue) review.pending.push(issue);
+      return review;
     }
     const latency = parsed?.latency ?? empirical.read(profile);
     if (latency) {
       review.pending.push(...latency.pending);
       review.conditions.push(...latency.conditions);
+      if (latency.model?.varyingService) {
+        review.conditions.push("到着時刻と個々の処理時間の対応が未確認です。重い処理が連続する影響は反映していません。");
+      }
       return review;
     }
-    const mix = profile.simulation?.api_mix;
-    const routeCount = Array.isArray(mix) && mix.every(route => nonnegative(route?.share)) ?
-      mix.filter(({ share }) => share > 0).length : profile.api_count ?? 0;
-    const operations = profile.simulation?.operations;
-    const httpCount = Array.isArray(operations) ? operations.filter(item => item?.trigger === "http" && item.frequency?.high > 0).length : 0;
     if (routeCount + httpCount > 1) {
       review.pending.push("複数のHTTP処理をまとめた平均時間だけではp95を判定できません。処理別の構成比と応答時間分布が必要です。");
     }

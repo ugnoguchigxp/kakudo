@@ -102,7 +102,8 @@
       return low ? cumulative[low - 1] / sum : 0;
     }
 
-    return { meanMs, ...sampleService(durationAt, shareWithin, seed, observations) };
+    return { meanMs, varyingService: ordered[0].ms !== ordered.at(-1).ms,
+      ...sampleService(durationAt, shareWithin, seed, observations) };
   }
 
   function sampleService(durationAt, shareWithin, seed, observations) {
@@ -120,12 +121,20 @@
       maxGap: durations.reduce((total, value) => total + value, 0) };
   }
 
-  function arrivalModels(empiricalService, intervals, meanIntervalMs, seed) {
-    const poissonModel = empiricalService ?? sampleService(
-      fraction => -Math.log1p(-fraction), target => -Math.expm1(-target), seed, observationCount(intervals.length));
+  function arrivalModels(empiricalService, { intervals_ms: intervals, processing_ms: processing }, summary, seed) {
+    const observations = observationCount(intervals.length);
     // Make the retained requests span whole recording cycles. Warm up from the end of the same sequence.
     const offset = (intervals.length - warmup % intervals.length) % intervals.length;
-    const gaps = Float64Array.from(poissonModel.durations, (_, index) => intervals[(index + offset) % intervals.length] / meanIntervalMs);
+    const traceIndex = index => (index + offset) % intervals.length;
+    let poissonModel = empiricalService;
+    if (processing) {
+      const mean = summary.meanProcessingMs;
+      const model = modelFor(processing.map(ms => ({ ms, share: 1 / processing.length })), mean, seed, observations);
+      const durations = Float64Array.from(model.durations, (_, index) => processing[traceIndex(index)] / mean);
+      poissonModel = { ...model, durations, maxGap: durations.reduce((total, value) => total + value, 0) };
+    }
+    poissonModel ??= sampleService(fraction => -Math.log1p(-fraction), target => -Math.expm1(-target), seed, observations);
+    const gaps = Float64Array.from(poissonModel.durations, (_, index) => intervals[traceIndex(index)] / summary.meanMs);
     return { poissonModel, measuredModel: { ...poissonModel, gaps } };
   }
 

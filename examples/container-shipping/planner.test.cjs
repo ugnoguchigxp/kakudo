@@ -4,6 +4,7 @@ const { sample } = require("./scenario.js");
 const { planShipment, verifyShipment } = require("./planner.js");
 const { solve } = require("./schedule.js");
 const { train, onTime } = require("./prediction.js");
+const { readiness } = require("./inland.js");
 
 function smallScenario() {
   return {
@@ -32,16 +33,67 @@ function multimodalScenario() {
   return input;
 }
 
+test("readiness uses joint probability bounds without assuming independence", () => {
+  const loads = [
+    { id: "IN-01", byDestination: [{ destinationId: "R1", packages: 3, probability: .9 }] },
+    { id: "IN-02", byDestination: [{ destinationId: "R1", packages: 1, probability: .8 }] },
+  ];
+  const summary = readiness({ loads, prediction: { source: "試験実績" } }, { id: "R1", cutoffDay: 7 }, 1);
+  assert.equal(summary.packages, 4);
+  assert.ok(Math.abs(summary.bounds.lower - .7) < 1e-12);
+  assert.equal(summary.bounds.upper, .8);
+  assert.equal(summary.loads.length, 2);
+});
+
+test("one domestic load uses each destination's cutoff and is counted once per destination", () => {
+  const input = multimodalScenario();
+  input.factories[0].transport.rail = { ...input.factories[0].transport.rail, slots: 0 };
+  input.factories[0].transport.truck.payloadKg = 40;
+  Object.assign(input.containers[0], { length: 1400, payloadKg: 40 });
+  input.parts.push({ ...input.parts[0], id: "P2", name: "部品B" });
+  input.factories[0].stock.P2 = 1;
+  input.domestic.onTimePct = 0;
+  input.history.records = [1, 1, 1, 2, 3].map((actualDays) => ({ mode: "truck", distanceKm: 100, plannedDays: 1, actualDays }));
+  const [first] = input.destinations;
+  first.cutoffDay = 2;
+  first.demand.P1 = { minimum: 4, target: 4 };
+  first.demand.P2 = { minimum: 4, target: 4 };
+  input.destinations.push({ ...structuredClone(first), id: "R2", cutoffDay: 3,
+    demand: { P1: first.demand.P1, P2: { minimum: 0, target: 0 } } });
+  const result = JSON.parse(JSON.stringify(planShipment(input)));
+  assert.equal(result.domestic.loads.length, 1);
+  assert.deepEqual(result.destinations.map(({ readiness }) => [readiness.cutoffDay, readiness.packages, readiness.loads.map(({ id, slackDays, probability }) =>
+    [id, slackDays, probability])]), [[2, 2, [["IN-01", 0, .75]]], [3, 1, [["IN-01", 1, 1]]]]);
+  assert.ok(verifyShipment(input, result));
+  result.destinations[0].readiness.bounds.upper = 1;
+  assert.throws(() => verifyShipment(input, result), /荷揃い/);
+});
+
+test("readiness export distinguishes insufficient cargo, an empty plan and missing training data", () => {
+  const incomplete = smallScenario();
+  incomplete.factories[0].stock.P1 = 1;
+  const [under] = JSON.parse(JSON.stringify(planShipment(incomplete))).destinations;
+  assert.equal(under.minimumShortfall, 1);
+  assert.equal(under.readiness.packages, 1);
+  assert.equal(under.readiness.status, "no-history");
+  assert.equal(under.readiness.bounds, null);
+  incomplete.destinations[0].slots.C1 = 0;
+  const [empty] = JSON.parse(JSON.stringify(planShipment(incomplete))).destinations;
+  assert.equal(empty.readiness.status, "no-loads");
+  assert.equal(empty.readiness.packages, 0);
+  assert.deepEqual(empty.readiness.loads, []);
+  assert.equal(empty.readiness.bounds, null);
+});
+
 test("whole packages, rotation, supported stacking and exact weight accounting", () => {
   const input = smallScenario();
   const result = planShipment(input);
   const [route] = result.destinations;
   const [box] = route.containers;
   assert.equal(route.containerLowerBound, 1);
-  assert.equal(box.columns.length, 1);
-  assert.equal(box.columns[0].length, 700);
-  assert.equal(box.columns[0].width, 600);
-  assert.deepEqual(box.columns[0].sources, ["F1", "F1"]);
+  assert.deepEqual(box.placements.map(({ length, width, z, support, factoryId }) => [length, width, z, support, factoryId]),
+    [[700, 600, 0, null, "F1"], [700, 600, 400, 0, "F1"]]);
+  assert.equal(box.placements[0].loadAboveGrams, 11500);
   assert.equal(box.cargoGrams, 23000);
   assert.equal(box.limitGrams, 28000);
   assert.equal(box.grossGrams, 128000);
@@ -99,8 +151,8 @@ test("the planner mixes required parts even when one part could fill the entire 
   assert.equal(result.destinations[0].containers[0].variety, 2);
 
   const damaged = structuredClone(result);
-  const [first, second] = damaged.destinations[0].containers[0].columns;
-  Object.assign(second, { x: first.x, y: first.y });
+  const [first, second] = damaged.destinations[0].containers[0].placements;
+  Object.assign(second, { x: first.x, y: first.y, z: first.z });
   assert.throws(() => verifyShipment(input, damaged), /梱包同士の重なり/);
 });
 
@@ -128,12 +180,15 @@ test("standard, late-arrival and limited-booking presets", () => {
   for (const route of standard.destinations) {
     assert.equal(route.coveredKinds, 20);
     assert.equal(route.targetShortfall, 0);
-    assert.equal(route.containerLowerBound, 2);
-    assert.equal(route.containers.length, route.containerLowerBound);
+    assert.equal(route.containerLowerBound, ["US", "EU"].includes(route.id) ? 2 : 1);
+    assert.ok(route.containers.length >= route.containerLowerBound && route.containers.length <= 2);
     assert.ok(route.containers.every(({ variety }) => variety >= 2));
+    assert.ok(route.containers.every(({ securingPlan }) => securingPlan.status === "calculated"
+      && securingPlan.groups.length && securingPlan.belts.length && securingPlan.blocks.length === 0));
   }
-  assert.equal(standard.domestic.loads.filter(({ mode }) => mode === "truck").length, 10);
-  assert.equal(standard.domestic.loads.filter(({ mode }) => mode === "rail").length, 22);
+  assert.equal(standard.domestic.loads.filter(({ mode }) => mode === "truck").length, 7);
+  assert.equal(standard.domestic.loads.filter(({ mode }) => mode === "rail").length, 13);
+  assert.ok(standard.domestic.loads.every(({ securingPlan }) => securingPlan.status === "calculated"));
   assert.equal(standard.domestic.loads.reduce((count, { packages }) => count + packages, 0), 419);
   assert.ok(standard.domestic.warehouse.peak <= standard.domestic.warehouse.capacity);
   assert.equal(standard.domestic.prediction.validation, 160);
@@ -144,6 +199,122 @@ test("standard, late-arrival and limited-booking presets", () => {
   assert.deepEqual(limited.destinations[0].containers.map(({ typeId }) => typeId), ["20GP"]);
   assert.ok(limited.destinations[0].minimumShortfall > 0);
   assert.ok(limited.destinations.slice(1).every(({ minimumShortfall }) => minimumShortfall === 0));
+  const warehouse = planShipment(sample("warehouse"));
+  assert.equal(warehouse.domestic.warehouse.capacity, 45_000_000_000);
+  assert.ok(warehouse.domestic.warehouse.peak <= warehouse.domestic.warehouse.capacity);
+  assert.ok(warehouse.destinations.some(({ minimumShortfall }) => minimumShortfall > 0));
+});
+
+test("grouped restraints reduce hardware across the same shipments while preserving geometry and loading limits", () => {
+  const previous = planShipment(sample("individual"));
+  const input = sample();
+  const grouped = planShipment(input);
+  const exportLoads = (plan) => plan.destinations.flatMap(({ containers }) => containers);
+  const prior = exportLoads(previous);
+  const current = exportLoads(grouped);
+  assert.equal(prior.length, 8);
+  assert.equal(current.length, prior.length);
+  assert.deepEqual(grouped.destinations.map(({ demand }) => demand.map(({ packages }) => packages)),
+    previous.destinations.map(({ demand }) => demand.map(({ packages }) => packages)));
+  assert.equal(current.reduce((total, { packages }) => total + packages, 0), 419);
+  assert.equal(prior[0].securingPlan.blocks.length, 140);
+  assert.equal(prior[0].securingPlan.belts.length, 75);
+  assert.equal(current[0].packages, prior[0].packages);
+  assert.equal(previous.domestic.loads.filter(({ mode }) => mode === "truck").length, 6);
+  assert.equal(previous.domestic.loads.filter(({ mode }) => mode === "rail").length, 14);
+  assert.equal(current[0].securingPlan.groups.length, 4);
+  assert.equal(current[0].securingPlan.belts.length, 8);
+  assert.equal(current.reduce((count, { securingPlan }) => count + securingPlan.belts.length, 0), 56);
+  for (const box of [...current, ...grouped.domestic.loads]) {
+    assert.equal(box.securingPlan.status, "calculated");
+    assert.equal(box.securingPlan.blocks.length, 0);
+    assert.equal(box.securingPlan.groups.reduce((count, { packages }) => count + packages, 0), box.packages);
+    assert.ok(box.securingPlan.groups.every(({ area, kit, cap, top }) => box.placements.filter(({ bay }) => bay === area.bay)
+      .every(({ z, height, support }) => z + height <= cap.z && cap.z + cap.height === top && (support !== null || z === kit.height))));
+  }
+  const altered = structuredClone(grouped);
+  altered.destinations[0].containers[0].placements[0].bay = -1;
+  assert.throws(() => verifyShipment(input, altered), /荷まとめ区画/);
+});
+
+test("calculated securing mass is included in both legs and saved geometry is rechecked", () => {
+  const input = sample();
+  const result = planShipment(input);
+  const [exported] = result.destinations[0].containers;
+  const [domestic] = result.domestic.loads;
+  for (const [load, otherKg] of [[exported, input.securingKg], [domestic, input.domestic.securingKg]]) {
+    assert.ok(load.securingPlan.grams > 0);
+    assert.equal(load.securingGrams, otherKg * 1000 + load.securingPlan.grams
+      + load.materials.reduce((total, item) => total + item.grams, 0));
+  }
+  const saved = JSON.parse(JSON.stringify(result));
+  assert.ok(verifyShipment(input, saved));
+  saved.destinations[0].containers[0].securingPlan.belts[0].anchor.x += 10;
+  assert.throws(() => verifyShipment(input, saved), /荷締め設計/);
+
+  const withoutEquipment = sample();
+  for (const type of withoutEquipment.containers) delete type.restraint;
+  const prior = planShipment(withoutEquipment);
+  assert.equal(prior.domestic.loads.length, 19);
+  assert.ok(prior.destinations.every((route) => route.containers.length === 2 && route.targetShortfall === 0));
+  assert.ok(prior.destinations.flatMap(({ containers }) => containers)
+    .every(({ securingPlan }) => securingPlan.status === "unconfigured"));
+});
+
+test("additional packaging changes dimensions and weight throughout shipping and warehouse planning", () => {
+  const input = smallScenario();
+  input.containers[0].payloadKg = 30;
+  input.factories[0].truckKg = 25;
+  input.parts[0].additionalPackaging = { length: 40, height: 25, kg: 0.5 };
+  const result = planShipment(input);
+  const [bin] = result.destinations[0].containers;
+  assert.deepEqual(bin.placements.map(({ length, width, height, z, grossGrams, packagingGrams }) =>
+    [length, width, height, z, grossGrams, packagingGrams]), [[700, 640, 425, 0, 12000, 2000], [700, 640, 425, 425, 12000, 2000]]);
+  assert.equal(bin.cargoVolume, 2 * 700 * 640 * 425);
+  assert.equal(result.domestic.warehouse.peak, bin.cargoVolume);
+  assert.equal(result.domestic.loads[0].cargoGrams, bin.cargoGrams);
+  input.parts[0].additionalPackaging.length = 51;
+  assert.equal(planShipment(input).destinations[0].demand[0].packages, 0);
+});
+
+test("shipping and inland transport both use a mixed stack with two boxes on one support", () => {
+  const input = smallScenario();
+  Object.assign(input.parts[0], { unitKg: 3.5, mixedStack: true, maxTopKg: 6 });
+  input.parts.push({ id: "P2", name: "部品B", length: 700, width: 300, height: 300,
+    unitsPerPack: 1, unitKg: 2, packageKg: 1, rotate: false, stack: 1 });
+  input.factories[0].stock = { P1: 1, P2: 2 };
+  input.destinations[0].demand = { P1: { minimum: 4, target: 4 }, P2: { minimum: 2, target: 2 } };
+  const result = planShipment(input);
+  assert.equal(result.destinations[0].minimumShortfall, 0);
+  assert.equal(result.domestic.loads.length, 1);
+  for (const load of [result.destinations[0].containers[0], result.domestic.loads[0]]) {
+    const [base, first, second] = load.placements;
+    assert.equal(base.partId, "P1");
+    assert.equal(base.loadAboveGrams, 6000);
+    assert.deepEqual([first, second].map(({ partId, support, z }) => [partId, support, z]), [["P2", 0, 400], ["P2", 0, 400]]);
+  }
+  input.parts[0].maxTopKg = 5.999;
+  assert.equal(planShipment(input).destinations[0].minimumShortfall, 1);
+});
+
+test("positioned securing material reserves space and mass on both legs", () => {
+  const input = smallScenario();
+  const type = input.containers[0];
+  type.payloadKg = 29;
+  input.factories[0].truckKg = 24;
+  type.securingMaterials = [{ name: "当て木", x: 0, y: 0, length: 100, width: 700, height: 50, kg: 1 }];
+  const result = planShipment(input);
+  const [bin] = result.destinations[0].containers;
+  assert.equal(bin.materialVolume, 3_500_000);
+  assert.ok(bin.placements.every(({ x }) => x === 100));
+  assert.equal(bin.securingGrams, 6000);
+  assert.equal(bin.grossGrams, 129000);
+  assert.equal(result.domestic.loads[0].securingGrams, 1000);
+  const damaged = structuredClone(result);
+  damaged.destinations[0].containers[0].placements[0].x = 50;
+  assert.throws(() => verifyShipment(input, damaged), /固定材との重なり/);
+  type.securingMaterials[0].length = 101;
+  assert.equal(planShipment(input).destinations[0].demand[0].packages, 0);
 });
 
 test("the warehouse receives domestic containers, holds cargo and releases it on the cut off day", () => {

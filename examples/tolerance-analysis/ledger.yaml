@@ -8,11 +8,21 @@ entries:
     evidence:
       - document: engine.js
         location: worstCase, engine.test.cjs
-  - id: A-001
-    kind: assumption
+  - id: C-001
+    kind: constraint
     author: デモ設計
     recorded_on: 2026-12-05
-    statement: 設計公差と実製造標準偏差は独立パラメータ。原価最適化でのみ公差=±3σと明示して換算する。
-    evidence:
-      - document: engine.js
-        location: optimizeTolerances
+    statement: 寸法累積モデルでは、設計公差と製造標準偏差をそれぞれ指定する。
+    depends_on: [F-001]
+  - id: H-001
+    kind: hypothesis
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 原価最適化の比較では、設計公差を平均からの距離 ±3σ と仮定して製造標準偏差に換算する。
+    depends_on: [C-001]
+  - id: H-002
+    kind: hypothesis
+    author: デモ設計
+    recorded_on: 2026-12-05
+    statement: 実工程では、公差と製造標準偏差の関係が工程や設定によって変わる可能性がある。
+    unknown_other: true

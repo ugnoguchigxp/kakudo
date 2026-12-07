@@ -12,8 +12,10 @@ const { createApp } = require("../fermi-estimation/serve.cjs");
 const { demoPython } = require("../shared/python-worker.cjs");
 const { read: readWorkloadEvidence } = require("../shared/workload-profile-evidence.js");
 const CloudSizing = require("../cloud-architecture/engine.js");
+const PerformanceSlo = require("../performance-slo/engine.js");
 const { apiRoutes, defaults, simulate } = require("./simulation.js");
 const { parseMeasurements } = require("./measurements.js");
+const WorkloadProfileFile = require("./profile.js");
 
 const origin = "http://127.0.0.1:4178";
 const sample = join(__dirname, "sample");
@@ -66,6 +68,40 @@ function close(actual, expected) {
   assert.ok(Math.abs(actual - expected) <= Math.max(Math.abs(expected), 0.000001) * 1e-10,
     `expected ${expected}; got ${actual}`);
 }
+
+test("スキャンのJSONは需要を未確認として保存し、元の解析範囲とスキャンIDで試算を再開できる", async () => {
+  const { scan: result } = await scanSample();
+  const scan = { ...result, scan: { ...result.scan, id: "sample-scan" }, coverage: { ...result.coverage, status: "timeout" } };
+  const snapshot = JSON.parse(JSON.stringify(WorkloadProfileFile.fromScan(scan, "一覧API")));
+  assert.equal(snapshot.schema_version, PerformanceSlo.PROFILE_VERSION);
+  assert.equal(snapshot.estimate_status, "analysis_only");
+  assert.equal(snapshot.peakRps, null);
+  assert.equal(snapshot.simulation, undefined);
+  assert.deepEqual(snapshot.trials, []);
+  const restored = WorkloadProfileFile.read(snapshot);
+  assert.deepEqual(restored.scan, scan);
+  assert.equal(restored.service, "一覧API");
+  assert.match(PerformanceSlo.reviewProfile(snapshot, PerformanceSlo.readProfile(snapshot)).pending.join(" "), /需要の推定結果がありません/);
+  assert.deepEqual(CloudSizing.evaluateCandidates(snapshot, { entries: [] }).candidates, []);
+  const estimated = simulate(restored.scan, { ...fixedInput(scan), deployment_service: restored.service });
+  assert.equal(estimated.scan.id, snapshot.scan.id);
+  assert.equal(estimated.scan_coverage.status, "timeout");
+  assert.equal(estimated.estimate_status, "partial");
+  assert.ok(estimated.peakRps > 0);
+  assert.throws(() => WorkloadProfileFile.read({ ...snapshot, processes: [{}] }), /スキャン情報/);
+  assert.throws(() => WorkloadProfileFile.read({ ...estimated, simulation: { ...estimated.simulation, api_mix: [] } }), /APIの重みの対応/);
+});
+
+test("従来の負荷推定JSONから試算条件とメモを復元できる", async () => {
+  const { scan } = await scanSample();
+  const profile = simulate(scan, { ...fixedInput(scan), note: "保存した試算のメモ" });
+  delete profile.simulation.input_basis;
+  const saved = WorkloadProfileFile.read(JSON.parse(JSON.stringify(profile)));
+  assert.equal(saved.input.note, "保存した試算のメモ");
+  const replay = simulate(saved.scan, saved.input);
+  assert.deepEqual(replay.trials, profile.trials);
+  assert.deepEqual(replay.estimates, profile.estimates);
+});
 
 test("外側のディレクトリ付きと直下に展開するZIPは同じ範囲のフォルダ選択と試算が一致する", async () => {
   const temporary = await mkdtemp(join(tmpdir(), "kakudo-zip-test-"));
@@ -523,6 +559,27 @@ test("CSVの到着間隔を記録順で保存し、負荷推定の試行を保�
   assert.throws(() => simulate(scan, { ...input, arrival_intervals: { intervals_ms: [0] } }), /到着間隔の計測値/);
 });
 
+test("同じリクエストの到着間隔と処理時間をCSVから読み込み、試算と保存を経ても対応を保つ", async () => {
+  const { scan } = await scanSample();
+  const csv = "metric,unit,value,processing_ms,source,conditions\n";
+  const rows = ["arrival_interval_ms,ms,20,100,APM,連続記録", "arrival_interval_ms,ms,20,1,APM,連続記録"];
+  const [arrival_intervals] = parseMeasurements(csv + rows.join("\n"), "trace.csv", scan.processes);
+  const profile = simulate(scan, { ...fixedInput(scan), arrival_intervals });
+  assert.deepEqual(profile.simulation.arrival_intervals.processing_ms, [100, 1]);
+  const restored = WorkloadProfileFile.read(JSON.parse(JSON.stringify(profile)));
+  assert.deepEqual(restored.input.arrival_intervals.processing_ms, [100, 1]);
+  assert.equal(PerformanceSlo.readProfile(profile).arrivals.meanProcessingMs, 50.5);
+  assert.throws(() => parseMeasurements(csv + [rows[0], rows[1].replace(",1,", ",,")].join("\n"), "trace.csv", []), /混在/);
+
+  const routes = apiRoutes(scan).slice(0, 2);
+  const labeledCsv = csv.trimEnd() + ",target\n" + rows.map((row, i) => `${row},${routes[i].csvTarget}`).join("\n");
+  const [labeled] = parseMeasurements(labeledCsv, "labeled.csv", scan.processes);
+  const withTargets = simulate(scan, { ...fixedInput(scan), arrival_intervals: labeled });
+  const reopened = WorkloadProfileFile.read(JSON.parse(JSON.stringify(withTargets)));
+  assert.deepEqual(reopened.input.arrival_intervals.route_ids, routes.map(route => route.id));
+  assert.deepEqual(reopened.input.arrival_intervals.processing_ms, [100, 1]);
+});
+
 test("根拠のない需要を未確認にし、CLIと背景処理をHTTPとは別に計算する", async () => {
   const { scan } = await scanSample();
   const noEvidence = { ...scan, api_count: 0, processes: [], manifest_evidence: [],
@@ -562,6 +619,100 @@ test("根拠のない需要を未確認にし、CLIと背景処理をHTTPとは�
   const evaluation = CloudSizing.evaluateCandidates(partial, catalog);
   assert.ok(evaluation.candidates.some(candidate => candidate.fitness === "UNKNOWN"));
   assert.equal(CloudSizing.selectForTarget(evaluation.candidates, 0.8), null);
+});
+
+test("一部のSQL発行数だけが分かるときはピークDB需要を保留し、既知分をクラウド推奨に使わない", async () => {
+  const root = await mkdtemp(join(tmpdir(), "kakudo-mixed-db-"));
+  try {
+    const src = join(root, "src");
+    await mkdir(src);
+    await writeFile(join(src, "api.py"), `from fastapi import FastAPI
+from store import fetch_many
+app = FastAPI()
+@app.get('/known')
+def known():
+    return conn.execute('SELECT 1').fetchone()
+@app.get('/indirect')
+def indirect():
+    return fetch_many(conn)
+`);
+    await writeFile(join(src, "store.py"), `def fetch_many(conn):
+    return [conn.execute('SELECT 1').fetchone() for i in range(20)]
+`);
+    const app = createApp({ workload: { pickDirectory: async () => root } });
+    const selection = await (await post(app, "browse")).json();
+    const run = await post(app, "scan", { token: selection.token, source: selection.default_source });
+    const { result: scan } = (await run.text()).trim().split("\n").map(JSON.parse).at(-1);
+    const routes = apiRoutes(scan);
+    const indirect = routes.find(route => route.label === "GET indirect");
+    const input = { ...fixedInput(scan, { peak_multiplier: 5 }),
+      weights: Object.fromEntries(routes.map(({ id }) => [id, 1])),
+      database: { mode: "managed", engine: "postgres", iops: 10, connections: 1, complexity: "observed" } };
+    const profile = simulate(scan, input);
+    assert.equal(scan.coverage.status, "complete");
+    close(profile.peakRps, 1);
+    close(profile.db.knownCallsQpsAtPeak, 0.5);
+    assert.equal(profile.db.qpsCoverage, "partial");
+    assert.equal(profile.db.qpsAtPeak, null);
+    assert.equal(profile.estimates.peak_db_qps, null);
+    assert.ok(profile.trials.every(trial => trial.dbQps === null));
+    const catalog = require("../cloud-architecture/catalog.json");
+    const stored = JSON.parse(JSON.stringify(profile));
+    const legacy = { ...stored, db: { ...stored.db, qpsCoverage: undefined, qpsAtPeak: 0.5 },
+      unknowns: ["DB件数は、検出または指定できた発行分の概算です。"], trials: [] };
+    for (const imported of [stored, legacy]) {
+      const result = CloudSizing.evaluateCandidates(imported, catalog, { trialCount: 64 });
+      assert.match(result.profileReview.pending.join(" "), /確認できた発行分だけ/);
+      assert.equal(CloudSizing.selectForTarget(result.candidates, 0.8), null);
+    }
+    const calibrated = simulate(scan, { ...input, calibrations: { [indirect.process]: {
+      sql_reads: [20, 20, 20], sql_writes: [0, 0, 0],
+    } } });
+    close(calibrated.db.qpsAtPeak, 10.5);
+    const result = CloudSizing.evaluateCandidates(calibrated, catalog);
+    assert.ok(result.candidates.some(candidate => candidate.dbStatus === "FIT"));
+  } finally { await rm(root, { recursive: true, force: true }); }
+});
+
+test("FastAPIの明示的なルート登録を負荷に含め、処理を解決できない場合は構成の推奨を保留する", async () => {
+  const root = await mkdtemp(join(tmpdir(), "kakudo-registered-api-"));
+  try {
+    const src = join(root, "src");
+    await mkdir(src);
+    const path = join(src, "api.py");
+    const source = `from fastapi import FastAPI
+app = FastAPI()
+@app.get('/known')
+def known():
+    return conn.execute('SELECT 1').fetchone()
+def high():
+    return [conn.execute('SELECT 1').fetchone() for i in range(20)]
+app.add_api_route('/high', high, methods=['GET'])
+`;
+    const app = createApp({ workload: { pickDirectory: async () => root } });
+    const makeProfile = async (code) => {
+      await writeFile(path, code);
+      const selection = await (await post(app, "browse")).json();
+      const run = await post(app, "scan", { token: selection.token, source: selection.default_source });
+      const { result: scan } = (await run.text()).trim().split("\n").map(JSON.parse).at(-1);
+      const routes = apiRoutes(scan);
+      return { scan, routes, profile: simulate(scan, { ...fixedInput(scan, { peak_multiplier: 5 }),
+        weights: Object.fromEntries(routes.map(({ id }) => [id, 1])),
+        database: { mode: "managed", engine: "postgres", iops: 10, connections: 1, complexity: "observed" } }) };
+    };
+    const complete = await makeProfile(source);
+    assert.equal(complete.scan.coverage.status, "complete");
+    assert.deepEqual(complete.routes.map(({ label }) => label), ["GET known", "GET high"]);
+    assert.equal(complete.routes[1].line, 8);
+    close(complete.profile.db.qpsAtPeak, 10.5);
+    const uncertain = await makeProfile(source.replace("'/high', high", "'/high', external.high"));
+    assert.equal(uncertain.scan.coverage.unresolved_http_registrations, 1);
+    assert.equal(uncertain.profile.db.qpsAtPeak, null);
+    const catalog = require("../cloud-architecture/catalog.json");
+    const evaluation = CloudSizing.evaluateCandidates(uncertain.profile, catalog, { trialCount: 32 });
+    assert.match(evaluation.profileReview.pending.join(" "), /登録先の処理を解決できないAPI/);
+    assert.equal(CloudSizing.selectForTarget(evaluation.candidates, 0.8), null);
+  } finally { await rm(root, { recursive: true, force: true }); }
 });
 
 test("Bunの選択範囲からCLI・並列待ち・SQLiteを解析して試算する", async () => {

@@ -4,6 +4,7 @@ from pathlib import PurePosixPath
 import shlex
 import time
 
+from .ci_scope import compare_ci_scope
 from .covering import CoveringSpec, generate
 from .impact import graph_impact, history_for, resolve_reports, test_cases
 from .javascript import RUNNER_LABELS, candidate_file, javascript_tests
@@ -348,7 +349,8 @@ def plan_scanned(info, *, mode="standard", budget_seconds=None, fallback_seconds
                       "commands": commands, "javascript_script": javascript.declared_in,
                       "additional_javascript_flags": javascript.additional_flags,
                       "javascript_config_uncertain": javascript.uncertain_config,
-                      "missing_javascript_parser": bool(detected_js) and javascript.parser_version is None},
+                      "missing_javascript_parser": bool(detected_js) and javascript.parser_version is None,
+                      "ci_scope": compare_ci_scope(info.get("ci", {"status": "incomplete", "steps": []}), active_runners, full_command)},
         "tests": models, "omitted": reasons, "unverified_files": gaps, "combinations": combination,
         "parameter_candidates": parameters, "semantic_candidates": semantic,
         "coverage": {"historical_executed_lines": historical_lines if aggregate else None,

@@ -299,6 +299,17 @@ entries:
     high: 25
     unit: kJ/m2
 
+  - id: E-023
+    kind: estimate
+    author: デモ設計
+    recorded_on: 2026-12-07
+    statement: 完走バッチの検査済み部品に対する個別不良率の基準値。
+    basis: 合成デモの事前平均。バッチ途中停止とは別に、完走バッチで検査した個数と不良数から更新する。
+    low: 0
+    typical: 1.2
+    high: 30
+    unit: '%'
+
   - id: C-001
     kind: constraint
     author: デモ設計
@@ -399,7 +410,7 @@ entries:
     author: デモ設計
     recorded_on: 2026-12-05
     statement: 標準条件における推奨バッチサイズの決定（パージ按分効果と造形失敗リスクの均衡点を選択）。
-    depends_on: [E-001, E-002, E-003, E-004, E-005, E-017, H-001]
+    depends_on: [E-001, E-002, E-003, E-004, E-005, E-017, E-023, H-001]
 
   - id: D-002
     kind: decision

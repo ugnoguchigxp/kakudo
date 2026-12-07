@@ -27,17 +27,21 @@
       $("comparison-note").textContent = "";
       return;
     }
-    const { best, comparison, byPlan, entries, trials } = studyResult;
+    const { best, candidate, validation, requiredDays, comparison, byPlan, entries, trials } = studyResult;
     const confidence = percent(configModule.assumptions.confidence);
-    const constraints = `見逃し確率の片側${confidence}上限 ≤ ${number.format(config.riskLimit)}%、試行中の最大未確定割合 ≤ ${number.format(config.holdLimit)}%${config.budgetEnabled ? `、全試行で予算内（${integer.format(config.budget)}円）` : ""}`;
-    $("best-plan").textContent = best ? planLabel(best.plan) : "制約を満たす案なし";
+    const decision = best ? "推奨" : validation?.status === "insufficient" ? "推奨保留（試行数不足）" : "推奨保留（評価条件未達）";
+    $("best-plan").textContent = candidate ? `${decision}　${planLabel(candidate.plan)}` : "選定条件を満たす案なし";
     $("choose-best").hidden = !best;
-    const stats = best ? `平均 ${integer.format(best.mean.cost)} 円・${number.format(best.mean.time)} 分、見逃し上限 ${percent(best.upper)}（${best.escapedDays}/${trials} 日で見逃し）。 ` : "";
-    $("best-summary").textContent = `${stats}${config.objective === "cost" ? "平均費用" : "平均完了時間"}を最小化。条件は${constraints}です。`;
+    const stats = validation ? `評価 ${validation.trials} 日中 ${validation.escapedDays} 日で見逃し。片側${confidence}上限 ${percent(validation.upper)}（目標 ${small.format(config.riskLimit)}%以下）。予算停止 ${validation.stoppedDays} 日、最大未確定割合 ${percent(validation.worstHold)}（上限 ${small.format(config.holdLimit)}%）。平均 ${integer.format(validation.mean.cost)} 円・${number.format(validation.mean.time)} 分。` : "";
+    const days = config.riskLimit === 0 ? "有限の試行では見逃し上限を0%にできません。"
+      : !Number.isFinite(requiredDays) ? "設定できる評価日数では、この目標の上限を確認できません。"
+      : requiredDays > config.validationTrials ? `見逃しゼロでも評価用の合成日が最低 ${integer.format(requiredDays)} 日必要です。` : "";
+    const objective = config.objective === "cost" ? "平均費用" : "平均完了時間";
+    $("best-summary").textContent = `${stats}${days}探索では、観測した見逃し率・未確定割合・予算の条件内で${objective}を比較しました。`;
     const fixed = config.defectiveCountMode === "known" ? `各日の不良数を ${integer.format(config.knownDefectives)} 個に固定しました。` : "";
     const hwang = config.ideal ? "Hwang法とHwang型は検査の進行に応じてプールサイズを選び直します。"
       : "Hwang法とHwang型は理想検査を選ぶと比較できます。";
-    $("comparison-caption").textContent = `同じ ${trials} 日の合成ロットを使っています。${fixed}${hwang}`;
+    $("comparison-caption").textContent = `探索は全案で同じ ${trials} 日の合成ロットを使っています。${fixed}${hwang}`;
     const comparisonPlans = comparison.some(({ id }) => id === plan.id) ? comparison : [...comparison, plan];
     const comparisonBody = comparisonPlans.map((current) => {
       const { mean, upper, escapedDays, stoppedDays, detectionRate } = byPlan.get(current.id);
@@ -52,10 +56,10 @@
     }).join("");
     const candidateBody = entries.map((entry) => {
       const current = entry.plan;
-      let constraint = "適合";
+      let constraint = "選定条件内";
       if (entry.stoppedDays) constraint = "予算で停止";
       else if (entry.worstHold > config.holdLimit / 100) constraint = "未確定割合";
-      else if (!entry.eligible) constraint = "見逃し上限";
+      else if (!entry.eligible) constraint = "見逃し観測率";
       return `<tr${current.id === plan.id ? " data-current" : ""}${current.id === best?.plan.id ? " data-best" : ""}><th scope="row">${planButton(current)}</th><td>${integer.format(entry.mean.cost)} 円</td><td>${number.format(entry.mean.time)} 分</td><td>${percent(entry.upper)}</td><td>${percent(entry.worstHold)}</td><td>${constraint}</td></tr>`;
     }).join("");
     for (const [id, html] of [["comparison-rows", comparisonBody], ["candidate-rows", candidateBody]]) {
@@ -65,7 +69,7 @@
       if (focused) table.querySelector(`[data-plan="${focused}"]`)?.focus({ preventScroll: true });
     }
     $("comparison-note").textContent =
-      "見逃しは陰性判定した不良品、未確定は保留品です。全不良検出はすべての不良品を検出した日、全品一致は誤排除・未確定もない日です。片側上限は方式ごとの推定値で、見逃しゼロ観測でも上限は残ります。";
+      "見逃しは陰性判定した不良品、未確定は保留品です。全不良検出はすべての不良品を検出した日、全品一致は誤排除・未確定もない日です。表の片側上限は探索日の値です。推奨判定には、固定した1案を評価した別の日の上限を使います。";
   }
 
   function renderTradeoff(state) {

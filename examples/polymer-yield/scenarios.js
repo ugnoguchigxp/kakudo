@@ -37,6 +37,7 @@ const polymerScenarios = (() => {
     const printers = [
       {
         id: "P1",
+        model: "CoreXY-A",
         name: "1号機 CoreXY-A (AMS対応・途中交換可)",
         plateWidthMm: 250,
         plateDepthMm: 250,
@@ -46,6 +47,7 @@ const polymerScenarios = (() => {
       },
       {
         id: "P2",
+        model: "CoreXY-B",
         name: "2号機 CoreXY-B (AMS対応・途中交換可)",
         plateWidthMm: 250,
         plateDepthMm: 250,
@@ -55,6 +57,7 @@ const polymerScenarios = (() => {
       },
       {
         id: "P3",
+        model: "Single-C",
         name: "3号機 Single-C (単色機・途中交換不可)",
         plateWidthMm: 220,
         plateDepthMm: 220,
@@ -263,6 +266,8 @@ const polymerScenarios = (() => {
       spoolSwapTimeMin: 6,
       matrixOverrides: { blackToWhiteG, whiteToBlackG, crossResinBaseG },
       batchParams: {
+        printerModel: printers[0].model,
+        resin: "PLA",
         modelMode: "simple",
         partWeightG,
         supportPerPartG,
@@ -274,7 +279,7 @@ const polymerScenarios = (() => {
         purgeTimeMin: 8,
         setupTimeMin: 12,
         baseBatchFailProb,
-        basePartFailProb: 0.012,
+        basePartFailProb: est("E-023", 1.2) / 100,
         couplingRiskPerPart: 0.012,
         failureModelId: "part_coupled",
         canSkipFailedObject: true,
@@ -308,6 +313,7 @@ const polymerScenarios = (() => {
       sampleMeasurements: [
         {
           id: "LOG-01",
+          sourceType: "synthetic",
           printerModel: "CoreXY-A",
           slicerVersion: "OrcaSlicer 2.2",
           resin: "PLA",
@@ -330,6 +336,7 @@ const polymerScenarios = (() => {
         },
         {
           id: "LOG-02",
+          sourceType: "synthetic",
           printerModel: "CoreXY-B",
           slicerVersion: "PrusaSlicer 2.8",
           resin: "PLA",
@@ -487,7 +494,7 @@ const polymerScenarios = (() => {
     {
       id: "measured-calibration",
       label: "8. 実測値による計画更新",
-      description: "スライサー予測より実測パージ(+22%)と実測失敗率(約12%)が高い測定ログを適用すると、推奨バッチサイズと仮定台帳の再評価対象が変化します。",
+      description: "機種・材料・8個バッチが一致する合成ログで、停止率・個別不良率・パージ量を校正します。",
       build(base) {
         return {
           ...base,
@@ -495,6 +502,9 @@ const polymerScenarios = (() => {
           sampleMeasurements: [
             {
               id: "LOG-A1",
+              sourceType: "synthetic",
+              batchStatus: "completed",
+              inspectedCount: 8,
               printerModel: "CoreXY-A",
               slicerVersion: "OrcaSlicer 2.2",
               resin: "PLA",
@@ -511,12 +521,13 @@ const polymerScenarios = (() => {
               totalCount: 8,
               goodCount: 6,
               defectCount: 2,
-              stopTimeMin: 175,
               printSettings: "0.2mm / 215C",
               measurementConditions: "24C 55%RH 電子天秤",
             },
             {
               id: "LOG-A2",
+              sourceType: "synthetic",
+              batchStatus: "stopped",
               printerModel: "CoreXY-B",
               slicerVersion: "OrcaSlicer 2.2",
               resin: "PLA",
@@ -531,8 +542,6 @@ const polymerScenarios = (() => {
               beforeWeightG: 900,
               afterWeightG: 602,
               totalCount: 8,
-              goodCount: 7,
-              defectCount: 1,
               stopTimeMin: 140,
               printSettings: "0.2mm / 215C",
               measurementConditions: "24C 55%RH 電子天秤",

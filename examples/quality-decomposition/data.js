@@ -25,6 +25,11 @@
   ].map(([id, key, label]) => ({ id, key, label, ...ledger.estimates[id] }));
 
   const defaults = Object.fromEntries(settings.map(({ key, typical }) => [key, typical]));
+  const utilizationBands = [
+    { start: 0, factor: 1 },
+    { start: ledger.estimates["E-016"].typical, factor: ledger.estimates["E-018"].typical },
+    { start: ledger.estimates["E-017"].typical, factor: ledger.estimates["E-019"].typical },
+  ];
   const seed = 314159;
   const months = Array.from({ length: 24 }, (_, index) =>
     `${2024 + Math.floor(index / 12)}/${String(index % 12 + 1).padStart(2, "0")}`);
@@ -193,5 +198,5 @@
     return rows.filter(({ month }) => month >= first && month <= last);
   }
 
-  return { ledger, settings, defaults, seed, months, periods, presets, generate, periodRows, randomSource, binomial, apportion, clamp };
+  return { ledger, settings, defaults, utilizationBands, seed, months, periods, presets, generate, periodRows, randomSource, binomial, apportion, clamp };
 });

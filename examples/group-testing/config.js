@@ -19,7 +19,8 @@
     budget: ["E-015", "1日あたりの予算", "any"],
     riskLimit: ["E-016", "見逃しリスク上限", "any"],
     holdLimit: ["E-017", "未確定割合の上限", "any"],
-    trials: ["E-018", "試行日数", 1],
+    trials: ["E-018", "選定用の日数", 1],
+    validationTrials: ["E-047", "評価用の日数", 1],
     seed: ["E-019", "乱数シード", 1],
     lines: ["E-020", "製造ライン数", 1],
     lotsPerLine: ["E-021", "ラインあたりのロット数", 1],
@@ -74,7 +75,8 @@
     { id: "speed", label: "高速検査", description: "設備を増やし、検査の待ち時間と完了時間を比べます。",
       overrides: { objective: "time", machineCount: value("E-041"), individualMinutes: value("E-042") } },
     { id: "quality", label: "品質重視", description: "見逃し上限を引き下げ、過半数判定のために反復測定します。",
-      overrides: { ideal: false, riskLimit: value("E-043"), dilution: value("E-044"), trials: value("E-045"), repeats: value("E-046") } },
+      overrides: { ideal: false, riskLimit: value("E-043"), dilution: value("E-044"), trials: value("E-045"),
+        validationTrials: value("E-045"), repeats: value("E-046") } },
   ];
 
   function settings(overrides = {}) {

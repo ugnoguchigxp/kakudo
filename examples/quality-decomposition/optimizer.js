@@ -16,9 +16,11 @@
       workerSource ??= `
         const rateTolerance = ${planning.rateTolerance};
         const outboundLimit = (${planning.outboundLimit});
+        const bandFor = (${planning.bandFor});
+        const effectiveRate = (${planning.effectiveRate});
         const evaluate = (${planning.evaluate});
         const api = (${factory})({ load: (${runtime.load}), gzip: ${JSON.stringify(runtime.gzip)} },
-          { ppm: ${planning.ppm}, outboundLimit, evaluate });
+          { ppm: ${planning.ppm}, outboundLimit, bandFor, effectiveRate, evaluate });
         onmessage = async ({ data }) => {
           try { postMessage({ result: await api.optimize(data) }); }
           catch (error) { postMessage({ error: error.message }); }
@@ -58,7 +60,7 @@
 })(globalThis, (runtime, planning) => {
   "use strict";
 
-  const { ppm, outboundLimit, evaluate } = planning;
+  const { ppm, outboundLimit, bandFor, effectiveRate, evaluate } = planning;
   let highsPromise;
 
   async function loadHighs() {
@@ -90,47 +92,87 @@
       }
     }
 
-    const factories = new Map(plan.factories.map(({ id, limit, investment }) => [id, {
-      limit, investment, project: newColumn(0, 1), routes: [],
-    }]));
+    const factories = new Map();
     const routesByProduct = new Map(plan.products.map(({ id }) => [id, []]));
     const rateCut = plan.assumptions.projectEffect / 100;
     const routeVariables = new Map();
     const transferFee = Math.round(plan.assumptions.transferCost);
+    const budgetTerms = [];
+    const bounds = new Map();
+    const requiredByProduct = new Map(plan.products.map(({ id }) => [id, 0]));
     for (const route of plan.routes) {
-      const plant = factories.get(route.factory);
-      const max = Math.min(plant.limit, plan.demand.get(route.product));
       const min = route.base - outboundLimit(plan, route);
-      if (min > max) return null;
-      const production = newColumn(min, max);
+      requiredByProduct.set(route.product, requiredByProduct.get(route.product) + min);
+    }
+    for (const plant of plan.factories) {
+      const routes = plan.routes.filter(({ factory }) => factory === plant.id);
+      let required = 0, possible = 0;
+      for (const route of routes) {
+        const min = route.base - outboundLimit(plan, route);
+        const max = Math.min(plant.limit, plan.demand.get(route.product) - requiredByProduct.get(route.product) + min);
+        if (min > max) return null;
+        bounds.set(route.id, { min, max });
+        required += min;
+        possible += max;
+      }
+      const bands = plant.bands ?? [bandFor(plant, 0)];
+      const choices = bands.flatMap((band, index) => {
+        const min = Math.max(required, band.min);
+        const max = Math.min(plant.limit, possible, (bands[index + 1]?.min ?? Infinity) - 1);
+        if (min > max) return [];
+        const cuts = rateCut > 0 && plant.investment <= plan.assumptions.budget ? [0, rateCut] : [0];
+        return cuts.map((cut) => {
+          const selected = newColumn(0, 1);
+          if (cut) {
+            objectives.cost.set(selected, plant.investment);
+            budgetTerms.push([selected, plant.investment]);
+          }
+          return { selected, band, cut, min, max, required, quantities: [] };
+        });
+      });
+      if (!choices.length) return null;
+      factories.set(plant.id, choices);
+      constraint(1, 1, choices.map(({ selected }) => [selected, 1]));
+    }
+
+    for (const route of plan.routes) {
+      const { min, max } = bounds.get(route.id);
       const inbound = newColumn(0, Math.max(0, max - route.base));
-      const improved = newColumn(0, max);
-      const risk = Math.ceil(route.rate * ppm);
-      const savings = risk - Math.ceil(route.rate * (1 - rateCut) * ppm);
-      routeVariables.set(route.id, { production, improved, risk, savings });
-      plant.routes.push([production, 1]);
-      routesByProduct.get(route.product).push([production, 1]);
-      objectives.defect.set(production, risk);
-      objectives.defect.set(improved, -savings);
-      objectives.gain.set(improved, savings);
-      objectives.cost.set(production, route.cost);
       objectives.cost.set(inbound, transferFee);
       objectives.transfer.set(inbound, 1);
-      constraint(-Infinity, route.base, [[production, 1], [inbound, -1]]);
-      constraint(-Infinity, 0, [[improved, 1], [production, -1]]);
-      constraint(-Infinity, 0, [[improved, 1], [plant.project, -max]]);
-      constraint(-Infinity, max, [[production, 1], [improved, -1], [plant.project, max]]);
+      const variables = factories.get(route.factory).map((choice) => {
+        const limit = Math.min(max, choice.max - choice.required + min);
+        const production = newColumn(0, limit);
+        if (min === limit) constraint(0, 0, [[production, 1], [choice.selected, -min]]);
+        else {
+          constraint(-Infinity, 0, [[production, 1], [choice.selected, -limit]]);
+          if (min) constraint(0, Infinity, [[production, 1], [choice.selected, -min]]);
+        }
+        const risk = Math.ceil(effectiveRate(route, choice.band, choice.cut) * ppm);
+        const savings = Math.ceil(effectiveRate(route, choice.band) * ppm) - risk;
+        choice.quantities.push([production, 1]);
+        objectives.defect.set(production, risk);
+        objectives.gain.set(production, savings);
+        objectives.cost.set(production, route.cost);
+        return { production, risk, selected: choice.selected };
+      });
+      routeVariables.set(route.id, variables);
+      const terms = variables.map(({ production }) => [production, 1]);
+      routesByProduct.get(route.product).push(...terms);
+      constraint(min, max, terms);
+      constraint(-Infinity, route.base, [...terms, [inbound, -1]]);
     }
     for (const [id, terms] of routesByProduct) {
       const demand = plan.demand.get(id);
       constraint(demand, demand, terms);
     }
-    for (const { limit, investment, project, routes } of factories.values()) {
-      constraint(-Infinity, limit, routes);
-      objectives.cost.set(project, investment);
+    for (const choices of factories.values()) {
+      for (const { min, max, selected, quantities } of choices) {
+        constraint(-Infinity, 0, [...quantities, [selected, -max]]);
+        if (min) constraint(0, Infinity, [...quantities, [selected, -min]]);
+      }
     }
-    constraint(-Infinity, plan.assumptions.budget,
-      Array.from(factories.values(), ({ project, investment }) => [project, investment]));
+    constraint(-Infinity, plan.assumptions.budget, budgetTerms);
     const qualityCap = Math.floor(plan.assumptions.target * (ppm / 100) + 1e-8) * plan.total;
     constraint(-Infinity, qualityCap, objectives.defect);
     const baseRows = rowLower.length;
@@ -162,23 +204,34 @@
     function read(vector, caps) {
       if (!vector || vector.length !== lower.length || vector.some((value) =>
         !Number.isFinite(value) || Math.abs(value - Math.round(value)) > 1e-5)) return null;
+      const integers = Array.from(vector, Math.round);
+      if (integers.some((value, index) => value < lower[index] || value > upper[index])) return null;
       const quantities = new Map();
       const projects = new Map();
-      for (const [id, { project }] of factories) {
-        const choice = Math.round(vector[project]);
-        if (choice < 0 || choice > 1) return null;
-        if (choice) projects.set(id, rateCut);
+      const choicesUsed = new Map();
+      for (const [id, choices] of factories) {
+        const active = choices.filter(({ selected }) => integers[selected]);
+        if (active.length !== 1) return null;
+        const [choice] = active;
+        choicesUsed.set(id, choice);
+        if (choice.cut) projects.set(id, choice.cut);
       }
       let encodedDefects = 0;
-      for (const { id, factory } of plan.routes) {
-        const { production, improved, risk, savings } = routeVariables.get(id);
-        const count = Math.round(vector[production]);
-        const treated = projects.has(factory) ? count : 0;
-        if (Math.round(vector[improved]) !== treated) return null;
+      for (const [id, variables] of routeVariables) {
+        let count = 0;
+        for (const { production, risk, selected } of variables) {
+          const produced = integers[production];
+          if (produced && !integers[selected]) return null;
+          count += produced;
+          encodedDefects += risk * produced;
+        }
         quantities.set(id, count);
-        encodedDefects += risk * count - savings * treated;
       }
       const metrics = evaluate(plan, quantities, projects);
+      for (const [id, { min, max, band }] of choicesUsed) {
+        const risk = metrics.factoryRisk.get(id);
+        if (risk.load < min || risk.load > max || risk.bandStart !== band.start) return null;
+      }
       if (!metrics.feasible || encodedDefects > qualityCap || metrics.cost > (caps.cost ?? Infinity)
         || encodedDefects > (caps.defect ?? Infinity) || metrics.moved > (caps.transfer ?? Infinity)) return null;
       return { quantities, projects, metrics, encodedDefects };

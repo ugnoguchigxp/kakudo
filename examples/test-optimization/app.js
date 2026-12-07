@@ -186,6 +186,13 @@
     $("plan-result").hidden = false;
     text("result-scope", [report.project.name, ...runners.map((runner) => runner.label), report.mode].join(" / "));
     const notices = [];
+    const ciScope = execution?.ci_scope;
+    const pendingCI = ciScope?.steps?.filter(step => !step.collection_in_plan) ?? [];
+    if (pendingCI.length) {
+      const examples = [...new Set(pendingCI.map(({ job, command }) => `${job} / ${command}`))].slice(0, 4);
+      notices.push(`計画との照合が必要なCIのテスト手順 ${n.format(pendingCI.length)} 件。${examples.join("、")}。明細は計画の出力に含まれます。`);
+    }
+    if (ciScope?.status === "incomplete") notices.push("CI定義に確認できていない箇所があります。");
     if (scan && !selection.all_count) {
       notices.push(runners.length ? "検出した " + unit + " は 0 件です。テストの配置と収集設定を確認してください。" :
         "テストランナーを特定できませんでした。pytest、Bun、Node.js に対応しています。Browse でプロジェクトのルートを選択してください。");
