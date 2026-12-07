@@ -363,6 +363,7 @@ async function checkScenario(page, id) {
     const recommendation = page.locator("#recommendation");
     assert.equal(await recommendation.innerText(), "負荷 PoC");
     assert.equal(await page.locator("#total-cost").innerText(), "722万円");
+    assert.equal(await page.locator("#measure-picker").isVisible(), false);
     assert.match(await page.locator("#study-list").innerText(), /\+78万円/);
     await page.getByLabel("調査費（万円）", { exact: true }).fill("50");
     assert.equal(await recommendation.innerText(), "既存ログを確認");
@@ -376,6 +377,7 @@ async function checkScenario(page, id) {
     assert.match(await page.locator("#measure-summary").innerText(), /E-007.*7時間.*D-004/);
     assert.equal(await recommendation.innerText(), "試作記録を照合");
     await page.locator("#record-detail > summary").press("Enter");
+    assert.equal(await page.getByLabel("観測結果", { exact: true }).inputValue(), "");
     await page.getByLabel("観測結果", { exact: true }).selectOption("above");
     await page.getByLabel("根拠資料", { exact: true }).fill("試作記録");
     await page.getByLabel("該当箇所", { exact: true }).fill("記録行8");
@@ -385,6 +387,7 @@ async function checkScenario(page, id) {
     await page.getByLabel("記録日", { exact: true }).fill("2026-12-07");
     await page.getByRole("button", { name: "結果を反映する" }).click();
     assert.equal(await recommendation.innerText(), "今決める · 出荷窓口側の配送先");
+    assert.equal(await page.locator("#total-cost-label").innerText(), "これからの期待費用");
     assert.match(await page.locator("#history-list").innerText(), /注文担当側の配送先 → 出荷窓口側の配送先/);
 
     const [measurement] = await Promise.all([
@@ -402,6 +405,31 @@ async function checkScenario(page, id) {
     assert.equal(await recommendation.innerText(), "今決める · 出荷窓口側の配送先");
     assert.equal(await page.locator("#history-list li").count(), 1);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+
+    const { infrastructure } = require("../../examples/information-value-optimization/scenarios.js");
+    const wide = infrastructure();
+    wide.unit = "円";
+    wide.states[0].probability = 1 / 3;
+    wide.states[1].probability = 2 / 3;
+    wide.states.forEach(state => { state.costs = state.costs.map(amount => amount * 100_000_000); });
+    const importPlan = (name, data) => page.locator("#import-file").setInputFiles({
+      name, mimeType: "application/json", buffer: Buffer.from(JSON.stringify(data)),
+    });
+    await page.setViewportSize({ width: 320, height: 850 });
+    await importPlan("wide-values.json", wide);
+    await page.getByRole("status").filter({ hasText: "wide-values.json を読み込みました" }).waitFor();
+    const scrollArea = page.getByRole("region", { name: "結果と期待費用" });
+    assert.equal(await scrollArea.evaluate(element => element.scrollWidth > element.clientWidth), true);
+    assert.equal(await scrollArea.locator("tbody th[scope=row]").count(), 2);
+    await page.locator("#plan-assumptions summary").press("Enter");
+    const probability = Number(await page.locator("[data-prior='0']").inputValue()) / 100;
+    assert.ok(Math.abs(probability - 1 / 3) < 1e-12);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+
+    await importPlan("invalid.json", { ...wide, title: "無効な計画",
+      checks: [{ id: "Q-001", question: "確認事項", contact: "担当", fallback: { toString: null, valueOf: null } }] });
+    await page.getByRole("alert").filter({ hasText: "採用条件と観測の記録" }).waitFor();
+    assert.equal(await page.locator("#case-title").innerText(), "インフラ構成の選定");
   } else if (id === "performance-slo") {
     await checkPerformanceSlo(page);
   } else if (id === "cloud-architecture") {

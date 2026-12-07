@@ -7,7 +7,6 @@ body { margin: 0; }
 }
 
 .investigation *, .investigation *::before, .investigation *::after { box-sizing: border-box; }
-.investigation [hidden] { display: none; }
 .investigation :is(h2, h3, p) { margin: 0; }
 .investigation :is(button, input, textarea, select) { max-inline-size: 100%; }
 .investigation button { white-space: normal; }
@@ -23,7 +22,7 @@ body { margin: 0; }
 
 .iv-toolbar { justify-content: space-between; align-items: end; }
 .iv-actions { align-items: end; }
-.iv-note { color: var(--muted); font-size: .85rem; overflow-wrap: anywhere; }
+.iv-note { font-size: .85rem; overflow-wrap: anywhere; }
 .investigation > :is(.iv-error, .iv-note) { margin-block: 0 .9rem; }
 .iv-error { color: #a3261b; font-size: .875rem; overflow-wrap: anywhere; }
 
@@ -35,7 +34,6 @@ body { margin: 0; }
 
 .iv-recommendation, .iv-panel, .iv-conditions {
   padding: 1rem;
-  border-radius: var(--demo-panel-radius);
   overflow-wrap: anywhere;
 }
 
@@ -46,12 +44,13 @@ body { margin: 0; }
   justify-content: space-between;
   gap: .6rem 1.2rem;
   border: 1px solid #bdd8ca;
+  border-radius: var(--demo-panel-radius);
   background: var(--demo-highlight);
 }
 
 .iv-recommendation strong { display: block; font-size: clamp(1.15rem, 2vw, 1.42rem); }
 .iv-total { font-variant-numeric: tabular-nums; }
-.iv-panel, .iv-conditions { border: 1px solid var(--rule); background: var(--surface); min-inline-size: 0; }
+.iv-panel, .iv-conditions { background: var(--surface); min-inline-size: 0; }
 .iv-conditions ul, .iv-history ol { padding-inline-start: 1.35rem; margin-block: .4rem 0; }
 .iv-conditions li, .iv-history li { margin-block-start: .35rem; }
 
@@ -89,7 +88,7 @@ body { margin: 0; }
 .iv-fields { display: grid; gap: .65rem; margin-block: .55rem; }
 .iv-study-cost { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .iv-plan-fields { margin-block-start: .65rem; }
-.investigation label { display: grid; gap: .22rem; min-inline-size: 0; color: var(--muted); font-size: .84rem; }
+.investigation :is(label, .iv-field) { display: grid; gap: .22rem; min-inline-size: 0; color: var(--muted); font-size: .84rem; }
 .investigation :is(input:not([type="file"]), textarea) {
   inline-size: 100%;
   min-inline-size: 0;
@@ -105,20 +104,23 @@ body { margin: 0; }
 .investigation textarea { resize: vertical; }
 .investigation input:disabled, .investigation textarea:disabled { opacity: .7; }
 .investigation [aria-invalid="true"] { border-color: #a3261b; }
-.investigation .iv-primary { color: #fff; background: var(--demo-accent); border-color: var(--demo-accent); margin-block-start: .6rem; }
+.investigation .iv-primary { background: var(--demo-accent); border-color: var(--demo-accent); margin-block-start: .6rem; }
 .investigation .iv-primary:hover { background: #114637; }
 
-.iv-scroll { max-inline-size: 100%; overflow: auto; margin-block: .55rem; }
+.investigation .table-scroll { max-inline-size: 100%; }
+.iv-state-table, .iv-probability-table { margin-block: .55rem; }
 .iv-table { border-collapse: collapse; inline-size: 100%; font-size: .85rem; font-variant-numeric: tabular-nums; }
 .iv-table :is(th, td) { text-align: start; padding: .48rem .35rem; border-block-end: 1px solid var(--rule); }
 .iv-table thead th { color: var(--muted); font-weight: 600; }
+#branch-table thead th { white-space: nowrap; }
 .iv-table tbody th { font-weight: 600; }
-.iv-table .numeric { text-align: end; }
+.iv-table .numeric { text-align: end; white-space: nowrap; }
 .iv-state-table table :is(th, td) { min-inline-size: 4.2rem; }
 .iv-probability-table table :is(th, td) { min-inline-size: 6rem; }
 .iv-history ol { display: grid; gap: .65rem; }
 .iv-history li > * + * { margin-block-start: .25rem; }
 .iv-history li .demo-button { margin-block-end: .25rem; }
+.investigation [hidden] { display: none; }
 
 @media (max-width: 760px) {
   .iv-workspace { grid-template-columns: minmax(0, 1fr); }

@@ -2,9 +2,10 @@
   "use strict";
 
   const { byId, numberFormat, percentLocale, showError } = globalThis.KakudoFormat;
-  const { createTable, element, scrollWrap } = globalThis.KakudoTable;
-  const { VERSION, NOW, analyze, validatePlan, recordObservation, measurementDraft, draftsFromComparison, draftStudy } =
-    globalThis.KakudoInvestigationPlan;
+  const { el, setOptions, downloadJson } = globalThis.KakudoDom;
+  const { createTable } = globalThis.KakudoTable;
+  const { VERSION, NOW, analyze, validatePlan, recordObservation, measurementDraft, draftsFromComparison, draftStudy,
+    remainingProbability, measurementValue } = globalThis.KakudoInvestigationPlan;
   const { infrastructure, orderShipping } = globalThis.KakudoInvestigationScenarios;
   const cases = { infrastructure: infrastructure(), orderShipping: orderShipping() };
   const number = numberFormat({ maximumFractionDigits: 3 });
@@ -14,7 +15,7 @@
   const recordForm = byId("record-form");
   const editor = byId("study-editor");
   const candidates = byId("study-list");
-  const candidateButtons = new Map();
+  const candidateItems = new Map();
   const studyFields = [...editor.querySelectorAll("[data-study-field]")];
   const unavailable = { pending: "入力待ち", late: "期限外", overlap: "情報源が重複", observed: "記録済み" };
   const imported = [];
@@ -46,23 +47,20 @@
     return Number.isFinite(value) && input.validity.valid ? value : null;
   }
 
-  function table(target, headers, rows, description, className = "", numericColumns = []) {
-    const grid = createTable(headers, rows, { numericColumns });
+  function table(target, headers, rows, numericColumns = []) {
+    const region = byId(target);
+    const grid = createTable(headers, rows, { numericColumns, rowHeaderColumn: 0 });
     grid.className = "iv-table";
-    for (const row of grid.tBodies[0].rows) {
-      const cell = element("th", row.cells[0].textContent);
-      cell.scope = "row";
-      row.cells[0].replaceWith(cell);
-    }
-    if (!className) {
-      byId(target).replaceChildren(grid);
-      return;
-    }
-    const wrap = scrollWrap(grid, `iv-scroll ${className}`);
-    wrap.setAttribute("role", "region");
-    wrap.setAttribute("aria-label", description);
-    wrap.tabIndex = 0;
-    byId(target).replaceChildren(wrap);
+    region.replaceChildren(grid);
+    region.hidden = false;
+  }
+
+  function probabilityInput(value, label, attrs, locked) {
+    const input = el("input", { attrs: { type: "number", min: 0, max: 100, step: "any", "aria-label": label, ...attrs } });
+    // Keep editable values precise while suppressing multiplication artifacts such as 28.999999999999996.
+    input.value = value === null ? "" : Number((value * 100).toPrecision(15));
+    input.disabled = locked;
+    return input;
   }
 
   function renderContext() {
@@ -81,34 +79,24 @@
     byId("deadline").setAttribute("aria-invalid", "false");
     byId("prior-basis").value = plan.priorBasis;
     byId("required-checks").hidden = !plan.excluded.length && !plan.checks.length;
-    byId("excluded-options").replaceChildren(...plan.excluded.map(item => element("li", `${item.label} · ${item.reason}`)));
-    byId("check-list").replaceChildren(...plan.checks.map(check => {
-      const li = element("li", `${check.id} ${check.question}`);
-      li.append(element("div", [`確認先 ${check.contact}`, check.fallback].filter(Boolean).join(" · "), "iv-note"));
-      return li;
-    }));
+    byId("excluded-options").replaceChildren(...plan.excluded.map(item => el("li", { text: `${item.label} · ${item.reason}` })));
+    byId("check-list").replaceChildren(...plan.checks.map(check => el("li", {
+      text: `${check.id} ${check.question}`,
+      children: el("div", {
+        text: [`確認先 ${check.contact}`, check.fallback].filter(Boolean).join(" · "), className: "iv-note muted",
+      }),
+    })));
   }
 
   function renderStates() {
     const hasObservations = plan.observations.length > 0;
     byId("prior-basis").disabled = hasObservations;
-    const stateInputs = plan.states.map((state, index) => {
-      const input = element("input");
-      input.type = "number";
-      input.min = 0;
-      input.max = 100;
-      input.step = "any";
-      input.value = state.probability === null ? "" : number.format(state.probability * 100).replaceAll(",", "");
-      input.dataset.prior = index;
-      input.setAttribute("aria-label", `${state.label}の事前確率（%）`);
-      input.disabled = hasObservations;
-      return input;
-    });
     const headers = ["状態", "事前確率（%）", ...(hasObservations ? ["反映後"] : []), ...plan.actions.map(action => action.label)];
     const rows = plan.states.map((state, index) => [
-      state.label, stateInputs[index], ...(hasObservations ? [percentLocale(result.weights?.[index])] : []), ...state.costs.map(money),
+      state.label, probabilityInput(state.probability, `${state.label}の事前確率（%）`, { "data-prior": index }, hasObservations),
+      ...(hasObservations ? [percentLocale(result.weights?.[index])] : []), ...state.costs.map(money),
     ]);
-    table("state-table", headers, rows, "各状態の確率と案ごとの費用", "iv-state-table", headers.map((_, index) => index).slice(1));
+    table("state-table", headers, rows, headers.map((_, index) => index).slice(1));
   }
 
   function renderRecommendation() {
@@ -118,6 +106,7 @@
     setText("recommendation", recommended
       ? (recommended.study.id === NOW ? `今決める · ${actionName(result.current.action)}` : recommended.study.title)
       : "入力待ち");
+    setText("total-cost-label", result.history.length ? "これからの期待費用" : "期待総費用");
     setText("total-cost", money(recommended?.total));
     setText("recommendation-note", !result.current ? "「判断と確率の前提」を入力すると比較できます。" : "", true);
     setText("remaining-days", result.remainingDays === null ? "" : result.remainingDays < 0
@@ -130,32 +119,34 @@
     if (!result.current) rows.unshift({ study: { id: NOW }, status: "pending" });
     rows.push(...result.studies.filter(row => row.status !== "ready"));
     const ids = new Set(rows.map(row => row.study.id));
-    for (const [id, button] of candidateButtons) {
+    for (const [id, { button }] of candidateItems) {
       if (!ids.has(id)) {
         button.remove();
-        candidateButtons.delete(id);
+        candidateItems.delete(id);
       }
     }
     for (const [index, row] of rows.entries()) {
       const { id, title, cost, days: duration } = row.study;
-      let button = candidateButtons.get(id);
-      if (!button) {
-        button = element("button", undefined, "iv-study");
-        button.type = "button";
-        button.dataset.study = id;
-        button.setAttribute("aria-controls", "study-detail");
-        const text = element("span");
-        text.append(element("strong"), element("span", undefined, "iv-note"));
-        button.append(text, element("strong", undefined, "iv-study-value"));
-        candidateButtons.set(id, button);
+      let item = candidateItems.get(id);
+      if (!item) {
+        const name = el("strong");
+        const subtitle = el("span", { className: "iv-note muted" });
+        const value = el("strong", { className: "iv-study-value" });
+        const button = el("button", {
+          className: "iv-study", attrs: { type: "button", "data-study": id, "aria-controls": "study-detail" },
+          children: [el("span", { children: [name, subtitle] }), value],
+        });
+        item = { button, name, subtitle, value };
+        candidateItems.set(id, item);
       }
+      const { button, name, subtitle, value } = item;
       button.setAttribute("aria-pressed", String(selection === id));
-      button.firstElementChild.firstElementChild.textContent = id === NOW ? "今決める" : title;
-      button.firstElementChild.lastElementChild.textContent = id === NOW
+      name.textContent = id === NOW ? "今決める" : title;
+      subtitle.textContent = id === NOW
         ? (result.current ? `${actionName(result.current.action)} · ${money(result.current.currentCost)}` : "状態確率の入力後に比較")
         : [cost === null ? "費用未入力" : money(cost), days(duration)].join(" · ");
-      button.lastElementChild.textContent = row.status === "ready" ? signed(row.net) : unavailable[row.status];
-      button.lastElementChild.dataset.positive = String(row.status === "ready" && row.net > 0);
+      value.textContent = row.status === "ready" ? signed(row.net) : unavailable[row.status];
+      value.dataset.positive = String(row.status === "ready" && row.net > 0);
       if (candidates.children[index] !== button) candidates.insertBefore(button, candidates.children[index] ?? null);
     }
   }
@@ -172,42 +163,40 @@
       table("branch-table", ["調査結果", "出る確率", "選ぶ案", "期待費用"], row.branches.map((branch, index) => [
         row.study.outcomes[index].label, percentLocale(branch.probability),
         branch.probability > 0 ? actionName(branch.action) : "—", money(branch.cost),
-      ]), "調査結果ごとの選択", "", [1, 3]);
+      ]), [1, 3]);
     } else if (!row && current) {
       table("branch-table", ["案", "期待費用"], current.expectedCosts.map((cost, index) => [actionName(index), money(cost)]),
-        "現在の案と期待費用", "", [1]);
+        [1]);
     } else {
-      byId("branch-table").replaceChildren();
+      const region = byId("branch-table");
+      region.hidden = true;
+      region.replaceChildren();
     }
 
     const canRecord = row?.status === "ready" || row?.status === "late";
     byId("record-detail").hidden = !canRecord;
     if (!canRecord) return;
     const select = byId("observed-outcome");
-    const previous = select.value;
-    const placeholder = new Option("結果を選択", "", true, true);
-    placeholder.disabled = true;
-    select.replaceChildren(placeholder, ...row.branches.map((branch, index) => {
-      const outcome = row.study.outcomes[index];
-      const option = new Option(outcome.label, outcome.id);
-      option.disabled = branch.probability === 0;
-      return option;
-    }));
-    if ([...select.options].some(option => !option.disabled && option.value === previous)) select.value = previous;
+    setOptions(select, [["", "結果を選択"], ...row.study.outcomes.map(outcome => [outcome.id, outcome.label])]);
+    select.options[0].disabled = true;
+    row.branches.forEach((branch, index) => { select.options[index + 1].disabled = branch.probability === 0; });
+    if (select.selectedOptions[0]?.disabled) select.value = "";
   }
 
   function renderHistory() {
     const items = result.history.map(({ record, study, outcome, before, after }) => {
-      const li = element("li");
-      li.append(element("strong", `${study.title} · ${outcome.label}`),
-        element("p", `${actionName(before)} → ${actionName(after)}`),
-        element("p", `${record.document} · ${record.location} · ${days(record.days)}`, "iv-note"));
+      const li = el("li", { children: [
+        el("strong", { text: `${study.title} · ${outcome.label}` }),
+        el("p", { text: `${actionName(before)} → ${actionName(after)}` }),
+        el("p", { text: `${record.document} · ${record.location} · ${days(record.days)}`, className: "iv-note muted" }),
+      ] });
       const draft = measurementDraft(plan, record);
       if (draft) {
-        const button = element("button", "実測JSONを保存", "demo-button");
-        button.type = "button";
-        button.addEventListener("click", () => download(draft, `${draft.estimate_id}-measurement.json`));
-        li.append(element("p", `${draft.estimate_id}の実測 ${money(record.measurement.value)}`, "iv-note"), button);
+        const button = el("button", { text: "実測JSONを保存", className: "demo-button", attrs: { type: "button" } });
+        button.addEventListener("click", () => downloadJson(`${draft.estimate_id}-measurement.json`, draft));
+        const { value } = record.measurement;
+        const displayed = typeof value === "string" ? `${value}${plan.unit}` : money(value);
+        li.append(el("p", { text: `${draft.estimate_id}の実測 ${displayed}`, className: "iv-note muted" }), button);
       }
       return li;
     });
@@ -215,8 +204,8 @@
     byId("history-list").replaceChildren(...items);
   }
 
-  function render() {
-    result = analyze(plan);
+  function render(analysis = analyze(plan)) {
+    result = analysis;
     renderRecommendation();
     renderCandidates();
     renderStudy();
@@ -229,38 +218,25 @@
       plan.states[state].label,
       ...likelihood.map((value, outcome) => {
         if (outcome === last) {
-          const remainder = element("span", percentLocale(value));
-          remainder.dataset.remainder = state;
-          return remainder;
+          return el("span", { text: percentLocale(value), attrs: { "data-remainder": state } });
         }
-        const input = element("input");
-        input.type = "number";
-        input.min = 0;
-        input.max = 100;
-        input.step = "any";
-        input.value = value === null ? "" : number.format(value * 100).replaceAll(",", "");
-        input.dataset.state = state;
-        input.dataset.outcome = outcome;
-        input.setAttribute("aria-label", `${plan.states[state].label}で${study.outcomes[outcome].label}の確率（%）`);
-        input.disabled = locked;
-        return input;
+        return probabilityInput(value, `${plan.states[state].label}で${study.outcomes[outcome].label}の確率（%）`,
+          { "data-state": state, "data-outcome": outcome }, locked);
       }),
     ]);
-    table("likelihood-table", headings, rows, "状態ごとの調査結果の確率", "iv-probability-table", headings.map((_, index) => index).slice(1));
+    table("likelihood-table", headings, rows, headings.map((_, index) => index).slice(1));
     if (!locked) {
       const cells = byId("likelihood-table").querySelectorAll("thead th");
       study.outcomes.forEach((outcome, index) => {
-        const input = element("input");
-        input.type = "text";
-        input.value = outcome.label;
-        input.dataset.outcomeLabel = index;
-        input.setAttribute("aria-label", `結果${index + 1}の名前`);
+        const input = el("input", { attrs: {
+          type: "text", value: outcome.label, "data-outcome-label": index, "aria-label": `結果${index + 1}の名前`,
+        } });
         cells[index + 1].replaceChildren(input);
       });
     }
   }
 
-  function fillStudy(newSelection = true) {
+  function fillStudy() {
     const study = selectedStudy();
     if (!study) return;
     const locked = plan.observations.some(record => record.studyId === study.id);
@@ -272,15 +248,13 @@
     renderLikelihoods(study, locked);
     byId("add-outcome").disabled = locked;
     byId("remove-study").disabled = locked;
-    if (newSelection) {
-      byId("study-assumptions").open = !study.basis;
-      byId("record-detail").open = false;
-      byId("measurement-detail").open = false;
-      byId("measurement-detail").hidden = !plan.source?.estimate;
-      recordForm.reset();
-      byId("observed-days").value = study.days ?? "";
-      showError("record-error", null);
-    }
+    byId("study-assumptions").open = !study.basis;
+    byId("record-detail").open = false;
+    byId("measurement-detail").open = false;
+    byId("measurement-detail").hidden = !plan.source?.estimate;
+    recordForm.reset();
+    byId("observed-days").value = study.days ?? "";
+    showError("record-error", null);
   }
 
   function selectStudy(id) {
@@ -292,10 +266,11 @@
 
   function openPlan(next) {
     plan = next;
-    selection = analyze(plan).recommendation?.study.id ?? plan.studies[0]?.id ?? NOW;
+    const analysis = analyze(plan);
+    selection = analysis.recommendation?.study.id ?? plan.studies[0]?.id ?? NOW;
     renderContext();
     fillStudy();
-    render();
+    render(analysis);
     renderStates();
     renderHistory();
     byId("plan-assumptions").open = result.current === null;
@@ -304,25 +279,13 @@
   function openImport() {
     const choices = imported.map((item, index) => {
       const estimate = item.source?.estimate;
-      return new Option(estimate ? `${estimate.id} ${estimate.statement}` : item.title, index);
+      return [String(index), estimate ? `${estimate.id} ${estimate.statement}` : item.title];
     });
-    measureSelect.replaceChildren(...choices);
-    measureSelect.value = importIndex;
+    setOptions(measureSelect, choices, { preferred: String(importIndex) });
     byId("measure-picker").hidden = choices.length < 2;
     caseSelect.querySelector('[value="imported"]').hidden = false;
     caseSelect.value = "imported";
     openPlan(imported[importIndex]);
-  }
-
-  function download(data, filename) {
-    const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2) + "\n"], { type: "application/json" }));
-    const anchor = element("a");
-    anchor.href = url;
-    anchor.download = filename;
-    document.body.append(anchor);
-    anchor.click();
-    anchor.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
   function applyLikelihood(input, study) {
@@ -330,10 +293,7 @@
     const row = study.likelihoods[state];
     const value = numberInput(input);
     row[Number(input.dataset.outcome)] = value === null ? null : value / 100;
-    const fixed = row.slice(0, -1);
-    const mass = fixed.reduce((total, probability) => total + probability, 0);
-    const valid = fixed.every(probability => probability !== null) && mass <= 1 + 1e-9;
-    row[row.length - 1] = valid ? Math.max(0, 1 - mass) : null;
+    row[row.length - 1] = remainingProbability(row.slice(0, -1));
     byId("likelihood-table").querySelector(`[data-remainder="${state}"]`).textContent = percentLocale(row.at(-1));
   }
 
@@ -365,10 +325,11 @@
     }
   });
   measureSelect.addEventListener("change", () => {
+    loadRequest++;
     importIndex = Number(measureSelect.value);
     openPlan(imported[importIndex]);
   });
-  byId("save-plan").addEventListener("click", () => download(plan, "investigation-plan.json"));
+  byId("save-plan").addEventListener("click", () => downloadJson("investigation-plan.json", plan));
   byId("prior-basis").addEventListener("input", event => {
     plan.priorBasis = event.target.value;
     render();
@@ -442,7 +403,7 @@
     const index = plan.studies.findIndex(study => study.id === selection);
     plan.studies.splice(index, 1);
     selectStudy(NOW);
-    candidateButtons.get(NOW)?.focus();
+    candidateItems.get(NOW)?.button.focus();
   });
   recordForm.addEventListener("submit", event => {
     event.preventDefault();
@@ -450,7 +411,7 @@
       const data = new FormData(recordForm);
       const value = data.get("measurement");
       const measurement = value || data.get("author") || data.get("date")
-        ? { value: value === "" ? null : Number(value), author: data.get("author").trim(), date: data.get("date") }
+        ? { value: measurementValue(value), author: data.get("author").trim(), date: data.get("date") }
         : null;
       const record = { studyId: selection, outcomeId: data.get("outcome"), days: Number(data.get("days")),
         document: data.get("document").trim(), location: data.get("location").trim(), measurement };
@@ -458,11 +419,13 @@
       if (caseSelect.value === "imported") imported[importIndex] = next;
       else cases[caseSelect.value] = next;
       plan = next;
-      render();
-      selectStudy(result.recommendation?.study.id ?? NOW);
+      const analysis = analyze(plan);
+      selection = analysis.recommendation?.study.id ?? NOW;
+      fillStudy();
+      render(analysis);
       renderStates();
       renderHistory();
-      candidateButtons.get(selection)?.focus();
+      candidateItems.get(selection)?.button.focus();
     } catch (error) {
       showError("record-error", error, { suffix: "" });
     }

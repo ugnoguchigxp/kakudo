@@ -2,6 +2,7 @@ import json
 import shutil
 import subprocess
 import sys
+from decimal import Decimal
 from pathlib import Path
 
 import pytest
@@ -13,7 +14,7 @@ from kakudo.ledger_measurement import apply_measurement
 EXAMPLE = Path(__file__).resolve().parents[1] / "examples" / "order-shipping"
 
 
-def CLI(*args: object) -> str:
+def cli(*args: object) -> str:
     return subprocess.run([sys.executable, "-m", "kakudo", *map(str, args)],
                           check=True, capture_output=True, text=True).stdout
 
@@ -41,17 +42,17 @@ def test_cli_writes_a_reviewable_ledger_and_the_design_can_be_compared_again(tmp
         shutil.copyfile(EXAMPLE / name, tmp_path / name)
     original = EXAMPLE / "ledger.yaml"
     reviewed = tmp_path / "ledger.yaml"
-    reviewed.write_text(CLI("ledger", "record-measurement", original, measurement), encoding="utf-8")
+    reviewed.write_text(cli("ledger", "record-measurement", original, measurement), encoding="utf-8")
     ledger = load_ledger(reviewed)
     actual = next(entry for entry in ledger.entries if isinstance(entry, Fact) and entry.replaces == ("E-007",))
     assert actual.measurement.value == 8
     assert actual.evidence[0].location == "記録行8"
     assert apply_measurement(ledger, measurement) == ledger
-    reassessments = json.loads(CLI("ledger", "reassess", reviewed, "--format", "json"))["reassessments"]
+    reassessments = json.loads(cli("ledger", "reassess", reviewed, "--format", "json"))["reassessments"]
     review = next(row for row in reassessments if row["decision_id"] == "D-004")
     assert review["reasons"] == [{"estimate_id": "E-007", "replacement_id": actual.id,
                                   "dependency_path": ["D-004", "E-007"]}]
-    report = json.loads(CLI("design", tmp_path / "comparison.json", "--compare", "--format", "json"))
+    report = json.loads(cli("design", tmp_path / "comparison.json", "--compare", "--format", "json"))
     assert [(row["plan_id"], row["total"]) for row in report["comparison"]["rankings"]["typical"][:2]] == [
         ("fixed-M-005", "8"), ("optimum", "9"),
     ]
@@ -68,3 +69,19 @@ def test_stale_or_mismatched_measurement_is_rejected(measurement, field, new, me
     measurement.write_text(json.dumps(draft, ensure_ascii=False), encoding="utf-8")
     with pytest.raises(ValueError, match=message):
         apply_measurement(load_ledger(EXAMPLE / "ledger.yaml"), measurement)
+
+
+def test_measurement_json_rejects_duplicate_values(measurement):
+    draft = measurement.read_text(encoding="utf-8")
+    measurement.write_text(draft.replace('"value": 8', '"value": 6, "value": 8', 1), encoding="utf-8")
+    with pytest.raises(ValueError, match="duplicated JSON key 'value'"):
+        apply_measurement(load_ledger(EXAMPLE / "ledger.yaml"), measurement)
+
+
+def test_measurement_json_preserves_decimal_precision(measurement):
+    value = "8.1234567890123456789"
+    draft = measurement.read_text(encoding="utf-8")
+    measurement.write_text(draft.replace('"value": 8', f'"value": {value}', 1), encoding="utf-8")
+    reviewed = apply_measurement(load_ledger(EXAMPLE / "ledger.yaml"), measurement)
+    fact = next(entry for entry in reviewed.entries if isinstance(entry, Fact) and "E-007" in entry.replaces)
+    assert fact.measurement.value == Decimal(value)

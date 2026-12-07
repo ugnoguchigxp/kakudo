@@ -1,6 +1,7 @@
-(function (information) {
+(function (information, probability) {
   "use strict";
 
+  const { sum } = probability;
   const VERSION = "kakudo.information-value.v1";
   const MEASUREMENT_VERSION = "kakudo.ledger-measurement.v1";
   const NOW = "now";
@@ -10,7 +11,6 @@
   const nonnegative = value => Number.isFinite(value) && value >= 0;
   const isProbability = value => nonnegative(value) && value <= 1;
   const optional = (value, predicate) => value === null || predicate(value);
-  const sum = values => values.reduce((total, value) => total + value, 0);
 
   function requireValue(condition, message) {
     if (!condition) throw new Error(message);
@@ -28,6 +28,18 @@
     if (!values.every(isProbability)) return null;
     const total = sum(values);
     return Math.abs(total - 1) <= PROBABILITY_TOLERANCE ? values.map(value => value / total) : null;
+  }
+
+  function remainingProbability(values) {
+    if (!values.every(isProbability)) return null;
+    const remaining = 1 - sum(values);
+    return remaining >= -PROBABILITY_TOLERANCE ? Math.max(0, remaining) : null;
+  }
+
+  function daysDifference(left, right) {
+    const delta = left - right;
+    const rounding = 16 * Number.EPSILON * Math.max(left, right);
+    return Number.isFinite(delta) && Math.abs(delta) <= rounding ? 0 : delta;
   }
 
   function validStudy(study, stateCount) {
@@ -69,7 +81,8 @@
     requireValue(validRows(plan.studies, study => validStudy(study, plan.states.length)) && uniqueIds(plan.studies),
       "調査ID、費用、日数、結果ごとの確率を確認してください。");
     requireValue(validRows(plan.excluded, item => isObject(item) && hasText(item.label) && hasText(item.reason))
-      && validRows(plan.checks, item => isObject(item) && hasText(item.id) && hasText(item.question) && hasText(item.contact))
+      && validRows(plan.checks, item => isObject(item) && hasText(item.id) && hasText(item.question)
+        && hasText(item.contact) && (item.fallback == null || typeof item.fallback === "string"))
       && Array.isArray(plan.observations), "採用条件と観測の記録を確認してください。");
     validateSource(plan.source, plan.unit);
     analyze(plan);
@@ -87,6 +100,14 @@
     return { likelihoods };
   }
 
+  function measurementValue(value) {
+    if (nonnegative(value)) return value;
+    if (typeof value !== "string" || !/^-?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(value)) return null;
+    const approximation = Number(value);
+    if (!nonnegative(approximation) || (value.startsWith("-") && /[1-9]/.test(value.split(/e/i)[0]))) return null;
+    return String(approximation) === value ? approximation : value;
+  }
+
   function validateObservation(plan, record) {
     requireValue(isObject(record) && hasText(record.studyId) && hasText(record.outcomeId)
       && hasText(record.document) && hasText(record.location) && nonnegative(record.days),
@@ -95,7 +116,7 @@
     if (measurement === null) return;
     const date = isObject(measurement) ? measurement.date : "";
     const calendar = typeof date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(date) ? new Date(date) : null;
-    requireValue(plan.source?.estimate && isObject(measurement) && nonnegative(measurement.value)
+    requireValue(plan.source?.estimate && isObject(measurement) && measurementValue(measurement.value) !== null
       && hasText(measurement.author) && calendar && Number.isFinite(calendar.getTime())
       && date === calendar.toISOString().slice(0, 10) && !date.startsWith("0000"),
     "実測値を渡すには、対象の見積、実測値、記録者、正しい記録日が必要です。");
@@ -133,7 +154,7 @@
       evidence.add(evidenceKey);
     }
 
-    const remainingDays = plan.deadlineDays === null ? null : plan.deadlineDays - elapsedDays;
+    const remainingDays = plan.deadlineDays === null ? null : daysDifference(plan.deadlineDays, elapsedDays);
     const studies = plan.studies.map(study => {
       if (completed.has(study.id)) return { study, status: "observed", issue: "結果を記録済み" };
       if (groups.has(study.group.trim())) return { study, status: "overlap", issue: "同じ情報源の結果を反映済み" };
@@ -146,7 +167,7 @@
       const rounding = 16 * Number.EPSILON * Math.max(current.currentCost, total);
       const net = Math.abs(difference) <= rounding ? 0 : difference;
       const values = { study, ...result, net, total, maxStudyCost: Math.max(0, result.evsi - study.waitCost) };
-      return remainingDays !== null && study.days > remainingDays
+      return plan.deadlineDays !== null && daysDifference(elapsedDays + study.days, plan.deadlineDays) > 0
         ? { ...values, status: "late", issue: "判断期限に間に合わない" }
         : { ...values, status: "ready" };
     });
@@ -221,13 +242,9 @@
         const value = estimate ? decimal(estimate[key]) : null;
         if (seen.has(value)) return [];
         seen.add(value);
-        const costs = eligible.map(row => {
-          const typical = decimal(row.cost.scenarios.typical.total);
-          if (!estimate) return typical;
-          const changes = row.cost.items.filter(item => item.ledger_id === estimate.id)
-            .map(item => decimal(item.values[key]) - decimal(item.values.typical));
-          return typical + sum(changes);
-        });
+        const costs = eligible.map(row => estimate
+          ? sum(row.cost.items.map(item => decimal(item.values[item.ledger_id === estimate.id ? key : "typical"])))
+          : decimal(row.cost.scenarios.typical.total));
         return [{ id: key, label: estimate ? `${label} ${value}${unit}` : label, costs, probability: null }];
       });
       return validatePlan({
@@ -248,7 +265,11 @@
       group: "", basis: "", outcomes, likelihoods: states.map(() => outcomes.map(() => null)) };
   }
 
-  const api = { VERSION, NOW, analyze, validatePlan, recordObservation, measurementDraft, draftsFromComparison, draftStudy };
+  const api = { VERSION, NOW, analyze, validatePlan, recordObservation, measurementDraft, draftsFromComparison, draftStudy,
+    remainingProbability, measurementValue };
   if (typeof module === "object" && module.exports) module.exports = api;
   else globalThis.KakudoInvestigationPlan = api;
-})(typeof module === "object" && module.exports ? require("../shared/information-value.js") : globalThis.KakudoInformationValue);
+})(
+  typeof module === "object" && module.exports ? require("../shared/information-value.js") : globalThis.KakudoInformationValue,
+  typeof module === "object" && module.exports ? require("../shared/probability.js") : globalThis.KakudoProbability,
+);

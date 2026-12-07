@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from decimal import Decimal
 from pathlib import Path
 from typing import Annotated, Literal
 
@@ -20,6 +21,7 @@ from .ledger import (
     Text,
     replacement_index,
 )
+from .mapping.jsonio import load_json
 
 
 class ExpectedEstimate(LedgerModel):
@@ -42,7 +44,10 @@ class MeasurementDraft(LedgerModel):
 
 
 def apply_measurement(ledger: Ledger, path: Path) -> Ledger:
-    draft = MeasurementDraft.model_validate_json(path.read_bytes())
+    try:
+        draft = MeasurementDraft.model_validate(load_json(path, parse_float=Decimal))
+    except ValueError as error:
+        raise ValueError(f"{path}: {error}") from error
     target = next((entry for entry in ledger.entries if entry.id == draft.estimate_id), None)
     if not isinstance(target, Estimate):
         raise ValueError(f"{draft.estimate_id} の見積が台帳にありません。")

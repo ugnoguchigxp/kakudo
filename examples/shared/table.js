@@ -36,6 +36,7 @@
     selectedIndex = -1,
     numericColumns = [],
     highlight = null,
+    rowHeaderColumn = -1,
   } = {}) {
     const table = element("table");
     const header = table.createTHead().insertRow();
@@ -52,7 +53,12 @@
       if (rowIndex === selectedIndex) tr.dataset.selected = "true";
       if (highlight && highlight(rowIndex, row)) tr.classList.add("chosen");
       row.forEach((value, columnIndex) => {
-        const cell = tr.insertCell();
+        const rowHeader = columnIndex === rowHeaderColumn;
+        const cell = rowHeader ? element("th") : tr.insertCell();
+        if (rowHeader) {
+          cell.scope = "row";
+          tr.append(cell);
+        }
         if (numericColumns.includes(columnIndex)) cell.classList.add("numeric");
         if (typeof Node !== "undefined" && value instanceof Node) cell.append(value);
         else cell.textContent = stringifyCells ? String(value ?? cellFallback) : (value ?? cellFallback);
