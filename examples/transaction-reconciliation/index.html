@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="ERP・MESの生産実績を照合し、明細、判定の根拠、修正案を確認します。">
+  <title>ERP・MESの取引照合 | Kakudo</title>
+  <link rel="stylesheet" href="../shared/demo-layout.css">
+  <link rel="stylesheet" href="../shared/demo-components.css">
+  <link rel="stylesheet" href="styles.css">
+  <script defer src="../shared/demo-navigation.js"></script>
+  <script defer src="../shared/format.js"></script>
+  <script defer src="../shared/table.js"></script>
+  <script defer src="review-view.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <header class="demo-header">
+    <div class="demo-shell demo-header-inner">
+      <span class="demo-brand">Kakudo</span>
+      <details class="demo-nav" data-demo="transaction-reconciliation">
+        <summary>デモ一覧</summary>
+        <nav aria-label="デモ一覧"><p>一覧が表示されない場合は、ファイル一式を確認してください。</p></nav>
+      </details>
+    </div>
+  </header>
+  <main class="demo-shell reconciliation">
+    <div class="page-heading">
+      <div>
+        <h1>ERP・MESの取引照合</h1>
+        <p>生産実績の数量差を、元明細と送受信履歴から確認します。</p>
+      </div>
+      <button id="sample" type="button" class="demo-button primary">合成データで試す</button>
+    </div>
+    <noscript><p>取引照合画面にはJavaScriptが必要です。</p></noscript>
+
+    <details class="input-panel panel" id="input-panel" open>
+      <summary>照合条件と入力</summary>
+      <form id="source-files">
+        <div class="file-grid">
+          <label for="profile">IFプロファイル（YAML）
+            <input id="profile" type="file" accept=".yaml,.yml" required>
+          </label>
+          <label for="erp">ERP明細（CSV）
+            <input id="erp" type="file" accept=".csv,text/csv" required>
+          </label>
+          <label for="mes">MES明細（CSV）
+            <input id="mes" type="file" accept=".csv,text/csv" required>
+          </label>
+          <label for="trace">送受信履歴（CSV・任意）
+            <input id="trace" type="file" accept=".csv,text/csv">
+          </label>
+          <label for="previous">前回の照合結果（JSON・任意）
+            <input id="previous" type="file" accept=".json,application/json">
+          </label>
+        </div>
+        <div class="actions">
+          <button id="inspect" type="submit" class="demo-button">取込を確認</button>
+          <button id="run" type="button" class="demo-button primary" hidden>照合を実行</button>
+          <a href="README.md">入力形式と実行手順</a>
+        </div>
+      </form>
+      <div id="preflight" hidden></div>
+      <p id="offline" hidden>ファイルから開いた場合は、CLIで出力した結果JSONを確認できます。明細から計算する場合はKakudoのローカルデモを開いてください。</p>
+      <label class="open-report" for="result-file">保存済みの結果JSONを開く
+        <input id="result-file" type="file" accept=".json,application/json">
+      </label>
+    </details>
+    <p id="workflow-status" class="status" role="status"></p>
+    <p id="workflow-error" class="error" role="alert" hidden></p>
+
+    <section id="results" aria-labelledby="results-title" hidden>
+      <div class="result-heading">
+        <div>
+          <h2 id="results-title" tabindex="-1">照合結果</h2>
+          <p id="scope"></p>
+        </div>
+        <div class="actions downloads">
+          <button type="button" class="demo-button" id="download-json">結果JSON</button>
+          <button type="button" class="demo-button" id="download-csv" hidden>差分CSV</button>
+          <button type="button" class="demo-button" id="download-reviews" hidden>レビュー記録JSON</button>
+        </div>
+      </div>
+      <div id="result-inputs"></div>
+      <div id="comparison"></div>
+      <div class="review-layout panel">
+        <aside class="case-sidebar" aria-labelledby="case-list-title">
+          <div class="cases-heading">
+            <h3 id="case-list-title">指図・品目</h3>
+            <span id="case-count" aria-live="polite"></span>
+          </div>
+          <div class="case-filters">
+            <label for="case-filter">表示
+              <select id="case-filter">
+                <option value="all">すべて</option>
+                <option value="open">差分・要確認</option>
+                <option value="waiting">反映待ち</option>
+                <option value="matched">一致</option>
+              </select>
+            </label>
+            <label for="case-search">指図・品目で検索
+              <input id="case-search" type="search" placeholder="指図または品目">
+            </label>
+          </div>
+          <ul id="case-list"></ul>
+          <div class="actions case-pages" id="case-pages" hidden>
+            <button type="button" class="demo-button" id="page-prev">前へ</button>
+            <span id="page-count"></span>
+            <button type="button" class="demo-button" id="page-next">次へ</button>
+          </div>
+        </aside>
+        <section id="case-detail" aria-label="選択した指図・品目の照合内容"></section>
+      </div>
+    </section>
+  </main>
+</body>
+</html>
