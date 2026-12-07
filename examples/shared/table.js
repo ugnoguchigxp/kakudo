@@ -27,9 +27,8 @@
     return node;
   }
 
-  // DOM table shared by the DOM-building demos. Cells that are Nodes are
-  // appended; other values become text with `cellFallback` for null/undefined.
-  function createTable(headings, rows, {
+  // Cells that are Nodes are appended. Other values become text.
+  function replaceRows(body, rows, {
     cellFallback = "—",
     stringifyCells = false,
     rowClass = null,
@@ -37,7 +36,36 @@
     numericColumns = [],
     highlight = null,
     rowHeaderColumn = -1,
+    columnLabels = [],
   } = {}) {
+    const content = document.createDocumentFragment();
+    const nodeCells = [];
+    rows.forEach((row, rowIndex) => {
+      const tr = element("tr");
+      const klass = typeof rowClass === "function" ? rowClass(rowIndex, row) : rowClass;
+      if (klass) tr.className = klass;
+      if (rowIndex === selectedIndex) tr.dataset.selected = "true";
+      if (highlight && highlight(rowIndex, row)) tr.classList.add("chosen");
+      row.forEach((value, columnIndex) => {
+        const rowHeader = columnIndex === rowHeaderColumn;
+        const cell = element(rowHeader ? "th" : "td");
+        if (rowHeader) cell.scope = "row";
+        if (columnLabels[columnIndex] !== undefined) cell.dataset.label = columnLabels[columnIndex];
+        if (numericColumns.includes(columnIndex)) cell.classList.add("numeric");
+        if (typeof Node !== "undefined" && value instanceof Node) nodeCells.push([cell, value]);
+        else cell.textContent = stringifyCells ? String(value ?? cellFallback) : (value ?? cellFallback);
+        tr.append(cell);
+      });
+      content.append(tr);
+    });
+    // A caller can reuse a live button or link. Move it once all rows are ready.
+    for (const [cell, value] of nodeCells) cell.append(value);
+    body.replaceChildren(content);
+    return body;
+  }
+
+  function createTable(headings, rows, options = {}) {
+    const { numericColumns = [] } = options;
     const table = element("table");
     const header = table.createTHead().insertRow();
     for (const [index, heading] of headings.entries()) {
@@ -45,25 +73,7 @@
       cell.scope = "col";
       header.append(cell);
     }
-    const body = table.createTBody();
-    rows.forEach((row, rowIndex) => {
-      const tr = body.insertRow();
-      const klass = typeof rowClass === "function" ? rowClass(rowIndex, row) : rowClass;
-      if (klass) tr.className = klass;
-      if (rowIndex === selectedIndex) tr.dataset.selected = "true";
-      if (highlight && highlight(rowIndex, row)) tr.classList.add("chosen");
-      row.forEach((value, columnIndex) => {
-        const rowHeader = columnIndex === rowHeaderColumn;
-        const cell = rowHeader ? element("th") : tr.insertCell();
-        if (rowHeader) {
-          cell.scope = "row";
-          tr.append(cell);
-        }
-        if (numericColumns.includes(columnIndex)) cell.classList.add("numeric");
-        if (typeof Node !== "undefined" && value instanceof Node) cell.append(value);
-        else cell.textContent = stringifyCells ? String(value ?? cellFallback) : (value ?? cellFallback);
-      });
-    });
+    replaceRows(table.createTBody(), rows, options);
     return table;
   }
 
@@ -73,7 +83,7 @@
     return wrap;
   }
 
-  const api = { escapeHtml, card, tableHtml, createTable, scrollWrap, element };
+  const api = { escapeHtml, card, tableHtml, createTable, replaceRows, scrollWrap, element };
   if (typeof module === "object" && module.exports) module.exports = api;
   else globalThis.KakudoTable = api;
 })();

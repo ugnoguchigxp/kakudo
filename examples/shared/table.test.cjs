@@ -20,3 +20,52 @@ test("escapeHtmlは特殊文字を無害化する", () => {
   assert.equal(table.escapeHtml('<a href="x">&\''), "&lt;a href=&quot;x&quot;&gt;&amp;&#39;");
   assert.equal(table.escapeHtml(null), "");
 });
+
+test("replaceRowsは既存の行を置き換え、行見出しと列ラベルを付けられる", t => {
+  class Element {
+    constructor(tagName) {
+      this.tagName = tagName;
+      this.dataset = {};
+      this.textContent = "";
+      this.children = [];
+    }
+    append(child) {
+      if (child.parentNode) {
+        child.parentNode.children = child.parentNode.children.filter(node => node !== child);
+      }
+      child.parentNode = this;
+      this.children.push(child);
+    }
+  }
+  const original = globalThis.document;
+  const originalNode = globalThis.Node;
+  globalThis.document = { createElement: tag => new Element(tag), createDocumentFragment: () => new Element("fragment") };
+  globalThis.Node = Element;
+  t.after(() => {
+    globalThis.document = original;
+    globalThis.Node = originalNode;
+  });
+  const body = {
+    rows: ["old"],
+    replaceChildren(fragment) { this.rows = fragment.children; },
+  };
+  table.replaceRows(body, [["S07", 0]], { rowHeaderColumn: 0, columnLabels: [undefined, "在庫"] });
+  assert.equal(body.rows.length, 1);
+  assert.deepEqual(body.rows[0].children.map(({ tagName, dataset, textContent, scope }) => [tagName, dataset, textContent, scope]), [
+    ["th", {}, "S07", "row"],
+    ["td", { label: "在庫" }, 0, undefined],
+  ]);
+
+  const previous = body.rows;
+  const button = new Element("button");
+  const originalCell = previous[0].children[1];
+  originalCell.append(button);
+  assert.throws(() => table.replaceRows(body, [[button], ["S09"]], {
+    rowClass(index) { if (index === 1) throw new Error("row class failed"); return ""; },
+  }), /row class failed/);
+  assert.equal(body.rows, previous);
+  assert.equal(button.parentNode, originalCell);
+
+  table.replaceRows(body, [[button]]);
+  assert.equal(body.rows[0].children[0].children[0], button);
+});

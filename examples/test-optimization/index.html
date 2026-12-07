@@ -5,11 +5,16 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>テスト集合の最適化 | Kakudo</title>
   <link rel="stylesheet" href="../shared/demo-layout.css">
+  <link rel="stylesheet" href="../shared/demo-components.css">
   <link rel="stylesheet" href="styles.css">
   <script defer src="../shared/demo-navigation.js"></script>
   <script defer src="../shared/calculation-help.js"></script>
   <script defer src="../shared/local-connection.js"></script>
   <script defer src="../shared/project-records.js"></script>
+  <script defer src="../shared/dom.js"></script>
+  <script defer src="../shared/format.js"></script>
+  <script defer src="../shared/table.js"></script>
+  <script defer src="../shared/chart.js"></script>
   <script defer src="app.js"></script>
 </head>
 <body>
@@ -32,120 +37,167 @@
 
   <main class="demo-shell optimization">
     <div class="intro">
-      <div>
-        <h1>テスト集合の最適化</h1>
-        <p>変更の影響とテストの検証条件を確認し、使える時間に合わせて実行計画を作ります。</p>
-      </div>
+      <h1>テスト集合の最適化</h1>
       <nav class="section-links" aria-label="ページ内">
-        <a href="#plan-title">テスト実行計画</a><a href="#cover-title">組合せテスト</a>
+        <a href="#plan-workspace">実行計画</a><a href="#cover-title">組合せテスト</a>
       </nav>
     </div>
     <p id="connection" class="connection">この画面は <a href="http://127.0.0.1:4178/test-optimization/index.html">Kakudoのローカルアプリ</a>で操作できます。<a href="README.md">起動手順</a></p>
 
-    <section aria-labelledby="plan-title" class="workspace">
-      <form id="plan-form" class="panel controls">
-        <h2 id="plan-title">テスト実行計画</h2>
-        <label>対象データ
-          <select id="data-kind"><option value="project">ローカルプロジェクト</option><option value="synthetic">操作例（合成データ）</option></select>
-        </label>
-        <label id="scenario-field" hidden>シナリオ
-          <select id="scenario">
-            <option value="set-cover">5件の重み付き集合被覆</option>
-            <option value="overlap">24,000件のテストと重複</option>
-            <option value="module">受注モジュールの変更</option>
-            <option value="shared">共通ライブラリの変更</option>
-            <option value="slow">長時間の必須テスト</option>
-            <option value="assertions">同じカバレッジ・異なるアサーション</option>
-            <option value="missed">圧縮で見逃す不具合</option>
-          </select>
-        </label>
-        <div id="project-fields" class="fields">
-          <div class="line"><button id="browse" class="demo-button" type="button" disabled>フォルダを選択</button><span id="project-name">未選択</span></div>
-          <p id="project-path" class="hint project-path" hidden></p>
-          <p id="git-root" class="hint project-path" hidden></p>
-          <label>Git 比較基準<input id="baseline" type="text" value="HEAD" maxlength="120" spellcheck="false" aria-describedby="baseline-hint"></label>
-          <p id="baseline-hint" class="hint"><code>HEAD</code> で未コミットの変更、<code>HEAD~1</code> で直近のコミットも確認できます。</p>
-          <div class="line" id="branch-baseline" hidden><button id="use-fork-point" class="demo-button" type="button"></button></div>
-          <div class="line" id="previous-baseline" hidden><button id="use-previous-baseline" class="demo-button" type="button"></button></div>
-          <details>
-            <summary>計測レポートと選定条件</summary>
-            <p class="muted">選択したフォルダからの相対パスを入力します。</p>
-            <div class="fields">
-              <label>Coverage.py JSON<input id="coverage" type="text" placeholder="coverage.json"></label>
-              <label>JUnit XML（pytest・Bun）<input id="junit" type="text" placeholder="junit.xml"></label>
-              <label>実行履歴 JSON<input id="history" type="text" placeholder="test-history.json"></label>
-              <label>pytest 収集レポート<input id="collection" type="text" placeholder="pytest-collection.json"></label>
-              <label>実行履歴の基準コミット（任意）<input id="runtime-baseline" type="text" maxlength="64" spellcheck="false" aria-describedby="runtime-baseline-hint"></label>
-              <p id="runtime-baseline-hint" class="hint">基準コミットで pytest を全件実行したときの Coverage.py JSON（テスト別）と JUnit XML が揃う場合に、そのコミットの完全な ID を指定します。</p>
-              <label class="impact-option"><input id="static-impact" type="checkbox">間接的な依存不明を省略候補にする（実験）</label>
-              <label>選定条件 JSON<input id="policy" type="text" placeholder="test-optimization.json"></label>
-              <label>履歴がないテストの所要時間（秒）<input id="fallback" type="number" value="5" min="0" step="any" required></label>
-              <label>Ruri で関連テストを探す<input id="semantic-query" type="text" maxlength="400"></label>
+    <section id="plan-workspace" aria-labelledby="plan-title" class="plan-workspace">
+      <form id="plan-form" class="controls">
+        <div class="plan-toolbar" role="group" aria-label="実行計画の操作">
+          <div id="project-fields" class="plan-source">
+            <div id="project-summary" class="plan-project" hidden>
+              <strong id="project-name"></strong>
+              <span id="project-short-path"></span>
             </div>
-          </details>
+            <button id="browse" class="demo-button" type="button" disabled>フォルダを選択</button>
+          </div>
+          <div id="synthetic-summary" class="plan-source" hidden>
+            <div class="plan-project"><strong>操作例</strong><span id="active-scenario"></span></div>
+          </div>
+          <label id="baseline-field">比較基準
+            <input id="baseline" type="text" value="HEAD" maxlength="120" spellcheck="false" aria-describedby="baseline-hint">
+          </label>
+          <label>モード
+            <select id="mode" aria-describedby="mode-description">
+              <option value="quick">Quick</option><option value="standard" selected>Standard（推奨）</option>
+              <option value="optimized">Optimized（実験）</option>
+              <option value="deep">Deep</option><option value="full">Full</option>
+            </select>
+          </label>
+          <div class="plan-toolbar-actions">
+            <button id="plan-settings-open" class="demo-button" type="button"
+              aria-haspopup="dialog" aria-controls="plan-settings" aria-expanded="false">詳細設定</button>
+            <button id="plan-submit" class="demo-button primary" disabled>計画を作成</button>
+            <button id="plan-cancel" class="demo-button" type="button" hidden>中止</button>
+          </div>
         </div>
-        <label>モード
-          <select id="mode">
-            <option value="quick">Quick</option><option value="standard" selected>Standard（推奨）</option>
-            <option value="optimized">短時間案（Optimized・実験的）</option>
-            <option value="deep">Deep</option><option value="full">Full</option>
-          </select>
-        </label>
-        <p id="mode-description" class="hint">変更の影響をたどり、実行するテストと追加確認が必要な箇所を表示します。</p>
-        <label>時間予算
-          <select id="budget"><option value="">制限なし</option><option value="30">30秒</option><option value="60">1分</option>
-            <option value="300">5分</option><option value="600">10分</option><option value="1800">30分</option><option value="3600">60分</option>
-            <option value="custom">秒数を入力</option>
-          </select>
-        </label>
-        <label id="custom-budget-field" hidden>予算（秒）<input id="custom-budget" type="number" min="0" step="any"></label>
-        <div class="line">
-          <button id="plan-submit" class="demo-button primary" disabled>計画を作成</button>
-          <button id="plan-cancel" class="demo-button" type="button" hidden>中止</button>
-        </div>
-        <p id="plan-status" class="hint" role="status"></p>
+        <p id="plan-status" class="hint" role="status" tabindex="-1"></p>
         <p id="plan-error" class="error" role="alert" hidden></p>
+
+        <dialog id="plan-settings" class="plan-settings" aria-labelledby="plan-settings-title">
+          <div class="plan-settings-heading">
+            <h2 id="plan-settings-title">計画の詳細設定</h2>
+            <button id="plan-settings-close" class="demo-button" type="button" autofocus>閉じる</button>
+          </div>
+          <div class="plan-settings-body fields">
+            <label>対象データ
+              <select id="data-kind"><option value="project">ローカルプロジェクト</option><option value="synthetic">操作例（合成データ）</option></select>
+            </label>
+            <label id="scenario-field" hidden>シナリオ
+              <select id="scenario">
+                <option value="set-cover">5件の重み付き集合被覆</option>
+                <option value="overlap">24,000件のテストと重複</option>
+                <option value="module">受注モジュールの変更</option>
+                <option value="shared">共通ライブラリの変更</option>
+                <option value="slow">長時間の必須テスト</option>
+                <option value="assertions">同じカバレッジ・異なるアサーション</option>
+                <option value="missed">圧縮で見逃す不具合</option>
+              </select>
+            </label>
+            <div id="project-settings" class="fields">
+              <p id="project-path" class="hint project-path" hidden></p>
+              <p id="git-root" class="hint project-path" hidden></p>
+              <p id="baseline-hint" class="hint"><code>HEAD</code> は未コミットの変更、<code>HEAD~1</code> は直近のコミットを含む変更を比較します。</p>
+              <div class="line" id="branch-baseline" hidden><button id="use-fork-point" class="demo-button" type="button"></button></div>
+              <div class="line" id="previous-baseline" hidden><button id="use-previous-baseline" class="demo-button" type="button"></button></div>
+            </div>
+            <label>時間予算
+              <select id="budget"><option value="">制限なし</option><option value="30">30秒</option><option value="60">1分</option>
+                <option value="300">5分</option><option value="600">10分</option><option value="1800">30分</option><option value="3600">60分</option>
+                <option value="custom">秒数を入力</option>
+              </select>
+            </label>
+            <label id="custom-budget-field" hidden>予算（秒）<input id="custom-budget" type="number" min="0" step="any"></label>
+            <p id="mode-description" class="hint"></p>
+            <details id="report-settings">
+              <summary>計測レポートと選定条件</summary>
+              <p class="hint">選択したフォルダからの相対パスを入力します。</p>
+              <div class="fields">
+                <label>Coverage.py JSON<input id="coverage" type="text" placeholder="coverage.json"></label>
+                <label>JUnit XML（pytest・Bun）<input id="junit" type="text" placeholder="junit.xml"></label>
+                <label>実行履歴 JSON<input id="history" type="text" placeholder="test-history.json"></label>
+                <label>pytest 収集レポート<input id="collection" type="text" placeholder="pytest-collection.json"></label>
+                <label>実行履歴の基準コミット（任意）<input id="runtime-baseline" type="text" maxlength="64" spellcheck="false" aria-describedby="runtime-baseline-hint"></label>
+                <p id="runtime-baseline-hint" class="hint">基準コミットで pytest を全件実行したときの Coverage.py JSON（テスト別）と JUnit XML が揃う場合に、そのコミットの完全な ID を指定します。</p>
+                <label class="impact-option"><input id="static-impact" type="checkbox">間接的な依存不明を省略候補にする（実験）</label>
+                <label>選定条件 JSON<input id="policy" type="text" placeholder="test-optimization.json"></label>
+                <label>履歴がないテストの所要時間（秒）<input id="fallback" type="number" value="5" min="0" step="any" required></label>
+                <label>Ruri で関連テストを探す<input id="semantic-query" type="text" maxlength="400"></label>
+              </div>
+            </details>
+          </div>
+          <div class="plan-settings-footer">
+            <button id="plan-settings-submit" class="demo-button primary" disabled>計画を作成</button>
+          </div>
+        </dialog>
       </form>
 
-      <div class="panel results">
-        <div class="line result-heading"><h2>選定結果</h2><span id="result-scope" class="muted"></span></div>
-        <section id="project-records" aria-label="プロジェクトの記録" hidden></section>
-        <p id="plan-empty" class="muted">フォルダと比較基準を選び、計画を作成してください。</p>
+      <div class="panel results plan-results">
+        <div class="line result-heading">
+          <div><h2 id="plan-title">選定結果</h2><p id="result-scope" class="hint"></p></div>
+          <div class="line">
+            <span id="copy-status" class="hint" role="status"></span>
+            <button id="copy-command" class="demo-button" type="button" hidden>コマンドをコピー</button>
+          </div>
+        </div>
+        <p id="plan-empty" class="muted">フォルダを選択すると、実行計画を作成できます。</p>
         <div id="plan-result" hidden>
+          <p id="plan-stale" class="hint" hidden>表示中の計画は変更前の設定で作成されています。現在の設定で計画を作成すると、コピーと保存ができます。</p>
+          <div class="plan-overview">
+            <div>
+              <h3 id="selection-scope" class="overview-label">絞り込み後 / 全件</h3>
+              <p class="selection-tally">
+                <strong id="selected-count"></strong> <span class="selection-divider">/</span>
+                <span class="selection-total"><b id="total-count"></b> <span id="selection-unit"></span></span>
+              </p>
+              <dl id="plan-metrics" class="plan-count-details"></dl>
+            </div>
+            <div>
+              <h3 class="overview-label">推定直列時間</h3>
+              <div id="comparison" class="comparison"></div>
+              <p id="time-savings" class="hint"></p>
+            </div>
+          </div>
           <div id="plan-notices" class="notices"></div>
+          <section id="change-detail" aria-labelledby="change-title" hidden>
+            <h3 id="change-title">変更と選定理由</h3>
+            <div class="table-scroll" tabindex="0" role="region" aria-label="変更ファイルとテスト">
+              <table><thead><tr><th scope="col">変更ファイル</th><th scope="col">関数・クラス</th><th scope="col">選択テストと根拠</th></tr></thead>
+                <tbody id="changes"></tbody></table>
+            </div>
+          </section>
           <section id="target-detail" aria-labelledby="target-title" hidden>
             <h3 id="target-title">パッケージごとの実行範囲</h3>
-            <div class="table-wrap" tabindex="0" role="region" aria-label="パッケージごとの実行範囲">
+            <div class="table-scroll" tabindex="0" role="region" aria-label="パッケージごとの実行範囲">
               <table><thead><tr><th scope="col">作業ディレクトリ</th><th scope="col">ランナー</th><th scope="col">実行範囲</th><th scope="col">理由</th></tr></thead>
                 <tbody id="execution-targets"></tbody></table>
             </div>
           </section>
           <details id="ci-detail" hidden>
             <summary>CIのテスト手順との照合</summary>
-            <div class="table-wrap" tabindex="0" role="region" aria-label="CIのテスト手順">
+            <div class="table-scroll" tabindex="0" role="region" aria-label="CIのテスト手順">
               <table><thead><tr><th scope="col">ジョブと手順</th><th scope="col">作業ディレクトリ</th><th scope="col">コマンド</th><th scope="col">計画での扱い</th></tr></thead>
                 <tbody id="ci-steps"></tbody></table>
             </div>
           </details>
           <section id="execution-detail" aria-labelledby="execution-title" hidden>
-            <div class="line">
-              <h3 id="execution-title">実行コマンド</h3>
-              <button id="copy-command" class="demo-button" type="button">コマンドをコピー</button>
-              <span id="copy-status" class="hint" role="status"></span>
-            </div>
+            <h3 id="execution-title">実行コマンド</h3>
             <p class="hint">選択したフォルダから実行してください。</p>
             <pre id="pytest-command" tabindex="0"></pre>
             <div id="pytest-arguments" class="line"></div>
           </section>
-          <dl id="plan-metrics" class="metrics"></dl>
-          <div id="comparison" class="comparison"></div>
-          <h3>実行時間の予測</h3>
-          <dl id="prediction" class="metrics"></dl>
-          <p id="prediction-source" class="hint"></p>
-          <ul id="historical-wall" class="hint" hidden aria-label="過去の実行時間の実測"></ul>
           <details>
-            <summary>時間と検証価値の比較</summary>
-            <div class="table-wrap" tabindex="0" role="region" aria-label="時間と検証価値">
+            <summary>時間予測の内訳と検証価値</summary>
+            <dl id="prediction" class="metrics"></dl>
+            <p id="prediction-source" class="hint"></p>
+            <div id="historical-wall-section" hidden>
+              <h3>過去の実測</h3>
+              <ul id="historical-wall" class="hint"></ul>
+            </div>
+            <div class="table-scroll" tabindex="0" role="region" aria-label="時間と検証価値">
               <table><thead><tr><th scope="col">範囲</th><th scope="col">直列時間</th><th scope="col">検証価値</th></tr></thead>
                 <tbody id="tradeoff"></tbody></table>
             </div>
@@ -157,7 +209,7 @@
           </details>
           <details>
             <summary>実行順序と検証条件</summary>
-            <div class="table-wrap" tabindex="0" role="region" aria-label="実行順序">
+            <div class="table-scroll" tabindex="0" role="region" aria-label="実行順序">
               <table><thead><tr><th scope="col">順序</th><th scope="col">テスト</th><th scope="col">秒</th><th scope="col">検証条件・必須理由</th></tr></thead>
                 <tbody id="selected-tests"></tbody></table>
             </div>
@@ -165,11 +217,7 @@
           <details>
             <summary>検証範囲・依存関係</summary>
             <p id="coverage-note" class="hint"></p>
-            <canvas id="relation-graph" role="img" aria-label="変更ファイルと選択テストの対応。下の表でも確認できます。" hidden></canvas>
-            <div class="table-wrap" tabindex="0" role="region" aria-label="変更ファイルとテスト">
-              <table><thead><tr><th scope="col">変更ファイル</th><th scope="col">関数・クラス</th><th scope="col">選択テストと根拠</th></tr></thead>
-                <tbody id="changes"></tbody></table>
-            </div>
+            <canvas id="relation-graph" role="img" aria-label="変更ファイルと選択テストの対応。変更と選定理由の表でも確認できます。" hidden></canvas>
             <dl id="verification-gaps" class="gaps"></dl>
           </details>
           <details id="candidate-detail" hidden>
@@ -182,6 +230,10 @@
             <button class="demo-button" type="button" data-plan-download="markdown">Markdown</button>
           </div>
         </div>
+        <details class="plan-records">
+          <summary>プロジェクトの記録</summary>
+          <section id="project-records" aria-label="プロジェクトの記録" hidden></section>
+        </details>
       </div>
     </section>
 
@@ -214,13 +266,13 @@
         <div id="cover-result" hidden>
           <p id="cover-notice" class="notices"></p>
           <dl id="cover-metrics" class="metrics"></dl>
-          <div class="table-wrap" tabindex="0" role="region" aria-label="強度ごとの被覆率">
+          <div class="table-scroll" tabindex="0" role="region" aria-label="強度ごとの被覆率">
             <table><thead><tr><th scope="col">強度</th><th scope="col">網羅済み</th><th scope="col">有効</th><th scope="col">成立しない相互作用</th></tr></thead>
               <tbody id="coverage-strength"></tbody></table>
           </div>
           <details open>
             <summary id="case-summary">生成ケース</summary>
-            <div class="table-wrap" tabindex="0" role="region" aria-label="生成ケース">
+            <div class="table-scroll" tabindex="0" role="region" aria-label="生成ケース">
               <table><thead id="case-head"></thead><tbody id="cases"></tbody></table>
             </div>
           </details>
