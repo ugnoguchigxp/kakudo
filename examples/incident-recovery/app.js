@@ -201,6 +201,6 @@
   $("export-report").addEventListener("click", () => download({ ...report, recovery: { ...report.recovery, ...displayedRecovery } },
     "incident-report.json"));
   $("export-input").addEventListener("click", () => download(engine.exportInput(input), "incident-input.json"));
-  new ResizeObserver(() => draw()).observe(canvas.parentElement);
+  globalThis.KakudoChart.observeResize(() => draw()).observe(canvas.parentElement);
   tryUpdate(() => update(scenarios.create(), "合成ケースを読み込みました"));
 })();

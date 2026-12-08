@@ -5,7 +5,7 @@ const { globSync, readFileSync } = require("node:fs");
 const { dirname, resolve } = require("node:path");
 const test = require("node:test");
 const { sdkState } = require("./codex-status.cjs");
-const { demoGroups, demos } = require("./demo-navigation.js");
+const { demoGroups, demos, allDemos } = require("./demo-navigation.js");
 const { createApp: fermi } = require("../fermi-estimation/serve.cjs");
 const { createApp: detective } = require("../answer-detective/serve.cjs");
 
@@ -36,6 +36,7 @@ test("共通ローカル版のルートからデモ一覧と全プレビュー�
   assert.equal(home.headers.get("content-type"), "text/html; charset=utf-8");
   const html = await home.text();
   assert.match(html, /<title>デモ一覧 \| Kakudo<\/title>/);
+  assert.doesNotMatch(html, /transaction-reconciliation/);
 
   const index = await app(new Request(base + "/index.html"));
   assert.equal(index.status, 200);
@@ -63,12 +64,12 @@ test("共通ローカル版のルートからデモ一覧と全プレビュー�
   assert.equal(standalone.headers.get("location"), "/answer-detective/index.html");
 });
 
-test("双方のローカル版から一覧の全画面と資材を取得できる", async () => {
+test("双方のローカル版から全デモの画面と資材を直接取得できる", async () => {
   const pages = globSync("*/index.html", { cwd: resolve(__dirname, "..") });
-  assert.deepEqual(demos.map(({ id }) => id).sort(), pages.map(dirname).sort());
+  assert.deepEqual(allDemos.map(({ id }) => id).sort(), pages.map(dirname).sort());
   for (const [port, app] of [[4178, fermi()], [4179, detective()]]) {
     const base = "http://127.0.0.1:" + port;
-    for (const { id } of demos) {
+    for (const { id } of allDemos) {
       const path = base + "/" + id + "/";
       const screen = await app(new Request(path + "index.html"));
       assert.equal(screen.status, 200, path);

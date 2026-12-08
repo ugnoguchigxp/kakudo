@@ -8,6 +8,12 @@
   const dateFormat = new Intl.DateTimeFormat("ja-JP", { dateStyle: "short", timeStyle: "short" });
 
   async function call(path, options = {}) {
+    if (globalThis.KakudoApi?.requestJson) {
+      return globalThis.KakudoApi.requestJson(path, {
+        ...options,
+        fallbackError: "プロジェクトの記録を読み書きできませんでした。",
+      });
+    }
     const response = await fetch(path, { ...options, headers: { "Content-Type": "application/json", ...options.headers } });
     const body = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(body.error || "プロジェクトの記録を読み書きできませんでした。");
@@ -29,6 +35,11 @@
   }
 
   function element(tag, properties = {}, children = []) {
+    if (globalThis.KakudoDom?.el) {
+      const { textContent, className, ...rest } = properties;
+      const node = globalThis.KakudoDom.el(tag, { text: textContent, className, children });
+      return Object.assign(node, rest);
+    }
     const node = Object.assign(document.createElement(tag), properties);
     node.append(...children);
     return node;
@@ -238,5 +249,10 @@
     };
   }
 
-  globalThis.ProjectRecords = { mount, api, artifactLabel };
+  const exported = { mount, api, artifactLabel };
+  if (typeof module === "object" && module.exports) module.exports = exported;
+  else {
+    globalThis.KakudoProjectRecords = exported;
+    globalThis.ProjectRecords = exported;
+  }
 })();

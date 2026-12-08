@@ -10,7 +10,7 @@ from ortools.sat.python import cp_model
 
 from .models import Contract, Evidence, Expression
 from .problem import Problem
-from .verification import Proof, verify
+from .verification import Proof, explain_infeasible, verify
 
 SearchStatus = Literal["optimal", "feasible", "infeasible", "unknown"]
 
@@ -39,6 +39,7 @@ class Solution(Contract):
     partial: bool
     unconfirmed_evidence: tuple[Evidence, ...]
     model_constraints: tuple[ModelConstraint, ...] = ()
+    conflict: tuple[ModelConstraint, ...] | None = None
 
 
 class SolverInconsistency(ValueError):
@@ -125,9 +126,14 @@ def solve(problem: Problem) -> Solution:
             for item in candidate.unconfirmed_evidence:
                 if item not in unconfirmed_evidence:
                     unconfirmed_evidence.append(item)
+    conflict = None
+    if status == "infeasible":
+        keys = explain_infeasible(problem)
+        if keys is not None:
+            conflict = tuple(ModelConstraint(kind, subjects, limit) for kind, subjects, limit in keys)
     return Solution(
         status=status, search_status=searched.status, selection=searched.selection,
         score=proof.score, mapping=mapping, proof=proof, partial=bool(unconfirmed_evidence),
         unconfirmed_evidence=tuple(unconfirmed_evidence),
-        model_constraints=searched.model_constraints,
+        model_constraints=searched.model_constraints, conflict=conflict,
     )

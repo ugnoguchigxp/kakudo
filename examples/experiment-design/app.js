@@ -216,25 +216,24 @@
     $("real-note").textContent = `登録しました（#${state.measurements.length}）。${batchNote} スコア ${score === null ? "欠測（失敗）" : score.toFixed(1)}`;
     render();
   }
-  async function importMeasurements(event) {
-    const field = event.currentTarget;
-    const file = field.files[0];
-    if (!file) return;
-    field.value = "";
-    const revision = ++state.importRevision;
-    let measurements;
-    try {
-      const text = await file.text();
-      if (revision !== state.importRevision) return;
-      const format = /\.json$/i.test(file.name) ? "json" : "csv";
-      measurements = expMeasurements.importRecords(text, format, state.factors, state.candidates);
-    } catch (error) {
-      if (revision === state.importRevision) $("real-note").textContent = `取り込みに失敗しました。${error.message}`;
-      return;
-    }
-    state.measurements = measurements;
-    $("real-note").textContent = `${measurements.length}件を取り込みました。`;
-    render();
+  let lastFileRevision = 0;
+  function bindMeasurementPicker(input) {
+    return globalThis.KakudoDom.bindFilePicker(input, {
+      onStart() { lastFileRevision = ++state.importRevision; },
+      onFile(text, file) {
+        if (lastFileRevision !== state.importRevision) return;
+        const format = /\.json$/i.test(file.name) ? "json" : "csv";
+        const measurements = expMeasurements.importRecords(text, format, state.factors, state.candidates);
+        state.measurements = measurements;
+        $("real-note").textContent = `${measurements.length}件を取り込みました。`;
+        render();
+      },
+      onError(error) {
+        if (lastFileRevision === state.importRevision) {
+          $("real-note").textContent = `取り込みに失敗しました。${error.message}`;
+        }
+      },
+    });
   }
   const download = (name, text, type) =>
     globalThis.KakudoDom.download(name, text, { type, revokeMs: 0 });
@@ -302,7 +301,7 @@
     });
     $("export-json").addEventListener("click", () => download("experiment-results.json", expMeasurements.toJSON(realHistory(), state.factors), "application/json"));
     $("export-csv").addEventListener("click", () => download("experiment-results.csv", expMeasurements.toCSV(realHistory(), state.factors), "text/csv"));
-    $("import-file").addEventListener("change", importMeasurements);
+    bindMeasurementPicker($("import-file"));
     reset();
   }
   document.addEventListener("DOMContentLoaded", init);

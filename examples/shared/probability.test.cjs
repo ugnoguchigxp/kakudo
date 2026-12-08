@@ -24,3 +24,14 @@ test("makeNormalは旧エンジンと同じ乱数列を返す", () => {
   const reference = referenceNormal(probability.randomGenerator(42));
   for (let i = 0; i < 20; i++) assert.equal(shared(), reference());
 });
+
+test("線形合同法で倉庫シナリオの端点を含むシードの乱数列を再現する", () => {
+  for (const seed of [0, 20261207, 4294967295]) {
+    let state = seed;
+    const random = probability.linearCongruentialGenerator(seed);
+    for (let index = 0; index < 100; index += 1) {
+      state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+      assert.equal(random(), state / 4294967296);
+    }
+  }
+});

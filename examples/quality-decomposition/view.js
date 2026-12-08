@@ -1,10 +1,10 @@
 (() => {
   "use strict";
 
-  const get = (id) => document.getElementById(id);
+  const { byId: get, numberFormat } = globalThis.KakudoFormat;
   const set = (id, value) => { get(id).textContent = value; };
-  const num = new Intl.NumberFormat("ja-JP");
-  const oneDecimal = new Intl.NumberFormat("ja-JP", { maximumFractionDigits: 1 });
+  const num = numberFormat();
+  const oneDecimal = numberFormat({ maximumFractionDigits: 1 });
   const quantity = (value) => num.format(value);
   const expected = (value) => oneDecimal.format(value);
   const yen = (value) => `${quantity(value)}円`;

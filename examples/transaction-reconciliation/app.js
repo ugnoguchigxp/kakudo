@@ -2,10 +2,13 @@
   "use strict";
 
   const { byId, showError } = globalThis.KakudoFormat;
-  const { el, download, downloadJson } = globalThis.KakudoDom;
+  const { el, setOptions, download, downloadJson } = globalThis.KakudoDom;
   const view = globalThis.ReconciliationView;
+  const demo = globalThis.ReconciliationDemo;
   const SOURCE_FILES = ["profile", "erp", "mes", "trace"];
   const FILES = [...SOURCE_FILES, "previous"];
+  const API_SOURCES = { erp: "ERP", mes: "MES", trace: "送受信履歴" };
+  const FILTERS = [["all", "すべて"], ["action", "要対応"], ["review", "要確認"], ["waiting", "反映待ち"], ["matched", "一致"]];
   const LIST_SIZE = 40;
   const RECORD_PREFIX = "kakudo.reconciliation.review.v1:";
   const offline = location.protocol === "file:";
@@ -15,6 +18,9 @@
   let current;
   let csv;
   let selected;
+  let orderedCases = [];
+  let activeFilter = "all";
+  let baselineReport;
   let page = 0;
   let busy = false;
   const states = new Map();
@@ -29,7 +35,8 @@
   }
 
   function controls() {
-    for (const id of [...FILES, "inspect", "sample"]) byId(id).disabled = busy || offline;
+    for (const id of [...FILES, "inspect"]) byId(id).disabled = busy || offline;
+    byId("sample").disabled = byId("demo-as-of").disabled = busy;
     byId("result-file").disabled = busy;
     byId("run").disabled = busy || !input;
   }
@@ -58,19 +65,22 @@
   }
 
   async function api(action, payload) {
-    const response = await fetch("/api/transaction-reconciliation/" + action, {
+    const options = payload === undefined ? undefined : {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
-    });
+    };
+    const response = await fetch("/api/transaction-reconciliation/" + action, options);
     const body = await response.json().catch(() => null);
     if (!response.ok || !body) {
-      throw new Error(body?.error || "照合の応答を読み取れませんでした。ローカルデモの接続を確認してください。");
+      const error = new Error(body?.error || "照合の応答を読み取れませんでした。ローカルデモの接続を確認してください。");
+      error.status = response.status;
+      throw error;
     }
     return body;
   }
 
-  async function perform(message, action) {
+  async function perform(message, action, { focusError = true } = {}) {
     if (busy) return;
     busy = true;
     controls();
@@ -81,6 +91,7 @@
     } catch (error) {
       showError("workflow-error", error, { suffix: current ? " 表示中の結果は前の照合です。" : "" });
       status("");
+      if (focusError) byId("workflow-error").focus();
     } finally {
       busy = false;
       controls();
@@ -125,38 +136,59 @@
     return report;
   }
 
-  function showResult(result, { sample = false, csvText } = {}) {
+  function showResult(result, { source, csvText, focus = true, keepCase = false } = {}) {
     const report = validated(result);
     const conditions = el("details", { children: [el("summary", { text: "今回の収録範囲・確認事項" }), view.metadata(report)] });
     const comparison = view.comparison(report);
     current = report;
     csv = csvText;
-    selected = undefined;
-    page = 0;
+    orderedCases = report.cases.slice().sort((a, b) => filterRank(a) - filterRank(b));
+    selected = keepCase ? selected : undefined;
+    page = Math.max(0, Math.floor(orderedCases.findIndex((item) => item.id === selected) / LIST_SIZE));
     states.clear();
     memoryReviews.clear();
-    byId("case-filter").value = "all";
+    activeFilter = selected || !orderedCases.some((item) => view.bucket(item.status) === "action") ? "all" : "action";
     byId("case-search").value = "";
+    byId("case-search-field").hidden = report.cases.length < 10;
     const scope = current.scope;
-    byId("scope").textContent = (sample ? "合成データ · " : "") + "拠点 " + scope.site +
-      " · MES → ERP · 基準時点 " + view.time(scope.as_of);
+    byId("scope").textContent = (source ? source + " · " : "") + "拠点 " + scope.site +
+      " · 照合時点 " + view.time(scope.as_of);
     conditions.open = Boolean(current.issues.length || !current.inputs.erp.complete || !current.inputs.mes.complete);
     byId("result-inputs").replaceChildren(conditions);
     byId("comparison").replaceChildren(...(comparison ? [comparison] : []));
     byId("results").hidden = false;
     byId("download-csv").hidden = typeof csv !== "string";
     byId("input-panel").open = false;
+    renderFilters();
     renderCases();
     refreshReviewDownload();
-    status("照合結果 " + current.cases.length + "件を表示しました。");
-    byId("results-title").focus();
+    status("");
+    announce("照合結果 " + current.cases.length + "件を表示しました。");
+    if (focus) byId("results-title").focus();
+  }
+
+  function filterRank(item) {
+    return FILTERS.findIndex(([key]) => key === view.bucket(item.status));
+  }
+
+  function renderFilters() {
+    const counts = new Map(FILTERS.map(([key]) => [key, 0]));
+    for (const item of orderedCases) {
+      const key = view.bucket(item.status);
+      counts.set(key, counts.get(key) + 1);
+    }
+    counts.set("all", orderedCases.length);
+    byId("case-filter").replaceChildren(...FILTERS.map(([key, label]) => el("button", {
+      className: "demo-button",
+      attrs: { type: "button", "data-filter": key, "aria-pressed": String(key === activeFilter) },
+      children: [label, el("span", { className: "filter-count", text: counts.get(key) + "件" })],
+    })));
   }
 
   function filteredCases() {
-    const filter = byId("case-filter").value;
     const query = byId("case-search").value.trim().toLocaleLowerCase();
-    return current.cases.filter((item) => {
-      const visible = filter === "all" || (filter === "open" ? item.status !== "matched" : item.status === filter);
+    return orderedCases.filter((item) => {
+      const visible = activeFilter === "all" || view.bucket(item.status) === activeFilter;
       return visible && (item.order_id + " " + item.item).toLocaleLowerCase().includes(query);
     });
   }
@@ -211,7 +243,10 @@
       delete box.dataset.case;
       return;
     }
-    if (!states.has(item.id)) states.set(item.id, { choices: {}, plan: 0, simulate: false, expanded: new Set() });
+    if (!states.has(item.id)) {
+      const expanded = item.components.length ? new Set(["source-rows"]) : new Set();
+      states.set(item.id, { choices: {}, plan: 0, simulate: false, expanded });
+    }
     const state = states.get(item.id);
     box.dataset.case = item.id;
     const saved = recorded(item);
@@ -237,11 +272,41 @@
   });
 
   for (const id of FILES) byId(id).addEventListener("change", clearPreflight);
-  byId("sample").addEventListener("click", () => perform("合成データを照合しています。", async () => {
-    const result = await api("sample", {});
-    showResult(result.report, { sample: true, csvText: result.csv });
-    clearPreflight();
-  }));
+  async function fetchDemo(snapshot) {
+    const query = new URLSearchParams({ site: demo.profile.site, as_of: snapshot.as_of });
+    const systems = Object.entries(API_SOURCES);
+    const responses = await Promise.allSettled(systems.map(([side]) => api("demo/" + side + "?" + query)));
+    if (responses.every((response) => response.status === "rejected" && response.reason?.status === 404)) {
+      return { result: snapshot.result, bundled: true };
+    }
+    const failed = responses.findIndex((response) => response.status === "rejected");
+    if (failed >= 0) {
+      const reason = responses[failed].reason;
+      throw new Error(systems[failed][1] + "のデータを取得できませんでした。 " + reason.message, { cause: reason });
+    }
+    status("取得した実績を照合しています。");
+    const extracts = Object.fromEntries(systems.map(([side], index) => [side, responses[index].value]));
+    const result = await api("api-run", {
+      site: demo.profile.site, as_of: snapshot.as_of, extracts,
+      ...(snapshot.id === "after" && baselineReport ? { previous: baselineReport } : {}),
+    });
+    return { result, bundled: false };
+  }
+
+  function runDemo(focus) {
+    const snapshot = demo.snapshots.find(({ id }) => id === byId("demo-as-of").value);
+    return perform(offline ? "同梱の照合結果を表示しています。" : "ERP・MESと送受信履歴をAPIで取得しています。", async () => {
+      const { result, bundled } = offline ? { result: snapshot.result, bundled: true } : await fetchDemo(snapshot);
+      showResult(result.report, { source: bundled ? "デモの同梱結果" : "デモ用API", csvText: result.csv,
+        focus, keepCase: current?.inputs.erp.kind === "api" });
+      byId("demo-source").textContent = bundled ? "同梱のデモ結果" : "デモ用のERP・MES API";
+      if (bundled && !offline) status("このローカル版ではデモ用APIを利用できないため、同梱結果を表示しています。");
+      if (snapshot.id === "before") baselineReport = current;
+      clearPreflight();
+    }, { focusError: focus });
+  }
+
+  byId("sample").addEventListener("click", () => runDemo(true));
   byId("run").addEventListener("click", () => perform("明細を照合しています。", async () => {
     const file = byId("previous").files[0];
     const result = await api("run", { ...input, previous: file ? await readFile(file) : null });
@@ -260,12 +325,16 @@
     });
   });
 
-  for (const [id, event] of [["case-filter", "change"], ["case-search", "input"]]) {
-    byId(id).addEventListener(event, () => {
-      page = 0;
-      renderCases();
-    });
-  }
+  byId("case-filter").addEventListener("click", (event) => {
+    const button = event.target.closest("button[data-filter]");
+    if (!button) return;
+    activeFilter = button.dataset.filter;
+    byId("case-filter").querySelectorAll("button").forEach((entry) =>
+      entry.setAttribute("aria-pressed", String(entry === button)));
+    page = 0;
+    renderCases();
+  });
+  byId("case-search").addEventListener("input", () => { page = 0; renderCases(); });
   byId("page-prev").addEventListener("click", () => { page--; renderCases(); });
   byId("page-next").addEventListener("click", () => { page++; renderCases(); });
   byId("case-list").addEventListener("click", (event) => {
@@ -275,6 +344,7 @@
     byId("case-list").querySelectorAll("button[data-case]").forEach((entry) =>
       entry.setAttribute("aria-pressed", String(entry === button)));
     renderDetail();
+    if (matchMedia("(max-width: 760px)").matches) byId("selected-case-title").focus();
   });
 
   byId("case-detail").addEventListener("click", (event) => {
@@ -332,8 +402,14 @@
 
   if (offline) {
     byId("source-files").hidden = true;
-    byId("sample").hidden = true;
-    byId("offline").hidden = false;
+    byId("demo-source").textContent = "同梱のデモ結果";
+    byId("sample").textContent = "選んだ時点を表示";
+    byId("input-title").textContent = "保存済みの別の結果を開く";
   }
+  const start = demo.profile.period_start.slice(0, 10).replaceAll("-", "/");
+  const period = [demo.profile.period_start, demo.profile.period_end].map((time) => time.slice(11, 16)).join("〜");
+  byId("demo-context").textContent = "工場 " + demo.profile.site + " · " + start + " " + period + " の生産実績（合成データ）";
+  setOptions(byId("demo-as-of"), demo.snapshots.map(({ id, label }) => [id, label]), { preferred: "before" });
   controls();
+  runDemo(false);
 })();

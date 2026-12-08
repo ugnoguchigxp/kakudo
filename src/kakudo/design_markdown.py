@@ -117,6 +117,39 @@ def _comparison(comparison: dict, candidates: list[dict]) -> list[str]:
     return lines
 
 
+def _conflict(conflict: dict, report: dict) -> list[str]:
+    if conflict["status"] != "found":
+        return ["時間上限までに、同時に満たせない制約の組み合わせを特定できませんでした。"]
+    labels = {row["field"]: row["label"] for row in (*report["mapping"], *report["unmapped"])}
+
+    def name(subject: str) -> str:
+        subject = subject.removeprefix("template:")
+        return f"{labels[subject]}（`{subject}`）" if subject in labels else f"`{subject}`"
+
+    texts = {
+        "required_output": lambda s, _: f"{name(s[0])}は必須のため、候補を1件選ぶ",
+        "output_limit": lambda s, limit: f"{name(s[0])}を渡す候補は {limit} 件まで",
+        "input_capacity": lambda s, limit: f"入力 {name(s[0])} を使える候補は {limit} 件まで",
+        "dependency": lambda s, _: f"{name(s[0])} を選ぶには {name(s[1])} が必要",
+        "exclusion": lambda s, _: f"{name(s[0])} と {name(s[1])} は同時に選べない",
+        "fixed_candidate": lambda s, _: f"比較のため {name(s[0])} を選ぶ",
+    }
+    unusable = {row["id"] for row in report["candidates"] if row["state"] in ("rejected", "out_of_scope")}
+    lines = ["次の制約は同時に満たせません。どれか1つを見直すと、この組み合わせによる矛盾は解消します。"
+             if len(conflict["constraints"]) > 1 else "次の制約は、ほかの制約に関係なく満たせません。", ""]
+    for item in conflict["constraints"]:
+        subjects = item["subjects"]
+        note = ""
+        if item["kind"] == "required_output" and not any(
+            subjects[0] in row["outputs"] and row["id"] not in unusable for row in report["candidates"]
+        ):
+            note = "（このケースで出力できる候補がありません）"
+        elif item["kind"] == "dependency" and subjects[1].removeprefix("template:") in unusable:
+            note = f"（`{subjects[1].removeprefix('template:')}` はこのケースで選べません）"
+        lines.append(f"- {MODEL_RULE[item['kind']]}: {texts[item['kind']](subjects, item['limit'])}{note}{_ids(item['ledger_ids'])}")
+    return lines
+
+
 def render_markdown(report: dict) -> str:
     solve = report["solve"]
     adoption = ADOPTION.get(report["adoption"])
@@ -135,6 +168,9 @@ def render_markdown(report: dict) -> str:
 
     if sample_errors:
         section("サンプル変換のエラー", [f"- {error}" for error in sample_errors])
+
+    if "conflict" in report:
+        section("成立しない理由", _conflict(report["conflict"], report))
 
     questions = []
     for question in report["confirmations"]:

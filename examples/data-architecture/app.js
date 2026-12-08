@@ -1,7 +1,8 @@
 "use strict";
 const E = globalThis.DataArch, SC = globalThis.DataArchScenarios;
-const $ = (id) => document.getElementById(id);
-const fmt = (n, d = 0) => n == null || !isFinite(n) ? "—" : Number(n).toLocaleString("ja-JP", { maximumFractionDigits: d });
+const $ = globalThis.KakudoFormat.byId;
+const { el, setOptions, bindFilePicker, downloadJson } = globalThis.KakudoDom;
+const fmt = (n, d = 0) => globalThis.KakudoFormat.locale(n, { maximumFractionDigits: d, missingOnNonFinite: true });
 let profile = null, results = [], mc = null, currentOpts = {}, recommended = null;
 
 function opts() {
@@ -41,10 +42,7 @@ function readProfile(text) {
   catch (error) { showInputError(error.message); }
 }
 function textElement(tag, value, className = "") {
-  const node = document.createElement(tag);
-  node.textContent = value;
-  if (className) node.className = className;
-  return node;
+  return el(tag, { text: value, className });
 }
 function table(headers, rows, rowClasses = []) {
   const wrap = document.createElement("div"); wrap.className = "table-scroll";
@@ -238,8 +236,10 @@ function run() {
   }
   renderArchTable(recommended);
   const sel = $("loadArch");
-  sel.replaceChildren(...E.ARCHITECTURES.map((a) => Object.assign(document.createElement("option"), { value: a.id, textContent: `${a.id}: ${a.name}` })));
-  sel.value = recommended?.archId ?? results[0].archId;
+  setOptions(sel, E.ARCHITECTURES.map((a) => [a.id, `${a.id}: ${a.name}`]), {
+    preserveValue: false,
+    preferred: recommended?.archId ?? results[0].archId,
+  });
   renderLoads();
   renderMarts();
   $("splitControls").hidden = !recommended;
@@ -247,7 +247,7 @@ function run() {
   $("splitOut").replaceChildren();
   if (recommended) {
     const workloads = E.splitWorkloads(profile, recommended, mc);
-    $("splitComponent").replaceChildren(...workloads.map(({ component, role }) => new Option(role, component)));
+    setOptions($("splitComponent"), workloads.map(({ component, role }) => [component, role]), { preserveValue: false });
     $("splitOut").append(table(["コンポーネント", "役割", "CPU秒/日", "クエリ/日", "読取GB/日", "保存GB", "同期間隔秒", "鮮度秒", "永続性"],
       workloads.map((w) => [w.component, w.role, fmt(w.cpuSecPerDay), fmt(w.queriesPerDay), fmt(w.readGBPerDay, 1), fmt(w.storageGB, 1), w.syncIntervalSec ?? "—", w.freshnessSec ?? "—", w.persistence])));
   }
@@ -289,14 +289,13 @@ function runMap() {
   host.replaceChildren(t, legend, textElement("p", "各セルで全候補を実際に評価した結果です（固定の色分けではありません）。セル色は選定された構成IDに対応します。", "note"));
 }
 
-$("scenario").replaceChildren(...SC.scenarios.map((s) => Object.assign(document.createElement("option"), { value: s.id, textContent: s.name })));
+setOptions($("scenario"), SC.scenarios.map((s) => [s.id, s.name]), { preserveValue: false });
 $("sync").append(...E.SYNC_OPTIONS.map((s) => Object.assign(document.createElement("option"), { value: s.id, textContent: s.name })));
 $("scenario").addEventListener("change", () => loadProfile(JSON.parse(JSON.stringify(SC.scenarios.find((s) => s.id === $("scenario").value).profile))));
-$("file").addEventListener("change", async () => {
-  const file = $("file").files[0];
-  if (!file) return;
-  try { readProfile(await file.text()); }
-  catch (error) { showInputError(error.message); }
+bindFilePicker($("file"), {
+  clearAfter: false,
+  onFile: (text) => readProfile(text),
+  onError: (error) => showInputError(error.message),
 });
 $("profileText").addEventListener("change", () => readProfile($("profileText").value));
 $("run").addEventListener("click", run);
@@ -306,11 +305,7 @@ $("exportWorkload").addEventListener("click", () => {
   if (!recommended) return;
   const component = $("splitComponent").value;
   const workload = E.exportWorkloadProfile(profile, recommended, component);
-  const link = document.createElement("a");
-  link.href = URL.createObjectURL(new Blob([JSON.stringify(workload, null, 2) + "\n"], { type: "application/json" }));
-  link.download = `workload-profile-${component}.json`;
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+  downloadJson(`workload-profile-${component}.json`, workload);
 });
 const records = ProjectRecords.mount($("project-records"), {
   producer: "data-architecture",

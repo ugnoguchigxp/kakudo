@@ -31,26 +31,9 @@
   const node = (tag, attributes = {}, ...children) =>
     globalThis.KakudoDom.el(tag, { attrs: attributes, children });
 
+  const tabControl = globalThis.KakudoDom.bindTabs(tabNames.map((name) => $(`tab-${name}`)));
   function tab(name, focus = false) {
-    for (const panel of tabNames) {
-      const selected = panel === name;
-      $(`tab-${panel}`).setAttribute("aria-selected", String(selected));
-      $(`tab-${panel}`).tabIndex = selected ? 0 : -1;
-      $(panel).hidden = !selected;
-    }
-    if (focus) $(`tab-${name}`).focus();
-  }
-
-  for (const [index, name] of tabNames.entries()) {
-    const control = $(`tab-${name}`);
-    control.addEventListener("click", () => tab(name));
-    control.addEventListener("keydown", (event) => {
-      const count = tabNames.length;
-      const target = { ArrowLeft: (index + count - 1) % count, ArrowRight: (index + 1) % count, Home: 0, End: count - 1 }[event.key];
-      if (target === undefined) return;
-      event.preventDefault();
-      tab(tabNames[target], true);
-    });
+    tabControl.activate(`tab-${name}`, { focus });
   }
 
   function table(host, label, headings, rows) {
@@ -1039,12 +1022,7 @@
   }
 
   function save(filename, data) {
-    const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2) + "\n"], { type: "application/json" }));
-    const link = node("a", { href: url, download: filename, hidden: "" });
-    document.body.append(link);
-    link.click();
-    link.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    globalThis.KakudoDom.downloadJson(filename, data);
   }
 
   $("container-selector").addEventListener("change", () => {
@@ -1103,38 +1081,34 @@
       error(failure.message);
     }
   });
-  $("import-settings").addEventListener("click", () => $("settings-file").click());
-  $("settings-file").addEventListener("change", async () => {
-    const [file] = $("settings-file").files;
-    $("settings-file").value = "";
-    if (!file) return;
-    try {
-      const parsed = JSON.parse(await file.text());
+  globalThis.KakudoDom.bindFilePicker($("settings-file"), {
+    trigger: $("import-settings"),
+    readAs: "json",
+    onFile(parsed) {
       const conditions = shippingScenario.upgrade(parsed?.conditions ?? parsed);
       shippingScenario.normalize(conditions);
       draft = conditions;
       dirty();
       renderSettings();
       error("");
-    } catch (failure) {
+    },
+    onError(failure) {
       error(`条件ファイルを読み込めませんでした。${failure.message}`);
-    }
+    },
   });
 
-  $("import-history").addEventListener("click", () => $("history-file").click());
-  $("history-file").addEventListener("change", async () => {
-    const [file] = $("history-file").files;
-    $("history-file").value = "";
-    if (!file) return;
-    try {
-      const parsed = JSON.parse(await file.text());
+  globalThis.KakudoDom.bindFilePicker($("history-file"), {
+    trigger: $("import-history"),
+    readAs: "json",
+    onFile(parsed, file) {
       draft.history = shippingScenario.normalizeHistory({ source: file.name, records: Array.isArray(parsed) ? parsed : parsed?.records });
       $("history-source").textContent = `${draft.history.source} · ${fmt.format(draft.history.records.length)}件`;
       dirty();
       error("");
-    } catch (failure) {
+    },
+    onError(failure) {
       error(`輸送実績を読み込めませんでした。${failure.message}`);
-    }
+    },
   });
 
   run();

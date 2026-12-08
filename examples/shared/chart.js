@@ -17,22 +17,51 @@
     return { ctx, w: logicalW, h: logicalH };
   }
 
+  // Unified DPR-aware canvas preparation. Returns null when client dimensions are empty.
+  function prepareCanvas(canvas, {
+    width = null,
+    height = null,
+    dprMax = 2,
+    clear = true,
+    font = null,
+    resetTransform = true,
+    cssHeight = null,
+    textBaseline = null,
+    textAlign = null,
+    lineWidth = null,
+  } = {}) {
+    const w = width ?? canvas.clientWidth;
+    const h = height ?? canvas.clientHeight;
+    if (!w || !h) return null;
+    const dpr = Math.min(dprMax, (typeof window !== "undefined" && window.devicePixelRatio) || 1);
+    const pixelW = Math.round(w * dpr);
+    const pixelH = Math.round(h * dpr);
+    if (canvas.width !== pixelW) canvas.width = pixelW;
+    if (canvas.height !== pixelH) canvas.height = pixelH;
+    if (cssHeight != null) canvas.style.height = `${cssHeight}px`;
+    const ctx = canvas.getContext("2d");
+    if (resetTransform) ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    else {
+      ctx.save();
+      ctx.scale(dpr, dpr);
+    }
+    if (clear) ctx.clearRect(0, 0, w, h);
+    if (font != null) ctx.font = font;
+    if (textBaseline != null) ctx.textBaseline = textBaseline;
+    if (textAlign != null) ctx.textAlign = textAlign;
+    if (lineWidth != null) ctx.lineWidth = lineWidth;
+    return { ctx, width: w, height: h, w, h, dpr };
+  }
+
   // Client-size canvas preparation, identical to group-testing's surface.
   function surface(canvas) {
-    const width = canvas.clientWidth;
-    const height = canvas.clientHeight;
-    if (!width || !height) return null;
-    const ratio = Math.min(2, window.devicePixelRatio || 1);
-    if (canvas.width !== Math.round(width * ratio)) canvas.width = Math.round(width * ratio);
-    if (canvas.height !== Math.round(height * ratio)) canvas.height = Math.round(height * ratio);
-    const ctx = canvas.getContext("2d");
-    ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
-    ctx.clearRect(0, 0, width, height);
-    ctx.font = "11px system-ui, sans-serif";
-    ctx.textBaseline = "middle";
-    ctx.textAlign = "left";
-    ctx.lineWidth = 1;
-    return { ctx, width, height };
+    const prepared = prepareCanvas(canvas, {
+      font: "11px system-ui, sans-serif",
+      textBaseline: "middle",
+      textAlign: "left",
+      lineWidth: 1,
+    });
+    return prepared ? { ctx: prepared.ctx, width: prepared.width, height: prepared.height } : null;
   }
 
   // Nice axis domain, identical to quality-decomposition's domain().
@@ -81,7 +110,66 @@
     return ctx;
   }
 
-  const api = { setupCanvas, surface, clearCanvas, niceDomain, ticksForRange, observeResize, fitCanvas };
+  function drawAxes(ctx, {
+    left,
+    right,
+    top,
+    bottom,
+    xTicks = [],
+    yTicks = [],
+    xScale = null,
+    yScale = null,
+    formatX = String,
+    formatY = String,
+    gridColor = "#dce8e2",
+    axisColor = "#9db0a8",
+    textColor = "#4c635d",
+    font = "11px system-ui, sans-serif",
+    tickSize = 4,
+  } = {}) {
+    ctx.save();
+    ctx.font = font;
+    ctx.lineWidth = 1;
+    if (yScale && yTicks.length) {
+      ctx.strokeStyle = gridColor;
+      ctx.fillStyle = textColor;
+      ctx.textAlign = "right";
+      ctx.textBaseline = "middle";
+      for (const tick of yTicks) {
+        const y = yScale(tick);
+        ctx.beginPath();
+        ctx.moveTo(left, y);
+        ctx.lineTo(right, y);
+        ctx.stroke();
+        ctx.fillText(formatY(tick), left - 6, y);
+      }
+    }
+    ctx.strokeStyle = axisColor;
+    ctx.beginPath();
+    ctx.moveTo(left, top);
+    ctx.lineTo(left, bottom);
+    ctx.lineTo(right, bottom);
+    ctx.stroke();
+    if (xScale && xTicks.length) {
+      ctx.fillStyle = textColor;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "top";
+      for (const tick of xTicks) {
+        const x = xScale(tick);
+        ctx.beginPath();
+        ctx.moveTo(x, bottom);
+        ctx.lineTo(x, bottom + tickSize);
+        ctx.stroke();
+        ctx.fillText(formatX(tick), x, bottom + tickSize + 2);
+      }
+    }
+    ctx.restore();
+  }
+
+  const api = {
+    setupCanvas, prepareCanvas, surface, clearCanvas, niceDomain, ticksForRange,
+    observeResize, fitCanvas, drawAxes,
+  };
   if (typeof module === "object" && module.exports) module.exports = api;
   else globalThis.KakudoChart = api;
 })();

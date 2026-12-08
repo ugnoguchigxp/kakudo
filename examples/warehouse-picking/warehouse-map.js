@@ -1,8 +1,9 @@
 (() => {
   "use strict";
+  const { surface } = globalThis.KakudoChart;
 
   function createMap(canvas, selectShelf) {
-    const context = canvas.getContext("2d");
+    const hasContext = !!canvas.getContext("2d");
     let graph = null;
     let nodes = null;
     let stations = null;
@@ -10,6 +11,7 @@
     let homes = [];
     let bounds = null;
     let hits = [];
+    let viewport = null;
 
     function setScenario(scenario) {
       graph = scenario.graph;
@@ -22,16 +24,26 @@
       bounds = { left: Math.min(...x), right: Math.max(...x), top: Math.min(...y), bottom: Math.max(...y) };
     }
 
+    function alongEdge(fromId, toId, fraction) {
+      const from = nodes.get(fromId);
+      const to = nodes.get(toId);
+      return { x: from.x + fraction * (to.x - from.x), y: from.y + fraction * (to.y - from.y) };
+    }
+
     function movingPoint(move, time) {
+      if (move.legs) {
+        const waiting = move.waits.find(wait => wait.start <= time && time < wait.end);
+        if (waiting) return { ...nodes.get(waiting.node), waitingNode: waiting.node };
+        const leg = move.legs.find(part => part.start <= time && time < part.end);
+        if (!leg) return nodes.get(move.to);
+        return alongEdge(leg.from, leg.to, (time - leg.start) / (leg.end - leg.start));
+      }
       const current = (time - move.start) / (move.end - move.start) * move.distance;
       const next = move.path.findIndex(point => point.offset > current);
       if (next < 1) return nodes.get(move.to);
       const before = move.path[next - 1];
       const after = move.path[next];
-      const from = nodes.get(before.node);
-      const to = nodes.get(after.node);
-      const fraction = (current - before.offset) / (after.offset - before.offset);
-      return { x: from.x + fraction * (to.x - from.x), y: from.y + fraction * (to.y - from.y) };
+      return alongEdge(before.node, after.node, (current - before.offset) / (after.offset - before.offset));
     }
 
     function robotPosition(robot, trip, time) {
@@ -43,17 +55,10 @@
     }
 
     function draw(snapshot, trips, time, selectedShelf) {
-      if (!context || !graph) return;
-      const { width, height } = canvas.getBoundingClientRect();
-      if (!width || !height) return;
-      const ratio = Math.min(2, window.devicePixelRatio || 1);
-      const pixelsWide = Math.round(width * ratio);
-      const pixelsHigh = Math.round(height * ratio);
-      if (canvas.width !== pixelsWide || canvas.height !== pixelsHigh) {
-        canvas.width = pixelsWide;
-        canvas.height = pixelsHigh;
-      }
-      context.setTransform(ratio, 0, 0, ratio, 0, 0);
+      if (!hasContext || !graph) return;
+      viewport = surface(canvas);
+      if (!viewport) return;
+      const { width, height, ctx: context } = viewport;
       const padX = Math.min(68, width * .14);
       const padY = Math.min(49, height * .20);
       const point = ({ x, y }) => ({
@@ -105,15 +110,13 @@
 
       const selected = snapshot.shelves.find(shelf => shelf.id === selectedShelf);
       const activeTrip = trips.get(selected?.tripId);
-      if (activeTrip) {
+      const selectedMove = activeTrip?.moves.find(move => move.loaded && time < move.end);
+      if (selectedMove) {
         context.beginPath();
-        for (const move of activeTrip.moves) {
-          if (!move.loaded || move.end < time) continue;
-          for (const [index, part] of move.path.entries()) {
-            const p = at(part.node);
-            if (index) context.lineTo(p.x, p.y);
-            else context.moveTo(p.x, p.y);
-          }
+        for (const [index, part] of selectedMove.path.entries()) {
+          const p = at(part.node);
+          if (index) context.lineTo(p.x, p.y);
+          else context.moveTo(p.x, p.y);
         }
         context.strokeStyle = "#77c4a1";
         context.lineWidth = 2;
@@ -144,15 +147,37 @@
         label(status + (waiting ? " · 待ち" + waiting : ""), station.x, station.y + 22, "#cddfde", 9);
       }
 
-      const positions = new Map(snapshot.robots.map(robot => [
-        robot.id, point(robotPosition(robot, trips.get(robot.tripId), time)),
-      ]));
+      const bayCounts = new Map();
+      const parkedCounts = new Map();
+      const positions = new Map();
+      for (const robot of snapshot.robots) {
+        const location = robotPosition(robot, trips.get(robot.tripId), time);
+        const position = point(location);
+        if (location.waitingNode !== undefined) {
+          const slot = bayCounts.get(location.waitingNode) ?? 0;
+          bayCounts.set(location.waitingNode, slot + 1);
+          const atStation = location.waitingNode === stations.pick || location.waitingNode === stations.replenish;
+          const step = tileWidth + 6;
+          const direction = position.x < width / 2 ? 1 : -1;
+          const offset = atStation ? 0 : tileWidth / 2 + 8;
+          const columns = Math.max(1, Math.floor((width / 2 - offset) / step));
+          position.x += direction * (offset + (slot % columns) * step);
+          const rowOffset = (atStation ? 20 : 10) + Math.floor(slot / columns) * (tileHeight + 6);
+          position.y += (position.y < height / 2 ? 1 : -1) * (tileHeight + rowOffset);
+          position.waiting = true;
+        }
+        if (!robot.tripId) parkedCounts.set(robot.node, (parkedCounts.get(robot.node) ?? 0) + 1);
+        positions.set(robot.id, position);
+      }
       const loaded = new Set(snapshot.shelves.filter(shelf => shelf.phase !== "stored").map(shelf => shelf.tripId));
       for (const robot of snapshot.robots) {
         if (loaded.has(robot.tripId)) continue;
-        const { x, y } = positions.get(robot.id);
-        box(x, y + tileHeight / 2 + 8, 23, 12, "#d7e8e7", "#adc9c6");
-        label(robot.id, x, y + tileHeight / 2 + 8, "#234448", 8, 760);
+        const parked = !robot.tripId ? parkedCounts.get(robot.node) : 1;
+        if (!parked) continue;
+        if (!robot.tripId) parkedCounts.delete(robot.node);
+        const { x, y, waiting } = positions.get(robot.id);
+        box(x, y + tileHeight / 2 + 8, parked > 1 ? 29 : 23, 12, waiting ? "#f5dd84" : "#d7e8e7", "#adc9c6");
+        label(parked > 1 ? "R×" + parked : robot.id, x, y + tileHeight / 2 + 8, "#234448", 8, 760);
       }
 
       hits = [];
@@ -172,23 +197,26 @@
             y: station.y - tileHeight - 18 - Math.floor(index / columns) * (tileHeight + 5),
           };
         }
-        const { x, y } = position;
-        const color = shelf.phase === "working" && shelf.station === "replenish" ? "#755131" : trip ? "#286856" : "#335958";
+        const { x, y, waiting } = position;
+        const color = waiting || (shelf.phase === "working" && shelf.station === "replenish")
+          ? "#755131" : trip ? "#286856" : "#335958";
         if (shelf.phase !== "stored" && trip) {
           const robotY = y + tileHeight / 2 + 7;
-          box(x, robotY, 23, 12, "#c6dfdd", "#adc9c6");
+          box(x, robotY, 23, 12, waiting ? "#f5dd84" : "#c6dfdd", "#adc9c6");
           label(trip.robotId, x, robotY, "#234448", 8, 760);
         }
-        box(x, y, tileWidth, tileHeight, color, isSelected ? "#d1f69f" : "#78a99c", isSelected ? 2 : 1);
+        box(x, y, tileWidth, tileHeight, color, isSelected ? "#d1f69f" : waiting ? "#f5dd84" : "#78a99c", isSelected ? 2 : 1);
         label(shelf.id, x, y, isSelected ? "#f0ffd9" : "#eff9f4", width < 460 ? 9 : 11, 720);
         hits.push({ x, y, podId: shelf.id, width: tileWidth + 8, height: tileHeight + 8 });
       }
     }
 
     function shelfAtPointer(event) {
+      if (!viewport) return undefined;
       const rect = canvas.getBoundingClientRect();
-      const x = event.clientX - rect.left;
-      const y = event.clientY - rect.top;
+      if (!rect.width || !rect.height) return undefined;
+      const x = (event.clientX - rect.left) * viewport.width / rect.width;
+      const y = (event.clientY - rect.top) * viewport.height / rect.height;
       return hits.findLast(box => Math.abs(box.x - x) <= box.width / 2 && Math.abs(box.y - y) <= box.height / 2);
     }
 

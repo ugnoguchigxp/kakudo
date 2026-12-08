@@ -19,6 +19,9 @@ const polymerBatch = require("../examples/polymer-yield/batch-optimizer.js");
 const polymerSeq = require("../examples/polymer-yield/sequence-optimizer.js");
 const polymerPlanner = require("../examples/polymer-yield/planner.js");
 const polymerScenarios = require("../examples/polymer-yield/scenarios.js");
+const factoryData = require("../examples/factory-staffing/data.js");
+const factoryModel = require("../examples/factory-staffing/model.js");
+const factoryOptimizer = require("../examples/factory-staffing/optimizer.js");
 const fermi = require("../examples/fermi-estimation/engine.js");
 const { createResearcher } = require("../examples/fermi-estimation/research.cjs");
 const household = require("./fermi-households.json");
@@ -195,12 +198,46 @@ async function polymerYieldCases() {
   };
 }
 
+function factoryStaffingCases() {
+  const cases = [];
+  for (const presetId of ["standard", "peak_surge"]) {
+    const ds = factoryData.generateDataset(presetId);
+    const modelResult = factoryModel.evaluateModels(ds.rows, { validationDays: 30 });
+    const params = factoryOptimizer.defaultParams({ lineCount: 3, maxOvertimeHours: ds.preset.defaultMaxOvertime });
+    const scheduleObj = factoryOptimizer.optimizeSchedule(modelResult, params);
+    const backtest = factoryOptimizer.backtestPolicies(modelResult, scheduleObj, params);
+
+    const naive = modelResult.modelMetrics.find((m) => m.id === "seasonal_naive");
+    const uncensored = modelResult.modelMetrics.find((m) => m.id === "uncensored_completed");
+    const demand = modelResult.modelMetrics.find((m) => m.id === "demand_risk");
+    const legacy = backtest.policies.find((p) => p.id === "legacy_baseline");
+    const optimal = backtest.policies.find((p) => p.id === "optimal_with_reserve");
+
+    assert.ok(demand.wape < naive.wape);
+    assert.ok(Math.abs(demand.peakBias) < Math.abs(uncensored.peakBias));
+    assert.ok(optimal.totalCost < legacy.totalCost);
+    assert.ok(backtest.poolingSummary.reserveSavedPerDay > 0);
+
+    cases.push({
+      presetId,
+      demandWape: +demand.wape.toFixed(4),
+      uncensoredPeakBias: +uncensored.peakBias.toFixed(2),
+      demandPeakBias: +demand.peakBias.toFixed(2),
+      optimalCost: Math.round(optimal.totalCost),
+      legacyCost: Math.round(legacy.totalCost),
+      reserveSavedPerDay: backtest.poolingSummary.reserveSavedPerDay,
+    });
+  }
+  return cases;
+}
+
 async function main() {
   const output = {
     wasteCollection: wasteCases(), containerShipping: shipmentCases(), classroomCooling: coolingCases(),
     mountainSearch: await mountainCases(), fermiEstimation: await fermiCases(),
     answerDetective: detectiveCases(), disasterResponse: await disasterCases(),
     crowdFlow: await crowdFlowCases(), polymerYield: await polymerYieldCases(),
+    factoryStaffing: factoryStaffingCases(),
   };
   process.stdout.write(JSON.stringify(output, null, 2) + "\n");
 }

@@ -1,12 +1,10 @@
 "use strict";
 const workloadEvidence = typeof module === "object" && module.exports ? require("../shared/workload-profile-evidence.js") : globalThis.WorkloadProfileEvidence;
 const arrivalEvidence = typeof module === "object" && module.exports ? require("../shared/arrival-intervals.js") : globalThis.KakudoArrivalIntervals;
+const { erf, normalCdf, makeNormal: makeGauss } = typeof module === "object" && module.exports ? require("../shared/probability.js") : globalThis.KakudoProbability;
 /* クラウド構成サイジングエンジン（合成データ対応）。ブラウザと Node の両方で動く。
    候補集合は catalog.json の有限集合のみ。大域的最適解は主張しない。 */
 function mulberry32(seed) { let a = (seed >>> 0) || 1; return function () { a |= 0; a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
-function makeGauss(rng) { let spare = null; return function () { if (spare !== null) { const v = spare; spare = null; return v; } let u = 0, v = 0, s = 0; do { u = rng() * 2 - 1; v = rng() * 2 - 1; s = u * u + v * v; } while (s >= 1 || s === 0); const m = Math.sqrt(-2 * Math.log(s) / s); spare = v * m; return u * m; }; }
-function erf(x) { const s = x < 0 ? -1 : 1; x = Math.abs(x); const t = 1 / (1 + 0.3275911 * x); return s * (1 - (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-x * x)); }
-function normalCdf(x) { return 0.5 * (1 + erf(x / Math.SQRT2)); }
 function triangularFromU(d, u) { if (typeof d === "number") return d; const { low, base, high } = d; if (low === high) return low; const split = (base - low) / (high - low); return u < split ? low + (high - low) * Math.sqrt(u * split) : high - (high - low) * Math.sqrt((1 - u) * (1 - split)); }
 function distBase(d) { return typeof d === "number" ? d : d.base; }
 const GB_IN_GIB = 1e9 / 2 ** 30;

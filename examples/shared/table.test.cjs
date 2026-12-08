@@ -69,3 +69,36 @@ test("replaceRowsは既存の行を置き換え、行見出しと列ラベルを
   table.replaceRows(body, [[button]]);
   assert.equal(body.rows[0].children[0].children[0], button);
 });
+
+test("renderMetricsはdlのメトリクス行を生成して差し替える", t => {
+  class Element {
+    constructor(tagName) {
+      this.tagName = tagName;
+      this.textContent = "";
+      this.className = "";
+      this.children = [];
+    }
+    append(...nodes) { this.children.push(...nodes); }
+    replaceChildren(...nodes) { this.children = nodes; }
+  }
+  const original = globalThis.document;
+  globalThis.document = { createElement: tag => new Element(tag) };
+  t.after(() => { globalThis.document = original; });
+
+  const dl = new Element("dl");
+  table.renderMetrics(dl, [
+    ["総件数", "120件", "前月比 +10%"],
+    { label: "稼働率", value: "98.5%", valueClass: "headline" },
+  ], { valueClass: "val" });
+
+  assert.equal(dl.children.length, 2);
+  assert.deepEqual(dl.children[0].children.map(c => [c.tagName, c.textContent, c.className]), [
+    ["dt", "総件数", ""],
+    ["dd", "120件", "val"],
+    ["dd", "前月比 +10%", "metric-note"],
+  ]);
+  assert.deepEqual(dl.children[1].children.map(c => [c.tagName, c.textContent, c.className]), [
+    ["dt", "稼働率", ""],
+    ["dd", "98.5%", "headline"],
+  ]);
+});

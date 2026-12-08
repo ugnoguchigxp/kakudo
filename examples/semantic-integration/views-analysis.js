@@ -385,12 +385,7 @@
       });
 
       function triggerDownload(filename, content, mime) {
-        const blob = new Blob([content], { type: mime });
-        const a = document.createElement("a");
-        a.href = URL.createObjectURL(blob);
-        a.download = filename;
-        a.click();
-        URL.revokeObjectURL(a.href);
+        globalThis.KakudoDom.download(filename, content, { type: mime });
       }
 
       document.getElementById("dl-scenario-json").addEventListener("click", () => {

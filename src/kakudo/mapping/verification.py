@@ -27,12 +27,17 @@ class Proof(Contract):
     reason: str | None = None
 
 
+ConstraintKey = tuple[str, tuple[str, ...], int | None]
+
+
 class Encoding:
-    def __init__(self, problem: Problem, seed: int | None = None):
+    def __init__(self, problem: Problem, seed: int | None = None, track: bool = False):
         self.problem = problem
         self.context = z3.Context()
         self.solver = z3.Solver(ctx=self.context)
         self.solver.set(random_seed=problem.experiment.seed if seed is None else seed)
+        self.track = track
+        self.tracked: list[tuple[ConstraintKey, z3.BoolRef]] = []
         self.variables = {
             item.id: z3.Bool(f"selected_{index}", ctx=self.context)
             for index, item in enumerate(problem.candidates)
@@ -41,22 +46,35 @@ class Encoding:
         self.score = self.total((item.id, item.score) for item in problem.candidates)
         for field in problem.spec.target:
             count = self.total((item.id, 1) for item in problem.candidates if field.id in item.outputs)
-            self.solver.add(count == 1 if field.required else count <= (0 if field.excluded else 1))
+            if field.required:
+                self._add(("required_output", (field.id,), None), count == 1)
+            else:
+                limit = 0 if field.excluded else 1
+                self._add(("output_limit", (field.id,), limit), count <= limit)
         for field, capacity in problem.experiment.capacities.items():
             count = self.total((item.id, 1) for item in problem.candidates if field in item.inputs)
-            self.solver.add(count <= capacity)
+            self._add(("input_capacity", (field,), capacity), count <= capacity)
         for candidate, requirements in problem.experiment.requires.items():
             if candidate in self.variables:
                 for requirement in requirements:
                     required = self.variables.get(requirement, z3.BoolVal(False, ctx=self.context))
-                    self.solver.add(z3.Implies(self.variables[candidate], required))
+                    self._add(("dependency", (candidate, requirement), None), z3.Implies(self.variables[candidate], required))
         for left, right in problem.experiment.excludes:
             if left in self.variables and right in self.variables:
-                self.solver.add(z3.Not(z3.And(self.variables[left], self.variables[right])))
+                self._add(("exclusion", tuple(sorted((left, right))), None),
+                          z3.Not(z3.And(self.variables[left], self.variables[right])))
         for candidate in problem.fixed_candidates:
             if candidate not in self.variables:
                 raise ValueError(f"cannot fix an unchecked candidate: {candidate}")
-            self.solver.add(self.variables[candidate])
+            self._add(("fixed_candidate", (candidate,), None), self.variables[candidate])
+
+    def _add(self, key: ConstraintKey, formula: z3.BoolRef) -> None:
+        if not self.track:
+            self.solver.add(formula)
+            return
+        label = z3.Bool(f"constraint_{len(self.tracked)}", ctx=self.context)
+        self.solver.add(z3.Implies(label, formula))
+        self.tracked.append((key, label))
 
     def total(self, contributions):
         return z3.Sum([self.zero, *(z3.If(self.variables[key], weight, 0) for key, weight in contributions)])
@@ -142,3 +160,34 @@ def verify(problem: Problem, selection: list[str] | None) -> Proof:
         gap=upper - lower if upper is not None and lower is not None else None,
         reason=reason,
     )
+
+
+def explain_infeasible(problem: Problem) -> list[ConstraintKey] | None:
+    """Return a minimal set of selection constraints that cannot hold together, or None if undecided."""
+    from kakudo.constraint_repair.mus import Undecided, minimize
+
+    deadline = time.monotonic() + problem.experiment.verify_ms / 1000
+    encoding = Encoding(problem, track=True)
+    labels = [label for _, label in encoding.tracked]
+
+    def core(subset):
+        answer, reason = encoding.check(deadline, tuple(labels[index] for index in subset))
+        if answer == z3.sat:
+            return None
+        if answer == z3.unknown:
+            raise Undecided(reason)
+        found = {str(label) for label in encoding.solver.unsat_core()}
+        return [index for index in subset if str(labels[index]) in found]
+
+    try:
+        start = core(range(len(labels)))
+        if start is None:
+            raise ValueError("Z3 found a selection for a mapping reported as infeasible")
+        found = minimize(start, core)
+    except Undecided:
+        return None
+    keys: list[ConstraintKey] = []
+    for index in found:
+        if encoding.tracked[index][0] not in keys:
+            keys.append(encoding.tracked[index][0])
+    return keys

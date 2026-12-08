@@ -15,14 +15,6 @@
           description: "受注システムと倉庫システムの項目対応を選び、変換ルールや連携結果を確認します。",
         },
         {
-          id: "business-process-mining", label: "業務プロセス分析", documents: ["ledger.yaml", "README.md"],
-          description: "受注から出荷までの経路と待ち時間を調べ、期限超過や承認手順の判定を注文の履歴から確かめます。",
-        },
-        {
-          id: "transaction-reconciliation", label: "ERP・MESの取引照合", hint: "照合にはローカルアプリが必要", documents: ["README.md"],
-          description: "生産実績の分割・集約を照合し、差分の根拠と修正案を確認します。",
-        },
-        {
           id: "information-value-optimization", label: "調査計画", documents: ["README.md"],
           description: "ヒアリングやPoCを行う価値を、今決める場合と比べ、調査結果を反映して次の判断を見直します。",
         },
@@ -92,6 +84,15 @@
           id: "container-shipping", label: "コンテナ最適化", documents: ["README.md"],
           description: "工場から港への輸送、コンテナの積付け、仕向地での在庫と補充期限を試算します。",
         },
+        {
+          id: "manufacturing-logistics-optimization", label: "工場間輸送・空容器回収", hint: "再計算にはローカルアプリが必要",
+          documents: ["ledger.yaml", "README.md"],
+          description: "本州・四国・九州の19拠点・19便の計画を試算し、地図上で部品供給と空箱回収を再生します。",
+        },
+        {
+          id: "factory-staffing", label: "工場人員・シフト・予備人員計画", documents: ["ledger.yaml", "README.md"],
+          description: "6ヶ月実績CSVから必要人時と突発欠勤を予測し、固定配置と共有予備人員を比較します。",
+        },
       ],
     },
     {
@@ -134,7 +135,9 @@
     },
   ];
   if (typeof module === "object" && module.exports) {
-    module.exports = { demoGroups, demos: demoGroups.flatMap((group) => group.demos) };
+    const demos = demoGroups.flatMap((group) => group.demos);
+    const unlistedDemos = [{ id: "transaction-reconciliation", documents: ["README.md"] }];
+    module.exports = { demoGroups, demos, allDemos: [...demos, ...unlistedDemos] };
     return;
   }
 

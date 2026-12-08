@@ -20,7 +20,6 @@
   font-synthesis: none;
 }
 
-* { box-sizing: border-box; }
 body { margin: 0; line-height: 1.6; }
 [hidden] { display: none !important; }
 main.demo-shell { padding-block: 30px 60px; }

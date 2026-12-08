@@ -4,8 +4,8 @@
   const $ = globalThis.KakudoFormat.byId;
   const format = (value, digits = 2) => globalThis.KakudoFormat.locale(value, { missing: "未確認", maximumFractionDigits: digits });
   const percent = (value) => value == null ? "—" : format(value * 100, 1) + "%";
-  const price = (value, currency = result?.decision.currency ?? "USD") => value == null ? "未算出" :
-    new Intl.NumberFormat("ja-JP", { style: "currency", currency, maximumFractionDigits: 0 }).format(value);
+  const price = (value, currency = result?.decision.currency ?? "USD") =>
+    globalThis.KakudoFormat.locale(value, { missing: "未算出", style: "currency", currency, maximumFractionDigits: 0 });
   const statusText = { fit: "成立", infeasible: "条件外", unknown: "判断保留" };
   const resourceCheck = { capacity: "連続容量", window: "時間窓", burst: "バースト" };
   const outcomes = { completed: "完了", merged: "統合して完了", failed: "失敗", unplaced: "実行枠なし", skipped: "スキップ" };

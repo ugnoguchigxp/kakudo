@@ -25,7 +25,7 @@ def hash_value(value) -> str:
 
 
 def file_identity(file: InputFile) -> dict:
-    return {"file": file.name, "sha256": digest(file)}
+    return {"file": file.name, "sha256": digest(file), "kind": file.kind}
 
 
 def scope_fields(data: Prepared) -> dict:

@@ -1,0 +1,241 @@
+{
+  "alternatives": [
+    {
+      "change_count": 1,
+      "changes": [
+        {
+          "action": "relax",
+          "cost": 1000000,
+          "from": 7,
+          "requirement_id": "A",
+          "to": 5
+        }
+      ],
+      "cost": 1000000,
+      "proof": "SAT"
+    }
+  ],
+  "confirmations": [],
+  "conflicts": [
+    {
+      "hard_ids": [
+        "CAP-1"
+      ],
+      "proof": "UNSAT",
+      "requirement_ids": [
+        "A",
+        "B"
+      ]
+    },
+    {
+      "hard_ids": [
+        "CAP-2"
+      ],
+      "proof": "UNSAT",
+      "requirement_ids": [
+        "A",
+        "C"
+      ]
+    }
+  ],
+  "conflicts_complete": true,
+  "cost_unit": "円",
+  "hard_overrides": [],
+  "limits": {
+    "alternatives": 3,
+    "max_conflicts": 20,
+    "stopped": null,
+    "time_limit_ms": 10000
+  },
+  "proof": "UNSAT",
+  "repair": {
+    "change_count": 2,
+    "changes": [
+      {
+        "action": "relax",
+        "cost": 300000,
+        "from": 5,
+        "requirement_id": "B",
+        "to": 3
+      },
+      {
+        "action": "relax",
+        "cost": 400000,
+        "from": 5,
+        "requirement_id": "C",
+        "to": 3
+      }
+    ],
+    "cost": 700000,
+    "optimality_proof": "UNSAT",
+    "proof": "SAT",
+    "status": "optimal"
+  },
+  "requirements": [
+    {
+      "bound": {
+        "operator": ">=",
+        "value": 7,
+        "variable": "common_effort"
+      },
+      "class": "relaxable",
+      "id": "A",
+      "relax": {
+        "cost_per_unit": 0,
+        "fixed_cost": 1000000,
+        "limit": 5
+      },
+      "source": {
+        "document": "架空開発計画",
+        "location": "機能一覧 A"
+      },
+      "statement": "共通機能Aは各チームで7人日を確保する",
+      "variable": {
+        "id": "common_effort",
+        "label": "共通機能Aの各チームの工数",
+        "unit": "人日"
+      }
+    },
+    {
+      "bound": {
+        "operator": ">=",
+        "value": 5,
+        "variable": "feature_b_effort"
+      },
+      "class": "relaxable",
+      "id": "B",
+      "relax": {
+        "cost_per_unit": 0,
+        "fixed_cost": 300000,
+        "limit": 3
+      },
+      "source": {
+        "document": "架空開発計画",
+        "location": "機能一覧 B"
+      },
+      "statement": "個別機能Bにチーム1で5人日を確保する",
+      "variable": {
+        "id": "feature_b_effort",
+        "label": "個別機能Bの工数",
+        "unit": "人日"
+      }
+    },
+    {
+      "bound": {
+        "operator": ">=",
+        "value": 5,
+        "variable": "feature_c_effort"
+      },
+      "class": "relaxable",
+      "id": "C",
+      "relax": {
+        "cost_per_unit": 0,
+        "fixed_cost": 400000,
+        "limit": 3
+      },
+      "source": {
+        "document": "架空開発計画",
+        "location": "機能一覧 C"
+      },
+      "statement": "個別機能Cにチーム2で5人日を確保する",
+      "variable": {
+        "id": "feature_c_effort",
+        "label": "個別機能Cの工数",
+        "unit": "人日"
+      }
+    },
+    {
+      "class": "hard",
+      "id": "CAP-1",
+      "relation": {
+        "left": [
+          {
+            "coef": 1,
+            "vars": [
+              "common_effort"
+            ]
+          },
+          {
+            "coef": 1,
+            "vars": [
+              "feature_b_effort"
+            ]
+          }
+        ],
+        "operator": "<=",
+        "right": [
+          {
+            "coef": 10,
+            "vars": []
+          }
+        ]
+      },
+      "source": {
+        "document": "架空要員計画",
+        "location": "チーム1"
+      },
+      "statement": "チーム1の作業容量は10人日"
+    },
+    {
+      "class": "hard",
+      "id": "CAP-2",
+      "relation": {
+        "left": [
+          {
+            "coef": 1,
+            "vars": [
+              "common_effort"
+            ]
+          },
+          {
+            "coef": 1,
+            "vars": [
+              "feature_c_effort"
+            ]
+          }
+        ],
+        "operator": "<=",
+        "right": [
+          {
+            "coef": 10,
+            "vars": []
+          }
+        ]
+      },
+      "source": {
+        "document": "架空要員計画",
+        "location": "チーム2"
+      },
+      "statement": "チーム2の作業容量は10人日"
+    }
+  ],
+  "schema_version": 1,
+  "single_changes": [
+    {
+      "cost": 1000000,
+      "from": 7,
+      "minimal_proof": "UNSAT",
+      "proof": "SAT",
+      "requirement_id": "A",
+      "to": 5
+    },
+    {
+      "cost": null,
+      "from": 5,
+      "minimal_proof": null,
+      "proof": null,
+      "requirement_id": "B",
+      "to": null
+    },
+    {
+      "cost": null,
+      "from": 5,
+      "minimal_proof": null,
+      "proof": null,
+      "requirement_id": "C",
+      "to": null
+    }
+  ],
+  "status": "conflict",
+  "title": "架空の2チーム開発計画"
+}

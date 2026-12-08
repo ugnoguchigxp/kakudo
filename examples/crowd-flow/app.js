@@ -717,30 +717,7 @@
     });
 
     // Accessible Tabs
-    const tabs = Array.from(document.querySelectorAll('.tab-bar [role="tab"]'));
-    const activateTab = (tab) => {
-      tabs.forEach((t) => {
-        const active = t === tab;
-        t.setAttribute("aria-selected", String(active));
-        const panel = document.getElementById(t.getAttribute("aria-controls"));
-        if (panel) panel.hidden = !active;
-      });
-    };
-    tabs.forEach((tab, idx) => {
-      tab.addEventListener("click", () => activateTab(tab));
-      tab.addEventListener("keydown", (e) => {
-        let next = null;
-        if (e.key === "ArrowRight") next = tabs[(idx + 1) % tabs.length];
-        else if (e.key === "ArrowLeft") next = tabs[(idx - 1 + tabs.length) % tabs.length];
-        else if (e.key === "Home") next = tabs[0];
-        else if (e.key === "End") next = tabs[tabs.length - 1];
-        if (next) {
-          e.preventDefault();
-          next.focus();
-          activateTab(next);
-        }
-      });
-    });
+    globalThis.KakudoDom.bindTabs(document.querySelectorAll('.tab-bar [role="tab"]'), { setTabIndex: false });
 
     // Sensitivity analysis
     el.runSensitivity.addEventListener("click", () => {

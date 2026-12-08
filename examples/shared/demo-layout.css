@@ -9,7 +9,14 @@
   --surface: #fff;
   --rule: #d6e2dc;
   --demo-accent: #175e4b;
+  --demo-accent-dark: #114739;
   --demo-highlight: #e8f3ed;
+  --demo-danger: #a3261b;
+  --demo-danger-bg: #fdf1ef;
+  --demo-warn: #8a4b08;
+  --demo-warn-bg: #fff3df;
+  --demo-ok: #175e4b;
+  --demo-ok-bg: #e8f3ed;
   --demo-control-border: #788f86;
   --demo-control-bg: #fff;
   --demo-control-radius: 8px;
@@ -314,5 +321,5 @@ main.demo-shell details > summary:hover { text-decoration: underline; text-under
 }
 
 .project-records-error {
-  color: #a3261b;
+  color: var(--demo-danger);
 }

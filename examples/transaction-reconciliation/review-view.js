@@ -23,6 +23,11 @@
     return LABELS[status]?.[0] || "要確認";
   }
 
+  function bucket(status) {
+    if (status === "matched" || status === "waiting") return status;
+    return LABELS[status]?.[1] === "issue" ? "action" : "review";
+  }
+
   function qty(value, unit, signed = false) {
     if (value == null) return "未確認";
     const prefix = signed && /^[0-9.]+$/.test(value) && /[1-9]/.test(value) ? "+" : "";
@@ -31,6 +36,16 @@
 
   function time(value) {
     return String(value || "").replace("T", " ");
+  }
+
+  function position(line, kind) {
+    return line + (kind === "api" ? "件目" : "行");
+  }
+
+  function difference(item) {
+    const value = item.totals.difference;
+    const side = value && /[1-9]/.test(value) ? (value.startsWith("-") ? "MES" : "ERP") : "";
+    return { side, amount: qty(value?.replace(/^-/, ""), item.quantity_unit) };
   }
 
   function tag(status) {
@@ -58,17 +73,18 @@
     const inputs = ["erp", "mes"].map((side) => {
       const source = result.inputs[side];
       const condition = source.complete ? "範囲を確認済み" : "範囲を要確認";
+      const rowsUnit = source.kind === "api" ? "件" : "行";
       return el("li", { children: [
         el("strong", { text: side.toUpperCase() + " " }),
-        source.file + " · " + source.records + "行中 " + source.selected_rows + "行を取込 · " +
+        source.file + " · " + source.records + rowsUnit + "中 " + source.selected_rows + rowsUnit + "を取込 · " +
           source.postings + "件の実績 · " + condition,
         el("span", { className: "muted", text: "（" + time(source.coverage_start) + " 〜 " + time(source.coverage_through) + "）" }),
       ] });
     });
     const issues = result.issues || [];
     const errors = issues.length ? detail("入力・証跡の確認事項 " + issues.length + "件", [
-      table(["ファイル", "行", "確認内容"], issues.slice(0, DISPLAY_ROWS).map((issue) =>
-        [issue.file, issue.line, issue.message]), { numericColumns: [1] }),
+      table(["取得元", "位置", "確認内容"], issues.slice(0, DISPLAY_ROWS).map((issue) =>
+        [issue.file, position(issue.line, result.inputs[issue.source]?.kind), issue.message]), { numericColumns: [1] }),
       issues.length > DISPLAY_ROWS ? el("p", { className: "muted", text: "全件は結果JSONまたは差分CSVで確認できます。" }) : null,
     ]) : null;
     return el("div", { className: "input-metadata", children: [
@@ -92,7 +108,9 @@
         change.after_status ? label(change.after_status) : "—",
         qty(change.before_difference, change.before_unit, true) + " → " + qty(change.after_difference, change.after_unit, true)];
     });
-    return el("div", { className: "input-metadata", children: detail("前回の照合結果との比較 " + delta.changes.length + "件", [
+    const resolved = delta.changes.filter((change) => change.change === "resolved").length;
+    const title = resolved ? "前回から " + resolved + "件解消" : "前回からの変化 " + delta.changes.length + "件";
+    return el("div", { className: "comparison-panel panel", children: detail(title, [
       el("p", { text: "前回の基準時点 " + time(delta.previous_as_of) +
         (delta.rules_changed ? " · ルールに変更があります。" : "") }),
       entries.length ? table(["指図・品目", "変化", "前回", "今回", "数量差"], entries) : el("p", { text: "判定と数量差に変化はありません。" }),
@@ -101,18 +119,19 @@
   }
 
   function caseButton(item, active) {
+    const { side, amount } = difference(item);
     return el("button", { className: "case-button", attrs: { type: "button", "data-case": item.id, "aria-pressed": String(active) },
       children: [
         el("span", { className: "case-key", children: [
           el("strong", { text: item.order_id }), el("span", { className: "case-item", text: item.item }),
         ] }),
         el("span", { className: "case-line", children: [
-          tag(item.status), el("span", { className: "numeric", text: qty(item.totals.difference, item.quantity_unit, true) }),
+          tag(item.status), el("span", { className: "numeric", text: side ? side + " +" + amount : amount }),
         ] }),
       ] });
   }
 
-  function source(item, side, picked, chosen) {
+  function source(item, side, picked, chosen, kind) {
     const records = item.rows.filter((row) => row.side === side);
     const summary = el("div", { className: "side-heading", children: [
       el("h4", { text: side.toUpperCase() + " の明細" }),
@@ -130,7 +149,7 @@
       const info = [row.event_id, status, row.rounded ? "換算時に丸め" : ""].filter(Boolean).join(" · ");
       const cell = el("div", { children: [
         el("strong", { text: row.record_id }),
-        el("span", { className: "row-evidence", text: row.file + " " + row.line + "行" }),
+        el("span", { className: "row-evidence", text: row.file + " " + position(row.line, kind) }),
         ...(info ? [el("span", { className: "row-evidence", text: info })] : []),
       ] });
       const original = qty(row.quantity, row.unit);
@@ -196,20 +215,20 @@
     return { nodes: components, picked, chosen };
   }
 
-  function evidence(item, records, issues) {
+  function evidence(item, records, issues, inputs) {
+    const traceKind = inputs.trace?.kind;
     const list = item.findings.map((finding) => el("li", { children: [
       finding.message,
       ...(finding.refs.length ? [el("span", { className: "case-refs", text: names(finding.refs, records) })] : []),
-      ...(finding.evidence.length ? [el("span", { className: "case-refs", text: "送受信履歴 " + finding.evidence.join("、") + "行" })] : []),
+      ...(finding.evidence.length ? [el("span", { className: "case-refs", text: "送受信履歴 " + finding.evidence.join("、") +
+        (traceKind === "api" ? "件目" : "行") })] : []),
       ...(finding.deadline ? [el("span", { className: "case-refs", text: "反映期限 " + time(finding.deadline) })] : []),
       ...(finding.next ? [el("span", { className: "case-refs", text: finding.next })] : []),
     ] }));
     for (const issue of issues) list.push(el("li", { children: [
-      issue.message, el("span", { className: "case-refs", text: issue.file + " " + issue.line + "行" }),
+      issue.message, el("span", { className: "case-refs", text: issue.file + " " + position(issue.line, inputs[issue.source]?.kind) }),
     ] }));
-    const children = [el("h4", { text: "判断の根拠" }),
-      list.length ? el("ul", { children: list.slice(0, DISPLAY_ROWS) }) :
-        el("p", { className: "compact", text: item.confirmed.length ? "一致を確認しました。" : "比較対象の有効数量は0です。" })];
+    const children = list.length ? [el("ul", { children: list.slice(0, DISPLAY_ROWS) })] : [];
     if (list.length > DISPLAY_ROWS) children.push(el("p", { className: "muted", text: "全件は結果JSONで確認できます。" }));
     if (item.confirmed.length) children.push(detail("履歴で確認した対応 " + item.confirmed.length + "組", [
       el("ul", { children: item.confirmed.slice(0, DISPLAY_ROWS).map((view) => group(view, records, item.quantity_unit)) }),
@@ -221,7 +240,7 @@
           time(log.at), log.event_id, { sent: "送信", posted: "登録", rejected: "拒否" }[log.kind],
           log.mes_record_id + (log.erp_record_id ? " → " + log.erp_record_id : ""),
           log.allocated == null ? "—" : qty(log.allocated, item.quantity_unit) + (log.allocation_rounded ? "（丸めあり）" : ""),
-          log.file + " " + log.line + "行",
+          log.file + " " + position(log.line, traceKind),
         ])),
         ...(item.trace.length > DISPLAY_ROWS ? [el("p", { className: "muted", text: "全件は結果JSONで確認できます。" })] : []),
       ], "case-history"));
@@ -233,7 +252,7 @@
     if (!item.repairs.length) return null;
     const chosen = item.repairs[state.plan] || item.repairs[0];
     const list = chosen.actions.slice(0, DISPLAY_ROWS).map((action) =>
-      el("li", { children: [el("strong", { text: action.kind === "reverse" ? "ERPの取消 " + action.record_id :
+      el("li", { children: [el("strong", { text: action.kind === "reverse" ? "取消対象のERP伝票 " + action.record_id :
         "MESイベントの再処理 " + action.event_id }), el("span", { className: "case-refs", text: action.note })] }));
     const children = [el("h4", { text: "修正案" })];
     if (item.repairs.length > 1) {
@@ -243,8 +262,10 @@
           qty(plan.after, item.quantity_unit, true)]), { preferred: String(state.plan) })] }));
     }
     const recorded = isRecorded(chosen.id);
+    const kinds = new Set(chosen.actions.map(({ kind }) => kind));
+    const actionLabel = kinds.size > 1 ? "修正案を試算" : kinds.has("reverse") ? "取消を試算" : "再処理を試算";
     const actions = el("div", { className: "actions", children: [
-      button(state.simulate ? "試算を閉じる" : "修正を試算", {
+      button(state.simulate ? "試算を閉じる" : actionLabel, {
         "data-repair": "simulate", "aria-expanded": String(state.simulate), "aria-controls": "repair-projection",
       }, !state.simulate),
       ...(recorded ? [el("span", { className: "recorded", text: "修正案を記録済み" })] : []),
@@ -273,24 +294,42 @@
     const { nodes, picked, chosen } = candidates(item, state, records);
     const issues = report.issues.filter(({ key }) =>
       !key || (key.site === item.site && key.order_id === item.order_id && key.item === item.item));
+    const primary = item.findings.find(({ code }) => code === item.status) || item.findings[0];
+    const message = item.status === "duplicate" ? "MESの同じ実績がERPに重複して登録されています。" :
+      primary?.message || (issues.length ? "確認が必要な入力があります。" :
+      item.confirmed.length ? "実績の対応と数量が一致しています。" : "比較対象の有効数量は0です。");
+    const { side, amount } = difference(item);
     const fix = repair(item, state, isRecorded);
     return [
       el("div", { className: "case-heading", children: [
         el("div", { children: [
-          el("h3", { children: [item.order_id, el("span", { className: "case-item", text: "品目 " + item.item })] }), tag(item.status),
+          el("h3", { attrs: { id: "selected-case-title", tabindex: -1 },
+            children: [item.order_id, el("span", { className: "case-item", text: "品目 " + item.item })] }), tag(item.status),
         ] }),
         el("div", { className: "delta", children: [
-          el("span", { className: "muted compact", text: "数量差（ERP − MES）" }),
+          el("span", { className: "muted compact", text: side ? side + "のほうが多い" : "数量差" }),
           el("strong", { className: "numeric" + (LABELS[item.status]?.[1] === "issue" ? " amount-issue" : ""),
-            text: qty(item.totals.difference, item.quantity_unit, true) }),
+            text: amount }),
         ] }),
+        el("a", { className: "case-list-link", text: "案件一覧へ", attrs: { href: "#case-list-title" } }),
       ] }),
-      el("div", { className: "source-grid", children: ["erp", "mes"].map((side) => source(item, side, picked, chosen)) }),
-      evidence(item, records, issues),
-      ...(nodes.length ? [el("section", { className: "detail-section", children: [el("h4", { text: "対応候補（要確認）" }), nodes] })] : []),
+      el("div", { className: "case-decision", children: [
+        el("p", { className: "decision-totals numeric", text: "ERP " + qty(item.totals.erp, item.quantity_unit) +
+          "　／　MES " + qty(item.totals.mes, item.quantity_unit) }),
+        el("p", { className: "decision-main", text: message }),
+        ...(primary?.deadline ? [el("p", { className: "compact", text: "反映期限 " + time(primary.deadline) })] : []),
+        ...(primary?.next && !fix ? [el("p", { className: "compact", text: primary.next })] : []),
+      ] }),
       ...(fix ? [fix] : []),
+      ...(nodes.length ? [el("section", { className: "detail-section", children: [el("h4", { text: "対応候補を比較" }), nodes] })] : []),
+      detail("比較した元明細を見る", el("div", { className: "source-grid",
+        children: ["erp", "mes"].map((side) => source(item, side, picked, chosen, report.inputs[side].kind)),
+      }), "source-rows"),
+      ...(item.findings.length || item.confirmed.length || item.trace.length || issues.length ? [
+        detail("判定の根拠・送受信履歴を見る", evidence(item, records, issues, report.inputs), "case-evidence"),
+      ] : []),
     ];
   }
 
-  globalThis.ReconciliationView = { SCHEMA, caseButton, comparison, label, metadata, qty, review, time };
+  globalThis.ReconciliationView = { SCHEMA, bucket, caseButton, comparison, metadata, review, time };
 })();

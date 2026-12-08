@@ -105,7 +105,7 @@ const shippingPackingView = (() => {
     }
 
     controls.addEventListener("change", draw);
-    const resizeObserver = new ResizeObserver(draw);
+    const resizeObserver = globalThis.KakudoChart.observeResize(draw);
     resizeObserver.observe(host);
     canvas.addEventListener("webglcontextlost", () => {
       resizeObserver.disconnect();

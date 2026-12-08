@@ -620,12 +620,7 @@
     const report = { question, model, initialPlan, plan: learnedPlan ?? plan, baselinePlan: learnedPlan ? plan : undefined,
       result, findings, previousFindings, appliedSources: Object.fromEntries(run.sources), comparison, comparisonApplied: Boolean(learnedPlan),
       comparisonMode, frozenEstimate, answerCheck };
-    const url = URL.createObjectURL(new Blob([JSON.stringify(report, null, 2)], { type: "application/json" }));
-    const link = node("a");
-    link.href = url;
-    link.download = "kakudo-fermi-estimate.json";
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    globalThis.KakudoDom.download("kakudo-fermi-estimate.json", JSON.stringify(report, null, 2), { type: "application/json" });
   });
 
   for (const id of ["research", "learning", "assumptions"]) {

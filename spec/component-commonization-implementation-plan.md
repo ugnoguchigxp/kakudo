@@ -89,10 +89,10 @@
 ### 新規デモ用チェックリスト
 
 1. `examples/<demo>/` に `index.html`、`app.js`、`styles.css` を置き、計算はDOMに触れない `engine.js` に分ける。
-2. `<head>` で `../shared/demo-layout.css`、`../shared/demo-components.css`、自デモの `styles.css` の順に読み、スクリプトは `../shared/demo-navigation.js`、`../shared/calculation-help.js`、必要に応じて `../shared/format.js`、`../shared/table.js`、`../shared/chart.js`、`../shared/probability.js`、`../shared/csv.js` を自デモのスクリプトより前に `defer` で読む。
-3. 整形・要素取得・入力検証・エラー表示は `KakudoFormat`、表とカードは `KakudoTable`、Canvasの下準備は `KakudoChart`、確率・分布は `KakudoProbability` を使い、デモ内に同等の部品を新設しない。公開は `module.exports` と `globalThis.Kakudo*` の二重形式にする。
+2. `<head>` で `../shared/demo-layout.css`、`../shared/demo-components.css`、自デモの `styles.css` の順に読み、スクリプトは `../shared/demo-navigation.js`、`../shared/calculation-help.js`、必要に応じて `../shared/dom.js`、`../shared/format.js`、`../shared/table.js`、`../shared/chart.js`、`../shared/api.js`、`../shared/probability.js`、`../shared/csv.js` を自デモのスクリプトより前に `defer` で読む。
+3. DOM操作・タブ(`bindTabs`)・ファイル選択(`bindFilePicker`)・保存(`download`/`downloadJson`)・再生(`createPlayback`)は `KakudoDom`、整形・要素取得・入力検証・`aria-invalid`管理・エラー表示は `KakudoFormat`、表・カード・KPI帯(`renderMetrics`)は `KakudoTable`、Canvas準備(`prepareCanvas`)・目盛(`niceDomain`/`ticksForRange`)・軸描画(`drawAxes`)・リサイズ監視(`observeResize`)は `KakudoChart`、ローカルJSON API通信は `KakudoApi`、確率・分布は `KakudoProbability` を使い、デモ内に同等の部品を新設しない。公開は `module.exports` と `globalThis.Kakudo*` の二重形式にする。
 4. 台帳がある場合は `ledger.yaml` を置き、`sync_ledger.py` から `examples/shared/ledger_sync.py` の `run_cli` を呼び、公開名は `KakudoLedger` とする。生成後に `--check` が通ることを確認する。
-5. テストはデモ内に `*.test.cjs`、共有部品には `examples/shared/<名前>.test.cjs` を置き、`node --test examples/*/*.test.cjs` と台帳の `--check` で確認する。
+5. テストはデモ内に `*.test.cjs`、共有部品には `examples/shared/<名前>.test.cjs` を置き、`node --test examples/*/*.test.cjs`、台帳の `--check`、`uv run --locked pytest tests/test_demo_compliance.py` で確認する。
 
 ## 追加調査とその実施（2026年12月7日）
 
@@ -134,4 +134,28 @@
 - CSSの集約では、同じクラス名でもデモによって値が違う場合がある。段階0の棚卸しで一致した定義だけを移し、違う定義を共通側へ寄せないことで防ぐ。
 - 共通部品の読み込み忘れや公開名の衝突は、移行したデモを1件ずつテストすることで早期に見つける。全デモを一度に切り替える変更は行わない。
 - 各段階の差分はデモ単位で分け、問題があればそのデモだけを未移行に戻せるようにする。
+
+## 第2フェーズ実施状況（2026年12月7日）
+
+第1フェーズ後に残っていた未移行デモ・重複CSS・共有APIの分裂・UIパターンの重複を解消するため、Phase A〜D を実施した。
+
+- **Phase A（共有API整理・テスト拡充・自動コンプライアンス検査）**:
+  - `examples/shared/dom.js`（`KakudoDom`）にアクセシブルなタブ切替 `bindTabs` とレース防止付きファイル読込 `bindFilePicker` を追加。
+  - `examples/shared/format.js`（`KakudoFormat`）の `validateNumber`/`fieldNumber` に `min`/`max` 範囲検証と `markInvalid`（`aria-invalid` 自動付与）および `clearInvalid` を追加。
+  - `examples/shared/table.js`（`KakudoTable`）の内部 `element` を `KakudoDom.el` 連携に統一し、KPIサマリー帯用の `renderMetrics` を追加。
+  - `examples/shared/chart.js`（`KakudoChart`）に統一Canvas準備 `prepareCanvas` と軸・目盛描画 `drawAxes` を追加（既存の `setupCanvas`/`surface`/`fitCanvas` は互換維持）。
+  - `examples/shared/api.js`（`KakudoApi`：`requestJson`/`postJson`）を新設し、`examples/shared/project-records.js` に `KakudoProjectRecords` 公開名・Node用 `module.exports`・`KakudoApi` 連携を追加（`ProjectRecords` は互換維持）。
+  - 単体テストを拡充（`api.test.cjs`, `demo-navigation.test.cjs`, `project-records.test.cjs` を新設し、`dom.test.cjs`, `format.test.cjs`, `table.test.cjs`, `chart.test.cjs` を拡充）。Python側にも `tests/test_ledger_sync.py` と静的規格検査 `tests/test_demo_compliance.py` を新設。
+- **Phase B（CSS基盤拡充と重複削除）**:
+  - `examples/shared/demo-layout.css` にセマンティック状態トークン（`--demo-accent-dark`, `--demo-danger*`, `--demo-warn*`, `--demo-ok*`）を追加。
+  - `examples/shared/demo-components.css` を `@layer kakudo-base, kakudo-components` 構成に拡充し、リセット・`.numeric`・`.kakudo-kpi-strip`・`.kakudo-badge`・`.kakudo-alert` を追加。
+  - 未読込だったクリーン8デモ（`cloud-architecture`, `data-architecture`, `performance-slo`, `workload-analysis`, `production-line`, `effort-estimation`, `hyperloglog`, `waste-collection`）の `index.html` に `demo-components.css` を追加し、クリーン21デモの `styles.css` から完全一致の単独リセット定義（計30行）を削除。
+- **Phase C（未移行クリーンデモ回収＆取りこぼし統一）**:
+  - 未移行だったクリーン6デモ（`cloud-architecture`, `data-architecture`, `performance-slo`, `workload-analysis`, `production-line`, `semantic-integration`）を `KakudoFormat` / `KakudoDom` / `KakudoTable` / `KakudoChart` / `KakudoProbability` へ移行（`cloud-architecture/engine.js` の `mulberry32` は種0処理差異のため残し、`workload-analysis/app.js` の `request()` はストリーム応答利用のため維持）。
+  - 既存クリーンデモの取りこぼしを回収：`download`/`downloadJson`（`fermi-estimation`, `polymer-yield`, `container-shipping`, `effort-estimation`）、`observeResize`（`classroom-cooling`, `container-shipping`, `global-batch-scheduling`, `incident-recovery`, `mountain-search`, `waste-collection`）、`numberFormat`/`locale`（`hyperloglog`, `waste-collection`, `effort-estimation`, `group-testing`, `quality-decomposition`, `global-batch-scheduling`）。
+- **Phase D（UIコンポーネントの水平展開）**:
+  - `KakudoDom.bindTabs` を `container-shipping`, `crowd-flow`, `effort-estimation`, `polymer-yield`, `waste-collection` へ展開。
+  - `KakudoDom.bindFilePicker` を `classroom-cooling`, `experiment-design`, `polymer-yield`, `container-shipping`, `effort-estimation` へ展開。
+- **対象外（未コミット作業中デモ）**:
+  - 作業ツリーに未コミットの変更が含まれていた7デモ（`constraint-repair`, `factory-staffing`, `information-value-optimization`, `test-optimization`, `transaction-reconciliation`, `warehouse-picking` など）は衝突回避のため今回編集対象外とした。
 

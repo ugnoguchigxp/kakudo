@@ -1,0 +1,247 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="6ヶ月分の日次×シフト実績CSVから必要人時と突発欠勤リスクを予測し、固定配置とライン共有の予備人員プールを最適化するシミュレーターです。">
+  <title>工場人員・シフト・予備人員計画 | Kakudo</title>
+  <link rel="stylesheet" href="../shared/demo-layout.css">
+  <link rel="stylesheet" href="../shared/demo-components.css">
+  <link rel="stylesheet" href="styles.css">
+  <script defer src="../shared/demo-navigation.js"></script>
+  <script defer src="../shared/calculation-help.js"></script>
+  <script defer src="../shared/format.js"></script>
+  <script defer src="../shared/dom.js"></script>
+  <script defer src="../shared/table.js"></script>
+  <script defer src="../shared/chart.js"></script>
+  <script defer src="../shared/csv.js"></script>
+  <script defer src="../shared/probability.js"></script>
+  <script defer src="ledger-data.js"></script>
+  <script defer src="data.js"></script>
+  <script defer src="model.js"></script>
+  <script defer src="optimizer.js"></script>
+  <script defer src="charts.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <header class="demo-header">
+    <div class="demo-shell demo-header-inner">
+      <span class="demo-brand">Kakudo</span>
+      <calculation-help>
+        <template>
+          <p id="help-summary">前半5ヶ月（150日）の学習データのみから必要人時と突発欠勤を推定し、検証1ヶ月（30日）でコスト・稼働充足率・打ち切りバイアスを比較します。</p>
+          <div class="method-grid">
+            <section class="method">
+              <h3>要因回帰と打ち切り補正</h3>
+              <p>実績処理時間（completed_hours）だけで学習すると人員不足時の頭打ちを過小評価します。未処理分を含む必要人時（required_hours）で学習し、シフト別の経験残差分布（P10–P90）を構築します。</p>
+            </section>
+            <section class="method">
+              <h3>突発欠勤の経験ベイズ推定</h3>
+              <p>シフト帯（早番・遅番・夜勤）とリスク区分（月曜・祝日・猛暑30℃以上 vs 通常）ごとに、学習期間全体の欠勤率へ縮約した欠勤率を推定します。</p>
+            </section>
+            <section class="method">
+              <h3>離散畳み込みと予備プール</h3>
+              <p>二項分布による欠勤人数と21分位点の需要残差を直接畳み込み、目標稼働充足率を満たしながら通常人件費・予備人員純コスト・残業費・ライン停止損失の合計を最小化します。</p>
+            </section>
+            <section class="method">
+              <h3>仮定台帳と感度分析</h3>
+              <p>時給・待機活用率・停止損失などの前提は台帳で管理し、想定範囲内で配置方針が変わる境目を計算します。</p>
+            </section>
+          </div>
+          <p class="scope"><a href="README.md">入出力仕様と数理モデル</a> · <a href="ledger.yaml">仮定台帳 (YAML)</a></p>
+        </template>
+      </calculation-help>
+      <details class="demo-nav" data-demo="factory-staffing">
+        <summary>デモ一覧</summary>
+        <nav aria-label="デモ一覧"><p>デモ一覧を読み込めませんでした。</p></nav>
+      </details>
+    </div>
+  </header>
+
+  <main class="demo-shell factory-staffing">
+    <div class="fs-toolbar">
+      <div class="fs-title-block">
+        <h1>工場人員・シフト・予備人員計画</h1>
+        <p id="dataset-subtitle">6ヶ月（学習150日・検証30日）の日次×3シフト実績から、必要人時・欠勤リスク・多能工予備プールを最適化します。</p>
+      </div>
+      <div class="fs-actions">
+        <label>シナリオ
+          <select id="preset-select"></select>
+        </label>
+        <input id="csv-file" type="file" accept=".csv,text/csv" hidden>
+        <button id="load-csv" type="button" class="demo-button">CSVを読み込む</button>
+        <button id="download-csv" type="button" class="demo-button">学習・検証CSVを保存</button>
+        <button id="download-json" type="button" class="demo-button">計画JSONを保存</button>
+        <button id="reset-defaults" type="button" class="demo-button primary">標準条件に戻す</button>
+      </div>
+    </div>
+
+    <p id="error-banner" class="fs-banner fs-error" role="alert" hidden></p>
+    <p id="status-banner" class="fs-banner fs-status" role="status"></p>
+
+    <section class="fs-kpis" aria-label="検証期間の主要指標">
+      <article class="fs-kpi-card">
+        <span class="fs-kpi-label">推奨配置（通常日 3シフト合計）</span>
+        <strong id="kpi-headcount" class="fs-kpi-value">—</strong>
+        <span id="kpi-headcount-sub" class="fs-kpi-sub">—</span>
+      </article>
+      <article class="fs-kpi-card">
+        <span class="fs-kpi-label">検証1ヶ月 総コスト（対 現行慣行）</span>
+        <strong id="kpi-cost" class="fs-kpi-value">—</strong>
+        <span id="kpi-cost-sub" class="fs-kpi-sub">—</span>
+      </article>
+      <article class="fs-kpi-card">
+        <span class="fs-kpi-label">検証稼働充足率・残業時間</span>
+        <strong id="kpi-sla" class="fs-kpi-value">—</strong>
+        <span id="kpi-sla-sub" class="fs-kpi-sub">—</span>
+      </article>
+      <article class="fs-kpi-card">
+        <span class="fs-kpi-label">予測精度（WAPE / P90被覆率）</span>
+        <strong id="kpi-accuracy" class="fs-kpi-value">—</strong>
+        <span id="kpi-accuracy-sub" class="fs-kpi-sub">—</span>
+      </article>
+    </section>
+
+    <section class="panel fs-controls" aria-labelledby="controls-title">
+      <div class="fs-controls-head">
+        <h2 id="controls-title">工場条件・コスト前提</h2>
+        <span class="fs-panel-sub">値は仮定台帳（ledger.yaml）の初期値から読み込まれます。変更すると即座に再最適化します。</span>
+      </div>
+      <div class="fs-controls-grid">
+        <div class="fs-field">
+          <label for="line-count">稼働ライン数（本）</label>
+          <select id="line-count">
+            <option value="1">1ライン（単独）</option>
+            <option value="2">2ライン</option>
+            <option value="3" selected>3ライン（標準）</option>
+            <option value="4">4ライン</option>
+          </select>
+        </div>
+        <div class="fs-field">
+          <label for="val-days">検証期間（日）</label>
+          <input id="val-days" type="number" min="7" max="60" step="1" value="30">
+        </div>
+        <div class="fs-field">
+          <label for="hourly-wage">通常時給 E-001（円/時）</label>
+          <input id="hourly-wage" type="number" min="800" max="10000" step="50">
+        </div>
+        <div class="fs-field">
+          <label for="stop-penalty">ライン停止損失 E-004（円/人時）</label>
+          <input id="stop-penalty" type="number" min="0" max="100000" step="500">
+        </div>
+        <div class="fs-field">
+          <label for="reserve-credit">予備待機活用率 E-002（0–1）</label>
+          <input id="reserve-credit" type="number" min="0" max="1" step="0.05">
+        </div>
+        <div class="fs-field">
+          <label for="reserve-eff">予備代替効率 E-003（0.1–1）</label>
+          <input id="reserve-eff" type="number" min="0.1" max="1" step="0.05">
+        </div>
+        <div class="fs-field">
+          <label for="max-overtime">最大残業 E-006（時間/人）</label>
+          <input id="max-overtime" type="number" min="0" max="6" step="0.5">
+        </div>
+        <div class="fs-field">
+          <label for="target-sla">目標稼働充足率 E-007（0.5–0.999）</label>
+          <input id="target-sla" type="number" min="0.5" max="0.999" step="0.005">
+        </div>
+        <div class="fs-field">
+          <label for="base-absent">基準欠勤率 E-005（0.005–0.3）</label>
+          <input id="base-absent" type="number" min="0.005" max="0.3" step="0.005">
+        </div>
+      </div>
+    </section>
+
+    <div class="fs-workspace">
+      <section class="panel" aria-labelledby="forecast-chart-title">
+        <div class="fs-panel-head">
+          <h2 id="forecast-chart-title">検証期間の必要人時予測と配置能力</h2>
+          <label class="fs-field" style="width: auto;">
+            <span class="visually-hidden">シフト絞り込み</span>
+            <select id="shift-filter" aria-label="表示シフト">
+              <option value="all">全シフト（時系列）</option>
+              <option value="early">早番 (06–14)</option>
+              <option value="late">遅番 (14–22)</option>
+              <option value="night">夜勤 (22–06)</option>
+            </select>
+          </label>
+        </div>
+        <p class="fs-panel-sub">検証期間（直近1ヶ月）における実績必要人時、予測P50・P10–P90帯、通常＋予備能力を比較します。</p>
+        <div class="fs-chart-wrap">
+          <canvas id="forecast-chart" role="img" aria-label="検証期間の必要人時と予測区間、配置能力の推移グラフ"></canvas>
+        </div>
+      </section>
+
+      <section class="panel" aria-labelledby="policy-chart-title">
+        <div class="fs-panel-head">
+          <h2 id="policy-chart-title">検証1ヶ月 4方針の総コスト内訳</h2>
+        </div>
+        <p class="fs-panel-sub">同じ検証データ・共通乱数（CRN）で4つの人員配置ルールを再生した総コスト比較です。</p>
+        <div class="fs-chart-wrap">
+          <canvas id="policy-chart" role="img" aria-label="4つの人員配置方針の検証1ヶ月コスト内訳棒グラフ"></canvas>
+        </div>
+        <div id="pooling-summary" class="fs-callout"></div>
+      </section>
+    </div>
+
+    <div class="fs-stack">
+      <section class="panel" aria-labelledby="policy-table-title">
+        <div class="fs-panel-head">
+          <h2 id="policy-table-title">検証期間 バックテスト比較表</h2>
+        </div>
+        <div id="policy-table" class="table-scroll"></div>
+      </section>
+
+      <section class="panel" aria-labelledby="schedule-table-title">
+        <div class="fs-panel-head">
+          <h2 id="schedule-table-title">推奨シフト別 固定配置・共有予備人員表</h2>
+        </div>
+        <p class="fs-panel-sub">前半5ヶ月の学習データのみから算出した最適配置です（検証期間のデータは最適化に使っていません）。</p>
+        <div id="schedule-table" class="table-scroll"></div>
+      </section>
+
+      <div class="fs-workspace">
+        <section class="panel" aria-labelledby="model-table-title">
+          <div class="fs-panel-head">
+            <h2 id="model-table-title">予測モデル精度と打ち切りバイアス診断</h2>
+          </div>
+          <p id="censoring-note" class="fs-panel-sub"></p>
+          <div id="model-table" class="table-scroll"></div>
+        </section>
+
+        <section class="panel" aria-labelledby="absent-table-title">
+          <div class="fs-panel-head">
+            <h2 id="absent-table-title">突発欠勤リスク（経験ベイズ推定）</h2>
+          </div>
+          <p id="absent-note" class="fs-panel-sub"></p>
+          <div id="absent-table" class="table-scroll"></div>
+        </section>
+      </div>
+
+      <section class="panel" aria-labelledby="sensitivity-title">
+        <div class="fs-panel-head">
+          <h2 id="sensitivity-title">仮定台帳と感度分析（方針が変わる境目）</h2>
+          <div class="fs-ledger-links">
+            <a href="ledger.yaml">ledger.yaml を開く</a>
+            <a href="README.md">README.md を開く</a>
+          </div>
+        </div>
+        <p class="fs-panel-sub">台帳の各パラメータを［少なめ〜多め］の範囲で動かしたとき、通常日3シフト合計の推奨配置が変わる境界を確認します。</p>
+        <div id="sensitivity-table" class="table-scroll"></div>
+        <details class="fs-details" style="margin-top: 12px;">
+          <summary>仮定台帳の全エントリを確認する</summary>
+          <div id="ledger-table" class="table-scroll" style="margin-top: 10px;"></div>
+        </details>
+      </section>
+
+      <section class="panel">
+        <details id="csv-preview-panel" class="fs-details">
+          <summary>CSVデータ概要と検証期間のサンプル行（先頭12シフト）</summary>
+          <p id="csv-meta-note" class="fs-panel-sub"></p>
+          <div id="csv-preview-table" class="table-scroll" style="margin-top: 8px;"></div>
+        </details>
+      </section>
+    </div>
+  </main>
+</body>
+</html>

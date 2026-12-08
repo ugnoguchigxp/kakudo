@@ -12,7 +12,7 @@ from time import monotonic
 import pytest
 import yaml
 
-from kakudo.reconciliation.intake import OPTIONAL_COLUMNS, REQUIRED_COLUMNS, prepare, quantity_ticks
+from kakudo.reconciliation.intake import OPTIONAL_COLUMNS, REQUIRED_COLUMNS, prepare, prepare_api, quantity_ticks
 from kakudo.reconciliation.matching import Group, resolve
 from kakudo.reconciliation.models import InputFile, Key, Posting, QuantityRule, Row
 from kakudo.reconciliation import matching, report as report_module
@@ -137,6 +137,43 @@ def test_sample_platform_reconciliation_preserves_observations_and_plans():
     assert retry["after_status"] == "matched"
     assert "MO-2401" in exceptions_csv(report)
     assert "MO-2404" not in exceptions_csv(report)
+
+
+def test_api_snapshots_use_the_same_rules_and_source_coverage_as_csv():
+    profile = profile_at()
+    erp, mes = [record("E-1", "40", event="EV-1")], [record("M-1", "40", event="EV-1")]
+    sources = {
+        side: {"source": side, "site": "A", "as_of": at("10:00"), "coverage_start": at("09:00"),
+               "coverage_through": at("10:00"), "items": items}
+        for side, items in (("erp", erp), ("mes", mes))
+    }
+    report = reconcile(prepare_api(profile, sources))
+    [case] = report["cases"]
+    [csv_case] = reconcile(build(erp, mes, profile=profile))["cases"]
+    assert case["status"] == csv_case["status"] == "matched"
+    assert case["totals"] == csv_case["totals"]
+    assert report["inputs"]["erp"]["kind"] == "api"
+    assert case["rows"][0]["file"] == "ERP API"
+    assert case["rows"][0]["line"] == 1
+
+    sources["erp"]["coverage_through"] = at("09:40")
+    assert reconcile(prepare_api(profile, sources))["cases"][0]["status"] == "scope_incomplete"
+    assert profile["erp"]["coverage_through"] == at("10:00")
+    sources["erp"]["as_of"] = at("09:59")
+    with pytest.raises(ValueError, match="取得結果が照合条件"):
+        prepare_api(profile, sources)
+
+
+def test_malformed_api_quantity_is_flagged_at_its_record():
+    sources = {
+        side: {"source": side, "site": "A", "as_of": at("10:00"), "coverage_start": at("09:00"),
+               "coverage_through": at("10:00"), "items": [record(side, amount, event="EV-1")]}
+        for side, amount in (("erp", 10.0), ("mes", "10"))
+    }
+    result = reconcile(prepare_api(profile_at(), sources))
+    [issue] = result["issues"]
+    assert (issue["file"], issue["line"]) == ("ERP API", 1)
+    assert result["cases"][0]["status"] == "input_issue"
 
 
 def test_registered_split_is_distinct_from_double_posting_and_requires_quantities():

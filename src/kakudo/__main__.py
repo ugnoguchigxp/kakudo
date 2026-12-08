@@ -82,10 +82,15 @@ def main() -> int:
     from kakudo.reconciliation import cli as reconciliation_cli
 
     project_cli.configure(commands.add_parser("projects", help="List and maintain the local project records"))
-    from kakudo.process_mining import cli as process_mining_cli
-
-    process_mining_cli.configure(commands.add_parser("process-mining", help="Analyze paths and delays in order event logs"))
     reconciliation_cli.configure(commands.add_parser("reconcile", help="Reconcile ERP and MES production postings"))
+    from kakudo.constraint_repair import cli as constraint_repair_cli
+
+    constraint_repair_cli.configure(commands.add_parser(
+        "constraint-repair", help="Find conflicting requirements and the cheapest permitted changes"))
+    from kakudo.manufacturing_logistics import cli as manufacturing_logistics_cli
+
+    manufacturing_logistics_cli.configure(commands.add_parser(
+        "manufacturing-logistics", help="Plan and verify factory transfers and empty container returns"))
     args = parser.parse_args()
 
     if args.command is None:
@@ -101,6 +106,9 @@ def main() -> int:
     if args.command == "reconcile":
         return reconciliation_cli.run(args)
 
+    if args.command == "manufacturing-logistics":
+        return manufacturing_logistics_cli.run(args)
+
     if args.command == "mcp":
         try:
             from kakudo.mcp.server import run_stdio
@@ -112,8 +120,8 @@ def main() -> int:
         return run_stdio(args.config)
 
     try:
-        if args.command == "process-mining":
-            return process_mining_cli.run(args)
+        if args.command == "constraint-repair":
+            return constraint_repair_cli.run(args)
         if args.command == "test-optimization":
             return run(args)
         if args.command == "init":

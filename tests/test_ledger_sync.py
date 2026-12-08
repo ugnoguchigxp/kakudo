@@ -3,8 +3,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "examples" / "shared"))
 
-from ledger_sync import build_estimates, generated_js, notes  # noqa: E402
-
+from ledger_sync import build_estimates, entry_summaries, generated_js, notes  # noqa: E402
 from kakudo.ledger import load_ledger  # noqa: E402
 
 
@@ -43,3 +42,20 @@ def test_generated_js_rejects_unknown_export():
         assert "unknown export" in str(error)
     else:
         raise AssertionError("expected ValueError")
+
+
+def test_entry_summaries_and_numeric_modes_from_crowd_flow_ledger():
+    ledger_path = Path(__file__).resolve().parent.parent / "examples" / "crowd-flow" / "ledger.yaml"
+    entries = load_ledger(ledger_path).entries
+    estimates = build_estimates(
+        entries,
+        fields=("low", "typical", "high", "unit", "statement", "basis", "provenance"),
+        numeric="num",
+    )
+    assert estimates
+    first = next(iter(estimates.values()))
+    assert set(first.keys()) == {"low", "typical", "high", "unit", "statement", "basis", "provenance"}
+
+    summaries = entry_summaries(entries)
+    assert len(summaries) == len(entries)
+    assert {"id", "kind", "status", "statement", "dependsOn", "replaces", "supports"} <= set(summaries[0].keys())

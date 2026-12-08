@@ -1,0 +1,38 @@
+# 5件の要件のうち、予算と必須サービスの利用料だけが矛盾する架空の例。
+version: 1
+title: 架空の業務システム基盤
+cost_unit: 円
+variables:
+  - {id: domestic, label: 国内業務を対象にする, unit: "（1=はい）", min: 0, max: 1}
+  - {id: ubuntu, label: サーバーにUbuntuを使う, unit: "（1=はい）", min: 0, max: 1}
+  - {id: monthly_cost, label: 月額費用, unit: 円, min: 0, max: 1000000}
+  - {id: japanese_ui, label: 管理画面の日本語対応, unit: "（1=はい）", min: 0, max: 1}
+requirements:
+  - id: R01
+    statement: 対象業務は日本国内とする
+    class: hard
+    source: {document: 架空RFP, location: "2.1"}
+    bound: {variable: domestic, operator: "==", value: 1}
+  - id: R02
+    statement: サーバーはUbuntuを利用する
+    class: soft
+    source: {document: 架空RFP, location: "3.4"}
+    bound: {variable: ubuntu, operator: "==", value: 1}
+    remove_cost: 200000
+  - id: R03
+    statement: 月間予算は10万円以内とする
+    class: relaxable
+    source: {document: 架空RFP, location: "5.1"}
+    bound: {variable: monthly_cost, operator: "<=", value: 100000}
+    relax: {limit: 200000, fixed_cost: 0, cost_per_unit: 1}
+  - id: R04
+    statement: 必須サービスの利用料は月15万円以上かかる
+    class: hard
+    source: {document: 架空見積書, location: 明細1}
+    bound: {variable: monthly_cost, operator: ">=", value: 150000}
+  - id: R05
+    statement: 管理画面は日本語に対応する
+    class: soft
+    source: {document: 架空RFP, location: "4.2"}
+    bound: {variable: japanese_ui, operator: "==", value: 1}
+    remove_cost: 500000

@@ -2,9 +2,9 @@
   "use strict";
 
   const { STATUS, methodById } = algorithms;
-  const $ = (id) => document.getElementById(id);
-  const integer = new Intl.NumberFormat("ja-JP");
-  const decimal = new Intl.NumberFormat("ja-JP", { maximumFractionDigits: 1 });
+  const { byId: $, numberFormat } = globalThis.KakudoFormat;
+  const integer = numberFormat();
+  const decimal = numberFormat({ maximumFractionDigits: 1 });
   const labels = ["未検査", "検査中", "陰性判定", "陽性判定", "不良品候補", "不良確定", "未確定"];
   const rowPage = 8;
   const columnPage = 18;

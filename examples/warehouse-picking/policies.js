@@ -45,7 +45,7 @@
     const calendars = Object.fromEntries(Object.entries(state.calendars).map(([station, slots]) => [
       station, slots.filter(slot => slot.end > state.now),
     ]));
-    return { state, orders, available, dueNeeds, receipts, calendars };
+    return { state, orders, available, dueNeeds, receipts, calendars, planMove: state.traffic?.planner(state.now) };
   }
 
   function workForRoute(context, shelf, route, receipt) {
@@ -128,15 +128,16 @@
     let time = now;
     let from = robot.node;
     function travel(to, loaded) {
-      const path = route(from, to);
-      const end = time + path.duration;
-      moves.push({ ...path, start: time, end, from, to, loaded });
-      time = end;
+      const shortest = route(from, to);
+      const move = context.planMove ? context.planMove(from, to, time, robot.id) : {
+        ...shortest, departure: time, end: time + shortest.duration, waits: [],
+      };
+      moves.push({ ...move, start: time, from, to, loaded, detour: move.distance > shortest.distance + 1e-9 });
+      time = move.end;
       from = to;
     }
 
     travel(shelf.node, false);
-    const departure = time;
     for (const visit of work.visits) {
       const { station } = visit;
       const secondsPerItem = station === "pick" ? scenario.pickSeconds : scenario.replenishSeconds;
@@ -155,7 +156,7 @@
     travel(shelf.node, true);
     return {
       route: work.route, receiptId: work.receiptId, podId: shelf.id, robotId: robot.id,
-      start: now, departure, end: time, moves, visits,
+      start: now, departure: moves[1].departure, end: time, moves, visits,
     };
   }
 
@@ -267,7 +268,13 @@
       otherBusy: other.end - other.start, chosenBusy: chosen.end - chosen.start,
       otherWait: other.visits.reduce((total, visit) => total + visit.start - visit.arrive, 0),
       chosenWait: chosen.visits.reduce((total, visit) => total + visit.start - visit.arrive, 0),
+      otherAisleWait: aisleWait(other),
+      chosenAisleWait: aisleWait(chosen),
     };
+  }
+
+  function aisleWait(trip) {
+    return trip.moves.reduce((total, move) => total + move.waits.reduce((sum, wait) => sum + wait.end - wait.start, 0), 0);
   }
 
   function chooseTrip(state, policyId) {

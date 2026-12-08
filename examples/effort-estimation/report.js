@@ -1,8 +1,14 @@
 (function () {
   "use strict";
 
-  const number = (value, digits = 1) => Number.isFinite(value)
-    ? new Intl.NumberFormat("ja-JP", { maximumFractionDigits: digits, minimumFractionDigits: digits }).format(value) : "—";
+  const { locale: formatLocale } = typeof module === "object" && module.exports
+    ? require("../shared/format.js")
+    : globalThis.KakudoFormat;
+  const number = (value, digits = 1) => formatLocale(value, {
+    missingOnNonFinite: true,
+    maximumFractionDigits: digits,
+    minimumFractionDigits: digits,
+  });
   const percent = value => Number.isFinite(value) ? number(value * 100) + "%" : "—";
   const days = value => number(value) + " 人日";
   const yen = value => number(value, 0) + " 円";

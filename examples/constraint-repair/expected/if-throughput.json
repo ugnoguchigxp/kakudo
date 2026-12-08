@@ -1,0 +1,231 @@
+{
+  "alternatives": [
+    {
+      "change_count": 1,
+      "changes": [
+        {
+          "action": "relax",
+          "cost": 150000,
+          "from": 5,
+          "requirement_id": "IF-002",
+          "to": 10
+        }
+      ],
+      "cost": 150000,
+      "proof": "SAT"
+    },
+    {
+      "change_count": 1,
+      "changes": [
+        {
+          "action": "relax",
+          "cost": 300000,
+          "from": 10000,
+          "requirement_id": "IF-001",
+          "to": 5000
+        }
+      ],
+      "cost": 300000,
+      "proof": "SAT"
+    }
+  ],
+  "confirmations": [
+    {
+      "ledger_id": "H-001",
+      "requirement_id": "IF-003",
+      "statement": "API呼出は毎分10回まで"
+    }
+  ],
+  "conflicts": [
+    {
+      "hard_ids": [
+        "IF-004",
+        "IF-900"
+      ],
+      "proof": "UNSAT",
+      "requirement_ids": [
+        "IF-001",
+        "IF-002",
+        "IF-003"
+      ]
+    }
+  ],
+  "conflicts_complete": true,
+  "cost_unit": "円",
+  "hard_overrides": [],
+  "limits": {
+    "alternatives": 3,
+    "max_conflicts": 20,
+    "stopped": null,
+    "time_limit_ms": 10000
+  },
+  "proof": "UNSAT",
+  "repair": {
+    "change_count": 1,
+    "changes": [
+      {
+        "action": "relax",
+        "cost": 100000,
+        "from": 10,
+        "requirement_id": "IF-003",
+        "to": 20
+      }
+    ],
+    "cost": 100000,
+    "optimality_proof": "UNSAT",
+    "proof": "SAT",
+    "status": "optimal"
+  },
+  "requirements": [
+    {
+      "bound": {
+        "operator": ">=",
+        "value": 10000,
+        "variable": "records"
+      },
+      "class": "relaxable",
+      "id": "IF-001",
+      "relax": {
+        "cost_per_unit": 0,
+        "fixed_cost": 300000,
+        "limit": 1000
+      },
+      "source": {
+        "document": "架空IF設計書",
+        "location": "IF-12 行8"
+      },
+      "statement": "連携対象レコードは10,000件",
+      "variable": {
+        "id": "records",
+        "label": "連携対象レコード数",
+        "unit": "件"
+      }
+    },
+    {
+      "bound": {
+        "operator": "<=",
+        "value": 5,
+        "variable": "deadline"
+      },
+      "class": "relaxable",
+      "id": "IF-002",
+      "relax": {
+        "cost_per_unit": 30000,
+        "fixed_cost": 0,
+        "limit": 60
+      },
+      "source": {
+        "document": "架空IF設計書",
+        "location": "IF-12 行9"
+      },
+      "statement": "5分以内に連携を完了する",
+      "variable": {
+        "id": "deadline",
+        "label": "完了期限",
+        "unit": "分"
+      }
+    },
+    {
+      "bound": {
+        "operator": "<=",
+        "value": 10,
+        "variable": "calls"
+      },
+      "class": "unconfirmed",
+      "id": "IF-003",
+      "ledger_id": "H-001",
+      "relax": {
+        "cost_per_unit": 10000,
+        "fixed_cost": 0,
+        "limit": 100
+      },
+      "source": {
+        "document": "架空API仕様の暫定版",
+        "location": "制限事項"
+      },
+      "statement": "API呼出は毎分10回まで",
+      "variable": {
+        "id": "calls",
+        "label": "API呼出上限",
+        "unit": "回/分"
+      }
+    },
+    {
+      "bound": {
+        "operator": "<=",
+        "value": 100,
+        "variable": "batch"
+      },
+      "class": "hard",
+      "id": "IF-004",
+      "source": {
+        "document": "架空API契約",
+        "location": "第4条"
+      },
+      "statement": "1回のAPIで送れるのは100件まで",
+      "variable": {
+        "id": "batch",
+        "label": "1回の最大処理件数",
+        "unit": "件/回"
+      }
+    },
+    {
+      "class": "hard",
+      "id": "IF-900",
+      "relation": {
+        "left": [
+          {
+            "coef": 1,
+            "vars": [
+              "records"
+            ]
+          }
+        ],
+        "operator": "<=",
+        "right": [
+          {
+            "coef": 1,
+            "vars": [
+              "deadline",
+              "calls",
+              "batch"
+            ]
+          }
+        ]
+      },
+      "source": {
+        "document": "理論容量モデル"
+      },
+      "statement": "連携できる件数は期限×呼出上限×1回の件数以下"
+    }
+  ],
+  "schema_version": 1,
+  "single_changes": [
+    {
+      "cost": 300000,
+      "from": 10000,
+      "minimal_proof": "UNSAT",
+      "proof": "SAT",
+      "requirement_id": "IF-001",
+      "to": 5000
+    },
+    {
+      "cost": 150000,
+      "from": 5,
+      "minimal_proof": "UNSAT",
+      "proof": "SAT",
+      "requirement_id": "IF-002",
+      "to": 10
+    },
+    {
+      "cost": 100000,
+      "from": 10,
+      "minimal_proof": "UNSAT",
+      "proof": "SAT",
+      "requirement_id": "IF-003",
+      "to": 20
+    }
+  ],
+  "status": "conflict",
+  "title": "架空の受注連携IFの性能要件"
+}

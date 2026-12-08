@@ -33,6 +33,7 @@ def test_tolerance_analysis_ledger_passes_cli_validation():
     ("effort-estimation", "E-005", "2.7", lambda data: data["estimates"]["E-005"]["base"]),
     ("semantic-integration", "E-001", "220", lambda data: data["estimates"]["E-001"]["typical"]),
     ("global-batch-scheduling", "E-002", "0.75", lambda data: data["estimates"]["E-002"]["base"]),
+    ("factory-staffing", "E-004", "18000", lambda data: data["estimates"]["E-004"]["typical"]),
 ])
 def test_measurement_updates_demo_default_and_reassesses_the_decision(tmp_path, demo, estimate_id, value, output):
     source = EXAMPLES / demo / "ledger.yaml"

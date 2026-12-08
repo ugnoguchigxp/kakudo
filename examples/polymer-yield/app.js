@@ -364,29 +364,9 @@
   }
 
   function setupTabs() {
-    const tabBtns = [...document.querySelectorAll('[role="tab"]')];
-    const activate = (id) => {
-      state.activeTab = id;
-      for (const btn of tabBtns) {
-        const match = btn.id === `tab-${id}`;
-        btn.setAttribute("aria-selected", String(match));
-        const panel = document.getElementById(btn.getAttribute("aria-controls"));
-        if (panel) panel.hidden = !match;
-      }
-    };
-    tabBtns.forEach((btn, idx) => {
-      btn.addEventListener("click", () => activate(btn.id.replace("tab-", "")));
-      btn.addEventListener("keydown", (event) => {
-        let next = null;
-        if (event.key === "ArrowRight") next = (idx + 1) % tabBtns.length;
-        else if (event.key === "ArrowLeft") next = (idx - 1 + tabBtns.length) % tabBtns.length;
-        else if (event.key === "Home") next = 0;
-        else if (event.key === "End") next = tabBtns.length - 1;
-        if (next === null) return;
-        event.preventDefault();
-        tabBtns[next].focus();
-        activate(tabBtns[next].id.replace("tab-", ""));
-      });
+    globalThis.KakudoDom.bindTabs(document.querySelectorAll('[role="tab"]'), {
+      setTabIndex: false,
+      onChange(tab) { state.activeTab = tab.id.replace("tab-", ""); },
     });
   }
 
@@ -434,20 +414,17 @@
         importError(error);
       }
     });
-    $("file-import").addEventListener("change", async (event) => {
-      const field = event.currentTarget;
-      const file = field.files[0];
-      if (!file) return;
-      field.value = "";
-      const revision = ++state.importRevision;
-      try {
-        const text = await file.text();
-        if (revision !== state.importRevision) return;
+    let lastFileRevision = 0;
+    globalThis.KakudoDom.bindFilePicker($("file-import"), {
+      onStart() { lastFileRevision = ++state.importRevision; },
+      onFile(text) {
+        if (lastFileRevision !== state.importRevision) return;
         importText.value = text;
         applyMeasurements(text);
-      } catch (error) {
-        if (revision === state.importRevision) importError(error);
-      }
+      },
+      onError(error) {
+        if (lastFileRevision === state.importRevision) importError(error);
+      },
     });
 
     $("export-json").addEventListener("click", () => {
@@ -457,13 +434,7 @@
         selectedMetrics: state.comparison?.selected?.metrics,
         massConservationErrorG: state.comparison?.selected?.balance?.conservationErrorG,
       };
-      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `polymer-yield-${state.presetId}.json`;
-      a.click();
-      URL.revokeObjectURL(url);
+      globalThis.KakudoDom.downloadJson(`polymer-yield-${state.presetId}.json`, payload);
     });
   }
 

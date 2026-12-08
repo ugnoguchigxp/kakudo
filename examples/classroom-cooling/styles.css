@@ -6,7 +6,6 @@
   --warning: #934514;
 }
 
-*, *::before, *::after { box-sizing: border-box; }
 [hidden] { display: none !important; }
 body { margin: 0; line-height: 1.55; }
 button, select, input { font: inherit; }

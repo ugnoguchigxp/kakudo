@@ -1,9 +1,88 @@
-/* Shared component rules whose computed values are identical across demos.
-   Loaded between demo-layout.css and each demo's styles.css, so a demo can
-   still override these rules with its own stylesheet. */
-.muted { color: var(--muted); }
-.secondary:hover { background: var(--accent-pale); }
-.panel { border: 1px solid var(--rule); border-radius: var(--demo-panel-radius); }
-.card { border: 1px solid var(--rule); }
-.table-scroll { overflow-x: auto; }
-.primary { color: #fff; }
+/* Shared base and component rules whose defaults apply across demos.
+   Wrapped in cascade layers and loaded between demo-layout.css and each
+   demo's styles.css, so unlayered rules in a demo stylesheet always win. */
+@layer kakudo-base, kakudo-components;
+
+@layer kakudo-base {
+  *, *::before, *::after { box-sizing: border-box; }
+  body { margin: 0; }
+  table { border-collapse: collapse; }
+  [hidden] { display: none; }
+  .visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .numeric {
+    font-variant-numeric: tabular-nums;
+    text-align: end;
+  }
+}
+
+@layer kakudo-components {
+  .muted { color: var(--muted); }
+  .secondary:hover { background: var(--accent-pale, var(--demo-highlight)); }
+  .panel { border: 1px solid var(--rule); border-radius: var(--demo-panel-radius); }
+  .card { border: 1px solid var(--rule); }
+  .table-scroll, .table-wrap { overflow-x: auto; }
+  .primary { color: #fff; }
+
+  .kakudo-kpi-strip {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 10px;
+    margin: 0;
+  }
+  .kakudo-kpi-strip > div {
+    display: grid;
+    align-content: start;
+    gap: 3px;
+    padding: 10px 14px;
+    border: 1px solid var(--rule);
+    border-radius: var(--demo-panel-radius);
+    background: var(--surface);
+  }
+  .kakudo-kpi-strip dt {
+    color: var(--muted);
+    font-size: .8rem;
+    font-weight: 680;
+  }
+  .kakudo-kpi-strip dd {
+    margin: 0;
+    font-size: clamp(1.25rem, 2.5vw, 1.65rem);
+    font-weight: 750;
+    font-variant-numeric: tabular-nums;
+  }
+  .kakudo-kpi-strip dd.metric-note {
+    font-size: .78rem;
+    font-weight: 400;
+    color: var(--muted);
+  }
+
+  .kakudo-badge {
+    display: inline-block;
+    padding: 2px 7px;
+    border-radius: 4px;
+    font-size: .75rem;
+    font-weight: 700;
+    background: var(--page);
+    color: var(--muted);
+  }
+  .kakudo-badge[data-tone="ok"] { background: var(--demo-ok-bg); color: var(--demo-ok); }
+  .kakudo-badge[data-tone="warn"] { background: var(--demo-warn-bg); color: var(--demo-warn); }
+  .kakudo-badge[data-tone="danger"] { background: var(--demo-danger-bg); color: var(--demo-danger); }
+
+  .kakudo-alert {
+    margin-block: 8px;
+    padding: 10px 12px;
+    border: 1px solid color-mix(in srgb, var(--demo-danger) 30%, transparent);
+    border-radius: var(--demo-control-radius);
+    background: var(--demo-danger-bg);
+    color: var(--demo-danger);
+    font-size: .875rem;
+    font-weight: 650;
+  }
+}

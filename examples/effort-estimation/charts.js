@@ -5,7 +5,7 @@
   const grid = "#dce7ee";
   const teal = "#087069";
   const palette = ["#0a827a", "#58749b", "#9a5812"];
-  const labels = new Intl.NumberFormat("ja-JP", { maximumFractionDigits: 1 });
+  const labels = globalThis.KakudoFormat.numberFormat({ maximumFractionDigits: 1 });
 
   function plot(canvas, xDomain, yDomain, xLabel, yLabel, options = {}) {
     if (canvas.offsetWidth === 0 || canvas.offsetHeight === 0) return null;

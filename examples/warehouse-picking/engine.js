@@ -2,12 +2,13 @@
   "use strict";
 
   const local = typeof module === "object" && module.exports;
-  const { compareId, prepareScenario } = local ? require("./scenario.js") : globalThis.WarehousePickingScenario;
+  const { compareId, prepareRouting } = local ? require("./scenario.js") : globalThis.WarehousePickingScenario;
+  const { createTraffic } = local ? require("./traffic.js") : globalThis.WarehousePickingTraffic;
   const { POLICIES, chooseTrip } = local ? require("./policies.js") : globalThis.WarehousePickingPolicies;
   const PRIORITY = {
     "pick-complete": 0, "replenish-complete": 0, returned: 0,
     order: 1, receipt: 1,
-    departed: 2, moving: 2, arrived: 3, "work-start": 4,
+    departed: 2, moving: 2, "aisle-wait-start": 2, "aisle-wait-end": 2, arrived: 3, "work-start": 4,
   };
 
   function addQuantity(quantities, sku, change) {
@@ -23,7 +24,9 @@
       || compareId(a.type, b.type);
   }
 
-  function initialState(scenario, route) {
+  function initialState(scenario) {
+    const { route, links } = prepareRouting(scenario);
+    const traffic = scenario.avoidCongestion ? createTraffic(links, scenario.speed) : null;
     const byId = (a, b) => compareId(a.id, b.id);
     const shelves = new Map([...scenario.shelves].sort(byId).map(shelf => [
       shelf.id, {
@@ -42,7 +45,7 @@
       ...scenario.receipts.map(receipt => ({ type: "receipt", time: receipt.arrival, key: receipt.id, receipt })),
     ].sort(byTime);
     return {
-      scenario, route, now: 0, shelves, robots, calendars, queue,
+      scenario, route, traffic, now: 0, shelves, robots, calendars, queue,
       orders: new Map(), receipts: new Map(), byTrip: new Map(), trips: [],
       events: [], snapshots: [], shelfCalls: 0,
     };
@@ -77,6 +80,13 @@
     }
 
     schedule("departed", trip.departure, "depart");
+    for (const [index, move] of trip.moves.entries()) {
+      for (const [step, wait] of move.waits.entries()) {
+        const key = index + ":" + step + ":aisle-wait";
+        schedule("aisle-wait-start", wait.start, key + ":start", { node: wait.node });
+        schedule("aisle-wait-end", wait.end, key + ":end", { node: wait.node });
+      }
+    }
     for (const [index, visit] of trip.visits.entries()) {
       const { station } = visit;
       state.calendars[station].push({ start: visit.start, end: visit.end, tripId: trip.id, podId: trip.podId });
@@ -99,6 +109,7 @@
     state.robots.get(trip.robotId).tripId = trip.id;
     state.trips.push(trip);
     state.byTrip.set(trip.id, trip);
+    state.traffic?.reserve(trip);
     state.events.push({ type: "dispatched", time: state.now, tripId: trip.id, podId: shelf.id, robotId: trip.robotId });
   }
 
@@ -182,8 +193,28 @@
     state.events.push({
       type, time, podId, tripId: trip.id, robotId: trip.robotId,
       ...(station ? { station } : {}),
+      ...(event.node ? { node: event.node } : {}),
       ...(work ? { workId: work.id, orderId: work.orderId, receiptId: work.receiptId, sku: work.sku, quantity: work.quantity } : {}),
     });
+  }
+
+  function trafficMetrics(trips, time) {
+    let aisleWaitSeconds = 0;
+    let aisleWaitingRobots = 0;
+    let detours = 0;
+    let robotBusySeconds = 0;
+    for (const trip of trips) {
+      robotBusySeconds += Math.min(time, trip.end) - trip.start;
+      for (const move of trip.moves) {
+        if (move.detour && move.departure <= time) detours += 1;
+        for (const wait of move.waits) {
+          if (wait.start > time) continue;
+          aisleWaitSeconds += Math.min(time, wait.end) - wait.start;
+          if (time < wait.end) aisleWaitingRobots += 1;
+        }
+      }
+    }
+    return { aisleWaitSeconds, aisleWaitingRobots, detours, robotBusySeconds };
   }
 
   function collectMetrics(state) {
@@ -212,7 +243,7 @@
       onTimeRate: dueOrders ? onTimeOrders / dueOrders : null,
       replenishedUnits, unreplenishedUnits, averageReplenishmentSeconds: replenishedUnits ? waitSeconds / replenishedUnits : null,
       shelfCalls: state.shelfCalls,
-      robotBusySeconds: state.trips.reduce((total, trip) => total + Math.min(time, trip.end) - trip.start, 0),
+      ...trafficMetrics(state.trips, time),
     };
   }
 
@@ -238,7 +269,7 @@
   function simulate(scenario, policy) {
     const policyId = typeof policy === "string" ? policy : policy?.id;
     if (!POLICIES.some(entry => entry.id === policyId)) throw new RangeError("比較する搬送方式が無効です。");
-    const state = initialState(scenario, prepareScenario(scenario));
+    const state = initialState(scenario);
     while (true) {
       processCurrentEvents(state);
       if (state.now < scenario.horizon) {
@@ -260,6 +291,7 @@
       snapshots: state.snapshots,
       trips: state.trips,
       calendars: state.calendars,
+      trafficReservations: state.traffic ? Object.fromEntries(state.traffic.reservations) : null,
       orders: Array.from(state.orders.values(), order => ({
         id: order.id, arrival: order.arrival, due: order.due, completedAt: order.completedAt,
         remaining: Object.fromEntries(order.remaining), reserved: Object.fromEntries(order.reserved),

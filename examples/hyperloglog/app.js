@@ -8,7 +8,7 @@
   const TICK_MS = 250;
   const countFormat = globalThis.KakudoFormat.numberFormat();
   const signedFormat = globalThis.KakudoFormat.numberFormat({ signDisplay: "exceptZero" });
-  const percentFormat = new Intl.NumberFormat("ja-JP", {
+  const percentFormat = globalThis.KakudoFormat.numberFormat({
     style: "percent",
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,

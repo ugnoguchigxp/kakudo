@@ -5,34 +5,39 @@
   const { POLICIES } = globalThis.WarehousePickingPolicies;
   const { simulate, snapshotAt } = globalThis.WarehousePickingEngine;
   const { createMap } = globalThis.WarehousePickingMap;
-  const el = id => document.getElementById(id);
+  const { byId: el, fieldNumber, numberFormat, showError: displayError } = globalThis.KakudoFormat;
+  const { el: node, setOptions, createPlayback } = globalThis.KakudoDom;
+  const { replaceRows } = globalThis.KakudoTable;
+  const { observeResize } = globalThis.KakudoChart;
   const scenarioInput = el("scenario");
   const seedInput = el("seed");
   const robotsInput = el("robots");
   const readyInput = el("replenishment-ready");
+  const trafficInput = el("avoid-congestion");
   const shelfInput = el("shelf");
   const timeline = el("replay-time");
   const floor = createMap(el("floor"), selectShelf);
-  const digits = new Intl.NumberFormat("ja-JP");
-  const percent = new Intl.NumberFormat("ja-JP", { style: "percent", maximumFractionDigits: 1 });
+  const playback = createPlayback({ animationFrame: true, onTick: tick });
+  const digits = numberFormat();
+  const percent = numberFormat({ style: "percent", maximumFractionDigits: 1 });
   const routes = { P: "ピック", R: "補充", RP: "補充 → ピック", PR: "ピック → 補充", URP: "急ぎをピック → 補充 → 残りをピック" };
   const stationNames = { pick: "ピック台", replenish: "補充台" };
-  const inputs = [seedInput, robotsInput, readyInput];
+  const fields = [
+    { input: seedInput, key: "seed", label: "乱数シード", unit: "" },
+    { input: robotsInput, key: "robotCount", label: "ロボット台数", unit: "台" },
+    { input: readyInput, key: "replenishmentReadyAt", label: "補充台が空く時刻", unit: "秒" },
+  ];
+  const comparisonBody = el("comparison-rows");
+  const columnLabels = Array.from(comparisonBody.parentElement.tHead.rows[0].cells, cell => cell.textContent);
   let applied = null;
   let policyId = "adaptive";
   let selectedShelf = null;
   let time = 0;
-  let frame = null;
   let lastFrame = null;
   let lastSnapshot = null;
-  let lastShelf = null;
-
-  function element(tag, content, className) {
-    const node = document.createElement(tag);
-    if (content !== undefined) node.textContent = content;
-    if (className) node.className = className;
-    return node;
-  }
+  let lastShelfHistory = null;
+  let lastShelfEvent = null;
+  let invalidInput = null;
 
   function formattedClock(seconds) {
     const value = Math.floor(seconds);
@@ -63,42 +68,37 @@
     readyInput.value = preset.replenishmentReadyAt;
   }
 
-  function inputMessage(input) {
-    const value = input.valueAsNumber;
-    if (input.validity.valid && Number.isSafeInteger(value)) return "";
-    if (input === seedInput) return "乱数シードは0〜4294967295の整数を入力してください。";
-    if (input === robotsInput) return "ロボット台数は1〜" + MAX_DEMO_ROBOTS + "台の整数を入力してください。";
-    return "補充台が空く時刻は0〜" + readyInput.max + "秒の整数を入力してください。";
-  }
-
-  function showError(message, input) {
-    const error = el("settings-error");
-    error.textContent = message ? message + " 現在の表示は適用済みの条件による結果です。" : "";
-    error.hidden = !message;
-    for (const field of inputs) {
-      if (field === input) {
-        field.setAttribute("aria-invalid", "true");
-        field.setAttribute("aria-describedby", "settings-error");
+  function showSettingsError(message, field = null) {
+    invalidInput = field;
+    const suffix = applied && message ? " 現在の表示は適用済みの条件による結果です。" : "";
+    displayError("settings-error", message + suffix);
+    for (const { input } of fields) {
+      if (input === field) {
+        input.setAttribute("aria-invalid", "true");
+        input.setAttribute("aria-describedby", "settings-error");
       } else {
-        field.removeAttribute("aria-invalid");
-        field.removeAttribute("aria-describedby");
+        input.removeAttribute("aria-invalid");
+        input.removeAttribute("aria-describedby");
       }
     }
-    if (input) input.focus();
+    field?.focus();
   }
 
   function markDraft() {
+    if (invalidInput?.validity.valid) showSettingsError("");
     if (!applied) return;
     const { scenario } = applied;
     const same = scenarioInput.value === scenario.key && seedInput.valueAsNumber === scenario.seed
-      && robotsInput.valueAsNumber === scenario.robots.length && readyInput.valueAsNumber === scenario.replenishmentReadyAt;
+      && robotsInput.valueAsNumber === scenario.robots.length && readyInput.valueAsNumber === scenario.replenishmentReadyAt
+      && trafficInput.checked === scenario.avoidCongestion;
     el("settings-status").textContent = same ? "" : "条件に未適用の変更があります。";
   }
 
   function showAppliedSettings() {
     const { scenario } = applied;
     el("applied-settings").textContent = "適用済み　" + scenario.label + " ／ シード " + scenario.seed
-      + " ／ ロボット " + scenario.robots.length + "台 ／ 補充台利用開始 " + scenario.replenishmentReadyAt + "秒";
+      + " ／ ロボット " + scenario.robots.length + "台 ／ 補充台利用開始 " + scenario.replenishmentReadyAt + "秒"
+      + " ／ " + (scenario.avoidCongestion ? "通路予約" : "最短経路");
     el("comparison-period").textContent = "観測期間 00:00–" + formattedClock(scenario.horizon);
     el("duration").textContent = "全長 " + formattedClock(scenario.horizon);
   }
@@ -106,33 +106,28 @@
   function renderComparison() {
     const rows = POLICIES.map(policy => {
       const { metrics } = applied.results.get(policy.id);
-      const row = element("tr");
-      row.dataset.policy = policy.id;
-      const heading = element("th");
-      heading.scope = "row";
-      const button = element("button", policy.label);
-      button.type = "button";
+      const button = node("button", { text: policy.label, attrs: { type: "button" } });
       button.addEventListener("click", () => selectPolicy(policy.id));
-      heading.append(button);
-      row.append(heading);
-
-      function cell(label, value, detail) {
-        const item = element("td", value);
-        item.dataset.label = label;
-        if (detail) item.append(element("span", detail));
-        row.append(item);
+      function metric(value, detail) {
+        const content = document.createDocumentFragment();
+        content.append(value, node("span", { text: detail }));
+        return content;
       }
 
-      cell("締切内完了率", metrics.onTimeRate === null ? "対象なし" : percent.format(metrics.onTimeRate),
-        metrics.onTimeOrders + " / " + metrics.dueOrders + "件");
-      cell("完了 / 未完了", metrics.completedOrders + " / " + metrics.remainingOrders + "件");
-      cell("平均補充時間", metrics.averageReplenishmentSeconds === null ? "対象なし" : duration(metrics.averageReplenishmentSeconds),
-        "補充済み " + metrics.replenishedUnits + "個 ／ 待ち " + metrics.unreplenishedUnits + "個");
-      cell("棚の呼び出し", digits.format(metrics.shelfCalls) + "回");
-      cell("ロボット拘束", duration(metrics.robotBusySeconds));
-      return row;
+      return [
+        button,
+        metric(metrics.onTimeRate === null ? "対象なし" : percent.format(metrics.onTimeRate),
+          metrics.onTimeOrders + " / " + metrics.dueOrders + "件"),
+        metrics.completedOrders + " / " + metrics.remainingOrders + "件",
+        metric(metrics.averageReplenishmentSeconds === null ? "対象なし" : duration(metrics.averageReplenishmentSeconds),
+          "補充済み " + metrics.replenishedUnits + "個 ／ 待ち " + metrics.unreplenishedUnits + "個"),
+        digits.format(metrics.shelfCalls) + "回",
+        applied.scenario.avoidCongestion ? metric(duration(metrics.aisleWaitSeconds), "迂回 " + metrics.detours + "回") : "集計対象外",
+        duration(metrics.robotBusySeconds),
+      ];
     });
-    el("comparison-rows").replaceChildren(...rows);
+    replaceRows(comparisonBody, rows, { rowHeaderColumn: 0, columnLabels });
+    for (const [index, policy] of POLICIES.entries()) comparisonBody.rows[index].dataset.policy = policy.id;
     markPolicy();
   }
 
@@ -140,7 +135,7 @@
     for (const button of el("policy-picker").children) {
       button.setAttribute("aria-pressed", String(button.dataset.policy === policyId));
     }
-    for (const row of el("comparison-rows").children) {
+    for (const row of comparisonBody.rows) {
       const selected = row.dataset.policy === policyId;
       row.dataset.selected = selected;
       row.querySelector("button").setAttribute("aria-pressed", String(selected));
@@ -148,25 +143,19 @@
   }
 
   function renderStock(shelf) {
-    const skus = new Set([...Object.keys(shelf.stock), ...Object.keys(shelf.reserved), ...Object.keys(shelf.projected)]);
-    const rows = [...skus].sort(compareId).map(sku => {
-      const row = element("tr");
-      const heading = element("th", sku);
-      heading.scope = "row";
-      row.append(heading);
-      for (const quantities of [shelf.stock, shelf.reserved, shelf.projected]) {
-        row.append(element("td", quantities[sku] ?? 0));
-      }
-      return row;
-    });
-    if (!rows.length) {
-      const cell = element("td", "在庫と引当は0個です。");
-      cell.colSpan = 4;
-      const row = element("tr");
-      row.append(cell);
-      rows.push(row);
+    const quantities = [shelf.stock, shelf.reserved, shelf.projected];
+    const skus = new Set(quantities.flatMap(stock => Object.keys(stock)));
+    const body = el("shelf-stock");
+    if (skus.size) {
+      const rows = [...skus].sort(compareId).map(sku => [
+        sku, ...quantities.map(stock => Object.hasOwn(stock, sku) ? stock[sku] : 0),
+      ]);
+      replaceRows(body, rows, { rowHeaderColumn: 0 });
+    } else {
+      body.replaceChildren(node("tr", {
+        children: node("td", { text: "在庫と引当は0個です。", attrs: { colspan: 4 } }),
+      }));
     }
-    el("shelf-stock").replaceChildren(...rows);
   }
 
   function explain(trip) {
@@ -185,41 +174,58 @@
     }
     if (criterion === "progress") return chosen + "より早い締切の注文から多くの商品を取れる便です。";
     if (criterion === "busy-time") {
+      const waiting = comparison.chosenAisleWait === comparison.otherAisleWait ? ""
+        : "通路待ちはこの便で" + duration(comparison.chosenAisleWait) + "、" + other + "で"
+          + duration(comparison.otherAisleWait) + "です。";
       return chosen + "ロボットの拘束は" + duration(comparison.chosenBusy) + "で、" + other + "の"
-        + duration(comparison.otherBusy) + "より短い見込みです。";
+        + duration(comparison.otherBusy) + "より短い見込みです。" + waiting;
     }
     return chosen + "同点の候補は棚・ロボット・作業順・対象IDの順で選びます。";
   }
 
   function historyStep(list, clock, start, end, label) {
     const status = clock >= end ? "実績" : clock >= start ? "作業中" : "予定";
-    const step = element("li");
-    step.dataset.stage = clock >= end ? "complete" : "planned";
-    step.append(element("span", status + " " + eventTime(end), "event-time"), element("span", label));
-    list.append(step);
+    list.append(node("li", {
+      attrs: { "data-stage": clock >= end ? "complete" : "planned" },
+      children: [
+        node("span", { text: status + " " + eventTime(end), className: "event-time" }),
+        node("span", { text: label }),
+      ],
+    }));
   }
 
   function renderTrip(trip, now) {
-    const item = element("li", undefined, "trip");
-    const title = element("h3", trip.id + " · " + trip.robotId + " · " + routes[trip.route]);
-    const steps = element("ol", undefined, "trip-steps");
-    historyStep(steps, now, trip.departure, trip.departure, "保管位置から棚を運び出す");
+    const title = node("h3", { text: trip.id + " · " + trip.robotId + " · " + routes[trip.route] });
+    const steps = node("ol", { className: "trip-steps" });
+    const stages = [{ start: trip.departure, end: trip.departure, label: "保管位置から棚を運び出す" }];
+    for (const move of trip.moves) {
+      for (const wait of move.waits) {
+        stages.push({ ...wait, label: "通路が空くまで" + duration(wait.end - wait.start) + "待機" });
+      }
+      if (move.detour) {
+        stages.push({ start: move.departure, end: move.end, label: "迂回して移動（" + digits.format(move.distance) + "m）" });
+      }
+    }
     for (const visit of trip.visits) {
       const name = stationNames[visit.station];
       if (visit.start > visit.arrive) {
-        historyStep(steps, now, visit.arrive, visit.start, name + "で" + duration(visit.start - visit.arrive) + "待機");
+        stages.push({ start: visit.arrive, end: visit.start, label: name + "で" + duration(visit.start - visit.arrive) + "待機" });
       }
       for (const work of visit.actions) {
         const description = work.kind === "pick" ? work.orderId + "をピック" : work.receiptId + "を補充";
-        historyStep(steps, now, work.start, work.end, work.id + "　" + description + "　" + work.sku + " ×" + work.quantity);
+        stages.push({
+          start: work.start, end: work.end,
+          label: work.id + "　" + description + "　" + work.sku + " ×" + work.quantity,
+        });
       }
     }
-    historyStep(steps, now, trip.end, trip.end, "格納・ロボット解放");
-    item.append(title, steps);
-    return item;
+    stages.push({ start: trip.end, end: trip.end, label: "格納・ロボット解放" });
+    stages.sort((a, b) => a.end - b.end || a.start - b.start);
+    for (const stage of stages) historyStep(steps, now, stage.start, stage.end, stage.label);
+    return node("li", { className: "trip card", children: [title, steps] });
   }
 
-  function renderShelf(snapshot) {
+  function renderShelf(snapshot, history) {
     const shelf = snapshot.shelves.find(entry => entry.id === selectedShelf);
     shelfInput.value = selectedShelf;
     const state = {
@@ -228,9 +234,11 @@
       waiting: stationNames[shelf.station] + "待ち",
       working: stationNames[shelf.station] + "で作業中",
     }[shelf.phase];
-    el("shelf-state").textContent = state;
+    const route = currentResult().byId.get(shelf.tripId);
+    const aisleWaiting = route?.moves.some(move => move.waits.some(wait => wait.start <= snapshot.time && snapshot.time < wait.end));
+    el("shelf-state").textContent = aisleWaiting ? "通路待ち" : state;
     renderStock(shelf);
-    const trips = currentResult().byShelf.get(selectedShelf).filter(trip => trip.start <= snapshot.time);
+    const trips = history.trips.filter(trip => trip.start <= snapshot.time);
     const latest = trips.at(-1);
     el("dispatch-reason").hidden = !latest;
     el("history-empty").hidden = !!latest;
@@ -246,22 +254,27 @@
     timeline.setAttribute("aria-valuetext", formattedClock(time) + " ／ " + formattedClock(result.horizon));
     el("clock").textContent = formattedClock(time);
     el("clock").dateTime = "PT" + Math.floor(time) + "S";
-    el("playback-state").textContent = time >= result.horizon ? "試算終了" : frame === null ? "一時停止" : "再生中";
+    el("playback-state").textContent = time >= result.horizon ? "試算終了" : playback.playing ? "再生中" : "一時停止";
     el("next-event").disabled = time >= result.horizon;
     floor.draw(snapshot, result.byId, time, selectedShelf);
-    if (lastSnapshot !== snapshot || lastShelf !== selectedShelf) {
-      const { completedOrders, remainingOrders, unreplenishedUnits } = snapshot.metrics;
+    if (lastSnapshot !== snapshot) {
+      const { completedOrders, remainingOrders, unreplenishedUnits, aisleWaitingRobots } = snapshot.metrics;
       el("live-counts").textContent = "注文完了 " + completedOrders + "件 ／ 未完了 " + remainingOrders
-        + "件 ／ 補充待ち " + unreplenishedUnits + "個";
-      renderShelf(snapshot);
+        + "件 ／ 補充待ち " + unreplenishedUnits + "個"
+        + (applied.scenario.avoidCongestion ? " ／ 通路待ち " + aisleWaitingRobots + "台" : "");
       lastSnapshot = snapshot;
-      lastShelf = selectedShelf;
+    }
+    const history = result.byShelf.get(selectedShelf);
+    const lastEvent = history.eventTimes.findLast(at => at <= snapshot.time);
+    if (lastShelfHistory !== history || lastShelfEvent !== lastEvent) {
+      renderShelf(snapshot, history);
+      lastShelfHistory = history;
+      lastShelfEvent = lastEvent;
     }
   }
 
   function pause() {
-    if (frame !== null) cancelAnimationFrame(frame);
-    frame = null;
+    playback.pause();
     lastFrame = null;
     el("play").textContent = "再生";
   }
@@ -271,8 +284,7 @@
     const elapsed = lastFrame === null ? 0 : Math.min(.25, (timestamp - lastFrame) / 1000);
     lastFrame = timestamp;
     time = Math.min(horizon, time + elapsed * Math.max(3, horizon / 40));
-    if (time < horizon) frame = requestAnimationFrame(tick);
-    else pause();
+    if (time >= horizon) pause();
     render();
   }
 
@@ -292,10 +304,15 @@
 
   function decorate(result, scenario) {
     const byId = new Map();
-    const byShelf = new Map(scenario.shelves.map(shelf => [shelf.id, []]));
+    const byShelf = new Map(scenario.shelves.map(shelf => [shelf.id, { trips: [], eventTimes: [] }]));
     for (const trip of result.trips) {
       byId.set(trip.id, trip);
-      byShelf.get(trip.podId).push(trip);
+      byShelf.get(trip.podId).trips.push(trip);
+    }
+    for (const event of result.events) {
+      if (!event.podId) continue;
+      const { eventTimes } = byShelf.get(event.podId);
+      if (eventTimes.at(-1) !== event.time) eventTimes.push(event.time);
     }
     return { ...result, byId, byShelf };
   }
@@ -304,70 +321,72 @@
     event?.preventDefault();
     pause();
     render();
-    for (const input of inputs) {
-      const message = inputMessage(input);
-      if (message) {
-        showError(message, input);
-        return;
-      }
+    const invalid = fields.find(({ input }) => !input.validity.valid);
+    if (invalid) {
+      const { input, label, unit } = invalid;
+      showSettingsError(label + "は" + input.min + "〜" + input.max + unit + "の整数を入力してください。", input);
+      return;
     }
+    let scenario;
+    let results;
     try {
-      const scenario = createScenario(scenarioInput.value, {
-        seed: seedInput.valueAsNumber, robotCount: robotsInput.valueAsNumber,
-        replenishmentReadyAt: readyInput.valueAsNumber,
-      });
-      const results = new Map(POLICIES.map(policy => [policy.id, decorate(simulate(scenario, policy), scenario)]));
-      applied = { scenario, results };
-      time = 0;
-      floor.setScenario(scenario);
-      if (!currentResult().byShelf.has(selectedShelf)) {
-        selectedShelf = currentResult().trips[0]?.podId ?? scenario.shelves[0].id;
-      }
-      shelfInput.replaceChildren(...scenario.shelves.map(shelf => new Option(shelf.id, shelf.id)));
-      timeline.max = scenario.horizon;
-      showAppliedSettings();
-      showError("");
-      el("settings-status").textContent = event ? "4方式を再計算しました。" : "";
-      renderComparison();
-      render();
+      const options = Object.fromEntries(fields.map(({ input, key, label }) => [
+        key, fieldNumber(input, label, { integer: true }),
+      ]));
+      scenario = createScenario(scenarioInput.value, { ...options, avoidCongestion: trafficInput.checked });
+      results = new Map(POLICIES.map(policy => [policy.id, decorate(simulate(scenario, policy), scenario)]));
     } catch (error) {
-      showError(error.message);
+      showSettingsError(error.message);
+      return;
     }
+    applied = { scenario, results };
+    time = 0;
+    floor.setScenario(scenario);
+    if (!currentResult().byShelf.has(selectedShelf)) {
+      selectedShelf = currentResult().trips[0]?.podId ?? scenario.shelves[0].id;
+    }
+    setOptions(shelfInput, scenario.shelves.map(shelf => [shelf.id, shelf.id]), { preferred: selectedShelf });
+    timeline.max = scenario.horizon;
+    showAppliedSettings();
+    showSettingsError("");
+    el("settings-status").textContent = event ? "4方式を再計算しました。" : "";
+    renderComparison();
+    render();
   }
 
-  const options = Object.entries(PRESETS).map(([key, preset]) => new Option(preset.label, key));
-  scenarioInput.replaceChildren(...options);
+  setOptions(scenarioInput, Object.entries(PRESETS).map(([key, preset]) => [key, preset.label]));
   seedInput.value = DEFAULT_SEED;
   robotsInput.max = MAX_DEMO_ROBOTS;
   setPresetDefaults();
   for (const policy of POLICIES) {
-    const button = element("button", policy.shortLabel);
-    button.type = "button";
-    button.dataset.policy = policy.id;
+    const button = node("button", { text: policy.shortLabel, attrs: { type: "button", "data-policy": policy.id } });
     button.addEventListener("click", () => selectPolicy(policy.id));
     el("policy-picker").append(button);
   }
 
   scenarioInput.addEventListener("change", () => { setPresetDefaults(); markDraft(); });
-  for (const input of inputs) input.addEventListener("input", markDraft);
+  for (const { input } of fields) input.addEventListener("input", markDraft);
+  trafficInput.addEventListener("change", markDraft);
   el("settings").addEventListener("submit", recalculate);
   shelfInput.addEventListener("change", () => selectShelf(shelfInput.value));
   el("next-event").addEventListener("click", () => {
+    if (!applied) return;
     pause();
     time = currentResult().snapshots.find(snapshot => snapshot.time > time)?.time ?? currentResult().horizon;
     render();
   });
   timeline.addEventListener("input", () => { pause(); time = timeline.valueAsNumber; render(); });
   el("play").addEventListener("click", () => {
-    if (frame !== null) pause();
+    if (!applied) return;
+    if (playback.playing) pause();
     else {
       if (time >= currentResult().horizon) time = 0;
       el("play").textContent = "一時停止";
-      frame = requestAnimationFrame(tick);
+      playback.play();
     }
     render();
   });
 
-  new ResizeObserver(render).observe(el("floor"));
+  observeResize(render).observe(el("floor"));
   recalculate();
 })();

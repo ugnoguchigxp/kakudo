@@ -7,7 +7,7 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
 
-from kakudo.reconciliation.intake import prepare
+from kakudo.reconciliation.intake import prepare, prepare_api
 from kakudo.reconciliation.models import InputFile
 from kakudo.reconciliation.report import exceptions_csv, preflight, read_previous, reconcile
 
@@ -33,6 +33,9 @@ def handle(action: str, request: dict) -> dict:
     if action == "sample":
         data = prepare(*(InputFile.read(SAMPLE / name) for name in ("profile.yaml", "erp.csv", "mes.csv", "trace.csv")))
         previous = None
+    elif action == "api-run":
+        data = prepare_api(request.get("profile"), request.get("extracts"))
+        previous = request.get("previous")
     else:
         data = prepare(upload(request, "profile"), upload(request, "erp"), upload(request, "mes"),
                        upload(request, "trace", optional=True))

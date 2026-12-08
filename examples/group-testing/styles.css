@@ -3,8 +3,6 @@
   --panel-shadow: 0 1px 2px rgb(15 64 49 / 5%);
 }
 
-*, *::before, *::after { box-sizing: border-box; }
-body { margin: 0; }
 button, input, select { font: inherit; }
 button:disabled { cursor: default; opacity: .48; }
 a { color: var(--demo-accent); text-underline-offset: .2em; }

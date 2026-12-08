@@ -33,9 +33,9 @@
   const presets = [...document.querySelectorAll("[data-preset]")];
   const placeButtons = [...document.querySelectorAll("[data-place]")];
   const priorities = [...document.querySelectorAll('input[name="priority"]')];
-  const integer = new Intl.NumberFormat("ja-JP", { maximumFractionDigits: 0 });
-  const decimal = new Intl.NumberFormat("ja-JP", { maximumFractionDigits: 2 });
-  const settingValue = new Intl.NumberFormat("ja-JP", { maximumFractionDigits: 5 });
+  const integer = globalThis.KakudoFormat.numberFormat({ maximumFractionDigits: 0 });
+  const decimal = globalThis.KakudoFormat.numberFormat({ maximumFractionDigits: 2 });
+  const settingValue = globalThis.KakudoFormat.numberFormat({ maximumFractionDigits: 5 });
   const tonnes = (kg) => (kg / 1000).toFixed(2);
   const kilograms = (kg) => `${decimal.format(kg)} kg`;
   const spotName = (spot) => `${DISTRICTS[spot.district].name} ${spot.code}`;
@@ -89,14 +89,11 @@
     schedule();
   }
 
+  const tabControl = globalThis.KakudoDom.bindTabs(tabs, {
+    onChange(tab) { if (tab.id !== "tab-terrain") setPlaceMode(null); },
+  });
   function showTab(tab) {
-    for (const candidate of tabs) {
-      const selected = candidate === tab;
-      candidate.setAttribute("aria-selected", String(selected));
-      candidate.tabIndex = selected ? 0 : -1;
-      byId(candidate.getAttribute("aria-controls")).hidden = !selected;
-    }
-    if (tab.id !== "tab-terrain") setPlaceMode(null);
+    tabControl.activate(tab);
   }
 
   function applyPreset(name) {
@@ -453,21 +450,6 @@
   for (const input of priorities) {
     input.addEventListener("change", () => changeSetting("priority", input.value));
   }
-  for (const [index, tab] of tabs.entries()) {
-    tab.addEventListener("click", () => showTab(tab));
-    tab.addEventListener("keydown", (event) => {
-      const next = {
-        ArrowLeft: (index + tabs.length - 1) % tabs.length,
-        ArrowRight: (index + 1) % tabs.length,
-        Home: 0,
-        End: tabs.length - 1,
-      }[event.key];
-      if (next === undefined) return;
-      event.preventDefault();
-      tabs[next].focus();
-      showTab(tabs[next]);
-    });
-  }
   for (const button of presets) button.addEventListener("click", () => applyPreset(button.dataset.preset));
   const demandPreset = presets.find((button) => button.dataset.preset === "demand");
   demandPreset.disabled = Object.entries(PRESETS.demand).every(([key, value]) => DEFAULTS[key] === value);
@@ -504,6 +486,6 @@
   document.addEventListener("keydown", (event) => {
     if (event.key === "Escape" && placeMode) setPlaceMode(null);
   });
-  new ResizeObserver(() => { if (result) drawMap(); }).observe(surface);
+  globalThis.KakudoChart.observeResize(() => { if (result) drawMap(); }).observe(surface);
   render();
 })();

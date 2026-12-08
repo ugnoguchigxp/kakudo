@@ -214,24 +214,22 @@
     showPreset(activePreset);
     controls.outdoor_max_c.focus();
   });
-  fileInput.addEventListener("change", async () => {
-    const file = fileInput.files[0];
-    if (!file) return;
-    try {
-      const parsed = JSON.parse(await file.text());
-      if (fileInput.files[0] !== file) return;
+  globalThis.KakudoDom.bindFilePicker(fileInput, {
+    readAs: "json",
+    clearAfter: false,
+    onFile(parsed, file) {
       if (!validImport(parsed)) throw new Error("Invalid simulation result");
       result = parsed;
       custom = true;
       importMessage.dataset.tone = "";
       importMessage.textContent = `${file.name} の条件を表示しています。`;
       render();
-    } catch {
-      if (fileInput.files[0] !== file) return;
+    },
+    onError() {
       importMessage.dataset.tone = "warning";
       importMessage.textContent = "結果を読み込めませんでした。このデモのCLIで出力したJSONを選んでください。";
       fileInput.value = "";
-    }
+    },
   });
 
   timeSlider.addEventListener("input", renderReading);
@@ -247,7 +245,7 @@
     });
     canvas.addEventListener("pointerdown", pickTime);
   }
-  const observer = new ResizeObserver(draw);
+  const observer = globalThis.KakudoChart.observeResize(draw);
   for (const [canvas] of canvases) observer.observe(canvas);
 
   const afternoon = `${formatClock(model.afternoon_start)}〜${formatClock(model.afternoon_end)}`;

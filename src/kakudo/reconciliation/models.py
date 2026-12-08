@@ -194,6 +194,7 @@ class Trace:
 class InputFile:
     name: str
     text: str
+    kind: Literal["file", "api"] = "file"
 
     @classmethod
     def read(cls, path: Path) -> "InputFile":

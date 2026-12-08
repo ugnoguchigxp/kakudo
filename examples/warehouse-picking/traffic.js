@@ -1,0 +1,149 @@
+(() => {
+  "use strict";
+
+  const local = typeof module === "object" && module.exports;
+  const { compareId } = local ? require("./scenario.js") : globalThis.WarehousePickingScenario;
+  const JUNCTION_SECONDS = 2;
+
+  function aisleKey(from, to) {
+    return "aisle:" + JSON.stringify([from, to].sort(compareId));
+  }
+
+  function junctionKey(node) {
+    return "junction:" + node;
+  }
+
+  function nextFree(slots, earliest, duration, robotId) {
+    let start = earliest;
+    for (const slot of slots) {
+      if (slot.start >= start + duration) break;
+      if (slot.robotId !== robotId && slot.end > start) start = slot.end;
+    }
+    return start;
+  }
+
+  function createTraffic(links, speed) {
+    const adjacency = new Map(Array.from(links, ([node, neighbors]) => [node, neighbors.map(link => ({
+      ...link, key: aisleKey(node, link.to), seconds: Math.max(1, Math.ceil(link.distance / speed)),
+    })).sort((left, right) => compareId(left.to, right.to))]));
+    const reservations = new Map();
+
+    // Waiting uses a bay beside the junction. With this assumption an earlier
+    // arrival can always use the same departure as a later arrival.
+    function findMove(active, from, to, ready, robotId) {
+      const slots = key => active.get(key) ?? [];
+      const labels = new Map([[from, { arrival: ready, distance: 0 }]]);
+      const unsettled = new Set(adjacency.keys());
+      while (unsettled.size) {
+        let node = null;
+        for (const id of unsettled) {
+          const label = labels.get(id);
+          if (!label) continue;
+          const best = labels.get(node);
+          if (!best || label.arrival < best.arrival || (
+            label.arrival === best.arrival && (label.distance < best.distance || (
+              label.distance === best.distance && compareId(id, node) < 0
+            ))
+          )) node = id;
+        }
+        if (node === null || node === to) break;
+        unsettled.delete(node);
+        const current = labels.get(node);
+        for (const link of adjacency.get(node)) {
+          if (!unsettled.has(link.to)) continue;
+          let start = current.arrival;
+          while (true) {
+            const departure = Math.max(
+              nextFree(slots(junctionKey(node)), start, JUNCTION_SECONDS, robotId),
+              nextFree(slots(link.key), start, link.seconds, robotId),
+              nextFree(slots(junctionKey(link.to)), start + link.seconds, JUNCTION_SECONDS, robotId) - link.seconds,
+            );
+            if (departure === start) break;
+            start = departure;
+          }
+          const arrival = start + link.seconds;
+          const distance = current.distance + link.distance;
+          const existing = labels.get(link.to);
+          if (!existing || arrival < existing.arrival || (arrival === existing.arrival && distance < existing.distance)) {
+            labels.set(link.to, {
+              arrival, distance, leg: { from: node, to: link.to, start, end: arrival, distance: link.distance },
+            });
+          }
+        }
+      }
+
+      const destination = labels.get(to);
+      if (!destination) throw new RangeError(from + "から" + to + "へ移動できません。");
+      const legs = [];
+      for (let node = to; node !== from;) {
+        const { leg } = labels.get(node);
+        legs.push(leg);
+        node = leg.from;
+      }
+      legs.reverse();
+      const waits = [];
+      const path = [{ node: from, offset: 0 }];
+      let last = ready;
+      let offset = 0;
+      for (const leg of legs) {
+        if (leg.start > last) waits.push({ node: leg.from, start: last, end: leg.start });
+        offset += leg.distance;
+        path.push({ node: leg.to, offset });
+        last = leg.end;
+      }
+      return {
+        path, legs, waits, distance: destination.distance,
+        departure: legs[0]?.start ?? ready, end: destination.arrival, duration: destination.arrival - ready,
+      };
+    }
+
+    function planner(now) {
+      const active = new Map();
+      const owners = new Set();
+      for (const [resource, slots] of reservations) {
+        const open = slots.filter(slot => slot.end > now);
+        if (open.length) {
+          active.set(resource, open);
+          for (const slot of open) owners.add(slot.robotId);
+        }
+      }
+      const cache = new Map();
+      return (from, to, ready, robotId) => {
+        if (from === to) {
+          return { path: [{ node: from, offset: 0 }], legs: [], waits: [], distance: 0, departure: ready, end: ready, duration: 0 };
+        }
+        const key = JSON.stringify([from, to, ready, owners.has(robotId) ? robotId : null]);
+        if (!cache.has(key)) cache.set(key, findMove(active, from, to, ready, robotId));
+        return cache.get(key);
+      };
+    }
+
+    function reserve(trip) {
+      const touched = new Set();
+      function add(resource, start, end) {
+        if (!reservations.has(resource)) reservations.set(resource, []);
+        const slots = reservations.get(resource);
+        if (!slots.some(slot => slot.tripId === trip.id && slot.start === start && slot.end === end)) {
+          slots.push({ start, end, robotId: trip.robotId, tripId: trip.id });
+          touched.add(resource);
+        }
+      }
+      for (const move of trip.moves) {
+        for (const leg of move.legs) {
+          add(junctionKey(leg.from), leg.start, leg.start + JUNCTION_SECONDS);
+          add(aisleKey(leg.from, leg.to), leg.start, leg.end);
+          add(junctionKey(leg.to), leg.end, leg.end + JUNCTION_SECONDS);
+        }
+      }
+      for (const resource of touched) {
+        reservations.get(resource).sort((a, b) => a.start - b.start || compareId(a.tripId, b.tripId));
+      }
+    }
+
+    return { planner, reserve, reservations };
+  }
+
+  const api = { createTraffic };
+  if (local) module.exports = api;
+  else globalThis.WarehousePickingTraffic = api;
+})();

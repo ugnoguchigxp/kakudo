@@ -1,10 +1,12 @@
-(function (information, probability) {
+(function (information, probability, planner) {
   "use strict";
 
   const { sum } = probability;
+  const { createPolicySearch, isUninformative, limitDifference, studyLimit } = planner;
   const VERSION = "kakudo.information-value.v1";
   const MEASUREMENT_VERSION = "kakudo.ledger-measurement.v1";
   const NOW = "now";
+  const ROUTE_HISTORY = 3;
   const PROBABILITY_TOLERANCE = 1e-9;
   const hasText = value => typeof value === "string" && value.trim().length > 0;
   const isObject = value => value !== null && typeof value === "object" && !Array.isArray(value);
@@ -36,15 +38,10 @@
     return remaining >= -PROBABILITY_TOLERANCE ? Math.max(0, remaining) : null;
   }
 
-  function daysDifference(left, right) {
-    const delta = left - right;
-    const rounding = 16 * Number.EPSILON * Math.max(left, right);
-    return Number.isFinite(delta) && Math.abs(delta) <= rounding ? 0 : delta;
-  }
-
   function validStudy(study, stateCount) {
     return isObject(study) && study.id !== NOW && hasText(study.title)
       && typeof study.group === "string" && typeof study.basis === "string"
+      && (study.purpose === undefined || typeof study.purpose === "string")
       && optional(study.cost, nonnegative) && optional(study.waitCost, nonnegative)
       && optional(study.days, nonnegative)
       && validRows(study.outcomes, outcome => isObject(outcome) && hasText(outcome.label), 2)
@@ -70,12 +67,13 @@
   function validatePlan(plan) {
     requireValue(isObject(plan) && plan.schema_version === VERSION, "調査計画の形式を確認してください。");
     requireValue(hasText(plan.title) && hasText(plan.unit) && typeof plan.scope === "string"
-      && typeof plan.priorBasis === "string" && optional(plan.deadlineDays, nonnegative),
-    "判断の名称、費用単位、期限、確率の根拠を確認してください。");
+      && typeof plan.priorBasis === "string" && optional(plan.deadlineDays, nonnegative)
+      && (plan.budget == null || nonnegative(plan.budget)),
+    "判断の名称、費用単位、期限、調査予算、確率の根拠を確認してください。");
     requireValue(validRows(plan.actions, action => isObject(action) && hasText(action.label), 1) && uniqueIds(plan.actions),
       "採用可能な案の名称と固有のIDを指定してください。");
     requireValue(validRows(plan.states, state => isObject(state) && hasText(state.label)
-      && optional(state.probability, isProbability) && validRows(state.costs, nonnegative)
+      && optional(state.probability, isProbability) && validRows(state.costs, value => optional(value, nonnegative))
       && state.costs.length === plan.actions.length, 1) && uniqueIds(plan.states),
     "状態の確率と、各案の費用を確認してください。");
     requireValue(validRows(plan.studies, study => validStudy(study, plan.states.length)) && uniqueIds(plan.studies),
@@ -85,7 +83,11 @@
         && hasText(item.contact) && (item.fallback == null || typeof item.fallback === "string"))
       && Array.isArray(plan.observations), "採用条件と観測の記録を確認してください。");
     validateSource(plan.source, plan.unit);
-    analyze(plan);
+    const { current } = replayObservations(plan);
+    if (plan.decision != null) {
+      requireValue(isObject(plan.decision) && current
+        && plan.decision.actionId === plan.actions[current.action].id, "記録した決定と調査計画が一致しません。");
+    }
     return plan;
   }
 
@@ -122,21 +124,27 @@
     "実測値を渡すには、対象の見積、実測値、記録者、正しい記録日が必要です。");
   }
 
-  function analyze(plan) {
+  function replayObservations(plan) {
     const costs = plan.states.map(state => state.costs);
+    const hasCosts = costs.every(row => row.every(nonnegative));
     let weights = hasText(plan.priorBasis) ? normalized(plan.states.map(state => state.probability)) : null;
-    let current = weights ? information.prepare(costs, weights) : null;
+    let current = weights && hasCosts ? information.prepare(costs, weights) : null;
     const completed = new Set();
     const groups = new Set();
     const evidence = new Set();
     const history = [];
+    const routeSnapshots = [];
+    const configured = plan.studies.map(study => ({ study, ...studyInputs(study) }));
+    const available = () => configured.filter(({ study, likelihoods }) => likelihoods && !groups.has(study.group.trim()));
     let elapsedDays = 0;
+    let spent = 0;
     for (const record of plan.observations) {
       validateObservation(plan, record);
-      const study = plan.studies.find(item => item.id === record.studyId);
+      const option = configured.find(item => item.study.id === record.studyId);
+      const study = option?.study;
       const outcome = study?.outcomes.findIndex(item => item.id === record.outcomeId);
-      requireValue(weights && study && outcome >= 0, "観測に対応する調査結果と事前確率を確認してください。");
-      const { likelihoods, issue } = studyInputs(study);
+      requireValue(current && study && outcome >= 0, "観測に対応する調査結果、事前確率、費用を確認してください。");
+      const { likelihoods, issue } = option;
       requireValue(likelihoods, issue);
       const evidenceKey = JSON.stringify([record.document.trim(), record.location.trim()]);
       const group = study.group.trim();
@@ -144,22 +152,32 @@
         "同じ調査または情報源の結果が登録済みです。");
       const updated = information.posterior(weights, likelihoods.map(row => row[outcome]));
       requireValue(updated, "入力した結果の確率が0です。調査の判定条件と観測を確認してください。");
+      if (plan.observations.length - history.length <= ROUTE_HISTORY) {
+        routeSnapshots.push({ current, available: available(), elapsedDays, spent, record });
+      }
       const next = information.prepare(costs, updated);
       history.push({ record, study, outcome: study.outcomes[outcome], before: current.action, after: next.action });
       weights = updated;
       current = next;
       elapsedDays += record.days;
+      spent += study.cost;
       completed.add(study.id);
       groups.add(group);
       evidence.add(evidenceKey);
     }
+    return { current, weights, hasCosts, completed, groups, history, configured, available, elapsedDays, spent, routeSnapshots };
+  }
 
-    const remainingDays = plan.deadlineDays === null ? null : daysDifference(plan.deadlineDays, elapsedDays);
-    const studies = plan.studies.map(study => {
+  function analyze(plan) {
+    const { current, weights, hasCosts, completed, groups, history, configured, available, elapsedDays, spent,
+      routeSnapshots } = replayObservations(plan);
+    const remainingDays = plan.deadlineDays === null ? null : limitDifference(plan.deadlineDays, elapsedDays);
+    const remainingBudget = plan.budget == null ? null : limitDifference(plan.budget, spent);
+    const studies = configured.map(({ study, likelihoods, issue }) => {
       if (completed.has(study.id)) return { study, status: "observed", issue: "結果を記録済み" };
       if (groups.has(study.group.trim())) return { study, status: "overlap", issue: "同じ情報源の結果を反映済み" };
-      const { likelihoods, issue } = studyInputs(study);
-      if (!likelihoods || !current) return { study, status: "pending", issue: issue ?? "状態確率と根拠を入力してください。" };
+      if (!likelihoods || !current) return { study, status: "pending",
+        issue: issue ?? (hasCosts ? "状態確率と根拠を入力してください。" : "各状態での案の費用を入力してください。") };
       const result = information.evaluate(current, likelihoods);
       const total = result.afterCost + study.cost + study.waitCost;
       if (!Number.isFinite(total)) return { study, status: "pending", issue: "期待総費用を扱える金額の範囲で入力してください。" };
@@ -167,20 +185,53 @@
       const rounding = 16 * Number.EPSILON * Math.max(current.currentCost, total);
       const net = Math.abs(difference) <= rounding ? 0 : difference;
       const values = { study, ...result, net, total, maxStudyCost: Math.max(0, result.evsi - study.waitCost) };
-      return plan.deadlineDays !== null && daysDifference(elapsedDays + study.days, plan.deadlineDays) > 0
-        ? { ...values, status: "late", issue: "判断期限に間に合わない" }
-        : { ...values, status: "ready" };
+      if (isUninformative(weights, likelihoods)) {
+        return { ...values, status: "uninformative", issue: "結果で状態確率が変わらないため、調査順の比較から除外" };
+      }
+      return { ...values, ...(studyLimit(plan, study, elapsedDays, spent) ?? { status: "ready" }) };
     });
     const ranked = studies.filter(row => row.status === "ready");
     if (current) ranked.unshift({ study: { id: NOW }, status: "ready", net: 0, total: current.currentCost });
     ranked.sort((left, right) => right.net - left.net);
-    return { current, weights, history, remainingDays, studies, ranked, recommendation: ranked[0] ?? null };
+    const search = current && !plan.decision ? createPolicySearch(plan, current, available(), elapsedDays, spent) : null;
+    const planning = search ? {
+      depth: search.depth, exhaustive: search.exhaustive, uninformativeCount: search.uninformativeCount, ...search.ranked(),
+    } : null;
+    const policy = planning?.policy ?? (current && {
+      kind: "decision", action: current.action, total: current.currentCost, lowerBound: current.currentCost,
+    });
+    let recordedRoutes;
+    return {
+      current, weights, hasCosts, history, remainingDays, remainingBudget, studies, ranked, recommendation: ranked[0] ?? null,
+      policy, planning,
+      forecast(studyId, duration, replan) {
+        return search?.forecast(studyId, duration, replan) ?? null;
+      },
+      route(next = policy) {
+        recordedRoutes ??= routeSnapshots.map(({ current, available, elapsedDays, spent, record }) => ({
+          ...createPolicySearch(plan, current, available, elapsedDays, spent).forecast(record.studyId), record,
+        }));
+        return recordedRoutes.reduceRight((child, step) => ({
+          ...step,
+          branches: step.branches.map(branch => branch.outcome.id === step.record.outcomeId ? { ...branch, next: child } : branch),
+        }), next);
+      },
+    };
   }
 
   function recordObservation(plan, record) {
+    requireValue(!plan.decision, "この計画は決定済みです。");
     const next = { ...plan, observations: [...plan.observations, record] };
     validatePlan(next);
     return next;
+  }
+
+  function recordDecision(plan) {
+    requireValue(!plan.decision, "この計画は決定済みです。");
+    const { policy } = analyze(plan);
+    requireValue(policy?.kind !== "uncertain", "推奨未確定です。期待費用の上下界が重なっているため、決定を確定できません。");
+    requireValue(policy?.kind === "decision", "調査結果を記録してから決定してください。");
+    return { ...plan, decision: { actionId: plan.actions[policy.action].id } };
   }
 
   function measurementDraft(plan, record) {
@@ -265,11 +316,25 @@
       group: "", basis: "", outcomes, likelihoods: states.map(() => outcomes.map(() => null)) };
   }
 
-  const api = { VERSION, NOW, analyze, validatePlan, recordObservation, measurementDraft, draftsFromComparison, draftStudy,
+  function draftPlan() {
+    return {
+      schema_version: VERSION, title: "新しい調査計画", scope: "", unit: "万円",
+      deadlineDays: null, budget: null, priorBasis: "", source: null,
+      actions: [{ id: "action-1", label: "案1" }, { id: "action-2", label: "案2" }],
+      states: [
+        { id: "state-1", label: "状態1", probability: null, costs: [null, null] },
+        { id: "state-2", label: "状態2", probability: null, costs: [null, null] },
+      ],
+      studies: [], excluded: [], checks: [], observations: [],
+    };
+  }
+
+  const api = { VERSION, NOW, analyze, validatePlan, recordObservation, recordDecision, measurementDraft, draftsFromComparison, draftPlan, draftStudy,
     remainingProbability, measurementValue };
   if (typeof module === "object" && module.exports) module.exports = api;
   else globalThis.KakudoInvestigationPlan = api;
 })(
   typeof module === "object" && module.exports ? require("../shared/information-value.js") : globalThis.KakudoInformationValue,
   typeof module === "object" && module.exports ? require("../shared/probability.js") : globalThis.KakudoProbability,
+  typeof module === "object" && module.exports ? require("./policy.js") : globalThis.KakudoStudyPolicy,
 );

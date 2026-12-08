@@ -10,7 +10,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-*, *::before, *::after { box-sizing: border-box; }
 [hidden] { display: none !important; }
 body { margin: 0; overflow-x: hidden; }
 h1, h2, h3, p, ul { margin: 0; }

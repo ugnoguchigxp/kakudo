@@ -182,6 +182,43 @@ test("在庫がないときも試算終了時刻へ進み、入力エラーを�
   assert.throws(() => createScenario("s07", { replenishmentReadyAt: 121 }), /補充台/);
   assert.throws(() => simulate({ ...model, stations: { pick: "pick", replenish: "missing" } }, "adaptive"), /通路にありません/);
   assert.throws(() => simulate({ ...model, shelves: [{ ...model.shelves[0], capacity: 1 }] }, "adaptive"), /容量/);
+  assert.throws(() => createScenario("standard", { avoidCongestion: "yes" }), /通路予約/);
+});
+
+test("向かい合う2台のうち、片方は早く着く迂回路を選び、帰路の空きを待つ", () => {
+  const scenario = createScenario("traffic");
+  const direct = simulate({ ...scenario, avoidCongestion: false }, "adaptive");
+  const guarded = simulate(scenario, "adaptive");
+  assert.equal(direct.trafficReservations, null);
+  assert.deepEqual(
+    direct.trips.map(trip => trip.moves[1].path.map(part => part.node)),
+    [["west", "east", "pick"], ["east", "west", "replenish"]],
+  );
+  assert.deepEqual(direct.trips.map(trip => trip.departure), [0, 0]);
+  assert.deepEqual(
+    guarded.trips[1].moves[1].path.map(part => part.node),
+    ["east", "upper-east", "upper-west", "west", "replenish"],
+  );
+  assert.deepEqual(
+    guarded.events.filter(event => event.type.startsWith("aisle-wait")).map(event => [event.type, event.time, event.podId]),
+    [["aisle-wait-start", 25, "S08"], ["aisle-wait-end", 26, "S08"]],
+  );
+  assert.equal(guarded.metrics.detours, 1);
+  assert.equal(guarded.metrics.aisleWaitSeconds, 1);
+  assert.equal(snapshotAt(guarded, 25).metrics.aisleWaitingRobots, 1);
+  assert.equal(snapshotAt(guarded, 26).metrics.aisleWaitingRobots, 0);
+});
+
+test("通路待ちの途中で観測期間が終了した場合、経過分だけを集計する", () => {
+  const scenario = createScenario("traffic");
+  scenario.horizon = 5;
+  scenario.graph.edges = scenario.graph.edges.filter(edge => [edge.from, edge.to].every(node => !node.startsWith("upper-")));
+  const result = simulate(scenario, "adaptive");
+  assert.deepEqual(result.trips[1].moves[1].waits, [{ node: "east", start: 0, end: 10 }]);
+  assert.equal(result.metrics.aisleWaitSeconds, 5);
+  assert.equal(result.metrics.aisleWaitingRobots, 1);
+  assert.equal(result.metrics.shelfCalls, 1);
+  assert.equal(result.metrics.robotBusySeconds, 10);
 });
 
 function countUnits(rows, sums = {}) {
@@ -240,9 +277,17 @@ test("4方式で全イベントを通じて数量を保存し、占有区間と�
       for (const slots of Object.values(result.calendars)) {
         for (let index = 1; index < slots.length; index += 1) assert.ok(slots[index - 1].end <= slots[index].start);
       }
+      for (const [resource, slots] of Object.entries(result.trafficReservations)) {
+        for (const [index, slot] of slots.entries()) {
+          for (let next = index + 1; next < slots.length && slots[next].start < slot.end; next += 1) {
+            assert.equal(slots[next].robotId, slot.robotId, key + "/" + policy.id + "/" + resource);
+          }
+        }
+      }
       const rerun = simulate(model, policy);
       assert.deepEqual(result.metrics, rerun.metrics);
       assert.deepEqual(result.events, rerun.events);
+      assert.deepEqual(result.trafficReservations, rerun.trafficReservations);
       assert.equal(JSON.stringify(model), original);
     }
   }

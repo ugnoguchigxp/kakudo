@@ -1,0 +1,43 @@
+# 2チームの作業容量（各10人日）に対し、共通機能Aと個別機能B・Cが収まらない架空の例。
+version: 1
+title: 架空の2チーム開発計画
+cost_unit: 円
+variables:
+  - {id: common_effort, label: 共通機能Aの各チームの工数, unit: 人日, min: 0, max: 20}
+  - {id: feature_b_effort, label: 個別機能Bの工数, unit: 人日, min: 0, max: 20}
+  - {id: feature_c_effort, label: 個別機能Cの工数, unit: 人日, min: 0, max: 20}
+requirements:
+  - id: A
+    statement: 共通機能Aは各チームで7人日を確保する
+    class: relaxable
+    source: {document: 架空開発計画, location: 機能一覧 A}
+    bound: {variable: common_effort, operator: ">=", value: 7}
+    relax: {limit: 5, fixed_cost: 1000000}
+  - id: B
+    statement: 個別機能Bにチーム1で5人日を確保する
+    class: relaxable
+    source: {document: 架空開発計画, location: 機能一覧 B}
+    bound: {variable: feature_b_effort, operator: ">=", value: 5}
+    relax: {limit: 3, fixed_cost: 300000}
+  - id: C
+    statement: 個別機能Cにチーム2で5人日を確保する
+    class: relaxable
+    source: {document: 架空開発計画, location: 機能一覧 C}
+    bound: {variable: feature_c_effort, operator: ">=", value: 5}
+    relax: {limit: 3, fixed_cost: 400000}
+  - id: CAP-1
+    statement: チーム1の作業容量は10人日
+    class: hard
+    source: {document: 架空要員計画, location: チーム1}
+    relation:
+      left: [{coef: 1, vars: [common_effort]}, {coef: 1, vars: [feature_b_effort]}]
+      operator: "<="
+      right: [{coef: 10}]
+  - id: CAP-2
+    statement: チーム2の作業容量は10人日
+    class: hard
+    source: {document: 架空要員計画, location: チーム2}
+    relation:
+      left: [{coef: 1, vars: [common_effort]}, {coef: 1, vars: [feature_c_effort]}]
+      operator: "<="
+      right: [{coef: 10}]

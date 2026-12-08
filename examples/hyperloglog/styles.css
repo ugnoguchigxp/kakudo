@@ -7,7 +7,6 @@
   --intervention: #96531c;
 }
 
-*, *::before, *::after { box-sizing: border-box; }
 
 body { margin: 0; line-height: 1.55; }
 h1, h2, p, ul, dl, dd { margin: 0; }

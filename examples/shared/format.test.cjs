@@ -38,8 +38,25 @@ test("validateNumberは既存の入力エラーの文言を保つ", () => {
   assert.throws(() => format.validateNumber(-1, "個数", { nonnegative: true, integer: true }), /0以上の整数/);
 });
 
-test("fieldNumberは要素から検証付きで読む", () => {
-  assert.equal(format.fieldNumber({ valueAsNumber: 3 }, "個数", { integer: true }), 3);
+test("fieldNumberは要素から検証付きで読み、aria-invalidを管理する", () => {
+  const attrs = {};
+  const el = {
+    valueAsNumber: 3,
+    setAttribute(k, v) { attrs[k] = v; },
+    removeAttribute(k) { delete attrs[k]; },
+  };
+  assert.equal(format.fieldNumber(el, "個数", { integer: true, min: 1, max: 5, markInvalid: true }), 3);
+  assert.equal(attrs["aria-invalid"], undefined);
+
+  el.valueAsNumber = 9;
+  assert.throws(() => format.fieldNumber(el, "個数", { min: 1, max: 5, markInvalid: true }), /1 〜 5 の範囲/);
+  assert.equal(attrs["aria-invalid"], "true");
+
+  format.clearInvalid([el]);
+  assert.equal(attrs["aria-invalid"], undefined);
+
+  assert.throws(() => format.validateNumber(0, "率", { min: 0.1 }), /0\.1 以上/);
+  assert.throws(() => format.validateNumber(10, "率", { max: 5 }), /5 以下/);
   assert.throws(() => format.fieldNumber({ valueAsNumber: Number.NaN }, "個数"), /数値を入力/);
 });
 

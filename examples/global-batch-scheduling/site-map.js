@@ -193,7 +193,7 @@
         }
       });
     }
-    new ResizeObserver(draw).observe(viewport);
+    globalThis.KakudoChart.observeResize(draw).observe(viewport);
 
     return {
       render(nextSites, siteId, time) {

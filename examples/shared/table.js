@@ -21,6 +21,9 @@
   }
 
   function element(tag, content, className) {
+    if (globalThis.KakudoDom?.el) {
+      return globalThis.KakudoDom.el(tag, { text: content, className });
+    }
     const node = document.createElement(tag);
     if (content !== undefined) node.textContent = content;
     if (className) node.className = className;
@@ -83,7 +86,27 @@
     return wrap;
   }
 
-  const api = { escapeHtml, card, tableHtml, createTable, replaceRows, scrollWrap, element };
+  function renderMetrics(container, items, { valueClass = "", noteClass = "metric-note" } = {}) {
+    const nodes = items.map((item) => {
+      const entry = Array.isArray(item)
+        ? { label: item[0], value: item[1], note: item[2] }
+        : item;
+      const row = element("div");
+      const dt = element("dt", entry.label);
+      const dd = element("dd", undefined, entry.valueClass ?? valueClass);
+      if (typeof Node !== "undefined" && entry.value instanceof Node) dd.append(entry.value);
+      else dd.textContent = entry.value ?? "—";
+      row.append(dt, dd);
+      if (entry.note !== undefined && entry.note !== null) {
+        row.append(element("dd", entry.note, entry.noteClass ?? noteClass));
+      }
+      return row;
+    });
+    container.replaceChildren(...nodes);
+    return container;
+  }
+
+  const api = { escapeHtml, card, tableHtml, createTable, replaceRows, scrollWrap, renderMetrics, element };
   if (typeof module === "object" && module.exports) module.exports = api;
   else globalThis.KakudoTable = api;
 })();

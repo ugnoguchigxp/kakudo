@@ -7,7 +7,8 @@
     "selected_candidate_ids": ["M-001", "M-003"],
     "candidate_shortages": [],
     "meaning_unconfirmed": [],
-    "destination": "合成ギフト配送先"
+    "destination": "合成ギフト配送先",
+    "conflict_ledger_ids": null
   },
   "missing-evidence": {
     "adoption": "partial",
@@ -17,7 +18,8 @@
     "selected_candidate_ids": ["M-002", "M-003"],
     "candidate_shortages": [],
     "meaning_unconfirmed": ["M-002"],
-    "destination": "合成マスタ住所"
+    "destination": "合成マスタ住所",
+    "conflict_ledger_ids": null
   },
   "insufficient-candidates": {
     "adoption": "no_plan",
@@ -27,7 +29,8 @@
     "selected_candidate_ids": [],
     "candidate_shortages": ["shipment.destination"],
     "meaning_unconfirmed": [],
-    "destination": null
+    "destination": null,
+    "conflict_ledger_ids": ["C-001"]
   },
   "infeasible": {
     "adoption": "no_plan",
@@ -37,7 +40,8 @@
     "selected_candidate_ids": [],
     "candidate_shortages": ["shipment.customer_id"],
     "meaning_unconfirmed": ["M-002"],
-    "destination": null
+    "destination": null,
+    "conflict_ledger_ids": ["C-001", "C-003"]
   },
   "timeout": {
     "adoption": "no_plan",
@@ -47,6 +51,7 @@
     "selected_candidate_ids": [],
     "candidate_shortages": [],
     "meaning_unconfirmed": [],
-    "destination": null
+    "destination": null,
+    "conflict_ledger_ids": null
   }
 }

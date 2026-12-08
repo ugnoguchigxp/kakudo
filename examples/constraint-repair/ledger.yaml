@@ -1,0 +1,21 @@
+entries:
+  - id: H-001
+    kind: hypothesis
+    author: 合成例
+    recorded_on: 2026-12-07
+    statement: 連携先APIの呼出上限は毎分10回である（暫定版のAPI仕様に基づく。正式な契約値は未確認）。
+  - id: H-002
+    kind: hypothesis
+    author: 合成例
+    recorded_on: 2026-12-07
+    statement: 呼出上限は毎分10回以外の値である。
+    unknown_other: true
+  - id: Q-001
+    kind: question
+    author: 合成例
+    recorded_on: 2026-12-07
+    statement: 連携先APIの呼出上限を確認する。
+    contact: 連携先システムの窓口
+    question: 本番環境でのAPI呼出上限は毎分何回ですか。有償で引き上げられますか。
+    fallback: 回答がない場合は毎分10回として期限の延長を提案する。
+    supports: [H-001, H-002]

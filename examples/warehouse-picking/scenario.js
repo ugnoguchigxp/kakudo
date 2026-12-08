@@ -1,6 +1,8 @@
 (() => {
   "use strict";
 
+  const local = typeof module === "object" && module.exports;
+  const { linearCongruentialGenerator } = local ? require("../shared/probability.js") : globalThis.KakudoProbability;
   const DEFAULT_SEED = 20261207;
   const MAX_DEMO_ROBOTS = 64;
   const PRESETS = {
@@ -10,6 +12,7 @@
     delayed: { label: "補充台の稼働が遅れる", horizon: 3600, robotCount: 4, replenishmentReadyAt: 660 },
     s07: { label: "手計算例｜棚S07の作業順", horizon: 120, robotCount: 1, replenishmentReadyAt: 15 },
     twoShelves: { label: "手計算例｜補充先の選択", horizon: 120, robotCount: 1, replenishmentReadyAt: 0 },
+    traffic: { label: "通路例｜向かい合う2台", horizon: 90, robotCount: 2, replenishmentReadyAt: 0 },
   };
 
   function compareId(left, right) {
@@ -106,15 +109,18 @@
       }
       routes.set(origin, destinations);
     }
-    return (from, to) => routes.get(from).get(to);
+    return { route: (from, to) => routes.get(from).get(to), links };
   }
 
-  function prepareScenario(scenario) {
+  function prepareRouting(scenario) {
     const horizon = integer(scenario.horizon, "試算終了時刻");
     integer(scenario.replenishmentReadyAt, "補充台の初回利用時刻", 0, horizon);
     integer(scenario.pickSeconds, "1個のピック時間", 1);
     integer(scenario.replenishSeconds, "1個の補充時間", 1);
     integer(scenario.tripOrderLimit, "1便の注文件数上限", 1);
+    if (scenario.avoidCongestion !== undefined && typeof scenario.avoidCongestion !== "boolean") {
+      throw new TypeError("通路予約の有効・無効を指定してください。");
+    }
     if (!Number.isFinite(scenario.speed) || scenario.speed <= 0) throw new RangeError("移動速度は正の数値を指定してください。");
 
     const shelves = indexed(scenario.shelves, "棚");
@@ -151,6 +157,10 @@
     return makeRoutes(scenario.graph, scenario.speed, origins);
   }
 
+  function prepareScenario(scenario) {
+    return prepareRouting(scenario).route;
+  }
+
   function grid() {
     const columns = [2, 6, 10, 14, 18, 22];
     const rows = [3, 7, 11, 15];
@@ -169,11 +179,8 @@
   }
 
   function warehouseInputs(key, seed) {
-    let state = seed;
-    function random(max) {
-      state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
-      return Math.floor(state / 4294967296 * max);
-    }
+    const next = linearCongruentialGenerator(seed);
+    const random = max => Math.floor(next() * max);
     function sku(index) { return "SKU-" + String(index + 1).padStart(2, "0"); }
     function demandIndex() {
       return key === "popular" && random(10) < 7 ? random(5) : random(20);
@@ -258,6 +265,36 @@
     };
   }
 
+  function opposingTraffic() {
+    const nodes = [
+      { id: "west", x: 4, y: 8 },
+      { id: "east", x: 16, y: 8 },
+      { id: "upper-west", x: 4, y: 3 },
+      { id: "upper-east", x: 16, y: 3 },
+      { id: "replenish", x: 2, y: 12 },
+      { id: "pick", x: 18, y: 12 },
+    ];
+    const edges = [
+      { from: "west", to: "east", distance: 8 },
+      { from: "west", to: "upper-west", distance: 4 },
+      { from: "upper-west", to: "upper-east", distance: 7 },
+      { from: "upper-east", to: "east", distance: 4 },
+      { from: "west", to: "replenish", distance: 3 },
+      { from: "east", to: "pick", distance: 3 },
+    ];
+    return {
+      graph: { nodes, edges }, stations: { pick: "pick", replenish: "replenish" },
+      shelves: [
+        { id: "S07", node: "west", capacity: 2, stock: { A: 1 } },
+        { id: "S08", node: "east", capacity: 2, stock: {} },
+      ],
+      orders: [{ id: "O-A", arrival: 0, due: 25, items: { A: 1 } }],
+      receipts: [{ id: "L-B", arrival: 0, due: 60, sku: "B", quantity: 1, shelfId: "S08" }],
+      pickSeconds: 5,
+      replenishSeconds: 7,
+    };
+  }
+
   function createScenario(key, options = {}) {
     if (!Object.hasOwn(PRESETS, key)) throw new RangeError("シナリオを選択してください。");
     const preset = PRESETS[key];
@@ -266,18 +303,22 @@
     const replenishmentReadyAt = integer(
       options.replenishmentReadyAt ?? preset.replenishmentReadyAt, "補充台の初回利用時刻", 0, preset.horizon,
     );
-    const source = key === "s07" || key === "twoShelves" ? handCalculated(key) : warehouseInputs(key, seed);
+    const avoidCongestion = options.avoidCongestion ?? true;
+    if (typeof avoidCongestion !== "boolean") throw new TypeError("通路予約の有効・無効を指定してください。");
+    const source = key === "traffic" ? opposingTraffic()
+      : key === "s07" || key === "twoShelves" ? handCalculated(key)
+        : warehouseInputs(key, seed);
     const robots = Array.from({ length: robotCount }, (_, index) => ({
       id: "R" + String(index + 1).padStart(2, "0"),
       node: source.shelves[index % source.shelves.length].node,
     }));
     return {
-      ...source, key, label: preset.label, horizon: preset.horizon, seed, robots, replenishmentReadyAt,
+      ...source, key, label: preset.label, horizon: preset.horizon, seed, robots, replenishmentReadyAt, avoidCongestion,
       speed: 1, tripOrderLimit: 4,
     };
   }
 
-  const api = { DEFAULT_SEED, MAX_DEMO_ROBOTS, PRESETS, compareId, createScenario, prepareScenario };
-  if (typeof module === "object" && module.exports) module.exports = api;
+  const api = { DEFAULT_SEED, MAX_DEMO_ROBOTS, PRESETS, compareId, createScenario, prepareScenario, prepareRouting };
+  if (local) module.exports = api;
   else globalThis.WarehousePickingScenario = api;
 })();

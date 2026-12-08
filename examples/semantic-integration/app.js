@@ -10,13 +10,7 @@
     return;
   }
 
-  function escapeHtml(str) {
-    return String(str ?? "")
-      .replaceAll("&", "&amp;")
-      .replaceAll("<", "&lt;")
-      .replaceAll(">", "&gt;")
-      .replaceAll('"', "&quot;");
-  }
+  const { escapeHtml } = globalThis.KakudoTable;
 
   function shortName(fieldId) {
     if (!fieldId) return "-";

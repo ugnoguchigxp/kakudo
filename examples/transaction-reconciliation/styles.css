@@ -13,7 +13,7 @@
 .reconciliation [hidden] { display: none !important; }
 .reconciliation h2, .reconciliation h3, .reconciliation h4,
 .reconciliation p:not(.demo-description) { margin: 0; overflow-wrap: anywhere; }
-.reconciliation .page-heading, .result-heading {
+.reconciliation .page-heading, .result-heading, .query-bar {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -22,12 +22,17 @@
 }
 .reconciliation .page-heading { margin-block-end: 16px; }
 .reconciliation h2 { font-size: 24px; }
+.query-bar { background: var(--surface); padding: 12px 16px; margin-block: 0 16px; }
+.query-bar h2 { font-size: 16px; }
+.query-bar p { font-size: 13px; }
+.query-controls label { display: grid; gap: 3px; font-size: 12px; }
+.query-controls { align-items: end; }
 .result-heading p { color: var(--muted); }
 .reconciliation a { color: var(--demo-accent); }
 .reconciliation .primary { background: var(--demo-accent); color: #fff; }
 .reconciliation .primary:hover:not(:disabled) { background: #124938; }
 .reconciliation .demo-button:disabled { opacity: .55; cursor: default; }
-.input-panel { padding: 11px 16px; }
+.input-panel { padding: 11px 16px; margin-block-start: 18px; }
 .input-panel summary { min-height: 27px; }
 .input-panel form { display: grid; gap: 12px; margin-block: 8px 12px; }
 .file-grid {
@@ -35,7 +40,7 @@
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
   gap: 9px 16px;
 }
-.file-grid label, .input-panel .open-report, .case-filters label { display: grid; gap: 3px; font-size: 13px; min-width: 0; }
+.file-grid label, .input-panel .open-report, .case-search { display: grid; gap: 3px; font-size: 13px; min-width: 0; }
 .file-grid input, .open-report input { min-width: 0; max-width: 100%; font: inherit; }
 .open-report { width: fit-content; margin-block-start: 8px; }
 .actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; }
@@ -49,6 +54,13 @@
 .reconciliation .error { color: var(--work-issue); white-space: pre-wrap; }
 .reconciliation .sr-only { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
 .result-heading { margin-block-end: 7px; }
+.download-menu { align-self: start; max-inline-size: 100%; }
+.download-menu .downloads { padding-block-start: 6px; }
+.result-filters { display: flex; flex-wrap: wrap; gap: 6px; margin-block: 12px; }
+.result-filters .demo-button[aria-pressed="true"] { background: var(--demo-highlight); border-color: var(--demo-accent); }
+.filter-count { color: var(--muted); font-variant-numeric: tabular-nums; font-size: 12px; }
+.comparison-panel { padding: 8px 12px; margin-block: 8px 12px; }
+.comparison-panel table { margin-block-start: 6px; }
 .review-layout {
   display: grid;
   grid-template-columns: minmax(230px, 25%) minmax(0, 1fr);
@@ -71,10 +83,8 @@
 }
 .case-sidebar h3, .side-heading h4 { font-size: 15px; }
 .cases-heading span, .case-item { color: var(--muted); font-size: 12px; }
-.case-filters { display: flex; flex-wrap: wrap; gap: 6px 9px; margin-block: 8px; }
-.case-filters label:first-child { flex: 1 1 7em; }
-.case-filters label:last-child { flex: 2 1 10em; }
-.case-filters input {
+.case-search { margin-block: 8px; }
+.case-search input {
   border: 1px solid var(--demo-control-border);
   border-radius: var(--demo-control-radius);
   box-sizing: border-box;
@@ -84,8 +94,8 @@
   min-block-size: var(--demo-control-height);
   padding: 6px 10px;
 }
-.case-filters :is(input, select), .repair-picker select { inline-size: 100%; min-inline-size: 0; }
-#case-list { display: grid; gap: 6px; list-style: none; margin: 0; padding: 0; }
+.case-search input, .repair-picker select { inline-size: 100%; min-inline-size: 0; }
+#case-list { display: grid; gap: 6px; list-style: none; margin: 8px 0 0; padding: 0; }
 .case-button {
   background: #fff;
   border: 1px solid var(--rule);
@@ -120,9 +130,14 @@
 #case-detail { display: grid; align-content: start; gap: 13px; min-width: 0; padding: 16px; }
 .case-heading h3 { font-size: 21px; }
 .case-heading .case-item { margin-inline-start: 8px; }
+.case-list-link { display: none; }
 .delta { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 8px; }
 .delta strong { font-size: 22px; }
 .delta .amount-issue { color: var(--work-issue); }
+.case-decision { display: grid; gap: 3px; }
+.decision-totals { color: var(--muted); font-size: 13px; }
+.decision-main { font-weight: 650; }
+.reconciliation #source-rows > summary, .reconciliation #case-evidence > summary { margin-block-end: 4px; }
 .numeric { font-variant-numeric: tabular-nums; }
 .source-grid { display: grid; align-items: start; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .source-grid .panel { min-width: 0; }
@@ -164,9 +179,13 @@ tr.in-candidate :is(td, th) { background: var(--work-ok-bg); }
   .review-layout { grid-template-columns: minmax(0, 1fr); }
   .case-sidebar { border-inline-end: 0; border-block-end: 1px solid var(--rule); border-radius: var(--demo-panel-radius) var(--demo-panel-radius) 0 0; }
   #case-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .case-list-link { display: inline; font-size: 12px; }
 }
 @media (max-width: 545px) {
   .source-grid { grid-template-columns: minmax(0, 1fr); gap: 8px; }
   #case-detail { padding: 12px; }
   .reconciliation .actions .demo-button { min-height: 42px; }
+  .query-controls { align-items: stretch; width: 100%; }
+  .query-controls label { flex: 1 1 150px; }
+  .query-controls .demo-button { align-self: end; }
 }

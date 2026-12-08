@@ -668,6 +668,6 @@
     }
   });
   for (const layer of ["belief", "travel", "search", "scout"]) $("show-" + layer).addEventListener("change", redrawMap);
-  new ResizeObserver(redrawMap).observe(canvas.parentElement);
+  globalThis.KakudoChart.observeResize(redrawMap).observe(canvas.parentElement);
   setPreset(state.preset);
 })();

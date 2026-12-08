@@ -14,9 +14,7 @@
   --green: #83e1c5;
 }
 
-* { box-sizing: border-box; }
 [hidden] { display: none !important; }
-body { margin: 0; }
 button, input, select { font: inherit; }
 button, summary { cursor: pointer; }
 a { color: var(--demo-accent); }

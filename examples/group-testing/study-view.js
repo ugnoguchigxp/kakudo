@@ -1,12 +1,12 @@
 (function (configModule, algorithms, math, charts) {
   "use strict";
 
-  const $ = (id) => document.getElementById(id);
+  const { byId: $, numberFormat } = globalThis.KakudoFormat;
   const { methodById } = algorithms;
-  const number = new Intl.NumberFormat("ja-JP", { maximumFractionDigits: 1 });
-  const integer = new Intl.NumberFormat("ja-JP", { maximumFractionDigits: 0 });
-  const small = new Intl.NumberFormat("ja-JP", { maximumFractionDigits: 2 });
-  const money = new Intl.NumberFormat("ja-JP", { notation: "compact", maximumFractionDigits: 1 });
+  const number = numberFormat({ maximumFractionDigits: 1 });
+  const integer = numberFormat({ maximumFractionDigits: 0 });
+  const small = numberFormat({ maximumFractionDigits: 2 });
+  const money = numberFormat({ notation: "compact", maximumFractionDigits: 1 });
   const percent = (value) => value === null ? "—" : small.format(value * 100) + "%";
   function planLabel(plan) {
     const method = methodById[plan.method];

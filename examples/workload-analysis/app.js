@@ -4,7 +4,9 @@
   const { ranges, bounds, maxima, calibrationFields, basisLabels, presetKeys, defaults, metrics, apiRoutes } = WorkloadAnalysis;
   const { MAX_CSV_BYTES, parseMeasurements } = WorkloadMeasurements;
   const { SLO_MAX_FILE_BYTES, directoryReasonLabel, excludedFileLabel } = WorkloadProfileEvidence;
-  const $ = (id) => document.getElementById(id);
+  const { byId: $, numberFormat, showError } = globalThis.KakudoFormat;
+  const { el, download: downloadBlob } = globalThis.KakudoDom;
+  const { renderMetrics } = globalThis.KakudoTable;
   const reasons = {
     complete: "解析対象の走査が完了しました", incomplete: "一部のファイルまたは処理の詳細を解析できませんでした",
     timeout: "時間切れのため部分結果を表示しています", inventory_limit: "列挙の上限に達したため部分結果を表示しています",
@@ -15,8 +17,8 @@
   };
   const kindLabels = { api: "API", batch: "バッチ候補", worker: "常駐候補", cli: "CLI", function: "関数", module: "モジュール" };
   const trend = { grows: "件数とともに増加", bounded: "確認範囲で一定", unknown: "未確認" };
-  const percent = new Intl.NumberFormat("ja", { style: "percent", maximumFractionDigits: 1 });
-  const number = new Intl.NumberFormat("ja", { maximumSignificantDigits: 6 });
+  const percent = numberFormat({ style: "percent", maximumFractionDigits: 1 }, "ja");
+  const number = numberFormat({ maximumSignificantDigits: 6 }, "ja");
   let project, scan, profile, review, pending, reviewRequest, worker, ordered, shown;
   // The project records panel and the saved scan the current estimate derives from.
   let records, savedScan = null;
@@ -29,18 +31,10 @@
   const calibrationPlaceholder = "共通の仮定・検出値";
   let csvRequest = 0;
 
-  function element(tag, text) {
-    const node = document.createElement(tag);
-    if (text !== undefined) node.textContent = text;
-    return node;
-  }
+  const element = (tag, text) => el(tag, { text });
 
   function summary(id, items) {
-    $(id).replaceChildren(...items.map(([label, value]) => {
-      const item = element("div");
-      item.append(element("dt", label), element("dd", value));
-      return item;
-    }));
+    renderMetrics($(id), items);
   }
 
   function list(id, items) {
@@ -50,9 +44,7 @@
   }
 
   function alert(id, message = "") {
-    const node = $(id);
-    node.hidden = !message;
-    node.textContent = message;
+    showError(id, message, { suffix: "" });
   }
 
   async function request(action, signal, body = {}) {
@@ -1212,14 +1204,9 @@
   const withReview = data => ({ ...data, ai_review: review ?? null });
 
   function download(data, filename) {
-    const blob = new Blob([JSON.stringify(withReview(data), null, 2) + "\n"], { type: "application/json" });
-    const link = element("a");
-    const url = URL.createObjectURL(blob);
-    link.href = url;
-    link.download = filename;
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-    return blob.size;
+    const text = JSON.stringify(withReview(data), null, 2) + "\n";
+    downloadBlob(filename, text, { type: "application/json" });
+    return new Blob([text]).size;
   }
 
   $("export-scan").addEventListener("click", () => {

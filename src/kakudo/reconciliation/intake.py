@@ -7,12 +7,14 @@ from decimal import Decimal, ROUND_HALF_EVEN, localcontext
 from functools import lru_cache
 from hashlib import sha256
 from io import StringIO
+import json
 import re
 
 import yaml
 
 from kakudo.integration.dsl import DslNode, execute_dsl
 from kakudo.ledger import _LedgerLoader
+from kakudo.mapping.jsonio import decode_json
 
 from .models import InputFile, Issue, Key, Posting, Profile, QuantityRule, Row, Side, Sides, Trace, parse_time
 
@@ -20,6 +22,7 @@ from .models import InputFile, Issue, Key, Posting, Profile, QuantityRule, Row, 
 REQUIRED_COLUMNS = ("record_id", "site", "order_id", "item", "quantity", "unit", "occurred_at", "posted_at")
 OPTIONAL_COLUMNS = ("event_id", "reversal_of", "reversible")
 TRACE_COLUMNS = ("kind", "event_id", "mes_record_id", "at")
+TRACE_OPTIONAL_COLUMNS = ("erp_record_id", "retryable", "allocated_quantity", "allocation_unit")
 QUANTITY = re.compile(r"[+-]?(?:[0-9]{1,12}(?:\.[0-9]{1,9})?|\.[0-9]{1,9})")
 
 
@@ -60,7 +63,36 @@ def load_profile(file: InputFile) -> Profile:
         raise ValueError(f"{file.name}: {error}") from error
 
 
+def api_rows(source: InputFile, required: tuple[str, ...], aliases: dict[str, str], optional: tuple[str, ...]):
+    records = decode_json(source.text, source.name)
+    if not isinstance(records, list):
+        raise ValueError(f"{source.name}: 明細を配列で返してください。")
+    columns = {column: aliases.get(column, column) for column in (*required, *optional)}
+    if len(columns) != len(set(columns.values())):
+        raise ValueError(f"{source.name}: 同じAPI項目を複数の項目に割り当てています。")
+    for index, item in enumerate(records, 1):
+        if not isinstance(item, dict):
+            yield index, {}, False
+            continue
+        fields = {}
+        valid = all(columns[field] in item for field in required)
+        for column, name in columns.items():
+            value = item.get(name)
+            if isinstance(value, str):
+                fields[column] = value.strip()
+            elif isinstance(value, bool) and column in ("reversible", "retryable"):
+                fields[column] = str(value).lower()
+            elif value is not None:
+                valid = False
+            else:
+                fields[column] = ""
+        yield index, fields, valid
+
+
 def rows(file: InputFile, required: tuple[str, ...], aliases: dict[str, str], optional: tuple[str, ...] = ()):
+    if file.kind == "api":
+        yield from api_rows(file, required, aliases, optional)
+        return
     reader = csv.reader(StringIO(file.text.removeprefix("\ufeff"), newline=""), strict=True)
     try:
         header = [name.strip() for name in next(reader, [])]
@@ -90,6 +122,12 @@ def rows(file: InputFile, required: tuple[str, ...], aliases: dict[str, str], op
             yield line, fields, len(record) == len(header)
     except csv.Error as error:
         raise ValueError(f"{file.name} {reader.line_num}行: CSVを読み取れません。{error}") from error
+
+
+def malformed_row(source: InputFile) -> str:
+    if source.kind == "api":
+        return "APIの明細項目またはデータ形式を確認してください。数量は文字列で指定します。"
+    return "列数が見出しと一致しません。"
 
 
 def required_field(fields: dict[str, str], name: str) -> str:
@@ -145,7 +183,7 @@ def source_rows(file: InputFile, side: Side, profile: Profile):
         key = None
         try:
             if not valid_width:
-                raise ValueError("列数が見出しと一致しません。")
+                raise ValueError(malformed_row(file))
             site = required_field(fields, "site")
             site = extract.site_codes.get(site, site)
             if site != profile.site:
@@ -241,10 +279,10 @@ def prepare_source(file: InputFile, side: Side, profile: Profile) -> Source:
 
 def read_trace(file: InputFile, profile: Profile) -> tuple[list[Trace], list[Issue]]:
     traces, issues = [], []
-    for line, fields, valid_width in rows(file, TRACE_COLUMNS, {}):
+    for line, fields, valid_width in rows(file, TRACE_COLUMNS, {}, TRACE_OPTIONAL_COLUMNS):
         try:
             if not valid_width:
-                raise ValueError("列数が見出しと一致しません。")
+                raise ValueError(malformed_row(file))
             at = parse_time(fields["at"])
             if at > profile.as_of:
                 continue
@@ -268,3 +306,29 @@ def prepare(profile_file: InputFile, erp: InputFile, mes: InputFile, trace: Inpu
     traces, trace_issues = read_trace(trace, profile) if trace else ([], [])
     return Prepared(profile, profile_file, tuple(prepare_source(file, side, profile)
                     for file, side in zip((erp, mes), Sides, strict=True)), trace, traces, trace_issues)
+
+
+def prepare_api(settings: dict, exports: dict) -> Prepared:
+    """Normalize snapshots from the read APIs using the same rules as CSV imports."""
+    if not isinstance(settings, dict) or not isinstance(exports, dict):
+        raise ValueError("APIの照合条件と取得結果を確認してください。")
+    as_of = parse_time(settings.get("as_of"))
+    profile = dict(settings)
+    sources = {}
+    for key, label in (("erp", "ERP API"), ("mes", "MES API"), ("trace", "送受信履歴API")):
+        response = exports.get(key)
+        if key == "trace" and response is None:
+            continue
+        if (not isinstance(response, dict) or response.get("source") != key
+                or response.get("site") != profile.get("site") or parse_time(response.get("as_of")) != as_of
+                or not isinstance(response.get("items"), list)):
+            raise ValueError(f"{label}の取得結果が照合条件と一致しません。")
+        if key in Sides:
+            extract = profile.get(key, {})
+            if not isinstance(extract, dict):
+                raise ValueError(f"{label}の収録範囲を確認してください。")
+            profile[key] = {**extract, "coverage_start": response.get("coverage_start"),
+                            "coverage_through": response.get("coverage_through")}
+        sources[key] = InputFile(label, json.dumps(response["items"], ensure_ascii=False, sort_keys=True, allow_nan=False), "api")
+    return prepare(InputFile("IFプロファイル", json.dumps(profile, ensure_ascii=False, sort_keys=True, allow_nan=False)),
+                   sources["erp"], sources["mes"], sources.get("trace"))

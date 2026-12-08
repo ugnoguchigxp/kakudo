@@ -12,6 +12,14 @@
     };
   }
 
+  function linearCongruentialGenerator(seed) {
+    let state = seed >>> 0;
+    return () => {
+      state = (Math.imul(1664525, state) + 1013904223) >>> 0;
+      return state / 4294967296;
+    };
+  }
+
   function triangular({ low, base, high }, probability) {
     if (low === high) return low;
     const width = high - low;
@@ -72,7 +80,7 @@
     return Math.min(high, Math.max(low, value));
   }
 
-  const api = { randomGenerator, triangular, quantile, erf, normalCdf, makeNormal, sum, mean, median, clamp };
+  const api = { randomGenerator, linearCongruentialGenerator, triangular, quantile, erf, normalCdf, makeNormal, sum, mean, median, clamp };
   if (typeof module === "object" && module.exports) module.exports = api;
   else globalThis.KakudoProbability = api;
 })();

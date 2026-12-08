@@ -73,13 +73,13 @@ jobs:
           node-version: '24'
       - run: npm ci --prefix tests/browser
       - run: npm exec --prefix tests/browser -- playwright install --with-deps chromium
-      - run: npm test --prefix tests/browser
-      - run: node --test tests/browser/effort-estimation.test.cjs
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
           version: "0.9.17"
           python-version: "3.11"
       - run: uv sync --locked
+      - run: npm test --prefix tests/browser
+      - run: node --test tests/browser/effort-estimation.test.cjs
       - run: npm ci --ignore-scripts --prefix examples/fermi-estimation
       - run: node --test tests/browser/test-optimization.test.cjs
       - if: failure()

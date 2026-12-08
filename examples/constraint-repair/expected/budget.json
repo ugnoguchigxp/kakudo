@@ -1,0 +1,99 @@
+{
+  "alternatives": [],
+  "confirmations": [],
+  "conflicts": [
+    {
+      "hard_ids": [
+        "R04"
+      ],
+      "proof": "UNSAT",
+      "requirement_ids": [
+        "R03"
+      ]
+    }
+  ],
+  "conflicts_complete": true,
+  "cost_unit": "円",
+  "hard_overrides": [],
+  "limits": {
+    "alternatives": 3,
+    "max_conflicts": 20,
+    "stopped": null,
+    "time_limit_ms": 10000
+  },
+  "proof": "UNSAT",
+  "repair": {
+    "change_count": 1,
+    "changes": [
+      {
+        "action": "relax",
+        "cost": 50000,
+        "from": 100000,
+        "requirement_id": "R03",
+        "to": 150000
+      }
+    ],
+    "cost": 50000,
+    "optimality_proof": "UNSAT",
+    "proof": "SAT",
+    "status": "optimal"
+  },
+  "requirements": [
+    {
+      "bound": {
+        "operator": "<=",
+        "value": 100000,
+        "variable": "monthly_cost"
+      },
+      "class": "relaxable",
+      "id": "R03",
+      "relax": {
+        "cost_per_unit": 1,
+        "fixed_cost": 0,
+        "limit": 200000
+      },
+      "source": {
+        "document": "架空RFP",
+        "location": "5.1"
+      },
+      "statement": "月間予算は10万円以内とする",
+      "variable": {
+        "id": "monthly_cost",
+        "label": "月額費用",
+        "unit": "円"
+      }
+    },
+    {
+      "bound": {
+        "operator": ">=",
+        "value": 150000,
+        "variable": "monthly_cost"
+      },
+      "class": "hard",
+      "id": "R04",
+      "source": {
+        "document": "架空見積書",
+        "location": "明細1"
+      },
+      "statement": "必須サービスの利用料は月15万円以上かかる",
+      "variable": {
+        "id": "monthly_cost",
+        "label": "月額費用",
+        "unit": "円"
+      }
+    }
+  ],
+  "schema_version": 1,
+  "single_changes": [
+    {
+      "cost": 50000,
+      "from": 100000,
+      "minimal_proof": "UNSAT",
+      "proof": "SAT",
+      "requirement_id": "R03",
+      "to": 150000
+    }
+  ],
+  "status": "conflict",
+  "title": "架空の業務システム基盤"
+}

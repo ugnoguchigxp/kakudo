@@ -539,15 +539,11 @@
     return true;
   }
 
+  const tabControl = globalThis.KakudoDom.bindTabs(document.querySelectorAll(".tabs [role=tab]"), {
+    onChange: () => draw(),
+  });
   function changeTab(id, focus) {
-    for (const button of document.querySelectorAll(".tabs [role=tab]")) {
-      const current = button.id === id;
-      button.setAttribute("aria-selected", String(current));
-      button.tabIndex = current ? 0 : -1;
-      $(button.getAttribute("aria-controls")).hidden = !current;
-      if (current && focus) button.focus();
-    }
-    draw();
+    tabControl.activate(id, { focus });
   }
 
   function useBundle(bundle) {
@@ -644,18 +640,6 @@
     draw();
   });
 
-  const tabs = [...document.querySelectorAll(".tabs [role=tab]")];
-  tabs.forEach((tab, index) => {
-    tab.addEventListener("click", () => changeTab(tab.id));
-    tab.addEventListener("keydown", event => {
-      const target = { Home: 0, End: tabs.length - 1, ArrowLeft: (index + tabs.length - 1) % tabs.length,
-        ArrowRight: (index + 1) % tabs.length }[event.key];
-      if (target === undefined) return;
-      event.preventDefault();
-      changeTab(tabs[target].id, true);
-    });
-  });
-
   $("compare").addEventListener("click", () => {
     if (needsCurrent("comparison-status")) return;
     work(() => { comparison = EffortWorkspace.comparisons(submitted); renderComparison(); draw(); },
@@ -674,11 +658,8 @@
   $("example-design").addEventListener("click", () => {
     try { useBundle(effortRetrieval.integration); } catch (error) { alertStatus("import-status", error.message, true); }
   });
-  $("source-file").addEventListener("change", async () => {
-    const file = $("source-file").files[0];
-    if (!file) return;
-    try {
-      const text = await file.text();
+  globalThis.KakudoDom.bindFilePicker($("source-file"), {
+    onFile(text, file) {
       if (/\.json$/i.test(file.name)) {
         const data = JSON.parse(text);
         if (data.modelVersion && data.config) {
@@ -689,17 +670,12 @@
         const requirements = EffortScenarios.inferRequirements(text, file.name);
         useBundle({ schemaVersion: 1, requirements });
       }
-    } catch (error) {
-      alertStatus("import-status", error.message, true);
-    } finally {
-      $("source-file").value = "";
-    }
+    },
+    onError(error) { alertStatus("import-status", error.message, true); },
   });
-  $("records-file").addEventListener("change", async () => {
-    const file = $("records-file").files[0];
-    if (!file) return;
-    try {
-      const data = JSON.parse(await file.text());
+  globalThis.KakudoDom.bindFilePicker($("records-file"), {
+    readAs: "json",
+    onFile(data) {
       const config = readForm();
       const project = projects.find(item => item.id === config.project);
       const bundle = config.bundle ?? { schemaVersion: 1, requirements: project.requirements };
@@ -714,11 +690,8 @@
       updateDirty();
       run();
       alertStatus("import-status", "記録と起算日を読み込みました。");
-    } catch (error) {
-      alertStatus("import-status", error.message, true);
-    } finally {
-      $("records-file").value = "";
-    }
+    },
+    onError(error) { alertStatus("import-status", error.message, true); },
   });
 
   $("save-version").addEventListener("submit", event => {
@@ -753,15 +726,8 @@
       }
       const contents = EffortReport.encode(format, result, { history: versions, comparison, investment });
       const mime = { json: "application/json", yaml: "application/yaml", md: "text/markdown", csv: "text/csv" }[format];
-      const url = URL.createObjectURL(new Blob([contents], { type: mime + ";charset=utf-8" }));
-      const link = element("a");
-      link.href = url;
       const project = result.scope.intake ? "custom" : result.scope.id;
-      link.download = `kakudo-${project}-${result.settings.seed}.${format}`;
-      document.body.append(link);
-      link.click();
-      link.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      globalThis.KakudoDom.download(`kakudo-${project}-${result.settings.seed}.${format}`, contents, { type: mime + ";charset=utf-8" });
       alertStatus("run-status", "見積を出力しました。");
     }, () => alertStatus("run-status", "見積を出力しています…"), error => alertStatus("run-status", error.message, true));
   }));

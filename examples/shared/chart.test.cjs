@@ -46,3 +46,31 @@ test("surfaceはクライアント寸法を使い空ならnullを返す", () => 
   assert.equal(result.width, 300);
   assert.equal(result.ctx.font, "11px system-ui, sans-serif");
 });
+
+test("prepareCanvasとdrawAxesはDPR設定と軸描画を行う", () => {
+  globalThis.window = { devicePixelRatio: 3 };
+  const chart = require("./chart.js");
+  const canvas = fakeCanvas(0, 0, 200, 100);
+  const ops = [];
+  canvas.ctx.restore = () => ops.push(["restore"]);
+  canvas.ctx.beginPath = () => ops.push(["beginPath"]);
+  canvas.ctx.moveTo = (x, y) => ops.push(["moveTo", x, y]);
+  canvas.ctx.lineTo = (x, y) => ops.push(["lineTo", x, y]);
+  canvas.ctx.stroke = () => ops.push(["stroke"]);
+  canvas.ctx.fillText = (text, x, y) => ops.push(["fillText", text, x, y]);
+
+  const prepared = chart.prepareCanvas(canvas, { dprMax: 3, clear: false });
+  assert.equal(canvas.width, 600);
+  assert.equal(canvas.height, 300);
+  assert.equal(prepared.dpr, 3);
+  assert.deepEqual(canvas.ctx.calls, [["setTransform", 3, 0, 0, 3, 0, 0]]);
+
+  chart.drawAxes(prepared.ctx, {
+    left: 40, right: 180, top: 10, bottom: 80,
+    xTicks: [0, 1], yTicks: [0, 10],
+    xScale: (v) => 40 + v * 140,
+    yScale: (v) => 80 - v * 7,
+  });
+  assert.ok(ops.some(([op, text]) => op === "fillText" && text === "10"));
+  assert.ok(ops.some(([op, text]) => op === "fillText" && text === "1"));
+});

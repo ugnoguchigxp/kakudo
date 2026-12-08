@@ -178,6 +178,8 @@ def test_order_shipping_cli_matches_the_expected_case_and_both_report_formats(ca
         "candidate_shortages": [item["field"] for item in report["candidate_shortages"]],
         "meaning_unconfirmed": [item["candidate_id"] for item in report["meaning_unconfirmed"]],
         "destination": sample,
+        "conflict_ledger_ids": [id_ for item in report["conflict"]["constraints"] for id_ in item["ledger_ids"]]
+        if "conflict" in report else None,
     } == EXPECTED[case_id]
     assert hashlib.sha256(json_result.stdout).hexdigest() == REPORT_HASHES[case_id]["json"]
     assert hashlib.sha256(markdown.stdout).hexdigest() == REPORT_HASHES[case_id]["markdown"]

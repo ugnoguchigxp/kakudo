@@ -171,6 +171,18 @@ def build_report(run: DesignRun) -> dict:
                 reason = "not_selected"
             unmapped.append({**field_row, "reason": reason, "ledger_ids": [evidence.ledger_id] if evidence.ledger_id else []})
 
+    conflict = None
+    if solution.status == "infeasible":
+        basis = {(row["kind"], tuple(row["subjects"]), row["limit"]): row["ledger_ids"] for row in audit["model"]}
+        conflict = {"status": "unknown", "constraints": []} if solution.conflict is None else {
+            "status": "found",
+            "constraints": [
+                {"kind": item.kind, "subjects": list(item.subjects), "limit": item.limit,
+                 "ledger_ids": basis.get((item.kind, item.subjects, item.limit), [])}
+                for item in solution.conflict
+            ],
+        }
+
     referenced = {run.design.basis, *applied_rule_ids, *(id_ for row in candidates for id_ in row["ledger_ids"])}
     referenced.update(id_ for condition in run.design.conditions for id_ in condition.ledger_ids)
     facts = [entry for entry in dependencies(run.entries, sorted(referenced)) if isinstance(entry, Fact)]
@@ -194,6 +206,7 @@ def build_report(run: DesignRun) -> dict:
         "cost": _implementation_cost(run, selected),
         "change_conditions": [entry.model_dump(mode="json") for entry in run.design.conditions],
         "constraint_audit": audit,
+        **({"conflict": conflict} if conflict is not None else {}),
         "stale_basis_ids": stale_ids,
         **({"schema_versions": [
             {"fact_id": item.fact_id, "document": item.document, "expected": item.expected, "actual": item.actual,

@@ -9,7 +9,6 @@
   line-height: 1.55;
 }
 
-* { box-sizing: border-box; }
 [hidden] { display: none !important; }
 body, p, h1, h2, h3, dl, dd { margin: 0; }
 button, input, select { font: inherit; }

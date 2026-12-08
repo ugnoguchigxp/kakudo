@@ -16,7 +16,6 @@
   --business: #def1ed;
 }
 
-body { margin: 0; }
 .batch-shell { max-inline-size: 1328px; padding-block-end: 52px; }
 .batch-shell [hidden] { display: none; }
 .intro { padding-block: 20px 15px; }

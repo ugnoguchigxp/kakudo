@@ -9,7 +9,7 @@ const { realpathSync } = require("node:fs");
 const { pathToFileURL } = require("node:url");
 const test = require("node:test");
 const { chromium } = require("playwright");
-const { demoGroups, demos } = require("../../examples/shared/demo-navigation.js");
+const { demoGroups, demos, allDemos } = require("../../examples/shared/demo-navigation.js");
 const { createApp } = require("../../examples/fermi-estimation/serve.cjs");
 const { demoPython } = require("../../examples/shared/python-worker.cjs");
 const { loadFixture: loadBatchFixture } = require("../../examples/global-batch-scheduling/test-fixture.cjs");
@@ -185,6 +185,12 @@ async function checkScenario(page, id) {
     assert.equal(await adaptive.getAttribute("aria-pressed"), "true");
 
     await page.setViewportSize({ width: 1440, height: 950 });
+    await page.locator("#shelf").selectOption("S12");
+    const stockRow = await page.locator("#shelf-stock tr").first().elementHandle();
+    await page.locator("#replay-time").fill("4");
+    assert.equal(await stockRow.evaluate(row => row.isConnected), true);
+    await stockRow.dispose();
+
     await page.locator("#scenario").selectOption("s07");
     assert.match(await page.locator("#applied-settings").innerText(), /通常運用/);
     await recalculate.press("Enter");
@@ -211,9 +217,12 @@ async function checkScenario(page, id) {
     await page.locator("#robots").fill("0");
     await recalculate.press("Enter");
     assert.match(await page.getByRole("alert").innerText(), /ロボット台数/);
+    assert.equal(await page.locator("#robots").getAttribute("aria-invalid"), "true");
     assert.match(await page.locator("#applied-settings").innerText(), /ロボット 1台.*18秒/);
     assert.equal(await page.locator("#clock").innerText(), "00:12");
     await page.locator("#robots").fill("1");
+    assert.equal(await page.getByRole("alert").isVisible(), false);
+    assert.equal(await page.locator("#robots").getAttribute("aria-invalid"), null);
     await recalculate.press("Enter");
     assert.equal(await page.getByRole("alert").isVisible(), false);
     assert.equal(await page.locator("#clock").innerText(), "00:00");
@@ -230,6 +239,35 @@ async function checkScenario(page, id) {
     await page.locator("#replay-time").fill("120");
     assert.equal(await page.locator("#playback-state").innerText(), "試算終了");
     assert.equal(await page.getByRole("button", { name: "次のイベント", exact: true }).isEnabled(), false);
+    await page.getByRole("button", { name: "再生", exact: true }).press("Enter");
+    await page.waitForFunction(() => Number(document.getElementById("replay-time").value) > 0);
+    await page.getByRole("button", { name: "一時停止", exact: true }).press("Enter");
+    assert.equal(await page.locator("#playback-state").innerText(), "一時停止");
+
+    await page.locator("#scenario").selectOption("traffic");
+    await recalculate.press("Enter");
+    await adaptive.press("Enter");
+    const traffic = page.getByRole("checkbox", { name: "通路を予約して渋滞を避ける" });
+    assert.equal(await traffic.isChecked(), true);
+    assert.match(await page.locator("#applied-settings").innerText(), /向かい合う2台.*通路予約/);
+    assert.equal(await page.locator("#shelf").inputValue(), "S08");
+    const aisleMetric = page.locator('#comparison-rows [data-policy="adaptive"] td[data-label="通路待ち"]');
+    assert.match(await aisleMetric.innerText(), /1秒\s*迂回 1回/);
+    await page.locator("#replay-time").fill("25");
+    assert.equal(await page.locator("#shelf-state").innerText(), "通路待ち");
+    assert.match(await page.locator("#live-counts").innerText(), /通路待ち 1台/);
+    assert.match(await page.locator("#shelf-history").innerText(), /迂回して移動.*通路が空くまで1秒待機/s);
+    await page.locator("#replay-time").press("ArrowRight");
+    assert.equal(await page.locator("#shelf-state").innerText(), "搬送中");
+    assert.match(await page.locator("#live-counts").innerText(), /通路待ち 0台/);
+
+    await traffic.press("Space");
+    assert.match(await page.locator("#applied-settings").innerText(), /通路予約/);
+    await recalculate.press("Enter");
+    assert.match(await page.locator("#applied-settings").innerText(), /最短経路/);
+    assert.equal(await aisleMetric.innerText(), "集計対象外");
+    assert.equal(await page.locator("#shelf").inputValue(), "S08");
+    assert.doesNotMatch(await page.locator("#shelf-history").innerText(), /迂回/);
   } else if (id === "production-line") {
     const title = page.locator("#stations h3");
     assert.deepEqual(await title.allTextContents(), ["切断", "加工", "熱処理", "組み立て", "検査"]);
@@ -360,7 +398,85 @@ async function checkScenario(page, id) {
     await checkDataPlacementInput(page);
     await checkCacheFreshness(page);
   } else if (id === "information-value-optimization") {
-    const recommendation = page.locator("#recommendation");
+    const graph = page.getByRole("region", { name: "調査計画の分岐図" });
+    const form = page.locator("#record-form");
+    const update = form.getByRole("button", { name: "結果を記録して更新" });
+    const planStatus = page.locator("#path-status");
+    const importPlan = (name, data) => page.locator("#import-file").setInputFiles({
+      name, mimeType: "application/json", buffer: Buffer.from(JSON.stringify(data)),
+    });
+    const savePlan = async () => {
+      const [download] = await Promise.all([
+        page.waitForEvent("download"), page.getByRole("button", { name: "計画を保存" }).click(),
+      ]);
+      return JSON.parse(await readFile(await download.path(), "utf8"));
+    };
+    const fillEvidence = async (document, location) => {
+      await form.getByLabel("根拠資料", { exact: true }).fill(document);
+      await form.getByLabel("該当箇所").fill(location);
+    };
+
+    await graph.getByRole("button", { name: "結果を入力", exact: true }).press("Enter");
+    assert.equal(await form.getByRole("radio", { name: "要件内" }).evaluate(input => input === document.activeElement), true);
+    await form.getByRole("radio", { name: "要件外" }).check();
+    assert.match(await page.locator("#preview-content").innerText(), /構成案Aで決定.*移行PoCを見送り/s);
+    assert.equal(await graph.locator('.iv-branch[data-state="preview"]').count(), 1);
+    await update.click();
+    assert.equal(await planStatus.isVisible(), false);
+    assert.equal(await graph.locator('.iv-node[data-state="recorded"]').count(), 0);
+
+    await form.getByRole("radio", { name: "要件内" }).check();
+    assert.match(await page.locator("#preview-content").innerText(), /移行PoCに進む/);
+    await form.getByLabel("実際にかかった日数").fill("2");
+    assert.match(await page.locator("#preview-content").innerText(), /構成案Aで決定/);
+    await form.getByLabel("実際にかかった日数").fill("1");
+    await fillEvidence("負荷計測レポート", "p.4");
+    await update.click();
+    assert.equal(await planStatus.innerText(), "要件内を記録しました");
+    assert.equal(await graph.locator('.iv-node[data-state="recorded"] strong').innerText(), "負荷ログ確認");
+    assert.match(await graph.locator('.iv-branch[data-state="closed"]').innerText(), /要件外.*構成案A/s);
+    assert.equal(await graph.locator(".iv-node[aria-current=step] strong").innerText(), "移行PoC");
+    assert.equal(await page.locator("#path-source").innerText(), "負荷計測レポート p.4");
+    assert.match(await page.locator("#path-overview").innerText(), /30万円.*4日/s);
+    await page.getByRole("button", { name: "移行PoCに進む" }).press("Enter");
+    assert.equal(await form.getByLabel("実際にかかった日数").inputValue(), "4");
+    await form.getByRole("radio", { name: "合格", exact: true }).check();
+    await fillEvidence("PoC実施記録", "結果一覧");
+    await update.click();
+    assert.equal(await graph.locator('.iv-node[data-state="recorded"]').count(), 2);
+    await page.getByRole("button", { name: "構成案Bで決定" }).click();
+    assert.equal(await planStatus.innerText(), "構成案Bで決定しました");
+
+    await page.setViewportSize({ width: 320, height: 850 });
+    await page.reload();
+    await form.getByRole("radio", { name: "要件外" }).check();
+    await fillEvidence("負荷計測レポート", "p.4");
+    await update.click();
+    assert.equal(await planStatus.innerText(), "要件外を記録しました");
+    assert.match(await graph.locator('.iv-branch[data-state="closed"]').innerText(), /要件内.*移行PoC/s);
+    assert.equal(await page.getByRole("button", { name: "移行PoCに進む" }).isVisible(), false);
+    await page.getByRole("button", { name: "構成案Aで決定" }).press("Enter");
+    assert.equal(await planStatus.innerText(), "構成案Aで決定しました");
+    const decision = await savePlan();
+    assert.deepEqual(decision.decision, { actionId: "A" });
+    assert.equal(decision.observations.length, 1);
+    await importPlan("decision.json", decision);
+    await page.getByRole("status").filter({ hasText: "decision.json を読み込みました" }).waitFor();
+    assert.equal(await planStatus.innerText(), "構成案Aで決定しました");
+    assert.equal(await graph.locator('.iv-node[data-state="decided"] strong').innerText(), "構成案A");
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+
+    const openComparison = page.getByRole("button", { name: "比較条件", exact: true });
+    const comparison = page.getByRole("dialog", { name: "比較条件・調査候補" });
+    const closeComparison = comparison.getByRole("button", { name: "閉じる", exact: true });
+    const recommendation = comparison.locator("#recommendation");
+    await openComparison.press("Enter");
+    await comparison.waitFor();
+    await page.keyboard.press("Escape");
+    await comparison.waitFor({ state: "hidden" });
+    assert.equal(await openComparison.evaluate(button => button === document.activeElement), true);
+    await page.locator("#case-select").selectOption("infrastructure");
+    await openComparison.press("Enter");
     assert.equal(await recommendation.innerText(), "負荷 PoC");
     assert.equal(await page.locator("#total-cost").innerText(), "722万円");
     assert.equal(await page.locator("#measure-picker").isVisible(), false);
@@ -372,22 +488,26 @@ async function checkScenario(page, id) {
     await page.locator('[data-study="poc"]').press("Enter");
     await page.getByLabel("調査費（万円）", { exact: true }).fill("108");
     assert.equal(await recommendation.innerText(), "今決める · 構成案A");
+    await closeComparison.press("Enter");
 
     await page.locator("#case-select").selectOption("orderShipping");
+    await openComparison.press("Enter");
     assert.match(await page.locator("#measure-summary").innerText(), /E-007.*7時間.*D-004/);
     assert.equal(await recommendation.innerText(), "試作記録を照合");
-    await page.locator("#record-detail > summary").press("Enter");
-    assert.equal(await page.getByLabel("観測結果", { exact: true }).inputValue(), "");
-    await page.getByLabel("観測結果", { exact: true }).selectOption("above");
+    await closeComparison.press("Enter");
+    assert.equal(await form.locator('input[name="outcome"]:checked').count(), 0);
+    await form.getByRole("radio", { name: "7時間超と判定", exact: true }).check();
     await page.getByLabel("根拠資料", { exact: true }).fill("試作記録");
     await page.getByLabel("該当箇所", { exact: true }).fill("記録行8");
     await page.locator("#measurement-detail > summary").press("Enter");
     await page.getByLabel("実測値（時間）", { exact: true }).fill("8");
     await page.getByLabel("記録者", { exact: true }).fill("設計担当");
     await page.getByLabel("記録日", { exact: true }).fill("2026-12-07");
-    await page.getByRole("button", { name: "結果を反映する" }).click();
+    await update.click();
+    await openComparison.press("Enter");
     assert.equal(await recommendation.innerText(), "今決める · 出荷窓口側の配送先");
     assert.equal(await page.locator("#total-cost-label").innerText(), "これからの期待費用");
+    await closeComparison.press("Enter");
     assert.match(await page.locator("#history-list").innerText(), /注文担当側の配送先 → 出荷窓口側の配送先/);
 
     const [measurement] = await Promise.all([
@@ -396,13 +516,11 @@ async function checkScenario(page, id) {
     const measured = JSON.parse(await readFile(await measurement.path(), "utf8"));
     assert.equal(measured.estimate_id, "E-007");
     assert.deepEqual(measured.measurement, { value: 8, unit: "時間" });
-    const [saved] = await Promise.all([
-      page.waitForEvent("download"), page.getByRole("button", { name: "計画を保存" }).click(),
-    ]);
-    const buffer = await readFile(await saved.path());
-    await page.locator("#import-file").setInputFiles({ name: "plan.json", mimeType: "application/json", buffer });
+    await importPlan("plan.json", await savePlan());
     await page.getByRole("status").filter({ hasText: "plan.json を読み込みました" }).waitFor();
+    await openComparison.press("Enter");
     assert.equal(await recommendation.innerText(), "今決める · 出荷窓口側の配送先");
+    await closeComparison.press("Enter");
     assert.equal(await page.locator("#history-list li").count(), 1);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
 
@@ -412,12 +530,10 @@ async function checkScenario(page, id) {
     wide.states[0].probability = 1 / 3;
     wide.states[1].probability = 2 / 3;
     wide.states.forEach(state => { state.costs = state.costs.map(amount => amount * 100_000_000); });
-    const importPlan = (name, data) => page.locator("#import-file").setInputFiles({
-      name, mimeType: "application/json", buffer: Buffer.from(JSON.stringify(data)),
-    });
     await page.setViewportSize({ width: 320, height: 850 });
     await importPlan("wide-values.json", wide);
     await page.getByRole("status").filter({ hasText: "wide-values.json を読み込みました" }).waitFor();
+    await openComparison.press("Enter");
     const scrollArea = page.getByRole("region", { name: "結果と期待費用" });
     assert.equal(await scrollArea.evaluate(element => element.scrollWidth > element.clientWidth), true);
     assert.equal(await scrollArea.locator("tbody th[scope=row]").count(), 2);
@@ -425,11 +541,121 @@ async function checkScenario(page, id) {
     const probability = Number(await page.locator("[data-prior='0']").inputValue()) / 100;
     assert.ok(Math.abs(probability - 1 / 3) < 1e-12);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    await closeComparison.press("Enter");
 
     await importPlan("invalid.json", { ...wide, title: "無効な計画",
       checks: [{ id: "Q-001", question: "確認事項", contact: "担当", fallback: { toString: null, valueOf: null } }] });
     await page.getByRole("alert").filter({ hasText: "採用条件と観測の記録" }).waitFor();
     assert.equal(await page.locator("#case-title").innerText(), "インフラ構成の選定");
+
+    for (const [preset, chosen] of [["deliveryCapacity", "自社便"], ["inspection", "目視と自動の併用"]]) {
+      await page.locator("#case-select").selectOption(preset);
+      assert.equal(await graph.locator('.iv-node[data-state="recorded"]').count(), 3);
+      assert.equal(await graph.locator('.iv-node[data-state="decided"] strong').innerText(), chosen);
+      assert.equal(await page.locator("#history-list li").count(), 3);
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    }
+
+    await page.getByRole("button", { name: "新規計画" }).press("Enter");
+    const title = comparison.getByLabel("課題名");
+    assert.equal(await title.evaluate(input => input === document.activeElement), true);
+    await title.fill("検査業務の委託先を決める");
+    await closeComparison.click();
+    const draft = await savePlan();
+    assert.equal(draft.title, "検査業務の委託先を決める");
+    assert.deepEqual(draft.states[0].costs, [null, null]);
+    await importPlan("新規計画.json", draft);
+    await page.getByRole("status").filter({ hasText: "新規計画.json を読み込みました" }).waitFor();
+    await openComparison.press("Enter");
+
+    await comparison.getByRole("button", { name: "案を追加" }).click();
+    const actionNames = ["内製", "委託", "併用"];
+    for (const [index, name] of actionNames.entries()) await comparison.getByLabel(`案${index + 1}の名前`).fill(name);
+    await comparison.getByRole("button", { name: "調査を追加" }).click();
+    await comparison.getByLabel("調査名", { exact: true }).fill("試作を照合");
+    await comparison.getByRole("button", { name: "状態を追加" }).click();
+    await comparison.getByRole("button", { name: "状態を追加" }).click();
+    await comparison.getByRole("button", { name: "状態4を外す" }).click();
+    assert.equal(await comparison.locator("#likelihood-table tbody tr").count(), 3);
+
+    const costs = [[100, 50, 110], [100, 180, 110], [100, 240, 85]];
+    for (const [state, probability] of [50, 30, 20].entries()) {
+      await comparison.locator(`[data-prior="${state}"]`).fill(String(probability));
+      for (const [action, cost] of costs[state].entries()) {
+        await comparison.locator(`[data-cost-state="${state}"][data-cost-action="${action}"]`).fill(String(cost));
+      }
+    }
+    await comparison.getByLabel("状態確率の根拠").fill("過去10件の分布");
+    await comparison.getByLabel("調査費（万円）", { exact: true }).fill("4");
+    await comparison.getByLabel("調査日数（日）").fill("1");
+    await comparison.getByLabel("情報源名").fill("試作報告");
+    await comparison.getByLabel("判定の根拠").fill("代表条件で記録した結果");
+    for (const [state, first] of [90, 5, 5].entries()) {
+      await comparison.locator(`[data-state="${state}"][data-outcome="0"]`).fill(String(first));
+      await comparison.locator(`[data-state="${state}"][data-outcome="1"]`).fill(String(95 - first));
+    }
+    assert.equal(await recommendation.innerText(), "試作を照合");
+    await comparison.getByRole("button", { name: "この調査の結果を入力" }).press("Enter");
+    await comparison.waitFor({ state: "hidden" });
+    await form.getByRole("radio", { name: "見込み内" }).check();
+    await fillEvidence("試作報告", "初回結果");
+    await update.click();
+    await page.getByRole("button", { name: "委託で決定" }).click();
+    const authored = await savePlan();
+    assert.deepEqual(authored.actions.map(action => action.label), actionNames);
+    assert.deepEqual(authored.states.map(state => state.costs), costs);
+    assert.deepEqual(authored.decision, { actionId: "action-2" });
+
+    const { migrationWithExtraStudies } = require("../../examples/information-value-optimization/policy-test-fixture.cjs");
+    await importPlan("無情報を含む100件.json", migrationWithExtraStudies());
+    await page.getByRole("status").filter({ hasText: "無情報を含む100件.json を読み込みました" }).waitFor();
+    assert.match(await page.locator("#policy-note").innerText(), /無情報の調査 97件を除外/);
+    assert.equal(await page.locator("#policy-pick").innerText(), "項目の適合確認から始める");
+    assert.match(await graph.innerText(), /項目がそろう\s*63\.5%.*差分同期の検証/s);
+    const openPolicy = page.getByRole("button", { name: "調査順を比較", exact: true });
+    await openPolicy.press("Enter");
+    const rankedPolicies = page.getByRole("dialog", { name: "調査順を比較" });
+    const rows = rankedPolicies.locator("#policy-ranking tbody tr");
+    assert.equal(await rows.count(), 4);
+    assert.match(await rows.nth(0).innerText(), /735\.196万円.*32\.333万円.*おすすめ/s);
+    assert.match(await rows.nth(1).innerText(), /差分同期の検証.*738\.846万円.*3\.65万円/s);
+    assert.match(await rows.nth(3).innerText(), /現行連携の維持.*800万円/s);
+    await rankedPolicies.locator("summary").filter({ hasText: "項目がそろう" }).press("Enter");
+    await rankedPolicies.locator("summary").filter({ hasText: "同期できる" }).press("Enter");
+    await rankedPolicies.getByText("決定 · 新連携への移行", { exact: true }).waitFor();
+    await rankedPolicies.getByRole("button", { name: "切替リハーサルから始める" }).press("Enter");
+    assert.equal(await rankedPolicies.locator("#policy-detail-heading").innerText(), "切替リハーサルから始める");
+    await page.keyboard.press("Escape");
+    await rankedPolicies.waitFor({ state: "hidden" });
+    assert.equal(await openPolicy.evaluate(button => button === document.activeElement), true);
+    assert.equal(await page.locator("#policy-pick").innerText(), "項目の適合確認から始める");
+    for (const [outcome, nextStudy] of [
+      ["項目がそろう", "差分同期の検証"], ["同期できる", "切替リハーサル"], ["切替可能", null],
+    ]) {
+      await form.getByRole("radio", { name: outcome, exact: true }).check();
+      await fillEvidence(`${outcome}の報告書`, "判定欄");
+      await update.click();
+      if (nextStudy) await page.getByRole("button", { name: `${nextStudy}に進む` }).press("Enter");
+    }
+    await page.getByRole("button", { name: "新連携への移行で決定" }).click();
+    const migration = await savePlan();
+    assert.equal(migration.studies.length, 100);
+    assert.equal(migration.observations.length, 3);
+    assert.deepEqual(migration.decision, { actionId: "migrate" });
+
+    await importPlan("無情報に近い100件.json", migrationWithExtraStudies(0.0001));
+    await page.getByRole("status").filter({ hasText: "無情報に近い100件.json を読み込みました" }).waitFor();
+    assert.equal(await page.locator("#path-heading").innerText(), "推奨未確定");
+    assert.match(await page.locator("#path-overview").innerText(), /期待費用の下限.*期待費用の上限\s*800万円/s);
+    assert.equal(await page.getByRole("button", { name: /で決定$/ }).count(), 0);
+    await openPolicy.press("Enter");
+    await rankedPolicies.getByRole("columnheader", { name: "期待費用の下限" }).waitFor();
+    assert.match(await rankedPolicies.locator("#policy-scope").innerText(), /推奨未確定/);
+    assert.equal(await rows.count(), 101);
+    await page.keyboard.press("Escape");
+    await rankedPolicies.waitFor({ state: "hidden" });
+    assert.equal((await savePlan()).decision, undefined);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
   } else if (id === "performance-slo") {
     await checkPerformanceSlo(page);
   } else if (id === "cloud-architecture") {
@@ -971,6 +1197,37 @@ async function checkScenario(page, id) {
     await page.locator("#estimate").press("Enter");
     await page.getByRole("alert").filter({ hasText: "ローカルアプリを起動" }).waitFor();
     assert.equal(await question.inputValue(), "仮想市の年間図書貸出数は？");
+  } else if (id === "factory-staffing") {
+    await page.waitForFunction(() => /固定\s+\d+人/.test(document.querySelector("#kpi-headcount").textContent));
+    assert.ok(await page.locator("#policy-table tbody tr").count() === 4);
+    assert.ok(await page.locator("#schedule-table tbody tr").count() === 9);
+    assert.ok(await page.locator("#model-table tbody tr").count() === 3);
+    const initialCost = await page.locator("#kpi-cost").innerText();
+
+    await page.locator("#preset-select").selectOption("peak_surge");
+    await page.waitForFunction((prev) => document.querySelector("#kpi-cost").textContent !== prev, initialCost);
+    assert.match(await page.locator("#censoring-note").innerText(), /過小予測/);
+
+    await page.locator("#shift-filter").selectOption("night");
+    const wage = page.locator("#hourly-wage");
+    await wage.fill("-100");
+    await wage.dispatchEvent("change");
+    await page.getByRole("alert").filter({ hasText: "通常時給" }).waitFor();
+    assert.equal(await wage.getAttribute("aria-invalid"), "true");
+
+    await page.locator("#reset-defaults").press("Enter");
+    await page.waitForFunction(() => document.querySelector("#error-banner").hidden === true);
+    assert.equal(await page.locator("#kpi-cost").innerText(), initialCost);
+
+    const fileInput = page.locator("#csv-file");
+    await fileInput.setInputFiles({
+      name: "bad.csv",
+      mimeType: "text/csv",
+      buffer: Buffer.from("date,shift,planned_units\n2026-04-01,early,1000\n"),
+    });
+    await page.getByRole("alert").filter({ hasText: "必須列" }).waitFor();
+    await fileInput.setInputFiles(join(root, "factory-staffing", "sample-staffing-history.csv"));
+    await page.locator("#status-banner").filter({ hasText: "sample-staffing-history.csv（540行）" }).waitFor();
   }
 }
 
@@ -990,8 +1247,9 @@ async function checkNavigation(page, currentId) {
   await list.waitFor();
   const box = await list.boundingBox();
   assert.ok(box.x >= 0 && box.x + box.width <= page.viewportSize().width, currentId + " のデモ一覧");
-  assert.equal(await list.locator('[aria-current="page"]').count(), 1);
-  assert.equal(await list.getByRole("link").count(), demos.length - 1);
+  const currentCount = Number(demos.some(({ id }) => id === currentId));
+  assert.equal(await list.locator('[aria-current="page"]').count(), currentCount);
+  assert.equal(await list.getByRole("link").count(), demos.length - currentCount);
   assert.deepEqual(await list.getByRole("heading").allTextContents(), demoGroups.map(({ label }) => label));
   for (const { label, demos: entries } of demoGroups) {
     const section = list.getByRole("region", { name: label, exact: true });
@@ -2192,8 +2450,8 @@ async function checkHostedAnswerDetective(browser) {
   }
 }
 
-const requestedDemos = process.env.KAKUDO_DEMOS?.split(",") ?? demos.map(({ id }) => id);
-const checkedDemos = demos.filter(({ id }) => requestedDemos.includes(id));
+const requestedDemos = process.env.KAKUDO_DEMOS?.split(",") ?? allDemos.map(({ id }) => id);
+const checkedDemos = allDemos.filter(({ id }) => requestedDemos.includes(id));
 assert.equal(checkedDemos.length, new Set(requestedDemos).size, "KAKUDO_DEMOS contains an unknown demo");
 
 test("取引照合で候補比較、修正案の記録、再照合を通しで確認", {
@@ -2204,8 +2462,19 @@ test("取引照合で候補比較、修正案の記録、再照合を通しで�
   try {
     const context = await browser.newContext({ viewport: { width: 1280, height: 850 } });
     const app = createApp();
+    const demoRequests = [];
+    let failErp = false;
+    let missingDemoApi = false;
     await context.route(origin + "/**", async (route) => {
       const request = route.request();
+      const url = new URL(request.url());
+      if (url.pathname.startsWith("/api/transaction-reconciliation/demo/")) {
+        demoRequests.push(url);
+        if (missingDemoApi) return route.fulfill({ status: 404 });
+        if (failErp && url.pathname.endsWith("/erp")) {
+          return route.fulfill({ status: 503, json: { error: "デモ用ERPが一時停止中です。" } });
+        }
+      }
       const response = await app(new Request(request.url(), { method: request.method(),
         headers: await request.allHeaders(), body: request.postDataBuffer() || undefined }));
       await route.fulfill({ status: response.status, headers: Object.fromEntries(response.headers),
@@ -2214,23 +2483,37 @@ test("取引照合で候補比較、修正案の記録、再照合を通しで�
     const page = await context.newPage();
     const errors = [];
     page.on("pageerror", (error) => errors.push(error.message));
+    page.setDefaultTimeout(8000);
     await page.goto(origin + "/transaction-reconciliation/index.html");
-    await page.getByRole("button", { name: "合成データで試す" }).press("Enter");
     await page.getByRole("heading", { name: "照合結果" }).waitFor();
+    assert.equal(await page.locator("#source-files input:visible").count(), 0);
+    assert.deepEqual(demoRequests.map((url) => url.pathname.split("/").at(-1)).sort(), ["erp", "mes", "trace"]);
+    assert.ok(demoRequests.every((url) => url.searchParams.get("as_of") === "2026-12-07T10:00:00+09:00"));
+    assert.equal(await page.getByRole("button", { name: "取消を試算", exact: true })
+      .evaluate((button) => button.getBoundingClientRect().bottom < innerHeight), true);
+    assert.equal(await page.locator("#source-rows").evaluate((details) => details.open), false);
+    assert.equal(await page.getByRole("button", { name: /要対応.*2件/ }).getAttribute("aria-pressed"), "true");
+    assert.equal(await page.locator("#case-list button").count(), 2);
+    await page.getByRole("button", { name: /すべて.*5件/ }).click();
     const difference = page.locator(".delta strong");
-    assert.equal(await difference.textContent(), "+60 個");
+    assert.equal(await page.locator(".delta span").textContent(), "ERPのほうが多い");
+    assert.equal(await difference.textContent(), "60 個");
+    await page.locator("#case-evidence > summary").click();
+    await page.locator("#source-rows > summary").click();
     await page.locator("#confirmed-groups summary").click();
     await page.locator("#case-history summary").click();
-    await page.getByRole("button", { name: "修正を試算" }).click();
+    await page.getByRole("button", { name: "取消を試算", exact: true }).click();
+    assert.equal(await page.locator("#case-evidence").evaluate((details) => details.open), true);
     assert.equal(await page.locator("#confirmed-groups").evaluate((details) => details.open), true);
     assert.equal(await page.locator("#case-history").evaluate((details) => details.open), true);
     assert.equal(await page.locator("#repair-projection strong").textContent(), "+60 個 → 0 個");
     await page.getByRole("button", { name: "修正案を記録" }).click();
+    await page.getByText("結果を保存", { exact: true }).click();
     const [review] = await Promise.all([page.waitForEvent("download"),
       page.getByRole("button", { name: "レビュー記録JSON" }).click()]);
     const reviewJson = JSON.parse(await readFile(await review.path(), "utf8"));
     assert.equal(reviewJson.records[0].plan.actions[0].record_id, "E-782");
-    assert.equal(await difference.textContent(), "+60 個");
+    assert.equal(await difference.textContent(), "60 個");
     const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "結果JSON", exact: true }).click()]);
     const previous = await readFile(await download.path());
     const [csv] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "差分CSV" }).click()]);
@@ -2245,7 +2528,7 @@ test("取引照合で候補比較、修正案の記録、再照合を通しで�
       buffer: Buffer.from(JSON.stringify(damaged)) });
     await page.locator("#workflow-error").filter({ hasText: /Kakudoから出力した照合結果JSON/ }).waitFor();
     assert.match(await page.locator("#scope").innerText(), /拠点 A/);
-    assert.equal(await difference.textContent(), "+60 個");
+    assert.equal(await difference.textContent(), "60 個");
     const [retained] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "結果JSON", exact: true }).click()]);
     assert.equal(await readFile(await retained.path(), "utf8"), previous.toString("utf8"));
 
@@ -2259,13 +2542,26 @@ test("取引照合で候補比較、修正案の記録、再照合を通しで�
       page.getByRole("button", { name: "レビュー記録JSON" }).click()]);
     assert.equal(JSON.parse(await readFile(await snapshot.path(), "utf8")).records[0].plan.after_status, "matched");
 
+    await page.getByRole("button", { name: /要確認.*1件/ }).click();
     await page.getByRole("button", { name: /MO-2402/ }).click();
+    assert.equal(await page.locator(".delta span").textContent(), "MESのほうが多い");
     const before = await page.locator(".outside-candidate strong").allTextContents();
     await page.getByRole("button", { name: "候補 B" }).press("Enter");
     assert.notDeepEqual(await page.locator(".outside-candidate strong").allTextContents(), before);
-    assert.equal(await difference.textContent(), "−60 個");
+    assert.equal(await difference.textContent(), "60 個");
     await page.setViewportSize({ width: 320, height: 850 });
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+
+    await page.locator("#demo-as-of").selectOption("after");
+    failErp = true;
+    await page.getByRole("button", { name: "取得して照合" }).click();
+    await page.locator("#workflow-error").filter({ hasText: /ERPのデータを取得できませんでした/ }).waitFor();
+    assert.equal(await difference.textContent(), "60 個");
+    failErp = false;
+    await page.getByRole("button", { name: "取得して照合" }).click();
+    await page.getByText("前回から 2件解消", { exact: true }).waitFor();
+    await page.getByRole("button", { name: /MO-2401/ }).click();
+    assert.equal(await difference.textContent(), "0 個");
 
     const sample = join(root, "transaction-reconciliation", "sample");
     const profile = (await readFile(join(sample, "profile.yaml"), "utf8")).replace(
@@ -2284,10 +2580,27 @@ test("取引照合で候補比較、修正案の記録、再照合を通しで�
     await page.locator("#comparison summary").click();
     const resolved = page.locator("#comparison").getByRole("row", { name: /MO-2401/ });
     assert.match(await resolved.innerText(), /解消を確認.*二重計上.*一致.*\+60 個 → 0 個/s);
+    await page.getByRole("button", { name: /MO-2401/ }).click();
     assert.equal(await difference.textContent(), "0 個");
     assert.equal(await page.getByRole("button", { name: "レビュー記録JSON" }).isVisible(), false);
     assert.deepEqual(errors, []);
+
+    missingDemoApi = true;
+    const olderServer = await context.newPage();
+    await olderServer.goto(origin + "/transaction-reconciliation/index.html");
+    await olderServer.getByRole("button", { name: "取消を試算", exact: true }).waitFor();
+    assert.match(await olderServer.locator("#scope").innerText(), /デモの同梱結果/);
+    assert.match(await olderServer.locator("#workflow-status").innerText(), /同梱結果を表示しています/);
     await context.close();
+
+    const offline = await browser.newPage({ viewport: { width: 390, height: 850 } });
+    await offline.goto(pathToFileURL(join(root, "transaction-reconciliation", "index.html")).href);
+    await offline.getByRole("button", { name: "取消を試算", exact: true }).waitFor();
+    assert.match(await offline.locator("#scope").innerText(), /デモの同梱結果/);
+    assert.equal(await offline.locator("#source-files").isVisible(), false);
+    await offline.locator("#demo-as-of").selectOption("after");
+    await offline.getByRole("button", { name: "選んだ時点を表示" }).click();
+    await offline.getByText("前回から 2件解消", { exact: true }).waitFor();
   } finally {
     await browser.close();
   }
@@ -2427,9 +2740,10 @@ test("Chromiumで負荷推定の記録をSLO・クラウド・データ配置で
     await panel.getByRole("button", { name: "Profileを読み込む" }).click();
     await panel.getByRole("status").filter({ hasText: "走査後にソースのコミットが変わっています。" }).waitFor();
     assert.deepEqual(pageErrors, []);
+    await context.unrouteAll({ behavior: "wait" });
     await context.close();
 
-    // The browser job runs before `uv sync`, so read the records through the stdlib-only worker.
+    // Read the persisted records independently of the browser state.
     const worker = (action, input = {}) => JSON.parse(execFileSync(demoPython(), ["-I", "-B",
       join(root, "shared", "project-worker.py"), action], { input: JSON.stringify(input),
       env: { ...process.env, KAKUDO_DATA_DIR: dataDir } }).toString()).result;
@@ -2482,10 +2796,11 @@ test("Chromiumで負荷推定の記録をSLO・クラウド・データ配置で
     await offlinePage.goto(`${origin}/performance-slo/index.html`);
     await offlinePage.locator("#verdict-title").filter({ hasNotText: "入力を確認しています" }).waitFor();
     assert.equal(await offlinePage.locator("#project-records").isHidden(), true);
+    await offlineContext.unrouteAll({ behavior: "wait" });
     await offlineContext.close();
   } finally {
     await browser.close();
-    await rm(temporary, { recursive: true, force: true });
+    await rm(temporary, { recursive: true, force: true, maxRetries: 3 });
   }
 });
 

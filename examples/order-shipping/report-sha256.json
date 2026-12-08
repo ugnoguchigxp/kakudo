@@ -8,12 +8,12 @@
     "markdown": "c083bdd1963f411d4cc2a1f2f37bc5936acd0ecc979c95b6205bd7fd87623b97"
   },
   "insufficient-candidates": {
-    "json": "410b3eca049ed63bc7254ec7be0623162269c2b9ad2fc2f2eaeb603be4986796",
-    "markdown": "f0a28abf5bd8dd34f2ec6551728cbcfd997020f8b11a59fc768056b34bb062de"
+    "json": "fe7b2334f82e38ffee045d23149e33c82499a165e09e9f7842a31354d0193d1a",
+    "markdown": "6aad6ebf74233c63418796a86df62a407885fdc32d0709158bea4e4be3bdaca1"
   },
   "infeasible": {
-    "json": "de719b500c60cd1fa6d197c71f0a7c91a566eb036d20af9ac3c5b2b33c0ba22d",
-    "markdown": "db50fcbe3bcbe62b5d11403730accf7a5befae81cf67694c32a2a000feaafe7d"
+    "json": "75ab72a89bac181d0808ea2c38ae776dcccbea53280dd3998f3f317a2032bb66",
+    "markdown": "0a560f1a26e01bd1b8d547a1cf44c0b9dd17aeb01b78749c899d77a8e54fd707"
   },
   "timeout": {
     "json": "af2aa7edf3cb128f454f45b8a8eda240f408d1c18d07660b82301245a25622f0",

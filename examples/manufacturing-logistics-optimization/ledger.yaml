@@ -1,0 +1,89 @@
+entries:
+  - id: F-001
+    kind: fact
+    author: デモ設計
+    recorded_on: 2026-12-08
+    statement: 自家用車を使用する場合も、雇用され主として運転業務に従事する労働者は改善基準告示の対象となり得る。
+    evidence:
+      - document: 厚生労働省「自家用トラック・自家用車」
+        location: https://hatarakikatasusume.mhlw.go.jp/truck02.html
+  - id: E-001
+    kind: estimate
+    author: デモ設計
+    recorded_on: 2026-12-08
+    statement: 合成の工場間経路の片道所要時間。
+    basis: 片道60分とし、荷積み・受入検査はそれぞれ30分、空箱の荷役と構内移送はそれぞれ15分とする。車両と積付け位置も合成条件。
+    low: 60
+    typical: 60
+    high: 60
+    unit: 分
+  - id: E-002
+    kind: estimate
+    author: デモ設計
+    recorded_on: 2026-12-08
+    statement: 合成ケースの日次拘束時間の上限。
+    basis: 合成ルール台帳では拘束時間を540分、運転時間を360分とする。法令の数値はF-001の公式資料で適用条件と併せて確認する。
+    low: 540
+    typical: 540
+    high: 540
+    unit: 分
+  - id: E-003
+    kind: estimate
+    author: デモ設計
+    recorded_on: 2026-12-08
+    statement: 合成ケースの往復便1便あたりの比較費用。
+    basis: 車両・運行7,800円、乗務3,000円、荷役1,200円の合計。
+    low: 12000
+    typical: 12000
+    high: 12000
+    unit: 円/便
+  - id: E-004
+    kind: estimate
+    author: デモ設計
+    recorded_on: 2026-12-08
+    statement: 合成ケースで工場Bの受入枠を調整する費用。
+    basis: 運行費とは別に変更案1件につき固定費を計上する。
+    low: 2000
+    typical: 2000
+    high: 2000
+    unit: 円/件
+  - id: E-005
+    kind: estimate
+    author: デモ設計
+    recorded_on: 2026-12-08
+    statement: 本州・四国・九州の広域デモにおける道路区間ごとの片道所要時間。
+    basis: OpenStreetMapの道路形状から片道距離の概数を取り、所要時間は区間別に合成条件として設定する。車両は道路でつながる拠点間を走り、同日に帰着する。
+    low: 75
+    typical: 130
+    high: 180
+    unit: 分
+  - id: E-006
+    kind: estimate
+    author: デモ設計
+    recorded_on: 2026-12-08
+    statement: 広域シナリオの運転・荷待ち時間に適用する乗務費の単価。
+    basis: 合成の単価。費用比較では現行の川越便が受入枠まで待つ50分を乗務費に含める。
+    low: 35
+    typical: 35
+    high: 35
+    unit: 円/分
+  - id: E-007
+    kind: estimate
+    author: デモ設計
+    recorded_on: 2026-12-08
+    statement: 川越便の荷積み開始を後ろにずらす調整費。
+    basis: 合成の固定費。変更案を使った運行日に作業枠変更費として一度計上する。
+    low: 500
+    typical: 500
+    high: 500
+    unit: 円/件
+  - id: E-008
+    kind: estimate
+    author: デモ設計
+    recorded_on: 2026-12-08
+    statement: 川越の出荷と甲府の受入を前倒しする調整費。
+    basis: 合成の固定費。甲府の09:15の受入枠を使う案を選んだ運行日に、作業枠変更費として一度計上する。
+    low: 4000
+    typical: 4000
+    high: 4000
+    unit: 円/件

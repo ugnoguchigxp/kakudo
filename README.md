@@ -15,6 +15,7 @@ uv run --locked kakudo design examples/order-shipping/comparison.json --compare
 
 - [自分の仕様で設計を始める](#新しい接続設計を始める) では、JSON Schema または OpenAPI から台帳と設計のひな形を作ります。
 - [開発スイート・生産工程スイート・応用デモ](#ブラウザデモ) では、条件を変更して試算結果を比較できます。
+- [要件の矛盾診断](#要件の矛盾診断) では、同時に満たせない要件の組み合わせと、費用が最小の修正案を求めます。
 - [開発環境](#開発環境) に、自動検証と配布物の確認手順があります。
 
 ## ブラウザデモ
@@ -35,8 +36,6 @@ uv run dev
 | --- | --- | --- |
 | [ソフトウェア工数見積](examples/effort-estimation/index.html) | 架空の8案件で、AI活用の個人差、人員配置、レビューや外部依存が工数と納期に与える影響を比較 | [数理モデルと検証](examples/effort-estimation/README.md) · [仮定台帳](examples/effort-estimation/ledger.yaml) |
 | [異種システムIF連携設計](examples/semantic-integration/index.html) | 架空の受注ERPと倉庫WMS間で、Ruri意味検索・型付きDSL・CP-SAT・Z3形式検証・仮想実行・仕様変更影響分析の結果を確認 | [詳細解説と実行手順](examples/semantic-integration/README.md) · [仮定台帳](examples/semantic-integration/ledger.yaml) |
-| [業務プロセス分析](examples/business-process-mining/index.html) | 受注・承認・出荷の合成10,000イベントから実績経路と滞留を調べ、期限超過や承認手順の判定を元ログまでたどる | [操作と入力形式](examples/business-process-mining/README.md) · [仮定台帳](examples/business-process-mining/ledger.yaml) |
-| [ERP・MESの取引照合](examples/transaction-reconciliation/index.html) | 生産実績を明細単位で照合し、分割・集約、反映待ち、二重計上の根拠と修正案を確認 | [サンプルとCLIの実行手順](examples/transaction-reconciliation/README.md) |
 | [調査計画](examples/information-value-optimization/index.html) | 今決める場合と、ヒアリングやPoCを行ってから決める場合の期待費用を比べる | [比較レポートの取込と調査結果の記録](examples/information-value-optimization/README.md) |
 | [プロジェクトの負荷推定](examples/workload-analysis/index.html) | ローカルのPython・JavaScript・TypeScript・SQLを走査し、利用者数とデータ量から需要分布を推定してWorkload Profileを保存 | [起動・計算・検証手順](examples/workload-analysis/README.md) |
 | [性能の事前推定・SLO評価](examples/performance-slo/index.html) | Workload Profile と待ち行列モデルから、p95 応答時間と目標を満たせる負荷の上限を推定 | [操作と計算式](examples/performance-slo/README.md) · [仮定台帳](examples/performance-slo/ledger.yaml) |
@@ -58,6 +57,8 @@ uv run dev
 | [少ない実験で品質を満たす製造条件](examples/experiment-design/index.html) | 架空の FDM 造形工程で、実験予算と品質制約のもとで探索方式を比較 | [数学的背景と操作](examples/experiment-design/README.md) · [仮定台帳](examples/experiment-design/ledger.yaml) |
 | [樹脂製造の歩留まり最適化](examples/polymer-yield/index.html) | 架空の 3D プリンター工場で、バッチ構成、材料切替、端材転用と再生材配合を比較 | [数理モデルと検証](examples/polymer-yield/README.md) · [仮定台帳](examples/polymer-yield/ledger.yaml) |
 | [コンテナ最適化](examples/container-shipping/index.html) | 10 工場・20 品目の国内輸送、港の在庫、4 仕向地への積付けと補充期限を試算 | [操作と計算の前提](examples/container-shipping/README.md) |
+| [工場間輸送・空容器回収](http://127.0.0.1:4178/manufacturing-logistics-optimization/index.html) | 本州・四国・九州の19拠点で配車を試算し、地図上で19便の部品供給と空箱回収を再生 | [操作と検証](examples/manufacturing-logistics-optimization/README.md) · [仮定台帳](examples/manufacturing-logistics-optimization/ledger.yaml) |
+| [工場人員・シフト・予備人員計画](examples/factory-staffing/index.html) | 6ヶ月日次×シフト実績から必要人時と欠勤リスクを予測し、固定配置と共有予備人員を比較 | [入出力仕様と数理モデル](examples/factory-staffing/README.md) · [仮定台帳](examples/factory-staffing/ledger.yaml) |
 
 ### 応用デモ
 
@@ -208,6 +209,19 @@ uv run --locked kakudo init local/order-api \
 ```
 
 `init` は仕様ファイルの SHA-256 を根拠の版として記録します。ファイルの内容が変わると `schema_versions` と古い根拠のIDを表示します。新しい内容を確認したら、台帳で事実を置き換え、設計と候補が参照する根拠を更新します。版を記録した根拠がある場合に `schema_versions` が出力されます。
+
+## 要件の矛盾診断
+
+すべての要件を同時に満たす値がないとき、矛盾している要件の組み合わせ、費用が最小の修正案、代替案、1件だけ変える場合に必要な値を返します。要件は変更禁止・削除可・緩和可・未確認に分けて YAML に書きます。CP-SAT で探索した結論は Z3 で独立に確かめます。変更禁止の要件だけで矛盾する場合は、修正案を作らずに関係者への確認を求めます。
+
+```sh
+uv run --locked kakudo constraint-repair check examples/constraint-repair/if-throughput.yaml --ledger examples/constraint-repair/ledger.yaml
+uv run --locked kakudo constraint-repair check examples/constraint-repair/two-teams.yaml --hard A
+```
+
+IF性能の例では、5分で10,000件を送る要件に対し、API上限では5,000件しか送れません。費用が最小の案として、未確認の呼出上限を毎分10回から20回にする案（10万円）を返し、変える前に台帳 `H-001` の前提を確認するよう求めます。期限を10分にする案と、対象を5,000件に絞る案は代替案として出ます。[制約ファイルの書き方と結果の読み方](examples/constraint-repair/README.md)
+
+`kakudo design` で解がない場合も、同時に満たせないモデル制約と台帳 ID を「成立しない理由」に表示します。
 
 ## 仮定台帳
 
@@ -381,7 +395,10 @@ uv run --locked python benchmarks/ranking/run.py review-sheet \
 uv run --locked python benchmarks/mapping_scale.py --compare
 uv run --locked python benchmarks/mapping_scale.py --fields 96 --alternatives 4 --conflicts 24
 node benchmarks/demo_models.cjs
+uv run --locked python benchmarks/constraint_repair_scale.py --sizes 300 3000
 ```
+
+`constraint_repair_scale.py` は、最小費用が分かる矛盾を埋め込んだ合成要件で、矛盾集合の数、修正案の費用と既知の最小費用との差、段階ごとの時間を出力します。 [計測結果](examples/constraint-repair/README.md#規模の計測)
 
 デモの検証は代表条件、資源が足りない条件、乱数シード、比較方式をJSONで出力します。フェルミ推定では、過去の世帯当たり人員と2020年の一般世帯人員で試算し、式を実行した後に公表された一般世帯数と照合します。入力と正解の出典は[評価データ](benchmarks/fermi-households.json)に記載しています。
 

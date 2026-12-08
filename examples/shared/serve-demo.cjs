@@ -2,7 +2,7 @@
 
 const { readFile } = require("node:fs/promises");
 const { join } = require("node:path");
-const { demos } = require("./demo-navigation.js");
+const { allDemos } = require("./demo-navigation.js");
 const { demoCatalog } = require("./demo-catalog.cjs");
 
 const types = {
@@ -18,22 +18,22 @@ const asset = /^\/([a-z0-9-]+)\/([a-z0-9-]+|README)\.(html|css|js|png|webp|yaml|
 const csp = "default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'";
 const catalogPath = "/index.html";
 const policies = {
-  "business-process-mining": csp + "; form-action 'none'",
   "fermi-estimation": csp,
   "answer-detective": csp,
   "workload-analysis": csp + "; form-action 'none'",
   "performance-slo": csp + "; form-action 'none'",
   "test-optimization": csp + "; form-action 'none'",
   "transaction-reconciliation": csp + "; form-action 'none'",
+  "manufacturing-logistics-optimization": csp + "; form-action 'none'",
   "data-architecture": csp + "; form-action 'none'",
   "disaster-response": csp + "; script-src 'self' 'wasm-unsafe-eval'; worker-src blob:",
   "quality-decomposition": csp + "; script-src 'self' 'wasm-unsafe-eval'; worker-src blob:",
 };
-const demoDocuments = new Set(demos.flatMap(({ id, documents = [] }) =>
+const demoDocuments = new Set(allDemos.flatMap(({ id, documents = [] }) =>
   documents.map((file) => "/" + id + "/" + file)));
 
 function createDemoFiles(home = catalogPath, additionalDirectories = []) {
-  const directories = new Set(["shared", "demo-previews", ...demos.map(({ id }) => id), ...additionalDirectories]);
+  const directories = new Set(["shared", "demo-previews", ...allDemos.map(({ id }) => id), ...additionalDirectories]);
   return async function staticFile(path, method) {
     const notFound = () => new Response(null, { status: 404 });
     if (method !== "GET" && method !== "HEAD") return notFound();

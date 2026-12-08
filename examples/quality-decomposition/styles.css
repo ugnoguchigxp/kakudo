@@ -11,7 +11,6 @@
   font-synthesis: none;
 }
 
-* { box-sizing: border-box; }
 [hidden] { display: none !important; }
 body, h1, h2, h3, p, dl, dd { margin: 0; }
 input, select, button, output { font: inherit; }

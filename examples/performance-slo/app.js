@@ -2,7 +2,8 @@
   "use strict";
 
   const { PROFILE_VERSION, readProfile, reviewProfile, evaluate, responseCurve } = globalThis.PerformanceSlo;
-  const $ = (id) => document.getElementById(id);
+  const { byId: $, numberFormat: makeNumberFormat } = globalThis.KakudoFormat;
+  const { observeResize } = globalThis.KakudoChart;
   const fields = {
     arrivalRps: $("arrival-rps"), workers: $("workers"), serviceMs: $("service-ms"), targetMs: $("target-ms"),
   };
@@ -19,7 +20,7 @@
     unattainable: ["warning", "低負荷でも p95 の目標に届きません"],
   };
   const chart = $("response-chart");
-  const numberFormat = new Intl.NumberFormat("ja-JP", { maximumFractionDigits: 2 });
+  const numberFormat = makeNumberFormat({ maximumFractionDigits: 2 });
   const format = (value) => {
     if (!Number.isFinite(value)) return "—";
     if (value !== 0 && (Math.abs(value) < 0.01 || Math.abs(value) >= 1e7)) return value.toExponential(2);
@@ -186,7 +187,7 @@
   });
   $("condition-fields").addEventListener("input", render);
   $("arrival-mode").addEventListener("change", render);
-  new ResizeObserver(drawChart).observe(chart);
+  observeResize(drawChart).observe(chart);
   records = ProjectRecords.mount($("project-records"), {
     producer: "performance-slo",
     open: {

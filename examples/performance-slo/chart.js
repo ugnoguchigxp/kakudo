@@ -9,13 +9,9 @@
   }
 
   function draw(canvas, result, curve, format) {
-    const { clientWidth: width, clientHeight: height } = canvas;
-    if (!width || !height) return;
-    const ratio = Math.min(window.devicePixelRatio || 1, 3);
-    canvas.width = Math.round(width * ratio);
-    canvas.height = Math.round(height * ratio);
-    const ctx = canvas.getContext("2d");
-    ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+    const surface = globalThis.KakudoChart.prepareCanvas(canvas, { dprMax: 3, clear: false });
+    if (!surface) return;
+    const { ctx, width, height } = surface;
 
     const ink = "#2e4540";
     const rule = "#dce8e2";

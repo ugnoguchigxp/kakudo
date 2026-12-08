@@ -21,6 +21,7 @@ const { createApp: createAnswerDetectiveApp } = require("../answer-detective/ser
 const { createWorkloadRoutes } = require("../workload-analysis/routes.cjs");
 const { createTestOptimizationRoutes } = require("../test-optimization/routes.cjs");
 const { createReconciliationRoutes, prefix: RECONCILIATION_PREFIX } = require("../transaction-reconciliation/routes.cjs");
+const { createLogisticsRoute, path: LOGISTICS_PATH } = require("../manufacturing-logistics-optimization/routes.cjs");
 const { createProjectRoutes } = require("../shared/project-routes.cjs");
 
 const DEFAULT_ORIGIN = "http://127.0.0.1:4178";
@@ -110,6 +111,7 @@ function createApp({
   const handleWorkload = createWorkloadRoutes({ origin, readJson, run, resolveProject, ...workload });
   const handleTestOptimization = createTestOptimizationRoutes({ origin, readJson, resolveProject, ...testOptimization });
   const handleReconciliation = createReconciliationRoutes({ origin, readJson });
+  const handleLogistics = createLogisticsRoute({ origin, readJson });
   const python = demoPython();
   const reviewKey = randomBytes(32);
   const sign = (purpose, ...values) => createHmac("sha256", reviewKey).update(JSON.stringify([purpose, ...values])).digest();
@@ -123,6 +125,7 @@ function createApp({
       if (url.pathname.startsWith("/api/workload/")) return await handleWorkload(request, url.pathname);
       if (url.pathname.startsWith("/api/test-optimization/")) return await handleTestOptimization(request, url.pathname);
       if (url.pathname.startsWith(RECONCILIATION_PREFIX)) return await handleReconciliation(request, url.pathname);
+      if (url.pathname === LOGISTICS_PATH) return await handleLogistics(request);
       if (url.pathname === "/api/projects" || url.pathname.startsWith("/api/projects/")) {
         return await projectRecords.route(request, url.pathname);
       }

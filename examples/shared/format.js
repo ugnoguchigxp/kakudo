@@ -37,20 +37,37 @@
     return new Intl.NumberFormat(locale, { style: "percent", maximumFractionDigits: digits, ...options }).format(value);
   }
 
-  function validateNumber(value, label, { nonnegative = false, integer = false } = {}) {
+  function validateNumber(value, label, { nonnegative = false, integer = false, min = null, max = null } = {}) {
     if (!Number.isFinite(value) || (integer && !Number.isSafeInteger(value)) || (nonnegative && value < 0)) {
       throw new RangeError(`${label}には${nonnegative ? "0以上の" : ""}${integer ? "整数" : "数値"}を入力してください。`);
+    }
+    if ((min != null && value < min) || (max != null && value > max)) {
+      if (min != null && max != null) throw new RangeError(`${label}は ${min} 〜 ${max} の範囲で入力してください。`);
+      if (min != null) throw new RangeError(`${label}は ${min} 以上で入力してください。`);
+      throw new RangeError(`${label}は ${max} 以下で入力してください。`);
     }
     return value;
   }
 
   function numberField(id, label, options = {}) {
-    return validateNumber(resolveElement(id).valueAsNumber, label, options);
+    return fieldNumber(id, label, options);
   }
 
-  // Element-based variant for demos that already hold the field element.
+  // Element-based variant (also accepts an element ID) with optional aria-invalid tracking.
   function fieldNumber(element, label, options = {}) {
-    return validateNumber(element.valueAsNumber, label, options);
+    const node = resolveElement(element);
+    const { markInvalid = false, ...constraints } = options;
+    if (markInvalid) node?.removeAttribute?.("aria-invalid");
+    try {
+      return validateNumber(node.valueAsNumber, label, constraints);
+    } catch (error) {
+      if (markInvalid) node?.setAttribute?.("aria-invalid", "true");
+      throw error;
+    }
+  }
+
+  function clearInvalid(targets) {
+    for (const target of targets || []) resolveElement(target)?.removeAttribute?.("aria-invalid");
   }
 
   // Accepts an Error (formatted message), a string, or null/empty to clear.
@@ -66,7 +83,10 @@
     element.hidden = false;
   }
 
-  const api = { byId, fixed, percentFixed, percentRounded, numberFormat, locale, percentLocale, validateNumber, numberField, fieldNumber, showError };
+  const api = {
+    byId, fixed, percentFixed, percentRounded, numberFormat, locale, percentLocale,
+    validateNumber, numberField, fieldNumber, clearInvalid, showError,
+  };
   if (typeof module === "object" && module.exports) module.exports = api;
   else globalThis.KakudoFormat = api;
 })();

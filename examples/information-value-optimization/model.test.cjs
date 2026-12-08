@@ -3,10 +3,215 @@
 const assert = require("node:assert/strict");
 const test = require("node:test");
 const information = require("../shared/information-value.js");
-const { NOW, analyze, recordObservation, measurementDraft, validatePlan, draftsFromComparison, measurementValue } = require("./model.js");
-const { infrastructure, orderShipping } = require("./scenarios.js");
+const { NOW, analyze, recordObservation, recordDecision, measurementDraft, validatePlan, draftsFromComparison, draftPlan,
+  measurementValue } = require("./model.js");
+const { logistics, infrastructure, orderShipping, deliveryCapacity, inspection, integrationMigration } = require("./scenarios.js");
+const { migrationWithExtraStudies } = require("./policy-test-fixture.cjs");
 
 const close = (actual, expected) => assert.ok(Math.abs(actual - expected) < 1e-9, `${actual} ≠ ${expected}`);
+
+function observation(studyId, outcomeId, days) {
+  return { studyId, outcomeId, days, document: studyId, location: "p.4", measurement: null };
+}
+
+test("a new plan can round trip with incomplete costs and only compares fully modelled actions", () => {
+  const plan = draftPlan();
+  plan.priorBasis = "過去の案件を参照";
+  plan.states[0].probability = 0.5;
+  plan.states[1].probability = 0.5;
+  plan.states[0].costs = [0, 30];
+  plan.states[1].costs = [50, null];
+  const saved = validatePlan(JSON.parse(JSON.stringify(plan)));
+  assert.equal(analyze(saved).policy, null);
+  assert.equal(analyze(saved).hasCosts, false);
+  assert.equal(saved.states[1].costs[1], null);
+  assert.throws(() => recordDecision(saved));
+
+  saved.states[1].costs[1] = 30;
+  const ready = analyze(validatePlan(saved));
+  assert.equal(ready.policy.kind, "decision");
+  assert.equal(ready.policy.action, 0);
+  close(ready.policy.total, 25);
+});
+
+test("the worked presets replay three recommended studies and their saved decisions", () => {
+  for (const [scenario, actionId] of [[deliveryCapacity, "owned"], [inspection, "hybrid"]]) {
+    const plan = validatePlan(JSON.parse(JSON.stringify(scenario())));
+    let replay = { ...plan, observations: [], decision: null };
+    assert.equal(plan.observations.length, 3);
+    assert.equal(plan.actions.length, 3);
+    for (const record of plan.observations) {
+      assert.equal(analyze(replay).policy.study.id, record.studyId);
+      replay = recordObservation(replay, record);
+    }
+    assert.deepEqual(recordDecision(replay).decision, { actionId });
+    assert.deepEqual(plan.decision, { actionId });
+    let node = analyze(plan).route();
+    for (const record of plan.observations) {
+      assert.deepEqual(node.record, record);
+      assert.ok(node.branches.length > 1);
+      node = node.branches.find(branch => branch.outcome.id === record.outcomeId).next;
+    }
+    assert.equal(plan.actions[node.action].id, actionId);
+  }
+});
+
+test("conditional planning finds the complementary studies and stops early when load requirements fail", () => {
+  const plan = validatePlan(logistics());
+  const { policy, recommendation, forecast } = analyze(plan);
+  assert.equal(recommendation.study.id, NOW);
+  assert.equal(policy.study.id, "load");
+  close(policy.total, 735.7125);
+  close(forecast("migration").total, 744.3625);
+  const [within, outside] = policy.branches;
+  close(within.probability, 0.59);
+  assert.equal(within.next.study.id, "migration");
+  assert.deepEqual(within.next.branches.map(branch => plan.actions[branch.next.action].id), ["B", "A"]);
+  close(outside.probability, 0.41);
+  assert.equal(plan.actions[outside.next.action].id, "A");
+});
+
+test("all three migration checks are worth doing conditionally even though no pair pays off", () => {
+  const plan = validatePlan(integrationMigration());
+  const { planning, policy } = analyze(plan);
+  assert.equal(planning.depth, 3);
+  assert.equal(planning.exhaustive, true);
+  assert.deepEqual(planning.alternatives.map(route => route.study?.id ?? NOW), ["fields", "sync", "cutover", NOW]);
+  close(policy.total, 735.1961609375);
+  close(policy.researchCost, 32.3332);
+  assert.equal(policy.branches[1].next.action, 0);
+  assert.equal(policy.branches[0].next.branches[0].next.study.id, "cutover");
+  assert.equal(policy.branches[0].next.branches[0].next.branches[0].next.action, 1);
+  for (const study of plan.studies) {
+    const studyPair = { ...plan, studies: plan.studies.filter(item => item !== study) };
+    assert.equal(analyze(studyPair).policy.kind, "decision");
+    const observed = studyPair.studies.reduce((partial, selected) =>
+      recordObservation(partial, observation(selected.id, "pass", selected.days)), studyPair);
+    assert.equal(analyze(observed).current.action, 0);
+  }
+  assert.equal(analyze({ ...plan, deadlineDays: 5 }).policy.kind, "decision");
+  assert.equal(analyze({ ...plan, budget: 57 }).policy.kind, "decision");
+
+  const saved = validatePlan({ ...plan, decision: { actionId: "keep" } });
+  assert.equal(analyze(saved).policy.action, 0);
+  assert.equal(analyze(saved).policy.kind, "decision");
+});
+
+test("ranked starts agree with exhaustive enumeration with shared sources, wait costs and budgets", () => {
+  const plan = integrationMigration();
+  plan.studies[1].waitCost = 3;
+  plan.studies.push({ ...structuredClone(plan.studies[2]), id: "quick", cost: 17, days: 2,
+    likelihoods: plan.studies[2].likelihoods.map(([positive]) => positive > 0.5 ? [0.86, 0.14] : [0.14, 0.86]) });
+  const add = values => values.reduce((total, value) => total + value, 0);
+  function enumerate(joint, unused, budget, days, start) {
+    const mass = add(joint);
+    const stop = Math.min(...plan.actions.map((_, action) =>
+      add(plan.states.map((state, index) => state.costs[action] * joint[index])) / mass));
+    const choices = unused.filter(study => study.cost <= budget && study.days <= days);
+    const evaluate = study => study.cost + study.waitCost + add(study.outcomes.map((_, outcome) => {
+      const likelihood = joint.map((weight, index) => weight * study.likelihoods[index][outcome]);
+      const next = unused.filter(candidate => candidate.group !== study.group);
+      return add(likelihood) / mass * enumerate(likelihood, next, budget - study.cost, days - study.days);
+    }));
+    return start ? evaluate(start) : Math.min(stop, ...choices.map(evaluate));
+  }
+  const { planning } = analyze(plan);
+  const prior = plan.states.map(state => state.probability);
+  assert.equal(planning.exhaustive, true);
+  for (const route of planning.alternatives) {
+    close(route.total, route.study ? enumerate(prior, plan.studies, plan.budget, plan.deadlineDays, route.study) : 800);
+    close(route.lowerBound, route.total);
+  }
+  close(planning.alternatives[0].total, enumerate(prior, plan.studies, plan.budget, plan.deadlineDays));
+});
+
+test("97 uninformative studies do not hide the three-step policy in a 100-study plan", () => {
+  const plan = validatePlan(migrationWithExtraStudies());
+  const { planning, policy, studies } = analyze(plan);
+  assert.equal(plan.studies.length, 100);
+  assert.equal(planning.uninformativeCount, 97);
+  assert.equal(studies.filter(row => row.status === "uninformative").length, 97);
+  assert.equal(planning.depth, 3);
+  assert.equal(planning.exhaustive, true);
+  assert.equal(planning.alternatives.length, 4);
+  close(policy.lowerBound, 735.1961609375);
+  close(policy.total, 735.1961609375);
+  const observed = plan.studies.slice(0, 3).reduce((partial, study) => {
+    assert.equal(analyze(partial).policy.study?.id, study.id);
+    return recordObservation(partial, observation(study.id, "pass", study.days));
+  }, plan);
+  assert.deepEqual(recordDecision(observed).decision, { actionId: "migrate" });
+});
+
+test("overlapping bounds prohibit stopping when 100 informative candidates limit the search", () => {
+  const plan = validatePlan(migrationWithExtraStudies(0.0001));
+  const { planning, policy } = analyze(plan);
+  const feasible = analyze(integrationMigration()).policy.total;
+  assert.equal(planning.uninformativeCount, 0);
+  assert.equal(planning.exhaustive, false);
+  assert.equal(planning.depth, 2);
+  assert.equal(policy.kind, "uncertain");
+  assert.equal(planning.alternatives[0].kind, "decision");
+  assert.equal(planning.alternatives.length, 101);
+  assert.ok(policy.lowerBound <= feasible);
+  assert.ok(feasible < policy.total);
+  assert.equal(policy.total, 800);
+  assert.equal(planning.alternatives.find(route => route.study?.id === "fields").branches[0].next.kind, "uncertain");
+  assert.throws(() => recordDecision(plan), /推奨未確定/);
+  assert.equal(plan.decision, undefined);
+});
+
+test("a large plan can still certify stopping when other routes cannot improve its upper bound", () => {
+  const plan = infrastructure();
+  plan.studies = Array.from({ length: 100 }, (_, index) => ({
+    ...plan.studies[0], id: `study-${index}`, group: `group-${index}`, cost: 150,
+  }));
+  const { planning, policy } = analyze(plan);
+  assert.equal(planning.exhaustive, false);
+  assert.equal(planning.depth, 2);
+  assert.equal(planning.alternatives.length, 101);
+  assert.equal(planning.alternatives[0].kind, "decision");
+  assert.equal(policy.kind, "decision");
+  close(policy.total, policy.lowerBound);
+  assert.deepEqual(recordDecision(plan).decision, { actionId: "A" });
+});
+
+test("every continuation fits the remaining budget and deadline and uses independent sources", () => {
+  const plan = logistics();
+  assert.equal(analyze({ ...plan, budget: 39 }).policy.kind, "decision");
+  assert.equal(analyze({ ...plan, deadlineDays: 4 }).policy.kind, "decision");
+  const repeatedSource = { ...plan, studies: [plan.studies[0], { ...plan.studies[1], group: plan.studies[0].group }] };
+  assert.equal(analyze(repeatedSource).policy.kind, "decision");
+
+  const preview = analyze(plan).forecast("load", 2);
+  assert.equal(preview.branches[0].next.kind, "decision");
+  const actual = analyze(recordObservation(plan, observation("load", "within", 2)));
+  assert.equal(actual.remainingDays, 3);
+  assert.equal(actual.remainingBudget, 30);
+  assert.equal(actual.policy.kind, "decision");
+  assert.equal(actual.route().branches[0].next.action, actual.policy.action);
+});
+
+test("the observed branch and final decision survive serialization and preserve the evidence", () => {
+  const plan = logistics();
+  assert.throws(() => recordDecision(plan), /調査結果を記録/);
+  const within = recordObservation(plan, observation("load", "within", 1));
+  assert.equal(analyze(within).policy.study.id, "migration");
+  assert.throws(() => recordDecision(within), /調査結果を記録/);
+  for (const [outcome, actionId] of [["pass", "B"], ["fail", "A"]]) {
+    const withPoC = recordObservation(within, observation("migration", outcome, 4));
+    assert.equal(recordDecision(withPoC).decision.actionId, actionId);
+  }
+
+  const outside = recordObservation(plan, observation("load", "outside", 1));
+  const finalized = recordDecision(outside);
+  const stored = validatePlan(JSON.parse(JSON.stringify(finalized)));
+  assert.equal(stored.decision.actionId, "A");
+  assert.equal(analyze(stored).route().record.outcomeId, "outside");
+  assert.equal(stored.observations[0].location, "p.4");
+  assert.throws(() => recordObservation(stored, observation("migration", "pass", 4)), /決定済み/);
+  assert.throws(() => validatePlan({ ...stored, decision: { actionId: "B" } }), /決定と調査計画が一致/);
+});
 
 test("infrastructure study matches the hand calculation and now wins a break-even tie", () => {
   const plan = validatePlan(infrastructure());

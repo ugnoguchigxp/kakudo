@@ -1,0 +1,43 @@
+# 5分間に10,000件を連携したいが、API上限では5,000件しか送れない架空のIF性能要件。
+# 通信遅延・リトライ・処理時間を含まない理論容量モデル。
+version: 1
+title: 架空の受注連携IFの性能要件
+cost_unit: 円
+variables:
+  - {id: records, label: 連携対象レコード数, unit: 件, min: 0, max: 1000000}
+  - {id: deadline, label: 完了期限, unit: 分, min: 1, max: 1440}
+  - {id: calls, label: API呼出上限, unit: 回/分, min: 0, max: 1000}
+  - {id: batch, label: 1回の最大処理件数, unit: 件/回, min: 1, max: 10000}
+requirements:
+  - id: IF-001
+    statement: 連携対象レコードは10,000件
+    class: relaxable
+    source: {document: 架空IF設計書, location: IF-12 行8}
+    bound: {variable: records, operator: ">=", value: 10000}
+    relax: {limit: 1000, fixed_cost: 300000}
+  - id: IF-002
+    statement: 5分以内に連携を完了する
+    class: relaxable
+    source: {document: 架空IF設計書, location: IF-12 行9}
+    bound: {variable: deadline, operator: "<=", value: 5}
+    relax: {limit: 60, cost_per_unit: 30000}
+  - id: IF-003
+    statement: API呼出は毎分10回まで
+    class: unconfirmed
+    ledger_id: H-001
+    source: {document: 架空API仕様の暫定版, location: 制限事項}
+    bound: {variable: calls, operator: "<=", value: 10}
+    relax: {limit: 100, cost_per_unit: 10000}
+  - id: IF-004
+    statement: 1回のAPIで送れるのは100件まで
+    class: hard
+    source: {document: 架空API契約, location: 第4条}
+    bound: {variable: batch, operator: "<=", value: 100}
+  - id: IF-900
+    statement: 連携できる件数は期限×呼出上限×1回の件数以下
+    class: hard
+    source: {document: 理論容量モデル}
+    relation:
+      left: [{coef: 1, vars: [records]}]
+      operator: "<="
+      right: [{coef: 1, vars: [deadline, calls, batch]}]

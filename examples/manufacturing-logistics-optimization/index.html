@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="本州・四国・九州の工場間輸送を試算し、地図上で部品供給と空箱回収を再生します。">
+  <title>工場間輸送・空容器回収 | Kakudo</title>
+  <link rel="stylesheet" href="../shared/demo-layout.css">
+  <link rel="stylesheet" href="../shared/demo-components.css">
+  <link rel="stylesheet" href="styles.css">
+  <script defer src="../shared/demo-navigation.js"></script>
+  <script defer src="../shared/calculation-help.js"></script>
+  <script defer src="../shared/api.js"></script>
+  <script defer src="../shared/dom.js"></script>
+  <script defer src="../shared/format.js"></script>
+  <script defer src="../shared/table.js"></script>
+  <script defer src="map-data.js"></script>
+  <script defer src="nationwide-roads.js"></script>
+  <script defer src="map.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <header class="demo-header">
+    <div class="demo-shell demo-header-inner">
+      <span class="demo-brand">Kakudo</span>
+      <calculation-help>
+        <template>
+          <p id="help-summary">定期便と受入枠の候補を使い、部品の供給期限と次の操業に必要な空箱数を満たす組合せを求めます。配車結果は別の処理で照合します。</p>
+          <p>費用は便の運行・乗務・荷役と作業枠の変更費です。この画面は合成データによる試算です。法令適合の表示は、入力にそろっている根拠とルールの範囲を示します。</p>
+          <p><a href="README.md">試算条件と検証方法</a> · <a href="ledger.yaml">仮定台帳</a></p>
+        </template>
+      </calculation-help>
+      <details class="demo-nav" data-demo="manufacturing-logistics-optimization">
+        <summary>デモ一覧</summary>
+        <nav aria-label="デモ一覧"><p>デモ一覧を読み込めない場合は、ファイル一式を確認してください。</p></nav>
+      </details>
+    </div>
+  </header>
+  <main class="demo-shell logistics">
+    <div class="demo-intro logistics-intro">
+      <div>
+        <h1 class="demo-title">工場間輸送・空容器回収</h1>
+        <p id="route-label" class="demo-description">本州・四国・九州の部品輸送と空箱回収</p>
+      </div>
+      <div class="intro-actions">
+        <span class="kakudo-badge" data-tone="ok">合成データ</span>
+        <button type="button" class="demo-button" id="save-result" disabled>結果JSONを保存</button>
+      </div>
+    </div>
+    <form id="settings" class="logistics-panel settings" aria-label="試算条件" novalidate>
+      <div class="field">
+        <label for="scenario">シナリオ</label>
+        <select id="scenario" name="scenario">
+          <option value="nationwide">本州・四国・九州の工場間輸送</option>
+          <option value="cost-comparison">広域・荷待ち削減（費用比較）</option>
+          <option value="delayed">荷揃い遅れ</option>
+          <option value="standard">通常便</option>
+          <option value="empty-short">空箱不足</option>
+          <option value="due-short">供給期限が早い</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="priority">試算方針</label>
+        <select id="priority" name="priority">
+          <option value="cost">費用重視</option>
+          <option value="deadline">締切余裕重視</option>
+        </select>
+      </div>
+      <div class="field"><label for="ready">川越便の荷積み可能時刻</label><input id="ready" type="time" value="07:20" required></div>
+      <div class="field"><label for="due">川越便の供給期限</label><input id="due" type="time" value="11:15" required></div>
+      <div class="field">
+        <label for="empty-boxes">甲府の空箱在庫（個）</label>
+        <input id="empty-boxes" type="number" min="0" max="1000000" step="1" value="16" required>
+      </div>
+      <button type="submit" class="demo-button primary" id="calculate">再計算</button>
+    </form>
+    <p id="app-error" class="logistics-error" role="alert" hidden></p>
+    <p id="workflow-status" class="workflow-status" role="status"></p>
+    <noscript><p>試算にはJavaScriptが必要です。</p></noscript>
+    <div id="results" hidden>
+      <p id="applied-conditions" class="applied-conditions"></p>
+      <div class="comparison-grid">
+        <section id="transport-map" class="logistics-panel route-map" aria-labelledby="route-map-title">
+          <div class="panel-heading">
+            <h2 id="route-map-title">日本地図で輸送を再生</h2>
+            <div class="map-view-buttons" role="group" aria-label="地図の範囲">
+              <button type="button" class="demo-button" data-map-view="overview" aria-pressed="true">広域地図</button>
+              <button type="button" class="demo-button" data-map-view="local" aria-pressed="false">輸送区間</button>
+            </div>
+          </div>
+          <div class="route-map-toolbar">
+            <p id="route-network" class="route-network" hidden></p>
+            <div id="route-plans" class="map-view-buttons" role="group" aria-label="地図に表示する計画" hidden>
+              <button type="button" class="demo-button" data-map-plan="baseline" aria-pressed="false">現行案</button>
+              <button type="button" class="demo-button" data-map-plan="proposal" aria-pressed="true">提案</button>
+            </div>
+          </div>
+          <figure class="route-map-figure">
+            <canvas id="route-canvas" role="img" aria-label="本州・四国・九州の輸送地図"></canvas>
+            <figcaption>
+              <span class="route-key"><span data-key="outbound">往路</span><span data-key="inbound">復路</span><span data-key="wait">荷待ち</span><span data-key="site">拠点</span></span>
+              <span><a href="https://www.naturalearthdata.com/about/terms-of-use/">Natural Earth</a> · <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a> · <a href="https://www.openstreetmap.org/fixthemap">地図の修正</a></span>
+            </figcaption>
+          </figure>
+          <div id="route-controls" class="route-controls" hidden>
+            <div class="replay-buttons">
+              <button type="button" id="route-play" class="demo-button primary">再生</button>
+              <button type="button" id="route-next" class="demo-button">次の作業</button>
+            </div>
+            <div class="route-clock-control">
+              <div><label for="route-time">再生時刻（JST）</label><span id="route-clock"></span></div>
+              <input type="range" id="route-time" min="0" max="0" step="1" value="0">
+            </div>
+          </div>
+          <dl id="network-progress" class="network-progress" hidden>
+            <div><dt>走行中</dt><dd id="network-driving"></dd></div>
+            <div id="network-waiting-metric" hidden><dt>荷待ち中</dt><dd id="network-waiting"></dd></div>
+            <div><dt>部品供給</dt><dd id="network-delivered"></dd></div>
+            <div><dt>空箱受入</dt><dd id="network-boxes"></dd></div>
+          </dl>
+          <div id="route-picker" class="route-picker" hidden>
+            <label for="route-trip">確認する便</label>
+            <select id="route-trip"></select>
+          </div>
+          <dl id="route-summary" class="route-summary" hidden>
+            <div><dt>車両・作業</dt><dd id="route-stage"></dd></div>
+            <div id="route-wait-detail" hidden><dt>この便の荷待ち</dt><dd id="route-wait"></dd></div>
+            <div><dt>積荷</dt><dd id="route-load"></dd></div>
+            <div><dt>空箱在庫</dt><dd id="route-stock"></dd></div>
+            <div><dt>進捗</dt><dd id="route-delivery"></dd></div>
+          </dl>
+          <p id="route-unavailable" class="route-unavailable"></p>
+        </section>
+        <div class="decision-column">
+          <section class="logistics-panel" aria-labelledby="comparison-title">
+            <div class="panel-heading">
+              <h2 id="comparison-title">現行便と提案の比較</h2>
+              <p id="legal-status" class="law-status"></p>
+            </div>
+            <table class="comparison-table" aria-labelledby="comparison-title">
+              <thead><tr><th scope="col">項目</th><th scope="col">現行便</th><th scope="col">提案</th></tr></thead>
+              <tbody id="comparison-body"></tbody>
+            </table>
+            <p id="cost-difference" class="cost-difference" hidden><span>現行便との費用差</span><strong></strong></p>
+            <details id="calculation-details" class="result-details">
+              <summary>検証と費用の明細</summary>
+              <dl id="validation-details" class="validation-details"></dl>
+              <div id="cost-details"></div>
+              <ul id="audit-reasons" class="reasons"></ul>
+              <button type="button" class="demo-button" id="save-input">入力JSONを保存</button>
+            </details>
+          </section>
+          <section id="conflicts-panel" class="logistics-panel" aria-labelledby="conflicts-title" hidden>
+            <h2 id="conflicts-title">成立しない理由</h2>
+            <ul id="current-conflicts" class="reasons"></ul>
+            <ul id="proposed-conflicts" class="reasons"></ul>
+            <details id="conflict-details" class="result-details" hidden>
+              <summary>衝突した条件の明細</summary>
+              <ul id="conflict-records" class="reasons"></ul>
+            </details>
+          </section>
+          <section id="change-panel" class="logistics-panel change-panel" aria-labelledby="changes-title" hidden>
+            <h2 id="changes-title">変更案</h2>
+            <div id="change-options"></div>
+          </section>
+        </div>
+      </div>
+      <div id="detail-grid" class="detail-grid" hidden>
+        <section class="logistics-panel" aria-labelledby="timeline-title">
+          <h2 id="timeline-title">提案便の時刻表</h2>
+          <div id="timeline"></div>
+          <details class="result-details"><summary>車両・乗務・バースの明細</summary><div id="trip-details"></div></details>
+        </section>
+        <section class="logistics-panel" aria-labelledby="inventory-title">
+          <h2 id="inventory-title">空箱在庫</h2>
+          <div id="inventory"></div>
+          <details class="result-details"><summary>必要数と在庫の明細</summary><div id="stock-details"></div></details>
+        </section>
+      </div>
+    </div>
+  </main>
+</body>
+</html>

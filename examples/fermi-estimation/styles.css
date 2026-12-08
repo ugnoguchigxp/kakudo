@@ -5,7 +5,6 @@
   font-synthesis: none;
 }
 
-*, *::before, *::after { box-sizing: border-box; }
 [hidden] { display: none !important; }
 body { margin: 0; line-height: 1.65; }
 button, textarea, input { font: inherit; }

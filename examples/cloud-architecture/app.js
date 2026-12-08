@@ -1,9 +1,10 @@
 "use strict";
-const $ = id => document.getElementById(id);
+const $ = globalThis.KakudoFormat.byId;
+const { bindTabs, bindFilePicker } = globalThis.KakudoDom;
+const escaped = globalThis.KakudoTable.escapeHtml;
 const yen = v => v == null ? "未算出" : `$${v.toFixed(2)}`;
 const pct = v => v == null ? "未評価" : `${(v * 100).toFixed(1)}%`;
 const formatGiB = value => `${value.toLocaleString("ja-JP", { maximumFractionDigits: 2 })} GiB`;
-const escaped = text => String(text).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const profileNumbers = ["users", "peakRps", "hoursPerMonth", "longestExecutionSec", "correlation", "storageGB", "egressGBPerMonth"];
 const profileFlags = ["containerized", "needsResident", "needsPersistentLocalStorage", "needsGpu", "scheduledBatch"];
 const memoryNumbers = ["baseGB", "perConcurrentGB", "overheadGB"];
@@ -141,15 +142,12 @@ function showInputError(message) {
   $("input-error").textContent = message;
 }
 
+const tabControl = bindTabs(tabs, {
+  onChange: () => showPending(),
+});
 function showTab(tab) {
   if (tab.getAttribute("aria-selected") === "true") return;
-  for (const candidate of tabs) {
-    const selected = candidate === tab;
-    candidate.setAttribute("aria-selected", String(selected));
-    candidate.tabIndex = selected ? 0 : -1;
-    $(candidate.getAttribute("aria-controls")).hidden = !selected;
-  }
-  showPending();
+  tabControl.activate(tab);
 }
 
 function revealField(field) {
@@ -430,57 +428,37 @@ function refreshMap() {
   if (lastRun) renderMap(selectionMap(lastRun.profile, lastRun.options, lastRun.catalog, lastRun.profileReview));
 }
 
-for (const [index, tab] of tabs.entries()) {
-  tab.addEventListener("click", () => showTab(tab));
-  tab.addEventListener("keydown", event => {
-    const next = { ArrowLeft: 1 - index, ArrowRight: 1 - index, Home: 0, End: 1 }[event.key];
-    if (next === undefined) return;
-    event.preventDefault();
-    showTab(tabs[next]);
-    tabs[next].focus();
-  });
-}
-
-$("file").addEventListener("change", async event => {
-  const input = event.currentTarget;
-  const file = input.files[0];
-  if (!file) return;
-  showTab($("tab-import"));
-  const previousText = $("profileText").value;
-  try {
-    const text = await file.text();
-    if (input.files[0] !== file) return;
-    input.value = "";
-    if ($("profileText").value !== previousText) return;
+let previousImportText = "";
+bindFilePicker($("file"), {
+  onStart() {
+    showTab($("tab-import"));
+    previousImportText = $("profileText").value;
+  },
+  onFile(text, file) {
+    if ($("profileText").value !== previousImportText) return;
     $("profileText").value = text;
     openedText = null;
     records?.clearOpened();
     $("file-status").textContent = `選択したファイル ${file.name}`;
     if (!$("input-import").hidden) runSizing();
-  } catch (error) {
-    if (input.files[0] !== file) return;
-    input.value = "";
+  },
+  onError(error) {
     $("file-status").textContent = `ファイルを開けませんでした。${error.message}`;
-  }
+  },
 });
 
-$("priceFile").addEventListener("change", async event => {
-  const input = event.currentTarget;
-  const file = input.files[0];
-  if (!file) return;
-  try {
-    const text = await file.text();
-    if (input.files[0] !== file) return;
-    const result = CloudSizing.applyPriceTable(catalog, JSON.parse(text));
+bindFilePicker($("priceFile"), {
+  readAs: "json",
+  onFile(parsed) {
+    const result = CloudSizing.applyPriceTable(catalog, parsed);
     catalog = result.catalog;
     const unmatched = result.unmatched.length ? ` / 未一致 ${result.unmatched.join("、")}` : "";
     $("priceStatus").textContent = `取り込み済み　価格 ${result.applied}件 / ストレージ性能 ${result.storageApplied}件 / 関数の呼び出し枠 ${result.functionLimitsApplied}件${unmatched}`;
     runSizing();
-  } catch (error) {
-    if (input.files[0] === file) $("priceStatus").textContent = `カタログ補足の読み込みエラー　${error.message}`;
-  } finally {
-    if (input.files[0] === file) input.value = "";
-  }
+  },
+  onError(error) {
+    $("priceStatus").textContent = `カタログ補足の読み込みエラー　${error.message}`;
+  },
 });
 
 $("sizing-form").addEventListener("input", event => {

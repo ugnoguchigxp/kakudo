@@ -6,10 +6,17 @@
   <meta name="description" content="倉庫の棚の搬送を再生し、ピッキングと補充を組み合わせる4方式を比較します。">
   <title>倉庫ピッキング・補充シミュレーター | Kakudo</title>
   <link rel="stylesheet" href="../shared/demo-layout.css">
+  <link rel="stylesheet" href="../shared/demo-components.css">
   <link rel="stylesheet" href="styles.css">
   <script defer src="../shared/demo-navigation.js"></script>
   <script defer src="../shared/calculation-help.js"></script>
+  <script defer src="../shared/format.js"></script>
+  <script defer src="../shared/dom.js"></script>
+  <script defer src="../shared/table.js"></script>
+  <script defer src="../shared/chart.js"></script>
+  <script defer src="../shared/probability.js"></script>
   <script defer src="scenario.js"></script>
+  <script defer src="traffic.js"></script>
   <script defer src="policies.js"></script>
   <script defer src="engine.js"></script>
   <script defer src="warehouse-map.js"></script>
@@ -25,7 +32,7 @@
           <div class="method-grid">
             <section class="method">
               <h3>棚の搬送</h3>
-              <p>ロボットは棚を取りに行き、ピック台と補充台を回って保管位置へ戻します。各台は棚を1基ずつ扱います。</p>
+              <p>各作業台は棚を1基ずつ扱います。通路予約を有効にすると、ロボットは通路と交差点の空きを見て、待機と迂回から早く着く経路を選びます。</p>
             </section>
             <section class="method">
               <h3>4つの方式</h3>
@@ -60,7 +67,7 @@
     </div>
 
     <noscript><p>シミュレーターを使うには、ブラウザでJavaScriptを有効にしてください。</p></noscript>
-    <form id="settings" class="settings" aria-label="試算条件" novalidate>
+    <form id="settings" class="settings panel" aria-label="試算条件" novalidate>
       <div class="field scenario-field">
         <label for="scenario">シナリオ</label>
         <select id="scenario" name="scenario"></select>
@@ -77,7 +84,10 @@
         <label for="replenishment-ready">補充台が空く時刻（秒）</label>
         <input id="replenishment-ready" name="replenishment-ready" type="number" min="0" max="3600" step="1" value="0" required>
       </div>
-      <button type="submit" class="demo-button primary">再計算</button>
+      <div class="settings-action">
+        <label class="traffic-setting"><input id="avoid-congestion" name="avoid-congestion" type="checkbox" checked>通路を予約して渋滞を避ける</label>
+        <button type="submit" class="demo-button primary">再計算</button>
+      </div>
       <p id="settings-error" class="settings-error" role="alert" hidden></p>
     </form>
 
@@ -87,7 +97,7 @@
     </div>
 
     <div class="workspace">
-      <section class="floor-panel" aria-labelledby="floor-title">
+      <section class="floor-panel panel" aria-labelledby="floor-title">
         <div class="floor-heading">
           <div>
             <h2 id="floor-title">倉庫マップ</h2>
@@ -104,6 +114,7 @@
           <ul class="map-key" aria-label="マップの凡例">
             <li><i class="key-shelf" aria-hidden="true"></i>棚</li>
             <li><i class="key-robot" aria-hidden="true"></i>ロボット</li>
+            <li><i class="key-wait" aria-hidden="true"></i>通路待ち</li>
             <li><i class="key-pick" aria-hidden="true"></i>ピック台</li>
             <li><i class="key-replenish" aria-hidden="true"></i>補充台</li>
           </ul>
@@ -120,7 +131,7 @@
         </div>
       </section>
 
-      <section class="shelf-panel" aria-labelledby="shelf-title">
+      <section class="shelf-panel panel" aria-labelledby="shelf-title">
         <h2 id="shelf-title">棚の作業履歴</h2>
         <div class="shelf-heading">
           <label for="shelf">棚</label>
@@ -141,7 +152,7 @@
       </section>
     </div>
 
-    <section id="comparison" class="results" aria-labelledby="comparison-title">
+    <section id="comparison" class="results panel" aria-labelledby="comparison-title">
       <div class="results-heading">
         <h2 id="comparison-title">方式別の結果</h2>
         <p id="comparison-period"></p>
@@ -154,6 +165,7 @@
             <th scope="col">完了 / 未完了</th>
             <th scope="col">平均補充時間</th>
             <th scope="col">棚の呼び出し</th>
+            <th scope="col">通路待ち</th>
             <th scope="col">ロボット拘束</th>
           </tr>
         </thead>

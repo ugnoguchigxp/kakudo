@@ -12,13 +12,15 @@
     { id: "combined", name: "休憩込み改善案", color: "#7056ba", description: "炉の交代休憩と他工程の休憩時刻も含めて、納期内の個数を優先します。" },
   ];
   const combinedIndex = modes.length - 1;
-  const $ = (id) => document.getElementById(id);
+  const { byId: $, numberFormat } = globalThis.KakudoFormat;
+  const { createPlayback } = globalThis.KakudoDom;
+  const { observeResize } = globalThis.KakudoChart;
   const form = $("conditions");
   const field = (name) => form.elements.namedItem(name);
   const settingsMessage = $("settings-message");
   const submit = $("recalculate");
   const restore = $("restore");
-  const decimals = new Intl.NumberFormat("ja-JP", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+  const decimals = numberFormat({ minimumFractionDigits: 1, maximumFractionDigits: 1 });
   const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
   const chart = $("history-chart");
   const chartBackground = document.createElement("canvas");
@@ -36,7 +38,6 @@
   let calculating = false;
   let selected = combinedIndex - 1;
   let time = 0;
-  let frame = 0;
   let lastFrame = null;
   let previousSnapshot = null;
   let crewReadouts = [];
@@ -346,9 +347,10 @@
     $("playback-state").textContent = playing ? "再生中" : time === DAY_END ? "終業" : time > 0 ? "一時停止" : "再生待ち";
   }
 
+  const playback = createPlayback({ animationFrame: true, onTick: tick });
+
   function pause() {
-    cancelAnimationFrame(frame);
-    frame = 0;
+    playback.pause();
     lastFrame = null;
     updatePlayer(false);
   }
@@ -364,7 +366,6 @@
     lastFrame = now;
     renderTime();
     if (time === DAY_END) pause();
-    else frame = requestAnimationFrame(tick);
   }
 
   function recalculate(settings) {
@@ -450,14 +451,14 @@
   $("step").addEventListener("click", () => seek(results[selected].snapshots.find((entry) => entry.time > time)?.time ?? DAY_END));
   $("time").addEventListener("input", (event) => seek(event.target.valueAsNumber));
   $("play").addEventListener("click", () => {
-    if (frame) { pause(); return; }
+    if (playback.playing) { pause(); return; }
     if (time === DAY_END) seek(0);
     updatePlayer(true);
-    frame = requestAnimationFrame(tick);
+    playback.play();
   });
-  document.addEventListener("visibilitychange", () => { if (document.hidden && frame) pause(); });
+  document.addEventListener("visibilitychange", () => { if (document.hidden && playback.playing) pause(); });
   $("chart-metric").addEventListener("change", drawHistory);
-  new ResizeObserver(drawHistory).observe(chart);
+  observeResize(drawHistory).observe(chart);
   fillForm(DEFAULTS);
   recalculate(DEFAULTS);
 })();
