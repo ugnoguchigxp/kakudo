@@ -211,7 +211,7 @@ entries:
     kind: fact
     author: Kakudo 開発
     recorded_on: 2026-11-29
-    statement: 所有者の承認を受け、段階 1〜4 を含むKakudo の初版を公開した。
+    statement: 所有者の承認を受け、段階 1〜4 を含む Kakudo の初版を公開した。
     evidence:
       - document: https://github.com/ugnoguchigxp/kakudo
         location: GitHub リポジトリの公開設定と main

@@ -428,13 +428,14 @@ Eumenes の起動環境で `EUMENES_KAKUDO_CONFIG` にこの JSON の絶対パ�
 
 ## 開発環境
 
-既定の Python は 3.11 です。デモの自動検証には Node.js 24 を使います。
+既定の Python は 3.11 です。CLI とデモのテストには Node.js 24 と npm も用意します。負荷推定などのテストが使う TypeScript コンパイラーは、フェルミ推定デモの依存関係としてインストールします。
 
 ### CLI とデモのテスト
 
 ```sh
 uv python install 3.11
 uv sync --locked
+npm ci --ignore-scripts --prefix examples/fermi-estimation
 uv run --locked pytest
 uv run --locked kakudo --help
 node --test examples/*/*.test.cjs
@@ -449,6 +450,8 @@ CI は Python 3.11〜3.14 の CLI、Node.js 24 のデモ、冷房モデルの独
 ローカルの HTML と模擬応答を使い、デモの切り替え、キーボード操作、計算結果、エラーからの復旧を確認します。
 
 ```sh
+uv sync --locked
+npm ci --ignore-scripts --prefix examples/fermi-estimation
 npm ci --prefix tests/browser
 npm exec --prefix tests/browser -- playwright install chromium
 npm test --prefix tests/browser
@@ -460,4 +463,12 @@ npm test --prefix tests/browser
 
 `uv run --locked python development/verify_release.py` でソース配布と wheel を作り、隔離した環境で CLI と受注・出荷の判定を検証します。`dist/release-manifest.json` に版、基点コミット、作業ツリーの状態、成果物の SHA-256 が出ます。タグ付き配布候補は `--tag v0.1.0` のように既存のタグを指定してコミットと照合し、対応する GitHub Release に変更点と成果物を添えます。
 
-ライセンスは MIT です。[LICENSE](LICENSE)
+## ライセンス
+
+Kakudo のコードとドキュメントは MIT ライセンスで配布します。Kakudo に収録した Interface Foundry 由来のコード、合成仕様と正解データ8件も対象です。[MIT ライセンス本文](LICENSE) · [移植範囲](spec/plan.md#interface-foundry-との関係) · [合成データのチェックサム](benchmarks/synthetic/SHA256SUMS)
+
+同梱の第三者素材には以下の利用条件が適用されます。
+
+- Three.js と HiGHS は MIT ライセンスです。同梱ファイルにそれぞれの著作権表示とライセンス本文があります。[Three.js](examples/container-shipping/three-bundle.js) · [HiGHS](examples/disaster-response/highs-runtime.js)
+- Natural Earth の地図データはパブリックドメインです。[Natural Earth の利用条件](https://www.naturalearthdata.com/about/terms-of-use/)
+- 製造・物流最適化デモの道路形状データは © OpenStreetMap contributors のデータをもとにしており、ODbL 1.0 で配布します。[同梱の道路データ](examples/manufacturing-logistics-optimization/nationwide-roads.js) · [OpenStreetMap の著作権とライセンス](https://www.openstreetmap.org/copyright) · [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/)
