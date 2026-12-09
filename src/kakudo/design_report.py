@@ -217,3 +217,20 @@ def build_report(run: DesignRun) -> dict:
         "diagnostics": [item.model_dump(mode="json") for item in problem.diagnostics],
         "samples": samples,
     }
+
+
+def _with_sample_counts(row: dict) -> dict:
+    shared = row.copy()
+    samples = shared.pop("samples")
+    failed = sum("error" in sample["result"] for sample in samples)
+    shared["sample_checks"] = {"passed": len(samples) - failed, "failed": failed}
+    return shared
+
+
+def shareable_report(report: dict) -> dict:
+    """Omit sample values and error locations, including in compared plans."""
+    shared = _with_sample_counts(report)
+    if "comparison" in shared:
+        comparison = shared["comparison"]
+        shared["comparison"] = {**comparison, "plans": [_with_sample_counts(plan) for plan in comparison["plans"]]}
+    return shared

@@ -12,6 +12,31 @@ ROOT = Path(__file__).resolve().parents[1]
 EXAMPLE = ROOT / "examples/order-shipping/ledger.yaml"
 
 
+def test_pilot_scores_total_time_and_incorrect_adoptions(tmp_path):
+    answer_key = tmp_path / "answer-key.json"
+    answer_key.write_text(json.dumps({
+        "decisions": {"preferred": "M-001"}, "confirmations": {"contact": "operations"},
+        "adoptable_candidate_ids": ["M-001", "M-002"],
+    }), encoding="utf-8")
+    records = tmp_path / "review-records.json"
+    records.write_text(json.dumps([
+        {"participant": "A", "method": "manual", "order": 1, "preparation_seconds": 50, "review_seconds": 90,
+         "reused_design": False, "answers": {"preferred": "M-003"}, "adopted_candidate_ids": ["M-003", "M-003"]},
+        {"participant": "B", "method": "kakudo", "order": 1, "preparation_seconds": 60, "review_seconds": 25,
+         "normalization_seconds": 30, "reused_design": False, "answers": {"preferred": "M-001"},
+         "adopted_candidate_ids": ["M-001"]},
+    ]), encoding="utf-8")
+
+    raw = subprocess.check_output([
+        sys.executable, ROOT / "benchmarks/review_order_shipping.py", "--records", records, "--answer-key", answer_key,
+    ])
+    review = json.loads(raw)["human_review"]
+    assert review["status"] == "recorded"
+    assert [(run["method"], run["total_seconds"], run["incorrect_adoption_count"]) for run in review["runs"]] == [
+        ("manual", 140, 1), ("kakudo", 85, 0),
+    ]
+
+
 def test_order_shipping_ledger_connects_candidates_constraints_and_evidence():
     entries = {item.id: item for item in load_ledger(EXAMPLE).entries}
 

@@ -2038,8 +2038,10 @@ async function checkHostedWorkload(browser) {
     assert.match(await page.locator("#verdict-detail").innerText(), /計測範囲外の入力件数でCPU時間またはI\/O待ちを外挿/);
 
     await page.locator("#profile-file").setInputFiles(workloadFile(latencyProfile));
-    await page.locator("#latency-mix summary").press("Enter");
-    assert.match(await page.locator("#latency-mix-rows").innerText(), /list_items 33\.33%（100回計測）/);
+    const latencySummary = page.locator("#latency-mix summary");
+    await latencySummary.waitFor();
+    await latencySummary.press("Enter");
+    await page.locator("#latency-mix-rows").getByText(/list_items 33\.33%（100回計測）/).waitFor();
     assert.match(await page.locator("#workload-evidence").innerText(), /list_items.*入力80件.*HTTPトレース.*一覧80件/);
     assert.match(await page.locator("#verdict-detail").innerText(), /入力80件の計測値から200件へ外挿/);
     assert.equal(await page.locator("#verdict-title").innerText(), "条件付きのSLO試算");

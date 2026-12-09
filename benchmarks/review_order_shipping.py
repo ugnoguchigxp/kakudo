@@ -1,4 +1,4 @@
-"""Prepare, check, and compare review sessions for the synthetic order-shipping case."""
+"""Verify the synthetic order-shipping case and score recorded review sessions."""
 
 import argparse
 from datetime import date
@@ -35,6 +35,7 @@ class Review(Contract):
     review_seconds: Annotated[float, Field(ge=0, allow_inf_nan=False)]
     reused_design: bool
     answers: dict[str, str | int]
+    adopted_candidate_ids: set[str] | None = None
 
 
 def cli(*arguments):
@@ -93,6 +94,7 @@ def verify_example() -> dict:
 class AnswerKey(Contract):
     decisions: Annotated[dict[str, str | int], Field(min_length=1)]
     confirmations: Annotated[dict[str, str | int], Field(min_length=1)]
+    adoptable_candidate_ids: set[str] | None = None
 
 
 def score(reviews: list[Review], key: AnswerKey) -> list[dict]:
@@ -107,13 +109,24 @@ def score(reviews: list[Review], key: AnswerKey) -> list[dict]:
             raise ValueError(f"{participant}: runs must record distinct positions in the review order")
         if any(run.normalization_seconds is not None and run.normalization_seconds > run.preparation_seconds for run in trial):
             raise ValueError(f"{participant}: normalization is included in preparation time")
-    return [
-        {**review.model_dump(exclude={"answers"}),
-         "total_seconds": review.preparation_seconds + review.review_seconds,
-         "decision_errors": sum(review.answers.get(name) != value for name, value in key.decisions.items()),
-         "missed_or_incorrect_confirmations": [name for name, value in key.confirmations.items() if review.answers.get(name) != value]}
-        for review in reviews
-    ]
+    scored = []
+    adoptable = key.adoptable_candidate_ids
+    for review in reviews:
+        adopted = review.adopted_candidate_ids
+        if (adopted is None) != (adoptable is None):
+            raise ValueError("adopted_candidate_ids and adoptable_candidate_ids must be provided together")
+        result = {
+            **review.model_dump(exclude={"answers", "adopted_candidate_ids"}),
+            "total_seconds": review.preparation_seconds + review.review_seconds,
+            "decision_errors": sum(review.answers.get(name) != value for name, value in key.decisions.items()),
+            "missed_or_incorrect_confirmations": [
+                name for name, value in key.confirmations.items() if review.answers.get(name) != value
+            ],
+        }
+        if adopted is not None and adoptable is not None:
+            result["incorrect_adoption_count"] = len(adopted - adoptable)
+        scored.append(result)
+    return scored
 
 
 def main() -> None:

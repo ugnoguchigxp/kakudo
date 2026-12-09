@@ -68,7 +68,8 @@ def main() -> int:
     design = commands.add_parser("design", help="Check and solve a connection design")
     design.add_argument("path", type=Path, help="Connection design JSON file")
     design.add_argument("--case", help="Case to run instead of the default")
-    design.add_argument("--format", choices=("markdown", "json"), default="markdown", help="Output format")
+    design.add_argument("--format", choices=("markdown", "json", "shared-json"), default="markdown",
+                        help="Output format (shared-json reports sample check counts only)")
     design.add_argument("--compare", action="store_true", help="Compare disputed mappings and estimate ranges")
     design.add_argument("--suggest", action="store_true", help="Suggest reference mappings using locally cached ruri models")
     demo_server.configure(commands.add_parser("serve", help="Start the local browser demos"))
@@ -134,7 +135,7 @@ def main() -> int:
         if args.command == "design":
             from kakudo.design import run_design
             from kakudo.design_markdown import render_markdown
-            from kakudo.design_report import build_report
+            from kakudo.design_report import build_report, shareable_report
 
             run = run_design(args.path, args.case)
             report = build_report(run)
@@ -147,7 +148,9 @@ def main() -> int:
                 from kakudo.mapping.ranking import suggest_references
 
                 report["ranking"] = suggest_references(run.problem.spec)
-            if args.format == "json":
+            if args.format == "shared-json":
+                report = shareable_report(report)
+            if args.format in {"json", "shared-json"}:
                 print(json.dumps(report, ensure_ascii=False, indent=2, sort_keys=True, allow_nan=False))
             else:
                 print(render_markdown(report), end="")

@@ -246,3 +246,33 @@ def test_comparison_cli_regression_outputs(tmp_path):
             assert "`E-007`" in text and "`D-004`" in text and "部分案" in text
         else:
             assert json.loads(first)["comparison"]["next_measurements"] == _compare()["next_measurements"]
+
+
+@pytest.mark.parametrize("compare_plans", [False, True], ids=["failed-sample", "compared-plans"])
+def test_shared_json_keeps_decisions_and_omits_sample_details(example_copy, compare_plans):
+    design = load_json(example_copy)
+    samples = design["cases"][design["default_case"]]["samples"]
+    samples[0].update({"customer.address_area": "private-area", "customer.address_line": "private-line"})
+    if not compare_plans:
+        samples.append({**samples[0], "private-extra-field": "private-extra-value"})
+    _write_json(example_copy, design)
+
+    command = [sys.executable, "-m", "kakudo", "design", str(example_copy)]
+    if compare_plans:
+        command.append("--compare")
+    full = json.loads(subprocess.check_output([*command, "--format", "json"]))
+    shared = json.loads(subprocess.check_output([*command, "--format", "shared-json"]))
+
+    rows = [full]
+    if compare_plans:
+        plans = full["comparison"]["plans"]
+        assert len(plans) == 3
+        assert plans[-1]["samples"][0]["result"]["output"]["shipment.destination"] == "private-areaprivate-line"
+        rows.extend(plans)
+    else:
+        assert full["adoption"] == "review_required"
+        assert full["samples"][1]["result"] == {"error": "unknown_input", "location": "/private-extra-field"}
+    for row in rows:
+        assert row.pop("samples")[0]["input"]["order.customer_id"] == "C-TEST-04"
+        row["sample_checks"] = {"passed": 1, "failed": 0 if compare_plans else 1}
+    assert shared == full

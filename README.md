@@ -1,79 +1,41 @@
 # Kakudo
 
-Kakudo は、入出力仕様と仮定台帳をもとに、システム間の項目マッピングを設計・比較する Python ライブラリと CLI です。候補の採否、変換の根拠、確認が必要な事項をレポートに出力します。計算の前提や条件の変化を試せるブラウザデモも収録しています。
+Kakudo は、入出力仕様と仮定台帳を使って、システム間でどの項目をどう渡すかを検証・比較する Python ライブラリと CLI です。
 
-## 最初に試す
+## 受注・出荷の通し例
 
-Python 3.11 以上と uv を用意し、リポジトリのルートで受注・出荷の合成例を実行します。[uv の導入](https://docs.astral.sh/uv/)
+注文別の配送先が空欄の受注を出荷へ連携する合成例です。入力する設計ファイルには、受注と出荷の仕様、仮定台帳、比較するマッピング候補を指定します。 [比較用の設計ファイル](examples/order-shipping/comparison.json)
+
+Python 3.11 以上と uv を用意し、リポジトリのルートで実行します。 [uv の導入](https://docs.astral.sh/uv/)
 
 ```sh
 uv sync --locked
 uv run --locked kakudo design examples/order-shipping/comparison.json --compare
 ```
 
-標準見積もりでは、注文担当が確認した配送先を使う案が採用順位 1 位です。レポートでは、マスタ住所を使える条件の確認先と、注文担当側の変換工数が **7 時間**で両案の工数が並ぶことを確認できます。[受注・出荷の通し例](#受注出荷の通し例)
+| 項目 | 出力例（要約） |
+| --- | --- |
+| 採用案 | 標準見積もりでは、注文担当が確認した配送先を使う案 `M-004` が 1 位。取引先 ID を渡す `M-003` と合わせて **6 時間**。 |
+| 保留理由 | マスタ住所を使える注文の条件を出荷業務責任者に確認するまで、案 `M-006` は試作に限る（`Q-001`）。 |
+| 逆転条件 | ほかの見積もりを標準値に固定すると、注文担当側の変換工数 `E-007` が **7 時間**で同額。7 時間を超えると出荷窓口側 `M-005` が 1 位。 |
 
-- [自分の仕様で設計を始める](#新しい接続設計を始める) では、JSON Schema または OpenAPI から台帳と設計のひな形を作ります。
-- [開発スイート・生産工程スイート・応用デモ](#ブラウザデモ) では、条件を変更して試算結果を比較できます。
-- [要件の矛盾診断](#要件の矛盾診断) では、同時に満たせない要件の組み合わせと、費用が最小の修正案を求めます。
-- [開発環境](#開発環境) に、自動検証と配布物の確認手順があります。
+自分の仕様で試すときは、JSON Schema または OpenAPI から台帳と設計のひな形を作れます。 [新しい接続設計を始める](#新しい接続設計を始める)
 
-## ブラウザデモ
+### 共有用 JSON を出す
 
-条件や仮定を変えて計算結果を比較できるサンプルです。リポジトリのルートから起動できます。
+AI や社外に渡すレポートは `--format shared-json` で作ります。比較結果と根拠を含み、サンプルの入力値・変換結果・エラー箇所は比較した各案からも省きます。検証の成否は `sample_checks.passed` と `sample_checks.failed` に件数で出ます。
 
 ```sh
-uv run dev
+mkdir -p local
+uv run --locked kakudo design examples/order-shipping/comparison.json --compare \
+  --format shared-json > local/order-shipping.shared.json
 ```
 
-初回は必要に応じて Node.js や npm を取得します。ブラウザだけで動作するデモは `examples/` 以下の `index.html` を直接開けます。負荷推定、テスト集合の最適化、フェルミ推定、魔法瓶の魔人の Web 検索、工数見積と救急トリアージの AI 機能には `uv run dev` を使います。
+台帳の自由記述や変換式も出力されるため、共有前に内容を確認してください。サンプルの変換を手元で調べるときは `--format json` で詳細を確認できます。
 
-### 開発スイート
+### ケースを切り替える
 
-| デモ | 試せること | 手順・資料 |
-| --- | --- | --- |
-| ソフトウェア工数見積 | 架空の8案件で、AI活用の個人差、人員配置、レビューや外部依存が工数と納期に与える影響を比較 | [数理モデルと検証](examples/effort-estimation/README.md) · [仮定台帳](examples/effort-estimation/ledger.yaml) |
-| 異種システムIF連携設計 | 合成の受注・出荷仕様を使って、項目の対応、単位換算、連携経路、仕様変更の影響を比較 | [詳細解説と実行手順](examples/semantic-integration/README.md) · [仮定台帳](examples/semantic-integration/ledger.yaml) |
-| 調査計画 | 今決める場合と、ヒアリングやPoCを行ってから決める場合の期待費用を比べる | [比較レポートの取込と調査結果の記録](examples/information-value-optimization/README.md) |
-| プロジェクトの負荷推定 | ローカルのPython・JavaScript・TypeScript・SQLを走査し、利用者数とデータ量から需要分布を推定してWorkload Profileを保存 | [起動・計算・検証手順](examples/workload-analysis/README.md) |
-| 性能の事前推定・SLO評価 | Workload Profile と待ち行列モデルから、p95 応答時間と目標を満たせる負荷の上限を推定 | [操作と計算式](examples/performance-slo/README.md) · [仮定台帳](examples/performance-slo/ledger.yaml) |
-| データ配置・処理分担最適化 | テーブルとクエリの明細をもとに、データの配置先、同期方法、負荷や費用を比較 | [操作と計算の前提](examples/data-architecture/README.md) · [仮定台帳](examples/data-architecture/ledger.yaml) |
-| 確率的クラウド構成サイジング | 画面入力やWorkload ProfileからAWS/Azureの候補・需要充足率・月額費用・選定マップを比較 | [操作と計算の前提](examples/cloud-architecture/README.md) · [仮定台帳](examples/cloud-architecture/ledger.yaml) |
-| テスト集合の最適化 | Git差分からpytest・Bun・Node.jsの実行計画を作り、時間予算と組合せ網羅率を比較 | [起動・CLI・検証手順](examples/test-optimization/README.md) |
-| グローバルバッチ計画 | 24拠点の開始時刻を分散し、共有資源のピーク、Service・Batchの配置、完了期限と月額費用を比較 | [入力・計算・検証](examples/global-batch-scheduling/README.md) · [仮定台帳](examples/global-batch-scheduling/ledger.yaml) |
-| 障害診断・復旧計画 | 24拠点の観測から原因と次の調査を絞り込み、停止時間・再処理件数・安全条件をもとに復旧案を比較 | [入力・CLI・評価](examples/incident-recovery/README.md) · [仮定台帳](examples/incident-recovery/ledger.yaml) |
-
-### 生産工程スイート
-
-| デモ | 試せること | 手順・資料 |
-| --- | --- | --- |
-| 生産ラインシミュレーター | 切断から検査までの5工程を再生し、全力生産・かんばん・DBR・投入ルール探索を共通の勤務条件で比較 | [工程パラメータと計算の前提](examples/production-line/README.md) |
-| 倉庫ピッキング・補充シミュレーター | 可動棚の搬送を再生し、ピック・補充の順番と補充先を変える4方式を同じ注文・入荷で比較 | [試算条件と検証結果](examples/warehouse-picking/README.md) |
-| 製造品質のKPI分析 | 架空の 24 か月の実績から、不良率の変化を区分ごとの率と生産構成の寄与に分ける | [操作と計算式](examples/quality-decomposition/README.md) · [仮定台帳](examples/quality-decomposition/ledger.yaml) |
-| 公差解析と選択組立 | 寸法のばらつきと選択組立の適合率を試算し、目標適合率を満たす公差と原価を比較 | [モデルと検証](examples/tolerance-analysis/README.md) · [仮定台帳](examples/tolerance-analysis/ledger.yaml) |
-| 少ない検査で不良品を見つける | 架空の工場で、個別検査や混合検査の回数、時間、費用、見逃しリスクを比較 | [操作と計算式](examples/group-testing/README.md) · [仮定台帳](examples/group-testing/ledger.yaml) |
-| 少ない実験で品質を満たす条件 | 架空の FDM 造形工程で、実験予算と品質制約のもとで探索方式を比較 | [数学的背景と操作](examples/experiment-design/README.md) · [仮定台帳](examples/experiment-design/ledger.yaml) |
-| 樹脂製造の歩留まり最適化 | 架空の 3D プリンター工場で、バッチ構成、材料切替、端材転用と再生材配合を比較 | [数理モデルと検証](examples/polymer-yield/README.md) · [仮定台帳](examples/polymer-yield/ledger.yaml) |
-| コンテナ最適化 | 10 工場・20 品目の国内輸送、港の在庫、4 仕向地への積付けと補充期限を試算 | [操作と計算の前提](examples/container-shipping/README.md) |
-| 工場間輸送・空容器回収 | 本州・四国・九州の19拠点で配車を試算し、地図上で19便の部品供給と空箱回収を再生 | [操作と検証](examples/manufacturing-logistics-optimization/README.md) · [仮定台帳](examples/manufacturing-logistics-optimization/ledger.yaml) |
-| 工場人員・シフト・予備人員計画 | 6ヶ月日次×シフト実績から必要人時と欠勤リスクを予測し、固定配置と共有予備人員を比較 | [入出力仕様と数理モデル](examples/factory-staffing/README.md) · [仮定台帳](examples/factory-staffing/ledger.yaml) |
-
-### 応用デモ
-
-| デモ | 試せること | 手順・資料 |
-| --- | --- | --- |
-| ごみ収集 | 地形と収集量に応じた巡回順、必要な往復数、積載リスクを比較 | [操作と検証](#ごみ収集ルートのデモ) |
-| 教室の冷房 | 通常運転と予冷を許可した運転の室温、最大電力、総消費電力量を比較 | [操作と任意条件での計算](examples/classroom-cooling/README.md) |
-| 山岳捜索 | 架空の山で手がかりや人員を変え、発見までの時間と確率を比較 | [操作と検証](#山岳捜索計画のデモ) |
-| フェルミ推定 | 問いを分解し、出典付きの統計や仮定から中心値と推定幅を計算 | [ローカルアプリの起動と推定手順](#フェルミ推定のデモ) |
-| 魔法瓶の魔人 | 3 択の回答から候補を絞り、次の質問を選ぶ過程を確認 | [遊び方と Web 検索の起動](#魔法瓶の魔人のデモ) |
-| 救急トリアージ | 合成症例 200 人をスタッフ 20 人で受け入れ、処置配分を比較 | [訓練の前提と AI 相談の起動](examples/disaster-response/README.md) |
-| 閲覧数の推定演算 | 疑似閲覧を再生し、HyperLogLog の推定誤差と保存データ量を比較 | [再生と結果の見方](#閲覧数の推定演算デモ) |
-| 花火大会の群集流動 | 架空の花火大会で、自由帰宅や時差退場を含む 6 施策を比較 | [数理モデルと検証](examples/crowd-flow/README.md) · [仮定台帳](examples/crowd-flow/ledger.yaml) |
-
-## 受注・出荷の通し例
-
-リポジトリのルートで実行します。既定のケースでは、注文別配送先がある受注だけを自動連携する案を出します。`address-present` のギフト注文サンプル（台帳 `F-004` の `SAMPLE-01`）では、注文別配送先とマスタ住所を別の値にしています。
+既定のケースでは、注文別配送先がある受注だけを自動連携する案を出します。ギフト注文のサンプルでは、注文別配送先とマスタ住所を別の値にしています（台帳 `F-004` の `SAMPLE-01`）。
 
 ```sh
 uv run --locked kakudo design examples/order-shipping/design.json
@@ -88,48 +50,39 @@ uv run --locked kakudo design examples/order-shipping/design.json --case missing
 | `infeasible` | 候補はあるが、旧形式の取引先 ID を出荷へ渡せない | マスタ住所を使うための前提を満たせず、実行不可能 |
 | `timeout` | 探索と検証の時間上限をどちらも 0 ミリ秒にした場合 | 未判定 |
 
-[設計ファイル](examples/order-shipping/design.json)で、入出力の仕様、台帳、手入力した変換式、各ケースに提出する候補を指定します。ファイルへの相対パスは設計ファイルの場所を基準にします。出力は標準出力に書き込みます。設計ファイルの誤りや探索器と検証結果の不整合は、エラーとして通知します。
+入出力の仕様や台帳への相対パスは設計ファイルの場所を基準にします。CLI は標準出力にレポートを書き、5 ケースの判定と出力全体をテストで照合します。 [設計ファイル](examples/order-shipping/design.json) · [正解表](examples/order-shipping/expected.json)
 
-Markdown の冒頭には決めてほしいことと確認先を載せます。本文には出荷項目の対応、根拠 ID、見送り理由、変換の概算工数、判断を見直す条件が続きます。[正解表](examples/order-shipping/expected.json)は 5 ケースの判定を記録しており、テストでは JSON と Markdown の出力全体も照合します。
+`samples` には仕様に沿った JSON 値を指定できます。小数は元の桁を保った固定小数点に正規化し、JSON レポート上は文字列で表します。サンプルの変換に失敗した案は採用を保留します。ある候補が必要とする前提候補がケースに含まれない場合は、その候補を選択できなくなります。
 
-`samples` には仕様に沿った JSON 値を指定できます。小数は元の桁を保った固定小数点に正規化し、JSON レポート上は文字列で表します。サンプルの変換に失敗した案は採用を保留し、レポートにサンプル番号、項目位置、エラーを表示します。ある候補が必要とする前提候補がケースに含まれない場合は、その候補を選択できなくなります。
+CLI が設計レポートを出力できた場合の終了コードは 0 です。受け入れ可否を自動処理で判定するときは、JSON の `solve.status` と `adoption` を確認します。たとえば `missing-evidence` では `solve.status` が `optimal`、`adoption` が `partial` です。入力・実行エラーは終了コードと標準エラー出力で確認します。
 
-CLI が設計レポートを出力できた場合の終了コードは 0 です。受け入れ可否を自動処理で判定するときは、JSON の `solve.status` と `adoption` を確認します。上の `missing-evidence` の例では `solve.status` が `optimal`、`adoption` が `partial` です。入力・実行エラーは終了コードと標準エラー出力で確認します。
+### 見積もりを実測で更新する
 
-### 推定の幅で案を比べる
+`--compare` は、得点で求めた案に加え、同じ出力を争う候補や意味が未確認の候補を一つずつ固定して解き直します。実装工数、確認工数、手戻りの見込みを台帳から集計します。受注・出荷例の費用順位は 3 案で付け、採用順位は採用可能な 2 案で付けます。
 
-```sh
-uv run --locked kakudo design examples/order-shipping/comparison.json --compare
-```
-
-注文別配送先が空欄で、注文担当と出荷窓口のどちらにも確認済みの配送先がある合成受注を使います。得点で求めた最適解に加え、同じ出力を争う候補や意味が未確認の候補を一つずつ固定して解き直します。変換の実装工数、未確認事項の確認工数、手戻りの見込みは台帳を参照し、求解後に合計します。
-
-ほかの見積もりを標準値に固定すると、注文担当側の変換工数 `E-007` が **7 時間**で両案の合計が 8 時間になります。7 時間未満では注文担当側 `M-004`、7 時間超では出荷窓口側 `M-005` が採用順位 1 位です。マスタ住所を使う `M-006` は部分案で、費用順だけを表示します。
-
-レポートには、比較した案の件数、費用順位と採用順位それぞれの対象件数、見積もりを一項目ずつ動かしたときの境目が出ます。この例の費用順位は 3 案、採用順位はそのうち採用可能な 2 案の間で付けます。`--format json` で内訳、根拠 ID、固定した候補の検証結果も確認できます。`E-007` を実測 8 時間の事実で置き換えた合成検証では、出荷窓口側が 8 時間、注文担当側が 9 時間になり、`kakudo ledger reassess` に判断 `D-004` が出ます。
-
-比較レポートの JSON は調査計画のデモで読み込めます。確認手段の費用、日数、結果の確率を設定すると、今決める場合と比べてどの確認に価値があるかを試算できます。 [取込と台帳反映の手順](examples/information-value-optimization/README.md)
-
-### 合成例で設計とレビューの時間を測る
-
-注文別配送先が空欄のケースを使います。通常手順では[入力仕様](examples/order-shipping/confirmed-addresses.schema.json)、[出力仕様](examples/order-shipping/shipment.schema.json)、[台帳](examples/order-shipping/ledger.yaml)から人が比較材料を作ります。Kakudo を使う手順では、同じ資料から設計 JSON を用意して比較レポートを作ります。準備時間は資料を受け取ってから比較材料を渡せるまでです。レビュー時間はその材料を受け取ってから、標準の採用案、確認先と確認内容、採用順位が変わる工数を回答するまでです。確認した順番と、既存の設計 JSON を再利用したかを記録します。
+`E-007` を実測 8 時間に置き換えると、出荷窓口側が 8 時間、注文担当側が 9 時間になり、`kakudo ledger reassess` に判断 `D-004` が出ます。付属例の採用案、確認先、見積もりの境目、実測後の判定は次のコマンドで再現できます。
 
 ```sh
-uv run --locked kakudo design examples/order-shipping/comparison.json --compare
-uv run --locked pytest tests/test_comparison.py::test_recorded_measurement_changes_the_leading_plan_and_queues_the_decision
-```
-
-計測後の照合では、標準では注文担当側を採用候補とし、マスタ住所を使える条件は出荷業務責任者に確認します。`E-007` の境目は 7 時間です。実測 8 時間に置き換えた場合は出荷窓口側が先になり、`D-004` が再評価に出ます。コマンドの実行時間と人のレビュー時間は別々に記録します。
-
-比較対象の資料と回答項目は `--brief` で一覧にできます。参加者の識別子、実行順、既存設計の再利用、準備・レビューの時間と回答を記録した JSON 配列は `--records` で採点できます。時間は秒単位です。`participant`、`method`（`manual` または `kakudo`）、`order`、`preparation_seconds`、`review_seconds`、`reused_design`、`answers` を記録します。
-
-```sh
-uv run --locked python benchmarks/review_order_shipping.py --brief
 uv run --locked python benchmarks/review_order_shipping.py
-uv run --locked python benchmarks/review_order_shipping.py --records local/review-records.json
 ```
 
-許可を得た実案件の計測では、ローカルの回答キーを `--answer-key` で指定できます。回答キーには `decisions` と `confirmations` のオブジェクトを置き、各項目のキーと正解を記録します。仕様の前処理時間を測る場合は、準備時間に含めたうえで `normalization_seconds` にも記録します。
+比較レポートは調査計画のデモで読み込めます。確認の費用・日数・結果の確率を設定すると、どの確認に価値があるかを試算できます。 [取込と台帳反映の手順](examples/information-value-optimization/README.md)
+
+### 初見の仕様で手作業と比べる
+
+次の検証では、どちらのレビュー担当者も初めて見る入出力仕様を、付属例とは別に 1 件用意します。同じ元仕様と業務条件を渡し、手作業と Kakudo で独立にレビューします。業務担当は採用可能な候補と確認事項の正解を先に決め、採点まで伏せます。
+
+- **所要時間**は資料を受け取ってから採用・保留の判断が終わるまでです。仕様の整形、候補の整理、台帳とレポートの作成を含む準備時間を `preparation_seconds` に、判断にかかった時間を `review_seconds` に記録します。整形にかかった時間は `normalization_seconds` にも記録でき、合計には一度だけ含めます。
+- **誤って採用した候補の数**は、正解表で採用可になっていない候補を採用した件数です。採用可能な候補と実際に採用した候補は共通の ID で記録します。
+
+回答キーの `decisions` と `confirmations` に項目ごとの正解、`adoptable_candidate_ids` に採用可能な候補 ID の配列を入れます。記録ファイルは JSON 配列で、各回の `participant`、`method`（`manual` または `kakudo`）、`order`、各時間（秒）、`reused_design`、`answers`、`adopted_candidate_ids` を記録します。採点結果の `total_seconds` と `incorrect_adoption_count` を手順ごとに照合します。
+
+```sh
+uv run --locked python benchmarks/review_order_shipping.py \
+  --records local/review-records.json --answer-key local/answer-key.json
+```
+
+付属例で採点の入力項目を確認する場合は `--brief` を使います。
 
 ## インターフェースの取り込みと求解
 
@@ -255,6 +208,59 @@ uv run --locked kakudo ledger reassess examples/order-shipping/ledger.yaml --for
 段階 1 の合格条件と見直し条件は、[Kakudo 自身の台帳](development/ledger.yaml)に記録しています。
 
 `ledger reassess` は置換された事実からも、再評価が必要な判断と依存経路を表示します。JSON の理由には事実なら `fact_id`、推定なら `estimate_id` が入り、共通で `replacement_id` と `dependency_path` を返します。
+
+## ブラウザデモ
+
+条件や仮定を変えて計算結果を比較できるサンプルです。リポジトリのルートから起動できます。
+
+```sh
+uv run dev
+```
+
+初回は必要に応じて Node.js や npm を取得します。ブラウザだけで動作するデモは `examples/` 以下の `index.html` を直接開けます。負荷推定、テスト集合の最適化、フェルミ推定、魔法瓶の魔人の Web 検索、工数見積と救急トリアージの AI 機能には `uv run dev` を使います。
+
+### 開発スイート
+
+| デモ | 試せること | 手順・資料 |
+| --- | --- | --- |
+| ソフトウェア工数見積 | 架空の8案件で、AI活用の個人差、人員配置、レビューや外部依存が工数と納期に与える影響を比較 | [数理モデルと検証](examples/effort-estimation/README.md) · [仮定台帳](examples/effort-estimation/ledger.yaml) |
+| 異種システムIF連携設計 | 合成の受注・出荷仕様を使って、項目の対応、単位換算、連携経路、仕様変更の影響を比較 | [詳細解説と実行手順](examples/semantic-integration/README.md) · [仮定台帳](examples/semantic-integration/ledger.yaml) |
+| 調査計画 | 今決める場合と、ヒアリングやPoCを行ってから決める場合の期待費用を比べる | [比較レポートの取込と調査結果の記録](examples/information-value-optimization/README.md) |
+| プロジェクトの負荷推定 | ローカルのPython・JavaScript・TypeScript・SQLを走査し、利用者数とデータ量から需要分布を推定してWorkload Profileを保存 | [起動・計算・検証手順](examples/workload-analysis/README.md) |
+| 性能の事前推定・SLO評価 | Workload Profile と待ち行列モデルから、p95 応答時間と目標を満たせる負荷の上限を推定 | [操作と計算式](examples/performance-slo/README.md) · [仮定台帳](examples/performance-slo/ledger.yaml) |
+| データ配置・処理分担最適化 | テーブルとクエリの明細をもとに、データの配置先、同期方法、負荷や費用を比較 | [操作と計算の前提](examples/data-architecture/README.md) · [仮定台帳](examples/data-architecture/ledger.yaml) |
+| 確率的クラウド構成サイジング | 画面入力やWorkload ProfileからAWS/Azureの候補・需要充足率・月額費用・選定マップを比較 | [操作と計算の前提](examples/cloud-architecture/README.md) · [仮定台帳](examples/cloud-architecture/ledger.yaml) |
+| テスト集合の最適化 | Git差分からpytest・Bun・Node.jsの実行計画を作り、時間予算と組合せ網羅率を比較 | [起動・CLI・検証手順](examples/test-optimization/README.md) |
+| グローバルバッチ計画 | 24拠点の開始時刻を分散し、共有資源のピーク、Service・Batchの配置、完了期限と月額費用を比較 | [入力・計算・検証](examples/global-batch-scheduling/README.md) · [仮定台帳](examples/global-batch-scheduling/ledger.yaml) |
+| 障害診断・復旧計画 | 24拠点の観測から原因と次の調査を絞り込み、停止時間・再処理件数・安全条件をもとに復旧案を比較 | [入力・CLI・評価](examples/incident-recovery/README.md) · [仮定台帳](examples/incident-recovery/ledger.yaml) |
+
+### 生産工程スイート
+
+| デモ | 試せること | 手順・資料 |
+| --- | --- | --- |
+| 生産ラインシミュレーター | 切断から検査までの5工程を再生し、全力生産・かんばん・DBR・投入ルール探索を共通の勤務条件で比較 | [工程パラメータと計算の前提](examples/production-line/README.md) |
+| 倉庫ピッキング・補充シミュレーター | 可動棚の搬送を再生し、ピック・補充の順番と補充先を変える4方式を同じ注文・入荷で比較 | [試算条件と検証結果](examples/warehouse-picking/README.md) |
+| 製造品質のKPI分析 | 架空の 24 か月の実績から、不良率の変化を区分ごとの率と生産構成の寄与に分ける | [操作と計算式](examples/quality-decomposition/README.md) · [仮定台帳](examples/quality-decomposition/ledger.yaml) |
+| 公差解析と選択組立 | 寸法のばらつきと選択組立の適合率を試算し、目標適合率を満たす公差と原価を比較 | [モデルと検証](examples/tolerance-analysis/README.md) · [仮定台帳](examples/tolerance-analysis/ledger.yaml) |
+| 少ない検査で不良品を見つける | 架空の工場で、個別検査や混合検査の回数、時間、費用、見逃しリスクを比較 | [操作と計算式](examples/group-testing/README.md) · [仮定台帳](examples/group-testing/ledger.yaml) |
+| 少ない実験で品質を満たす条件 | 架空の FDM 造形工程で、実験予算と品質制約のもとで探索方式を比較 | [数学的背景と操作](examples/experiment-design/README.md) · [仮定台帳](examples/experiment-design/ledger.yaml) |
+| 樹脂製造の歩留まり最適化 | 架空の 3D プリンター工場で、バッチ構成、材料切替、端材転用と再生材配合を比較 | [数理モデルと検証](examples/polymer-yield/README.md) · [仮定台帳](examples/polymer-yield/ledger.yaml) |
+| コンテナ最適化 | 10 工場・20 品目の国内輸送、港の在庫、4 仕向地への積付けと補充期限を試算 | [操作と計算の前提](examples/container-shipping/README.md) |
+| 工場間輸送・空容器回収 | 本州・四国・九州の19拠点で配車を試算し、地図上で19便の部品供給と空箱回収を再生 | [操作と検証](examples/manufacturing-logistics-optimization/README.md) · [仮定台帳](examples/manufacturing-logistics-optimization/ledger.yaml) |
+| 工場人員・シフト・予備人員計画 | 6ヶ月日次×シフト実績から必要人時と欠勤リスクを予測し、固定配置と共有予備人員を比較 | [入出力仕様と数理モデル](examples/factory-staffing/README.md) · [仮定台帳](examples/factory-staffing/ledger.yaml) |
+
+### 応用デモ
+
+| デモ | 試せること | 手順・資料 |
+| --- | --- | --- |
+| ごみ収集 | 地形と収集量に応じた巡回順、必要な往復数、積載リスクを比較 | [操作と検証](#ごみ収集ルートのデモ) |
+| 教室の冷房 | 通常運転と予冷を許可した運転の室温、最大電力、総消費電力量を比較 | [操作と任意条件での計算](examples/classroom-cooling/README.md) |
+| 山岳捜索 | 架空の山で手がかりや人員を変え、発見までの時間と確率を比較 | [操作と検証](#山岳捜索計画のデモ) |
+| フェルミ推定 | 問いを分解し、出典付きの統計や仮定から中心値と推定幅を計算 | [ローカルアプリの起動と推定手順](#フェルミ推定のデモ) |
+| 魔法瓶の魔人 | 3 択の回答から候補を絞り、次の質問を選ぶ過程を確認 | [遊び方と Web 検索の起動](#魔法瓶の魔人のデモ) |
+| 救急トリアージ | 合成症例 200 人をスタッフ 20 人で受け入れ、処置配分を比較 | [訓練の前提と AI 相談の起動](examples/disaster-response/README.md) |
+| 閲覧数の推定演算 | 疑似閲覧を再生し、HyperLogLog の推定誤差と保存データ量を比較 | [再生と結果の見方](#閲覧数の推定演算デモ) |
+| 花火大会の群集流動 | 架空の花火大会で、自由帰宅や時差退場を含む 6 施策を比較 | [数理モデルと検証](examples/crowd-flow/README.md) · [仮定台帳](examples/crowd-flow/ledger.yaml) |
 
 ## デモの操作と検証
 
@@ -453,6 +459,8 @@ npm ci --ignore-scripts --prefix examples/fermi-estimation
 npm ci --prefix tests/browser
 npm exec --prefix tests/browser -- playwright install chromium
 npm test --prefix tests/browser
+node --test tests/browser/effort-estimation.test.cjs
+node --test tests/browser/test-optimization.test.cjs
 ```
 
 一つのデモを確認する場合は、`KAKUDO_DEMOS=quality-decomposition npm test --prefix tests/browser` のようにデモのディレクトリ名を指定します。
