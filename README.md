@@ -20,58 +20,56 @@ uv run --locked kakudo design examples/order-shipping/comparison.json --compare
 
 ## ブラウザデモ
 
-リポジトリのルートで実行します。
+条件や仮定を変えて計算結果を比較できるサンプルです。リポジトリのルートから起動できます。
 
 ```sh
 uv run dev
 ```
 
-初回は Node.js、npm など必要な依存関係を自動で取得します。起動後は、ジャンル別の画面プレビューと説明からデモを選べます。ポートの変更は `--port 4180`、停止は `Ctrl+C` です。[デモ一覧を開く](http://127.0.0.1:4178/)
-
-各デモの `index.html` もブラウザで直接開けます。負荷推定、テスト集合の最適化、フェルミ推定、魔法瓶の魔人の Web 検索、工数見積と救急トリアージの AI 機能はローカル版を使います。
+初回は必要に応じて Node.js や npm を取得します。ブラウザだけで動作するデモは `examples/` 以下の `index.html` を直接開けます。負荷推定、テスト集合の最適化、フェルミ推定、魔法瓶の魔人の Web 検索、工数見積と救急トリアージの AI 機能には `uv run dev` を使います。
 
 ### 開発スイート
 
 | デモ | 試せること | 手順・資料 |
 | --- | --- | --- |
-| [ソフトウェア工数見積](examples/effort-estimation/index.html) | 架空の8案件で、AI活用の個人差、人員配置、レビューや外部依存が工数と納期に与える影響を比較 | [数理モデルと検証](examples/effort-estimation/README.md) · [仮定台帳](examples/effort-estimation/ledger.yaml) |
-| [異種システムIF連携設計](examples/semantic-integration/index.html) | 架空の受注ERPと倉庫WMS間で、Ruri意味検索・型付きDSL・CP-SAT・Z3形式検証・仮想実行・仕様変更影響分析の結果を確認 | [詳細解説と実行手順](examples/semantic-integration/README.md) · [仮定台帳](examples/semantic-integration/ledger.yaml) |
-| [調査計画](examples/information-value-optimization/index.html) | 今決める場合と、ヒアリングやPoCを行ってから決める場合の期待費用を比べる | [比較レポートの取込と調査結果の記録](examples/information-value-optimization/README.md) |
-| [プロジェクトの負荷推定](examples/workload-analysis/index.html) | ローカルのPython・JavaScript・TypeScript・SQLを走査し、利用者数とデータ量から需要分布を推定してWorkload Profileを保存 | [起動・計算・検証手順](examples/workload-analysis/README.md) |
-| [性能の事前推定・SLO評価](examples/performance-slo/index.html) | Workload Profile と待ち行列モデルから、p95 応答時間と目標を満たせる負荷の上限を推定 | [操作と計算式](examples/performance-slo/README.md) · [仮定台帳](examples/performance-slo/ledger.yaml) |
-| [データ配置・処理分担最適化](examples/data-architecture/index.html) | テーブルとクエリの明細をもとに、データの配置先、同期方法、負荷や費用を比較 | [操作と計算の前提](examples/data-architecture/README.md) · [仮定台帳](examples/data-architecture/ledger.yaml) |
-| [確率的クラウド構成サイジング](examples/cloud-architecture/index.html) | 画面入力やWorkload ProfileからAWS/Azureの候補・需要充足率・月額費用・選定マップを比較 | [操作と計算の前提](examples/cloud-architecture/README.md) · [仮定台帳](examples/cloud-architecture/ledger.yaml) |
-| [テスト集合の最適化](http://127.0.0.1:4178/test-optimization/index.html) | Git差分からpytest・Bun・Node.jsの実行計画を作り、時間予算と組合せ網羅率を比較 | [起動・CLI・検証手順](examples/test-optimization/README.md) |
-| [グローバルバッチ計画](examples/global-batch-scheduling/index.html) | 24拠点の開始時刻を分散し、共有資源のピーク、Service・Batchの配置、完了期限と月額費用を比較 | [入力・計算・検証](examples/global-batch-scheduling/README.md) · [仮定台帳](examples/global-batch-scheduling/ledger.yaml) |
-| [障害診断・復旧計画](examples/incident-recovery/index.html) | 24拠点の観測から原因と次の調査を絞り込み、停止時間・再処理件数・安全条件をもとに復旧案を比較 | [入力・CLI・評価](examples/incident-recovery/README.md) · [仮定台帳](examples/incident-recovery/ledger.yaml) |
+| ソフトウェア工数見積 | 架空の8案件で、AI活用の個人差、人員配置、レビューや外部依存が工数と納期に与える影響を比較 | [数理モデルと検証](examples/effort-estimation/README.md) · [仮定台帳](examples/effort-estimation/ledger.yaml) |
+| 異種システムIF連携設計 | 合成の受注・出荷仕様を使って、項目の対応、単位換算、連携経路、仕様変更の影響を比較 | [詳細解説と実行手順](examples/semantic-integration/README.md) · [仮定台帳](examples/semantic-integration/ledger.yaml) |
+| 調査計画 | 今決める場合と、ヒアリングやPoCを行ってから決める場合の期待費用を比べる | [比較レポートの取込と調査結果の記録](examples/information-value-optimization/README.md) |
+| プロジェクトの負荷推定 | ローカルのPython・JavaScript・TypeScript・SQLを走査し、利用者数とデータ量から需要分布を推定してWorkload Profileを保存 | [起動・計算・検証手順](examples/workload-analysis/README.md) |
+| 性能の事前推定・SLO評価 | Workload Profile と待ち行列モデルから、p95 応答時間と目標を満たせる負荷の上限を推定 | [操作と計算式](examples/performance-slo/README.md) · [仮定台帳](examples/performance-slo/ledger.yaml) |
+| データ配置・処理分担最適化 | テーブルとクエリの明細をもとに、データの配置先、同期方法、負荷や費用を比較 | [操作と計算の前提](examples/data-architecture/README.md) · [仮定台帳](examples/data-architecture/ledger.yaml) |
+| 確率的クラウド構成サイジング | 画面入力やWorkload ProfileからAWS/Azureの候補・需要充足率・月額費用・選定マップを比較 | [操作と計算の前提](examples/cloud-architecture/README.md) · [仮定台帳](examples/cloud-architecture/ledger.yaml) |
+| テスト集合の最適化 | Git差分からpytest・Bun・Node.jsの実行計画を作り、時間予算と組合せ網羅率を比較 | [起動・CLI・検証手順](examples/test-optimization/README.md) |
+| グローバルバッチ計画 | 24拠点の開始時刻を分散し、共有資源のピーク、Service・Batchの配置、完了期限と月額費用を比較 | [入力・計算・検証](examples/global-batch-scheduling/README.md) · [仮定台帳](examples/global-batch-scheduling/ledger.yaml) |
+| 障害診断・復旧計画 | 24拠点の観測から原因と次の調査を絞り込み、停止時間・再処理件数・安全条件をもとに復旧案を比較 | [入力・CLI・評価](examples/incident-recovery/README.md) · [仮定台帳](examples/incident-recovery/ledger.yaml) |
 
 ### 生産工程スイート
 
 | デモ | 試せること | 手順・資料 |
 | --- | --- | --- |
-| [生産ラインシミュレーター](examples/production-line/index.html) | 切断から検査までの5工程を再生し、全力生産・かんばん・DBR・投入ルール探索を共通の勤務条件で比較 | [工程パラメータと計算の前提](examples/production-line/README.md) |
-| [倉庫ピッキング・補充シミュレーター](examples/warehouse-picking/index.html) | 可動棚の搬送を再生し、ピック・補充の順番と補充先を変える4方式を同じ注文・入荷で比較 | [試算条件と検証結果](examples/warehouse-picking/README.md) |
-| [製造品質のKPI分析](examples/quality-decomposition/index.html) | 架空の 24 か月の実績から、不良率の変化を区分ごとの率と生産構成の寄与に分ける | [操作と計算式](examples/quality-decomposition/README.md) · [仮定台帳](examples/quality-decomposition/ledger.yaml) |
-| [公差解析と選択組立](examples/tolerance-analysis/index.html) | 寸法のばらつきと選択組立の適合率を試算し、目標適合率を満たす公差と原価を比較 | [モデルと検証](examples/tolerance-analysis/README.md) · [仮定台帳](examples/tolerance-analysis/ledger.yaml) |
-| [少ない検査で不良品を見つける](examples/group-testing/index.html) | 架空の工場で、個別検査や混合検査の回数、時間、費用、見逃しリスクを比較 | [操作と計算式](examples/group-testing/README.md) · [仮定台帳](examples/group-testing/ledger.yaml) |
-| [少ない実験で品質を満たす製造条件](examples/experiment-design/index.html) | 架空の FDM 造形工程で、実験予算と品質制約のもとで探索方式を比較 | [数学的背景と操作](examples/experiment-design/README.md) · [仮定台帳](examples/experiment-design/ledger.yaml) |
-| [樹脂製造の歩留まり最適化](examples/polymer-yield/index.html) | 架空の 3D プリンター工場で、バッチ構成、材料切替、端材転用と再生材配合を比較 | [数理モデルと検証](examples/polymer-yield/README.md) · [仮定台帳](examples/polymer-yield/ledger.yaml) |
-| [コンテナ最適化](examples/container-shipping/index.html) | 10 工場・20 品目の国内輸送、港の在庫、4 仕向地への積付けと補充期限を試算 | [操作と計算の前提](examples/container-shipping/README.md) |
-| [工場間輸送・空容器回収](http://127.0.0.1:4178/manufacturing-logistics-optimization/index.html) | 本州・四国・九州の19拠点で配車を試算し、地図上で19便の部品供給と空箱回収を再生 | [操作と検証](examples/manufacturing-logistics-optimization/README.md) · [仮定台帳](examples/manufacturing-logistics-optimization/ledger.yaml) |
-| [工場人員・シフト・予備人員計画](examples/factory-staffing/index.html) | 6ヶ月日次×シフト実績から必要人時と欠勤リスクを予測し、固定配置と共有予備人員を比較 | [入出力仕様と数理モデル](examples/factory-staffing/README.md) · [仮定台帳](examples/factory-staffing/ledger.yaml) |
+| 生産ラインシミュレーター | 切断から検査までの5工程を再生し、全力生産・かんばん・DBR・投入ルール探索を共通の勤務条件で比較 | [工程パラメータと計算の前提](examples/production-line/README.md) |
+| 倉庫ピッキング・補充シミュレーター | 可動棚の搬送を再生し、ピック・補充の順番と補充先を変える4方式を同じ注文・入荷で比較 | [試算条件と検証結果](examples/warehouse-picking/README.md) |
+| 製造品質のKPI分析 | 架空の 24 か月の実績から、不良率の変化を区分ごとの率と生産構成の寄与に分ける | [操作と計算式](examples/quality-decomposition/README.md) · [仮定台帳](examples/quality-decomposition/ledger.yaml) |
+| 公差解析と選択組立 | 寸法のばらつきと選択組立の適合率を試算し、目標適合率を満たす公差と原価を比較 | [モデルと検証](examples/tolerance-analysis/README.md) · [仮定台帳](examples/tolerance-analysis/ledger.yaml) |
+| 少ない検査で不良品を見つける | 架空の工場で、個別検査や混合検査の回数、時間、費用、見逃しリスクを比較 | [操作と計算式](examples/group-testing/README.md) · [仮定台帳](examples/group-testing/ledger.yaml) |
+| 少ない実験で品質を満たす条件 | 架空の FDM 造形工程で、実験予算と品質制約のもとで探索方式を比較 | [数学的背景と操作](examples/experiment-design/README.md) · [仮定台帳](examples/experiment-design/ledger.yaml) |
+| 樹脂製造の歩留まり最適化 | 架空の 3D プリンター工場で、バッチ構成、材料切替、端材転用と再生材配合を比較 | [数理モデルと検証](examples/polymer-yield/README.md) · [仮定台帳](examples/polymer-yield/ledger.yaml) |
+| コンテナ最適化 | 10 工場・20 品目の国内輸送、港の在庫、4 仕向地への積付けと補充期限を試算 | [操作と計算の前提](examples/container-shipping/README.md) |
+| 工場間輸送・空容器回収 | 本州・四国・九州の19拠点で配車を試算し、地図上で19便の部品供給と空箱回収を再生 | [操作と検証](examples/manufacturing-logistics-optimization/README.md) · [仮定台帳](examples/manufacturing-logistics-optimization/ledger.yaml) |
+| 工場人員・シフト・予備人員計画 | 6ヶ月日次×シフト実績から必要人時と欠勤リスクを予測し、固定配置と共有予備人員を比較 | [入出力仕様と数理モデル](examples/factory-staffing/README.md) · [仮定台帳](examples/factory-staffing/ledger.yaml) |
 
 ### 応用デモ
 
 | デモ | 試せること | 手順・資料 |
 | --- | --- | --- |
-| [ごみ収集](examples/waste-collection/index.html) | 地形と収集量に応じた巡回順、必要な往復数、積載リスクを比較 | [操作と検証](#ごみ収集ルートのデモ) |
-| [教室の冷房](examples/classroom-cooling/index.html) | 通常運転と予冷を許可した運転の室温、最大電力、総消費電力量を比較 | [操作と任意条件での計算](examples/classroom-cooling/README.md) |
-| [山岳捜索](examples/mountain-search/index.html) | 架空の山で手がかりや人員を変え、発見までの時間と確率を比較 | [操作と検証](#山岳捜索計画のデモ) |
-| [フェルミ推定](examples/fermi-estimation/index.html) | 問いを分解し、出典付きの統計や仮定から中心値と推定幅を計算 | [ローカルアプリの起動と推定手順](#フェルミ推定のデモ) |
-| [魔法瓶の魔人](examples/answer-detective/index.html) | 3 択の回答から候補を絞り、次の質問を選ぶ過程を確認 | [遊び方と Web 検索の起動](#魔法瓶の魔人のデモ) |
-| [救急トリアージ](examples/disaster-response/index.html) | 合成症例 200 人をスタッフ 20 人で受け入れ、処置配分を比較 | [訓練の前提と AI 相談の起動](examples/disaster-response/README.md) |
-| [閲覧数の推定演算](examples/hyperloglog/index.html) | 疑似閲覧を再生し、HyperLogLog の推定誤差と保存データ量を比較 | [再生と結果の見方](#閲覧数の推定演算デモ) |
-| [花火大会の群集流動](examples/crowd-flow/index.html) | 架空の花火大会で、自由帰宅や時差退場を含む 6 施策を比較 | [数理モデルと検証](examples/crowd-flow/README.md) · [仮定台帳](examples/crowd-flow/ledger.yaml) |
+| ごみ収集 | 地形と収集量に応じた巡回順、必要な往復数、積載リスクを比較 | [操作と検証](#ごみ収集ルートのデモ) |
+| 教室の冷房 | 通常運転と予冷を許可した運転の室温、最大電力、総消費電力量を比較 | [操作と任意条件での計算](examples/classroom-cooling/README.md) |
+| 山岳捜索 | 架空の山で手がかりや人員を変え、発見までの時間と確率を比較 | [操作と検証](#山岳捜索計画のデモ) |
+| フェルミ推定 | 問いを分解し、出典付きの統計や仮定から中心値と推定幅を計算 | [ローカルアプリの起動と推定手順](#フェルミ推定のデモ) |
+| 魔法瓶の魔人 | 3 択の回答から候補を絞り、次の質問を選ぶ過程を確認 | [遊び方と Web 検索の起動](#魔法瓶の魔人のデモ) |
+| 救急トリアージ | 合成症例 200 人をスタッフ 20 人で受け入れ、処置配分を比較 | [訓練の前提と AI 相談の起動](examples/disaster-response/README.md) |
+| 閲覧数の推定演算 | 疑似閲覧を再生し、HyperLogLog の推定誤差と保存データ量を比較 | [再生と結果の見方](#閲覧数の推定演算デモ) |
+| 花火大会の群集流動 | 架空の花火大会で、自由帰宅や時差退場を含む 6 施策を比較 | [数理モデルと検証](examples/crowd-flow/README.md) · [仮定台帳](examples/crowd-flow/ledger.yaml) |
 
 ## 受注・出荷の通し例
 
@@ -110,7 +108,7 @@ uv run --locked kakudo design examples/order-shipping/comparison.json --compare
 
 レポートには、比較した案の件数、費用順位と採用順位それぞれの対象件数、見積もりを一項目ずつ動かしたときの境目が出ます。この例の費用順位は 3 案、採用順位はそのうち採用可能な 2 案の間で付けます。`--format json` で内訳、根拠 ID、固定した候補の検証結果も確認できます。`E-007` を実測 8 時間の事実で置き換えた合成検証では、出荷窓口側が 8 時間、注文担当側が 9 時間になり、`kakudo ledger reassess` に判断 `D-004` が出ます。
 
-比較レポートの JSON は[調査計画](examples/information-value-optimization/index.html)で読み込めます。確認手段の費用、日数、結果の確率を設定すると、今決める場合と比べてどの確認に価値があるかを試算できます。 [取込と台帳反映の手順](examples/information-value-optimization/README.md)
+比較レポートの JSON は調査計画のデモで読み込めます。確認手段の費用、日数、結果の確率を設定すると、今決める場合と比べてどの確認に価値があるかを試算できます。 [取込と台帳反映の手順](examples/information-value-optimization/README.md)
 
 ### 合成例で設計とレビューの時間を測る
 
@@ -262,7 +260,7 @@ uv run --locked kakudo ledger reassess examples/order-shipping/ledger.yaml --for
 
 ### ごみ収集ルートのデモ
 
-[デモの HTML](examples/waste-collection/index.html) をローカルのブラウザで開きます。インストールやサーバーの起動は不要です。架空の青葉町で、住宅地の集積スポットを回り、地図左下のごみ集積場に戻って荷下ろしします。地図で便を切り替えると、その便の走行経路と集積スポットを確認できます。「地図の地点」の一覧でも、集積スポットや集積場を選べます。
+`examples/waste-collection/index.html` はブラウザだけで動作します。架空の青葉町で、住宅地の集積スポットを回り、地図左下のごみ集積場に戻って荷下ろしします。地図で便を切り替えると、その便の走行経路と集積スポットを確認できます。「地図の地点」の一覧でも、集積スポットや集積場を選べます。
 
 - **地形**では、丘の高さ、保全区域と池の半径、車両の最大勾配を変更できます。「丘を移動」「池を移動」を選んで地図上の新しい中心を指定できます。池や保全区域と建物が重なる世帯は対象外です。対象世帯の担当スポットに車両が行けない場合は、スポットにその理由を表示します。
 - **収集量**は、集積スポットの担当世帯数 × 世帯あたりの日量 × 収集間隔で推定します。日ごとの増減を固定シードで 2,048 回試算し、予定の便だけでは運び切れず追加の荷下ろしが必要な日の割合を表示します。
@@ -282,7 +280,7 @@ uv run --locked python examples/waste-collection/sync_ledger.py --check
 
 ### 山岳捜索計画のデモ
 
-[デモの HTML](examples/mountain-search/index.html) をブラウザで開きます。正解ピンを地図に置くか、そのまま再生して、発見まで捜索を見守れます。ピンを置かない試行では、初期分布から選んだ正解地点を発見まで隠します。ピンを置くと、同じ地点で16回の合成試行を行い、発見時刻の中央値と累積発見確率を表示します。
+`examples/mountain-search/index.html` の地図に正解ピンを置くか、そのまま再生すると、発見まで捜索を見守れます。ピンを置かない試行では、初期分布から選んだ正解地点を発見まで隠します。ピンを置くと、同じ地点で16回の合成試行を行い、発見時刻の中央値と累積発見確率を表示します。
 
 - 徒歩組は線を分担し、30分ごとに実際に探した位置と未発見・犬の報告を引き継ぎます。「草地が本命」では、担当の列を探し終えた組から、近くの未捜索区域に分かれます。移動のあとに新たに目視できる面積を比べ、累積の目視網羅率を時計の下に表示します。90分で未発見の場合は、全域をたどる捜索線の近くにいる組が、その線の途中から入ります。
 - 捜索人員はハンドラーを含めて2人1組です。徒歩の目視半径は経路捜索で12座標単位、ローラー捜索で18座標単位です。犬班は徒歩組と独立して動き、半径115.2座標単位の帯を探査します。3分ごとに匂いを確かめ、続けて同じ方角か隣の方角に反応したらその方向を追います。普段は探査が少ない場所を選び、いずれの場合も直近の経路の再通過を避けます。地図の茶色い帯は犬が探査した範囲です。
@@ -312,7 +310,7 @@ uv run --locked python examples/mountain-search/sync_ledger.py --check
 uv run dev
 ```
 
-起動後にブラウザで問いを入力します。[フェルミ推定のローカル版](http://127.0.0.1:4178/fermi-estimation/index.html)
+起動後、フェルミ推定の画面で問いを入力します。
 
 基礎統計の調査後、Lunaが式の入力と比較先を選びます。実績の検索には、対象を含まない比較先、統計項目、同じ対象年を渡します。出典を確認できた比較先が 12 グループ以上そろうと、グループ単位で学習と検証を行います。FBIの2019年州別表を使う場合は、Lunaが出典を確認し、アプリが `curl` で原表を取得して各都市の人口と警察官数を読み取ります。初回の州で件数が足りない場合は、事前に選んだ予備の州も調べます。比率の分子と母数を取得した場合は、アプリが比率を計算します。推定対象の特徴量が未取得の場合も、比較先での検証誤差を確認できます。
 
@@ -326,7 +324,7 @@ uv run dev
 
 ### 魔法瓶の魔人のデモ
 
-[デモの HTML](examples/answer-detective/index.html) をブラウザで開きます。動物、実在の人物や物語の登場人物、身近な道具、名所からひとつ思い浮かべ、魔法瓶から現れた魔人の質問に「はい」「いいえ」「わからない」で答えます。内蔵候補は人物16件、動物・道具・名所は各12件です。
+`examples/answer-detective/index.html` で遊べます。動物、実在の人物や物語の登場人物、身近な道具、名所からひとつ思い浮かべ、魔法瓶から現れた魔人の質問に「はい」「いいえ」「わからない」で答えます。内蔵候補は人物16件、動物・道具・名所は各12件です。
 
 - 回答との一致に応じて候補の重みを更新し、候補を分けられる質問を優先します。「わからない」を選んだ質問は、候補の重みを保って先に進みます。画面で質問ごとの情報利得、候補の重み、回答履歴を確認できます。
 - ローカル版では、手掛かりがそろい、候補や質問の根拠が必要になるとCodex SDKの `gpt-6-luna` が検索します。検索中は吹き出しで待機を案内し、結果が届いてから回答と照合します。候補ごとの一致・矛盾・未確認の件数と、検索に使った回答も確認できます。
@@ -338,7 +336,7 @@ Web 検索つきで遊ぶ場合は、`gpt-6-luna` を利用できる Codex に�
 uv run dev
 ```
 
-「デモ一覧」から魔法瓶の魔人を選ぶと自動検索が有効になります。検索を中止した場合は「検索を再開」で続けられます。検証は `npm test --prefix examples/answer-detective` で実行できます。[魔法瓶の魔人のローカル版](http://127.0.0.1:4178/answer-detective/index.html)
+検索を中止した場合は「検索を再開」で続けられます。検証は `npm test --prefix examples/answer-detective` で実行できます。
 
 `node benchmarks/answer-detective/run.cjs` では、合成候補100件に対し、「わからない」を0〜2件含めた判定を両方の接続モードで再現できます。
 
@@ -346,13 +344,13 @@ uv run dev
 
 ### 災害時の救急トリアージデモ
 
-[デモの HTML](examples/disaster-response/index.html) をブラウザで開くと、外傷や低血糖・発作などの内科急変を含む200人を、医療スタッフ20人で受け入れる訓練を試せます。応急処置、再トリアージ後の安定化、緊急手術、術後監視・経過観察を、受付順・段階ごとの配分・全工程の同時配分で比べます。
+`examples/disaster-response/index.html` では、外傷や低血糖・発作などの内科急変を含む200人を、医療スタッフ20人で受け入れる訓練を試せます。応急処置、再トリアージ後の安定化、緊急手術、術後監視・経過観察を、受付順・段階ごとの配分・全工程の同時配分で比べます。
 
 データと結果モデルは合成値で、医療的な妥当性は検証していません。実患者データや個人の優先順位は扱いません。[訓練の前提と検証方法](examples/disaster-response/README.md)
 
 ### 閲覧数の推定演算デモ
 
-[デモの HTML](examples/hyperloglog/index.html) をブラウザで開くと、100秒で30万PVに達する疑似閲覧を再生できます。「同じIDで100回」で再閲覧を追加でき、未実行なら50秒で自動追加します。時系列グラフを見ながら、ユニーク数の推定誤差と方式ごとの保存データ量を比較できます。
+`examples/hyperloglog/index.html` では、100秒で30万PVに達する疑似閲覧を再生できます。「同じIDで100回」で再閲覧を追加でき、未実行なら50秒で自動追加します。時系列グラフを見ながら、ユニーク数の推定誤差と方式ごとの保存データ量を比較できます。
 
 ## 段階 5 の候補検索と意味照合
 

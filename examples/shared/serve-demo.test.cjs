@@ -15,16 +15,17 @@ test("CommonJSエントリのないSDKを導入済みとして扱い、未導入
   assert.equal(sdkState(resolverFailingWith("MODULE_NOT_FOUND")), "missing");
 });
 
-test("READMEとデモ一覧でグループとリンクの順序が一致する", () => {
+test("READMEのデモ名と表示順がデモ一覧と一致する", () => {
   const readme = readFileSync(resolve(__dirname, "../../README.md"), "utf8");
   const [, browserDemos] = readme.split(/^## ブラウザデモ$/m);
   assert.ok(browserDemos, "READMEにブラウザデモの節が必要です");
+  assert.doesNotMatch(readme, /\]\((?:examples\/[a-z0-9-]+\/index\.html|https?:\/\/(?:127\.0\.0\.1|localhost)(?=[:/)]))/);
   const [, ...sections] = browserDemos.split(/^## /m, 1)[0].split(/^### /m);
-  const demoLink = /^\| \[[^\]]+\]\((?:examples\/|http:\/\/127\.0\.0\.1:\d+\/)([a-z0-9-]+)\/index\.html\)/gm;
+  const tableRow = /^\| ([^|\n]+) \| /gm;
   assert.deepEqual(sections.map((section) => ({
     label: section.split("\n", 1)[0].trimEnd(),
-    ids: Array.from(section.matchAll(demoLink), ([, id]) => id),
-  })), demoGroups.map(({ label, demos: entries }) => ({ label, ids: entries.map(({ id }) => id) })));
+    names: Array.from(section.matchAll(tableRow), ([, name]) => name).slice(2),
+  })), demoGroups.map(({ label, demos: entries }) => ({ label, names: entries.map(({ label }) => label) })));
 });
 
 test("共通ローカル版のルートからデモ一覧と全プレビューを取得できる", async () => {

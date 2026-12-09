@@ -1,6 +1,6 @@
 # 異種システム間の意味的マッピング・IF連携設計最適化シミュレーション
 
-異なる設計思想・命名規則・単位・タイムゾーン・コード体系・ID体系・業務状態を持つ2つの架空業務システム（System A: 受注・販売管理 `ApexOrder ERP` / System B: 倉庫・物流管理 `NovaWMS Logistics`）を対象に、合理的なIF連携設計を数学的に探索・検証する Kakudo の汎用エンジンおよびデモです。
+受注管理と倉庫管理の合成仕様から、項目の対応候補を作り、単位、タイムゾーン、コード体系、業務状態の違いを含めて連携案を比較するデモです。配送・請求を加えた例も収録しています。仮想実行はシミュレータ内の合成レコードを使い、意味検索は同梱のスナップショットで再現できます。[合成仕様](specs/) · [再現用スナップショット](benchmark/ruri-snapshot.json)
 
 ## アーキテクチャ構成
 
@@ -62,4 +62,4 @@ uv run --locked --extra ranking-eval python examples/semantic-integration/run_si
 uv run dev
 ```
 
-再最適化と仮想実行の API も同じポートで使えます。`POST /api/reoptimize` と `POST /api/execute` に JSON を送る際は、`Origin` にサーバーと同じオリジン（既定は `http://127.0.0.1:4178`）を指定します。[異種システムIF連携設計のローカル版](http://127.0.0.1:4178/semantic-integration/index.html)
+再最適化と仮想実行の API も同じポートで使えます。`POST /api/reoptimize` と `POST /api/execute` に JSON を送る際は、`Origin` にサーバーと同じオリジン（既定は `http://127.0.0.1:4178`）を指定します。
