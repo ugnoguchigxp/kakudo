@@ -9,8 +9,9 @@ from kakudo.project_store import canonical
 
 from .contracts import (
     CaseState, Check, Citation, ConstraintCheck, Deadline, DesignCheck, DocumentRef, LedgerItem,
-    ObservationCheck, Receipt, UpdateCase, VirtualCheck,
+    ObservationCheck, Receipt, RecordedProgress, Step, UpdateCase, VirtualCheck,
 )
+from .evidence import clause_key, clause_spans, contains, overlaps, scope_basis, scope_sources
 from .store import CaseError, CaseStore
 
 
@@ -44,6 +45,10 @@ def step_order(state: CaseState, step_ids: list[str]) -> tuple[str, ...]:
     return _graph({step_id: state.steps[step_id].after for step_id in step_ids}, "steps")
 
 
+def step_basis(step: Step) -> str:
+    return canonical(step.model_dump(mode="json"))[1]
+
+
 def check_citations(check: Check):
     if check.valid_until:
         yield check.valid_until.citation
@@ -51,9 +56,14 @@ def check_citations(check: Check):
         yield from (expectation.citation for expectation in check.engine.expectations)
     elif isinstance(check.engine, (ObservationCheck, VirtualCheck)):
         yield check.engine.citation
+        if isinstance(check.engine, ObservationCheck) and check.engine.expected_source:
+            yield check.engine.expected_source
 
 
 def _citations(state: CaseState):
+    if state.scope_review:
+        yield state.scope_review.citation
+        yield from (item.source for item in state.scope_review.exclusions)
     for requirement in state.requirements.values():
         yield from requirement.citations
     for item in state.ledger.values():
@@ -67,6 +77,11 @@ def _citations(state: CaseState):
     for step in state.steps.values():
         if step.complete_by:
             yield step.complete_by.citation
+    yield from (progress.citation for progress in state.progress.values())
+    yield from (adoption.citation for adoption in state.adoptions.values())
+    for actual in state.actuals.values():
+        yield actual.citation
+        yield from (wait.citation for wait in actual.waits)
     for window in state.windows.values():
         yield window.book_by.citation
         yield window.use_by.citation
@@ -77,6 +92,11 @@ def _citations(state: CaseState):
         yield from check_citations(check)
     if state.study:
         yield from (item.probability_basis for item in state.study.outcomes if item.probability_basis)
+        yield from (item.switch_by.citation for item in state.study.paths if item.switch_by)
+        if state.study.probability_axis and state.study.probability_axis.citation:
+            yield state.study.probability_axis.citation
+        if state.study.loss_basis:
+            yield state.study.loss_basis
 
 
 def _ledger_ids(check: Check) -> list[str]:
@@ -95,6 +115,46 @@ def _receipt(receipt: Receipt, state: CaseState, when: datetime):
         raise CaseError("invalid_reservation_receipt", window_id=receipt.window_id)
 
 
+def _validate_source_clauses(store: CaseStore, case_id: str, state: CaseState):
+    cached = {}
+
+    def validate(references, citations):
+        for ref in references:
+            version = ref.document_version_id
+            if not any(cite.document_version_id == version and cite.start_line <= ref.line <= cite.end_line
+                       for cite in citations):
+                raise CaseError("clause_outside_citation", clause=ref.model_dump(mode="json"))
+            if version not in cached:
+                cached[version] = store.record(case_id, version, "rfp_document")["text"].split("\n")
+            if ref.part > len(clause_spans(cached[version][ref.line - 1])):
+                raise CaseError("unknown_source_clause", clause=ref.model_dump(mode="json"))
+
+    for requirement in state.requirements.values():
+        keys = [clause_key(ref)[:2] for ref in requirement.source_clauses]
+        if len(keys) != len(set(keys)):
+            raise CaseError("same_line_clauses_require_separate_requirements", requirement_id=requirement.id)
+        validate(requirement.source_clauses, requirement.citations)
+    if state.scope_review:
+        for exclusion in state.scope_review.exclusions:
+            validate(exclusion.source_clauses, [exclusion.source])
+
+
+def _claim_observation_clauses(state, check, claimed):
+    engine = check.engine
+    if check.purpose != "verify" or engine.expected_source is None:
+        return
+    observed = engine.citation
+    comparison = (check.option_id, observed.document_version_id, observed.start_line, observed.end_line,
+                  engine.observed_pointer)
+    for requirement_id in check.requirement_ids:
+        for ref in state.requirements[requirement_id].source_clauses:
+            key = comparison + clause_key(ref)[:2]
+            part, owner = claimed.setdefault(key, (ref.part, requirement_id))
+            if part != ref.part:
+                raise CaseError("observation_reused_for_distinct_clauses", check_id=check.id,
+                                requirement_ids=[owner, requirement_id])
+
+
 def validate_state(store: CaseStore, case_id: str, state: CaseState, when: datetime, new_receipts: list[Receipt]):
     documents = {doc.document_version_id: doc.line_count for doc in state.documents.values()}
     for reference in _citations(state):
@@ -103,6 +163,7 @@ def validate_state(store: CaseStore, case_id: str, state: CaseState, when: datet
             documents[version_id] = store.document_line_count(case_id, version_id)
         if reference.end_line > documents[version_id]:
             raise CaseError("invalid_citation", document_version_id=version_id)
+    _validate_source_clauses(store, case_id, state)
 
     _graph({id_: [*item.depends_on, *([item.resolved_by] if item.resolved_by else [])]
             for id_, item in state.ledger.items()}, "ledger")
@@ -120,6 +181,7 @@ def validate_state(store: CaseStore, case_id: str, state: CaseState, when: datet
     for receipt in new_receipts:
         _receipt(receipt, state, when)
 
+    observed_clauses = {}
     for check in state.checks.values():
         _require([check.option_id], state.options, "check.option_id")
         _require(_ledger_ids(check), state.ledger, "check.ledger")
@@ -140,29 +202,57 @@ def validate_state(store: CaseStore, case_id: str, state: CaseState, when: datet
                     documents[ref.document_version_id] = store.document_line_count(case_id, ref.document_version_id)
             for expectation in check.engine.expectations:
                 _require(expectation.requirement_ids, dict.fromkeys(check.requirement_ids), "design.expectations")
-        elif isinstance(check.engine, ObservationCheck) and check.engine.observed_at > when:
-            raise CaseError("observation_in_future", check_id=check.id)
+        elif isinstance(check.engine, ObservationCheck):
+            engine = check.engine
+            if engine.observed_at > when:
+                raise CaseError("observation_in_future", check_id=check.id)
+            if engine.expected_source is not None and (
+                overlaps(engine.citation, engine.expected_source)
+                or any(not any(contains(source, engine.expected_source) for source in state.requirements[id_].citations)
+                       for id_ in check.requirement_ids)
+            ):
+                raise CaseError("observation_expectation_outside_acceptance_criterion", check_id=check.id)
+            _claim_observation_clauses(state, check, observed_clauses)
     if state.study:
         _validate_study(state)
 
 
 def _validate_study(state: CaseState):
-    outcomes = _unique(state.study.outcomes, lambda item: item.id)
-    _unique(state.study.paths, lambda item: item.id)
+    study = state.study
+    outcomes = _unique(study.outcomes, lambda item: item.id)
+    _unique(study.paths, lambda item: item.id)
     probabilities = [item.probability for item in outcomes.values()]
     if all(value is not None for value in probabilities) and not isclose(sum(probabilities), 1, abs_tol=1e-9):
         raise CaseError("scenario_probabilities_must_sum_to_one")
-    for path in state.study.paths:
+    axis = study.probability_axis
+    if axis:
+        if any(value is not None for value in probabilities):
+            raise CaseError("scenario_probabilities_conflict_with_axis")
+        for weights in (axis.when_true, axis.when_false):
+            _require(weights, outcomes, "study.probability_axis")
+            if not isclose(sum(weights.values()), 1, abs_tol=1e-9):
+                raise CaseError("scenario_probabilities_must_sum_to_one")
+    for path in study.paths:
         if path.decide_now:
             _require([path.decide_now], state.options, "study.decide_now")
             if path.start_steps or path.reserve_windows:
                 raise CaseError("immediate_decision_cannot_depend_on_future_work", path_id=path.id)
+        if (path.switch_costs and (path.decide_now is None or path.decide_now in path.switch_costs)
+                or path.switch_by and not path.switch_costs):
+            raise CaseError("invalid_switch_policy", path_id=path.id)
+        _require(path.switch_costs, state.options, "study.switch_costs")
         _require(path.start_steps, state.steps, "study.start_steps")
         _require(path.reserve_windows, state.windows, "study.reserve_windows")
+        if set(path.reservation_costs) - set(path.reserve_windows) or len(set(path.reserve_windows)) != len(path.reserve_windows):
+            raise CaseError("invalid_reservation_attempts", path_id=path.id)
         step_order(state, path.start_steps)
     for outcome in outcomes.values():
         _require(outcome.losses, state.options, "outcome.losses")
         _require(outcome.approvals, state.ledger, "outcome.approvals")
+        _require(outcome.reservations, state.windows, "outcome.reservations")
+        _require(outcome.resolves, state.ledger, "outcome.resolves")
+        if any(state.ledger[id_].kind != "question" for id_ in outcome.resolves):
+            raise CaseError("outcome_must_resolve_questions", outcome_id=outcome.id)
         for effects in (outcome.passed_requirements, outcome.failed_requirements):
             _require(effects, state.options, "outcome.option")
             for id_, requirements in effects.items():
@@ -181,8 +271,26 @@ def apply_changes(state: CaseState, request: UpdateCase, documents: list[Documen
     for field in ("requirements", "ledger", "checks", "steps", "options", "windows", "receipts"):
         key = (lambda item: item.window_id) if field == "receipts" else (lambda item: item.id)
         getattr(updated, field).update(_unique(getattr(request, field), key))
+    for id_, item in _unique(request.progress, lambda item: item.step_id).items():
+        _require([id_], updated.steps, "progress.step_id")
+        previous = updated.progress.get(id_)
+        if item.observed_at > when or previous and item.observed_at < previous.observed_at:
+            raise CaseError("invalid_step_progress_observation_time", step_id=id_)
+        if item.citation.document_version_id not in active_documents(updated):
+            raise CaseError("step_progress_source_replaced", step_id=id_)
+        updated.progress[id_] = RecordedProgress(**item.model_dump(), definition_sha256=step_basis(updated.steps[id_]))
     if "study" in request.model_fields_set:
         updated.study = request.study
+    if "scope_review" in request.model_fields_set:
+        updated.scope_review = request.scope_review
+        updated.scope_review_basis = None
+        if request.scope_review:
+            sources = set(scope_sources(updated))
+            if (request.scope_review.citation.document_version_id in sources
+                    or request.scope_review.citation.document_version_id not in active_documents(updated)
+                    or any(item.source.document_version_id not in sources for item in request.scope_review.exclusions)):
+                raise CaseError("invalid_scope_review_sources")
+            updated.scope_review_basis = scope_basis(updated)
     if answer:
         supplied = request.answer
         if supplied.observed_at > when:

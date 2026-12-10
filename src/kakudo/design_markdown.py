@@ -42,9 +42,9 @@ def _sample_errors(samples: list[dict]) -> list[str]:
     ]
 
 
-def _comparison(comparison: dict, candidates: list[dict]) -> list[str]:
+def _comparison(comparison: dict, candidates: list[dict]) -> tuple[list[str], list[str]]:
     if comparison["status"] == "base_not_optimal":
-        return ["元の案の最適性を確認できていないため、費用の比較は保留です。"]
+        return [], ["元の案の最適性を確認できていないため、費用の比較は保留です。"]
 
     names = {
         plan["id"]: "と".join(f"`{id_}`" for id_ in plan["selected_candidate_ids"])
@@ -54,7 +54,7 @@ def _comparison(comparison: dict, candidates: list[dict]) -> list[str]:
     ranks = {scenario: {entry["plan_id"]: entry for entry in comparison["rankings"][scenario]} for scenario in SCENARIOS}
     standard_ranks = ranks["typical"]
     adoptable_count = sum(row["adoption_rank"] is not None for row in standard_ranks.values())
-    rows, breakdown = [], []
+    leaders, rows, breakdown = [], [], []
     for plan in comparison["plans"]:
         id_ = plan["id"]
         name = names[id_]
@@ -76,6 +76,8 @@ def _comparison(comparison: dict, candidates: list[dict]) -> list[str]:
                      *totals, "／".join(adoption_ranks)])
         typical = amounts["typical"]
         if typical is not None:
+            if standard_ranks.get(id_, {}).get("adoption_rank") == 1:
+                leaders.append(f"- {label} · {typical['total']} {plan['cost']['unit']}")
             parts = []
             for category, label in COST_LABELS.items():
                 ids = [item["ledger_id"] for item in plan["cost"]["items"] if item["category"] == category]
@@ -114,7 +116,7 @@ def _comparison(comparison: dict, candidates: list[dict]) -> list[str]:
             below, above = names[crossing["below"]], names[crossing["above"]]
             lines.append(f"  - {group}は **{crossing['value']} {item['unit']}** が境目です。"
                          f"下回ると {below}、上回ると {above} の案が安く、境目では両案とも {crossing['equal_total']} {item['unit']}です。")
-    return lines
+    return leaders, lines
 
 
 def _conflict(conflict: dict, report: dict) -> list[str]:
@@ -158,10 +160,15 @@ def render_markdown(report: dict) -> str:
         adoption = "判定が出るまで採用を保留してください。" if solve["status"] == "unknown" else "この条件で採用できる案はありません。"
     elif sample_errors:
         adoption = "サンプルの変換失敗を確認するまで、採用を保留してください。"
-    lines = [
-        f"# {report['title']}", "", f"**決めてほしいこと** {report['decision']}", "",
-        f"{adoption.removesuffix('。')}{_ids(report['selected_candidate_ids'])}。", "", f"**対象** {report['scope']}",
-    ]
+    adoption = f"{adoption.removesuffix('。')}{_ids(report['selected_candidate_ids'])}。"
+    lines = [f"# {report['title']}", "", f"**決めてほしいこと** {report['decision']}", ""]
+    comparison_section = []
+    if "comparison" in report:
+        leaders, comparison_section = _comparison(report["comparison"], report["candidates"])
+        if leaders:
+            lines.extend(["**標準条件での採用順位1位**", "", *leaders, ""])
+            adoption = f"**得点で選んだ基準案** {adoption}"
+    lines.extend([adoption, "", f"**対象** {report['scope']}"])
 
     def section(title: str, items: list[str]) -> None:
         lines.extend(["", f"## {title}", "", *items])
@@ -182,8 +189,8 @@ def render_markdown(report: dict) -> str:
             questions.append(f"- {question['contact']}と確認結果を照合し、候補の根拠を更新してください。{_ids([question['id']])}")
     if questions:
         section("確認してほしいこと", questions)
-    if "comparison" in report:
-        section("推定の幅で比べる", _comparison(report["comparison"], report["candidates"]))
+    if comparison_section:
+        section("推定の幅で比べる", comparison_section)
     if "ranking" in report:
         section("自動検索で見つかった候補", [
             f"- `{row['source']}` → `{row['target']}`（要確認）" for row in report["ranking"]["suggestions"]

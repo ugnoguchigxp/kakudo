@@ -15,6 +15,7 @@ from kakudo.integration.simulator import IntegrationExecutor, VirtualSystemA, Vi
 
 from .case import check_basis, fact_available, ledger_value, unconfirmed_dependencies, within
 from .contracts import CaseState, Check, ConstraintCheck, DesignCheck, Engine, ObservationCheck, SloCheck, VirtualCheck
+from .evidence import cited_value
 from .store import CaseError
 
 ENGINE = TypeAdapter(Engine)
@@ -187,8 +188,36 @@ def _equal(actual, expected) -> bool:
     return actual == expected
 
 
+def _observation_check(engine: ObservationCheck, fetch_document):
+    data = {"passed": None, "observed": engine.observed, "expected": engine.expected,
+            "observed_at": engine.observed_at.isoformat(), "citation": engine.citation.model_dump(mode="json"),
+            "expected_source": engine.expected_source.model_dump(mode="json") if engine.expected_source else None}
+    missing = []
+    sources = (
+        ("observed", engine.citation, engine.observed_pointer, engine.observed),
+        ("expected", engine.expected_source, engine.expected_pointer, engine.expected),
+    )
+    for field, source, pointer, supplied in sources:
+        if source is None:
+            missing.append({"field": field, "reason": "acceptance_criterion_source_required"})
+            continue
+        try:
+            value = cited_value(fetch_document, source, pointer)
+        except (IndexError, KeyError, TypeError, ValueError, RecursionError):
+            missing.append({"field": field, "reason": "source_value_unreadable"})
+            continue
+        if not _equal(value, supplied):
+            missing.append({"field": field, "reason": "source_value_mismatch", "document_version_id": source.document_version_id})
+    if missing:
+        return data, "conditional", missing
+    passed = _equal(engine.observed, engine.expected)
+    data["passed"] = passed
+    return data, "verified" if passed else "failed", missing
+
+
 def local_check(prepared: PreparedCheck, check: Check, fetch_document) -> dict:
     engine = prepared.engine
+    missing = []
     if isinstance(engine, ConstraintCheck):
         data = diagnose(engine.problem)
         covered = {item.id for item in engine.problem.requirements if item.classification == "hard"}
@@ -211,15 +240,13 @@ def local_check(prepared: PreparedCheck, check: Check, fetch_document) -> dict:
                   and (engine.expect_error is None or engine.expect_error in (result.error or "")))
         verdict = "verified" if passed else "failed"
     elif isinstance(engine, ObservationCheck):
-        passed = _equal(engine.observed, engine.expected)
-        data = {"passed": passed, "observed": engine.observed, "expected": engine.expected,
-                "observed_at": engine.observed_at.isoformat(), "citation": engine.citation.model_dump(mode="json")}
-        verdict = "verified" if passed else "failed"
+        data, verdict, missing = _observation_check(engine, fetch_document)
     else:
         raise CaseError("unsupported_local_check", check_id=check.id)
     if prepared.assumptions and verdict in ("verified", "failed"):
         verdict = "conditional"
-    return {"verdict": verdict, "status": verdict if verdict in ("conditional", "partial") else "complete", "data": data}
+    return {"verdict": verdict, "status": verdict if verdict in ("conditional", "partial") else "complete",
+            "data": data, "missingInputs": missing}
 
 
 def _design_check(engine: DesignCheck, requirement_ids: list[str], fetch_document) -> tuple[dict, str]:

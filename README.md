@@ -49,6 +49,8 @@ uv run dev
 | [24 拠点の処理予定](examples/global-batch-scheduling/README.md) | 拠点ごとの処理開始時刻 | 混みやすい時間、完了予定、稼働費用 |
 | [障害からの復旧](examples/incident-recovery/README.md) | 拠点から得られた記録、復旧の手順 | 次に調べること、停止時間、やり直す処理の件数 |
 
+[開発計画見積のCLI](examples/development-planning/README.md)では、品質・納期・予算を満たす実行案を比較し、予約や調査の結果を反映して残りの計画を見積もれます。
+
 <a name="生産工程スイート"></a>
 
 ### 工場と物流
@@ -141,6 +143,7 @@ uv run --locked kakudo design examples/order-shipping/comparison.json --compare
 - [開発環境、テスト、配布の手順](docs/guide.md#開発環境)
 - [Kakudo を使った確認と、手作業での確認を比べる手順](docs/guide.md#初見の仕様で手作業と比べる)
 - [Eumenes の会話からテスト計画や見積もりを頼む手順](docs/guide.md#eumenes-の会話から使う)
+- [Codex と Kakudo MCP で業務課題を調べる](docs/guide.md#codex-から業務課題を調べる)
 
 ## ライセンス
 

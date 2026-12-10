@@ -7,6 +7,7 @@ import json
 from pathlib import Path
 import shutil
 import sqlite3
+import subprocess
 from uuid import uuid4
 
 import pytest
@@ -62,6 +63,13 @@ class Tools:
     async def create(self, text="受注連携の必須条件。\n先行作業と予約の前提。\n"):
         return (await self.call("create", {"request_id": id_(), "name": "受注連携", "rfp": pasted(text)}))["data"]
 
+    async def create_with_observation(self):
+        opened = await self.create('{"total":5000}\n')
+        case = await self.update(opened, documents=[{"document": pasted('{"total":5000}', "照合結果")}])
+        return {**case, "rfp": opened["rfp"]}, {
+            "document_version_id": case["documents"][0]["document_version_id"], "start_line": 1, "end_line": 1,
+        }
+
     async def update(self, case, **changes):
         return (await self.call("update", {"request_id": id_(), "case_id": case["case_id"],
                                            "base_case_version_id": case["case_version_id"], **changes}))["data"]
@@ -104,9 +112,785 @@ def hypothesis():
     return {"id": "H-001", "kind": "hypothesis", "statement": "提示条件で連携できるか。"}
 
 
-def observed(source):
+def observed(source, expected_source=None):
     return {"operation": "observation", "citation": source, "observed_at": START.isoformat(),
-            "expected": {"total": 5000}, "observed": {"total": 5000}}
+            "expected": {"total": 5000}, "observed": {"total": 5000}, "expected_source": expected_source}
+
+
+def test_observation_cannot_contradict_its_source_or_hide_a_missing_requirement(tools):
+    async def exercise():
+        case = await tools.create("試験の失敗は0件とする。\n履歴を30日間保管する。")
+        rfp = cite(case)
+        case = await tools.update(case, documents=[{"document": pasted('{"failed": 2}', "試験結果")}])
+        source = {**rfp, "document_version_id": case["documents"][0]["document_version_id"]}
+        case = await tools.update(
+            case, requirements=[requirement("R-IF", "observation", rfp)], ledger=[hypothesis()],
+            options=[{"id": "one", "label": "One"}], checks=[check("test", "one", {
+                **observed(source), "expected": {"failed": 0}, "observed": {"failed": 0},
+            }, requirement_ids=["R-IF"])],
+        )
+        run = await tools.check(case, "test")
+        proposal = await tools.propose(case)
+        assert run["data"]["verdict"] != "verified"
+        assert proposal["options"][0]["status"] != "available"
+
+    asyncio.run(exercise())
+
+
+def test_verified_observation_does_not_cover_unregistered_mandatory_lines(tools):
+    async def exercise():
+        opened = await tools.create('{"failed":0}\n{"value":30,"unit":"days"}\n')
+        case = await tools.update(opened, documents=[
+            {"document": pasted('{"failed":0}', "受入試験")},
+            {"document": pasted('{"value":30,"unit":"hours"}', "保管設定")},
+        ])
+        tests, retention = ({"document_version_id": doc["document_version_id"], "start_line": 1, "end_line": 1}
+                            for doc in case["documents"])
+        test_basis, retention_basis = cite(opened), cite(opened, line=2)
+        case = await tools.update(case, ledger=[hypothesis()], options=[{"id": "one", "label": "One"}],
+                                  requirements=[requirement("tests", "observation", test_basis)],
+                                  checks=[check("tests", "one", {
+                                      **observed(tests, test_basis), "observed": {"failed": 0}, "expected": {"failed": 0},
+                                  }, requirement_ids=["tests"])])
+        assert (await tools.check(case, "tests"))["data"]["verdict"] == "verified"
+        missing = await tools.propose(case)
+        assert missing["requirements_scope"]["gaps"] == [retention_basis]
+        assert missing["options"][0]["status"] == "conditional"
+        case = await tools.update(case, requirements=[requirement("retention", "observation", retention_basis)],
+                                  checks=[check("retention", "one", {
+                                      **observed(retention, retention_basis), "observed": {"value": 30, "unit": "hours"},
+                                      "expected": {"value": 30, "unit": "days"},
+                                  }, requirement_ids=["retention"])])
+        assert (await tools.check(case, "retention"))["data"]["verdict"] == "failed"
+        blocked = await tools.propose(case)
+        assert blocked["requirements_scope"]["status"] == "covered"
+        assert blocked["options"][0]["status"] == "blocked"
+
+    asyncio.run(exercise())
+
+
+def test_one_citation_cannot_cover_two_conditions_on_the_same_line(tools):
+    async def exercise():
+        opened = await tools.create('試験の失敗は0件、履歴は30日保管する。\n{"failed":0,"retention_days":30}')
+        case = await tools.update(opened, documents=[{"document": pasted('{"failed":0}', "受入試験")}])
+        report = {**cite(opened), "document_version_id": case["documents"][0]["document_version_id"]}
+        requirement_source = {**cite(opened), "end_line": 2}
+        criterion = cite(opened, line=2)
+        case = await tools.update(
+            case, ledger=[hypothesis()], options=[{"id": "one", "label": "One"}],
+            requirements=[requirement("tests", "observation", requirement_source)],
+            checks=[check("tests", "one", {**observed(report, criterion), "observed": 0, "expected": 0,
+                                           "observed_pointer": "/failed", "expected_pointer": "/failed"},
+                          requirement_ids=["tests"])],
+        )
+        assert (await tools.check(case, "tests"))["data"]["verdict"] == "verified"
+        proposal = await tools.propose(case)
+        assert proposal["options"][0]["status"] == "conditional"
+        assert proposal["requirements_scope"]["status"] == "pending"
+        scope = proposal["requirements_scope"]
+        assert [item["text"] for item in scope["unresolved_clauses"]] == ["試験の失敗は0件", "履歴は30日保管する"]
+        first, second = ({key: item[key] for key in ("document_version_id", "line", "part")}
+                         for item in scope["unresolved_clauses"])
+        rejected = await tools.update(case, requirements=[
+            requirement("tests", "observation", requirement_source, source_clauses=[first, second]),
+        ])
+        assert rejected["reason"] == "same_line_clauses_require_separate_requirements"
+        case = await tools.update(case, requirements=[
+            requirement("tests", "observation", requirement_source, source_clauses=[first]),
+        ])
+        assert case["requirements_scope"]["missing_clause_count"] == 1
+        assert case["requirements_scope"]["unresolved_clauses"][0]["part"] == 2
+        repeated = await tools.update(case, requirements=[
+            requirement("retention", "observation", requirement_source, source_clauses=[second]),
+        ], checks=[check("repeated", "one", {**observed(report, criterion), "observed": 0, "expected": 0,
+                                              "observed_pointer": "/failed", "expected_pointer": "/failed"},
+                          requirement_ids=["retention"])])
+        assert repeated["reason"] == "observation_reused_for_distinct_clauses"
+        case = await tools.update(case, documents=[{"document": pasted('{"retention_days":30}', "保管の確認")}])
+        retention = {**report, "document_version_id": case["documents"][0]["document_version_id"]}
+        case = await tools.update(case, requirements=[
+            requirement("retention", "observation", requirement_source, source_clauses=[second]),
+        ], checks=[check("retention", "one", {
+            **observed(retention, criterion), "observed": 30, "expected": 30,
+            "observed_pointer": "/retention_days", "expected_pointer": "/retention_days",
+        }, requirement_ids=["retention"])])
+        assert case["requirements_scope"]["status"] == "covered"
+        assert (await tools.propose(case))["options"][0]["status"] == "conditional"
+        for check_id in ("tests", "retention"):
+            assert (await tools.check(case, check_id))["data"]["verdict"] == "verified"
+        assert (await tools.propose(case))["options"][0]["status"] == "available"
+
+    asyncio.run(exercise())
+
+
+def test_one_observed_field_cannot_verify_two_clause_criteria_with_the_same_value(tools):
+    async def exercise():
+        opened = await tools.create('取込失敗は0件、再送の重複も0件。\n{"failed":0,"duplicate":0}')
+        case = await tools.update(opened, documents=[{"document": pasted('{"failed":0}', "受入試験")}])
+        report = {**cite(opened), "document_version_id": case["documents"][0]["document_version_id"]}
+        source = {**cite(opened), "end_line": 2}
+        criterion = cite(opened, line=2)
+        result = await tools.update(
+            case, ledger=[hypothesis()], options=[{"id": "one", "label": "One"}],
+            requirements=[requirement(field, "observation", source, source_clauses=[{
+                "document_version_id": source["document_version_id"], "line": 1, "part": part,
+            }]) for part, field in enumerate(("failed", "duplicate"), 1)],
+            checks=[check(field, "one", {**observed(report, criterion), "observed": 0, "expected": 0,
+                                        "observed_pointer": "/failed", "expected_pointer": f"/{field}"},
+                          requirement_ids=[field]) for field in ("failed", "duplicate")],
+        )
+        assert result["reason"] == "observation_reused_for_distinct_clauses"
+
+    asyncio.run(exercise())
+
+
+def test_clause_candidates_preserve_numeric_and_structured_literals():
+    from kakudo.rfp.evidence import clause_spans
+
+    text = '「処理件数は1,200件以上かつ履歴は30日保管する（証跡は `{"period":30,"unit":"日"}`）。」'
+    assert [text[start:end] for start, end in clause_spans(text)] == [
+        "処理件数は1,200件以上", '履歴は30日保管する（証跡は `{"period":30,"unit":"日"}`）',
+    ]
+    text = '{"statement":"Keep for 30 days and verify.","failed":0}'
+    assert clause_spans(text) == [(0, len(text))]
+
+
+def test_decision_preview_batch_and_answer_recheck_keep_the_case_and_evidence(tools):
+    async def exercise():
+        opened, observation = await tools.create_with_observation()
+        source = cite(opened)
+        deadline = {"at": (START + timedelta(hours=1)).isoformat(), "inclusive": False, "citation": source}
+        case = await tools.update(
+            opened, decision_preview=True, requirements=[requirement("R-IF", "observation", source)],
+            ledger=[hypothesis(), {"id": "Q", "kind": "question", "statement": "先方の照合確認"}],
+            options=[{"id": "one", "label": "One", "decide_by": deadline, "steps": ["prep"]}],
+            steps=[{"id": "prep", "label": "準備", "duration_seconds": 30}],
+            checks=[check("fixed", "one", observed(observation, source), requirement_ids=["R-IF"]),
+                    check("reply", "one", observed(observation, source), requirement_ids=["R-IF"], depends_on=["Q"])],
+        )
+        preview = case["decision_preview"]
+        assert preview["provisional"] and preview["options"][0]["status"] == "conditional"
+        assert preview["next_action"]["reason"] == "decision_closed"
+        assert preview["ready_work"] == [{"id": "prep", "label": "準備", "option_ids": ["one"]}]
+        assert next(row for row in preview["important_inputs"] if row["id"] == "Q")["statement"] == "先方の照合確認"
+        head = (await tools.call("read", {"case_id": case["case_id"]}))["data"]
+        assert head["current_proposal_id"] is None
+
+        args = {"request_id": id_(), "case_id": case["case_id"], "case_version_id": case["case_version_id"],
+                "check_ids": ["fixed", "reply"]}
+        batch = await tools.call("check", args)
+        outcomes = {result["check_id"]: result for result in batch["data"]["checks"]}
+        assert outcomes["fixed"]["verdict"] == "verified" and outcomes["reply"]["verdict"] == "conditional"
+        assert await tools.call("check", args) == batch
+        reuse = await tools.call("check", {**args, "request_id": id_()})
+        assert all(result["reused"] for result in reuse["data"]["checks"])
+        assert reuse["data"]["checks"][0]["execution_id"] == outcomes["fixed"]["execution_id"]
+        first = await tools.propose(case, summary=True)
+        assert first["promotion"] == "current" and first["options"][0]["status"] == "conditional"
+        assert first["next_action"]["reason"] == "decision_closed"
+        full = (await tools.call("read", {"case_id": case["case_id"], "proposal_id": first["proposal_id"]}))["data"]
+        assert "steps" in full["options"][0] and full["promotion"] == "current"
+
+        tools.time += timedelta(minutes=5)
+        revised = await tools.update(case, decision_preview=True, answer={
+            "document": pasted("先方照合完了"), "observed_at": tools.time.isoformat(), "resolves": ["Q"],
+            "fact": {"id": "F-Q", "value": True}, "citation": {"start_line": 1, "end_line": 1},
+        })
+        assert revised["recheck_ids"] == ["reply"]
+        refreshed = await tools.call("check", {**args, "case_version_id": revised["case_version_id"], "request_id": id_()})
+        fixed, reply = refreshed["data"]["checks"]
+        assert fixed["execution_id"] == outcomes["fixed"]["execution_id"] and fixed["reused"]
+        assert reply["execution_id"] != outcomes["reply"]["execution_id"] and reply["verdict"] == "verified"
+        final = await tools.propose(revised, summary=True)
+        assert final["case_id"] == first["case_id"] and final["options"][0]["status"] == "available"
+
+    asyncio.run(exercise())
+
+
+@pytest.mark.parametrize("batch, expected_check_calls", [(False, 5), (True, 2)])
+def test_synthetic_certificate_migration_from_rfp_to_revised_proposal(tools, batch, expected_check_calls):
+    check_calls = 0
+
+    def clock(at):
+        return datetime.fromisoformat(f"2027-03-08T{at}:00+09:00")
+
+    async def run_checks(case):
+        nonlocal check_calls
+        ids = case["recheck_ids"]
+        if batch:
+            check_calls += 1
+            result = await tools.call("check", {"case_id": case["case_id"], "case_version_id": case["case_version_id"],
+                                                "request_id": id_(), "check_ids": ids})
+            return {row["check_id"]: row for row in result["data"]["checks"]}
+        check_calls += len(ids)
+        return {check_id: (await tools.check(case, check_id))["data"] for check_id in ids}
+
+    async def exercise():
+        tools.time = clock("11:00")
+        opened = await tools.create('修了証の受入試験は失敗0件、移行後の証跡は14日保管。\n{"failed":0,"retention_days":14}')
+        case = await tools.update(opened, documents=[
+            {"document": pasted('{"failed":1,"retention_days":14}', "一括案の結果")},
+            {"document": pasted('{"failed":0,"retention_days":14}', "再走案の確認待ち結果")},
+            {"document": pasted("11:40より前に予約。期限12:55より前に切替確認完了。", "移行枠の取り決め")},
+        ])
+        direct, replay, agreement = ({**cite(opened), "document_version_id": doc["document_version_id"]}
+                                     for doc in case["documents"])
+        acceptance = cite(opened, line=2)
+        scope = {**cite(opened), "end_line": 2}
+        requirements, checks = [], []
+        for part, (field, value) in enumerate((("failed", 0), ("retention_days", 14)), 1):
+            requirements.append(requirement(field, "observation", scope, source_clauses=[{
+                "document_version_id": scope["document_version_id"], "line": 1, "part": part,
+            }]))
+            for option, report in (("direct", direct), ("replay", replay)):
+                count = 1 if option == "direct" and field == "failed" else value
+                checks.append(check(f"{option}-{field}", option, {
+                    **observed(report, acceptance), "expected": value, "observed": count, "observed_at": tools.time.isoformat(),
+                    "expected_pointer": f"/{field}", "observed_pointer": f"/{field}",
+                }, requirement_ids=[field], depends_on=["Q-RESULT"] if option == "replay" and field == "failed" else []))
+        book_by = {"at": clock("11:40").isoformat(), "inclusive": False, "citation": agreement}
+        use_by = {**book_by, "at": clock("12:55").isoformat()}
+        case = await tools.update(
+            case, decision_preview=True, requirements=requirements, checks=checks,
+            ledger=[hypothesis(), {"id": "Q-RESULT", "kind": "question", "statement": "顧客の再走試験確認"}],
+            options=[{"id": "direct", "label": "現行一括案"}, {"id": "replay", "label": "修正再走案", "steps": ["prep", "verify"]}],
+            steps=[{"id": "prep", "label": "共通の切替前準備", "duration_seconds": 900},
+                   {"id": "verify", "label": "切替確認", "duration_seconds": 2700, "window_id": "slot", "after": ["prep"]}],
+            windows=[{"id": "slot", "label": "切替枠", "book_by": book_by, "use_by": use_by, "booking_seconds": 300}],
+            study={"loss_unit": "点", "outcomes": [{"id": "reply", "available_at": clock("11:55").isoformat(),
+                                                    "resolves": ["Q-RESULT"], "passed_requirements": {"replay": ["failed"]},
+                                                    "losses": {"direct": 12, "replay": 40}, "fallback_loss": 200,
+                                                    "probability": 1, "probability_basis": agreement,
+                                                    "reservations": {"slot": {"status": "secured"}}}],
+                   "paths": [{"id": "wait"}, {"id": "hold", "reserve_windows": ["slot"], "start_steps": ["prep"], "cost": 5}]},
+        )
+        assert case["requirements_scope"]["status"] == "covered"
+        preview = case["decision_preview"]
+        assert datetime.fromisoformat(preview["next_action"]["at"]) == clock("11:35")
+        assert [row["id"] for row in preview["ready_work"]] == ["prep"]
+        runs = await run_checks(case)
+        first = await tools.propose(case, summary=True)
+        assert first["study"]["recommended_path_id"] == "hold"
+        assert {row["id"]: row["expected_loss"] for row in first["study"]["paths"]} == {"wait": 200, "hold": 45}
+        assert {row["id"]: row["status"] for row in first["options"]} == {"direct": "blocked", "replay": "conditional"}
+
+        tools.time = clock("11:55")
+        receipt = await tools.update(case, documents=[{"document": pasted(
+            "11:30予約済み。切替前準備は11:45に完了。", "予約票と準備完了記録",
+        )}])
+        receipt_source = {**agreement, "document_version_id": receipt["documents"][0]["document_version_id"]}
+        answered = await tools.update(receipt, decision_preview=True, answer={
+            "document": pasted("再走試験の失敗0件を確認しました。"), "observed_at": tools.time.isoformat(),
+            "resolves": ["Q-RESULT"], "fact": {"id": "F-RESULT", "value": True},
+            "citation": {"start_line": 1, "end_line": 1},
+        }, receipts=[{"window_id": "slot", "secured_at": clock("11:30").isoformat(), "use_by": use_by, "citation": receipt_source}],
+           progress=[{"step_id": "prep", "started_at": clock("11:30").isoformat(), "completed_at": clock("11:45").isoformat(),
+                      "observed_at": tools.time.isoformat(), "citation": receipt_source}])
+        assert answered["recheck_ids"] == ["replay-failed"]
+        assert answered["reused_executions"] == {key: row["execution_id"] for key, row in runs.items() if key != "replay-failed"}
+        await run_checks(answered)
+        final = await tools.propose(answered)
+        assert final["case_id"] == first["case_id"] and final["promotion"] == "current"
+        assert {row["id"]: row["status"] for row in final["options"]} == {"direct": "blocked", "replay": "available"}
+        assert datetime.fromisoformat(final["options"][1]["latest_decision"]["at"]) == clock("12:10")
+        archived = (await tools.call("read", {"case_id": case["case_id"], "proposal_id": first["proposal_id"]}))["data"]
+        assert archived["options"][1]["status"] == "conditional"
+        assert check_calls == expected_check_calls
+
+    asyncio.run(exercise())
+
+
+@pytest.mark.parametrize("error", ["execution_failed", "check_result_invalid_or_too_large", "check_execution_failed"])
+def test_batch_records_a_successful_check_when_another_engine_fails(tools, monkeypatch, error):
+    from kakudo import project_store
+    from kakudo.rfp import service as rfp_service
+
+    actual_check = rfp_service.RfpService._check
+    local_check = rfp_service.local_check
+
+    async def mixed(service, case_id, definition, prepared):
+        if definition.id == "broken" and error == "execution_failed":
+            raise server.ToolFailure("execution_failed")
+        result = await actual_check(service, case_id, definition, prepared)
+        if definition.id == "broken" and error == "check_result_invalid_or_too_large":
+            result["data"]["large_result"] = "x" * 32_768
+        return result
+
+    def check_with_io_error(prepared, definition, fetch_document):
+        if definition.id == "broken" and error == "check_execution_failed":
+            raise OSError("temporary read failure")
+        return local_check(prepared, definition, fetch_document)
+
+    monkeypatch.setattr(rfp_service.RfpService, "_check", mixed)
+    monkeypatch.setattr(rfp_service, "local_check", check_with_io_error)
+
+    async def exercise():
+        opened, observation = await tools.create_with_observation()
+        source = cite(opened)
+        case = await tools.update(
+            opened, requirements=[requirement("R-IF", "observation", source)], ledger=[hypothesis()],
+            options=[{"id": "one", "label": "One"}],
+            checks=[check(name, "one", observed(observation, source), requirement_ids=["R-IF"])
+                    for name in ("works", "broken")],
+        )
+        if error == "check_result_invalid_or_too_large":
+            monkeypatch.setattr(project_store, "MAX_PAYLOAD_BYTES", 16_384)
+        args = {"request_id": id_(), "case_id": case["case_id"],
+                "case_version_id": case["case_version_id"], "check_ids": ["works", "broken"]}
+        result = await tools.call("check", args)
+        assert await tools.call("check", args) == result
+        works, broken = result["data"]["checks"]
+        assert result["status"] == "partial" and works["verdict"] == "verified" and works["execution_id"]
+        assert broken["reason"] == error and "execution_id" not in broken
+        active = (await tools.call("read", {"case_id": case["case_id"]}))["data"]
+        assert active["recheck_ids"] == ["broken"] and active["executions"] == {"works": works["execution_id"]}
+
+    asyncio.run(exercise())
+
+
+def test_batch_isolates_invalid_bindings_and_unreadable_worker_results(tools, monkeypatch):
+    from kakudo.rfp.service import RfpService
+
+    actual_check = RfpService._check
+
+    async def check_with_unreadable_result(service, case_id, definition, prepared):
+        if definition.id == "worker":
+            return json.loads("")
+        return await actual_check(service, case_id, definition, prepared)
+
+    monkeypatch.setattr(RfpService, "_check", check_with_unreadable_result)
+
+    async def exercise():
+        opened, observation = await tools.create_with_observation()
+        source = cite(opened)
+        case = await tools.update(
+            opened, requirements=[requirement("R-IF", "observation", source)], options=[{"id": "one", "label": "One"}],
+            ledger=[hypothesis(), {"id": "F", "kind": "fact", "statement": "1件", "value": 1, "unit": "件", "citation": source}],
+            checks=[check("proof", "one", observed(observation, source), requirement_ids=["R-IF"]),
+                    check("worker", "one", observed(observation, source), requirement_ids=["R-IF"]),
+                    check("binding", "one", effort_check(), bindings=[
+                        {"field": "input.items.999.count", "ledger_id": "F", "unit": "件"},
+                    ])],
+        )
+        result = await tools.call("check", {"request_id": id_(), "case_id": case["case_id"],
+                                            "case_version_id": case["case_version_id"],
+                                            "check_ids": ["binding", "worker", "proof"]})
+        assert result["status"] == "partial"
+        binding, worker, proof = result["data"]["checks"]
+        assert binding["reason"] == "invalid_input_binding" and binding["field"] == "input.items.999.count"
+        assert worker["reason"] == "check_execution_failed"
+        assert proof["verdict"] == "verified" and proof["execution_id"]
+
+    asyncio.run(exercise())
+
+
+@pytest.mark.parametrize("field", ["calibration", "scope_review"])
+@pytest.mark.parametrize("clears_first", [False, True])
+def test_request_id_distinguishes_an_omitted_patch_field_from_a_clear(tools, field, clears_first):
+    async def exercise():
+        case = await tools.create()
+        args = {"request_id": id_(), "case_id": case["case_id"], "base_case_version_id": case["case_version_id"]}
+        clear = {**args, field: None}
+        first, different = (clear, args) if clears_first else (args, clear)
+        result = await tools.call("update", first)
+        assert result["status"] == "complete" and await tools.call("update", first) == result
+        conflict = await tools.call("update", different)
+        assert conflict["status"] == "conflict" and conflict["data"]["reason"] == "request_id_conflict"
+
+    asyncio.run(exercise())
+
+
+def test_an_update_recorded_with_the_legacy_request_fingerprint_can_be_replayed(tools, monkeypatch):
+    async def exercise():
+        case = await tools.create()
+        request = {"request_id": id_(), "case_id": case["case_id"], "base_case_version_id": case["case_version_id"],
+                   "scope_review": None}
+        with monkeypatch.context() as legacy:
+            legacy.setattr(CaseStore, "explicit_clear_fields", ())
+            result = await tools.call("update", request)
+        assert result["status"] == "complete" and await tools.call("update", request) == result
+
+    asyncio.run(exercise())
+
+
+def test_scope_exclusions_follow_the_confirmed_document_version(tools):
+    async def exercise():
+        opened = await tools.create('{"failed":0}\n改訂日 2026年12月10日')
+        case = await tools.update(opened, documents=[{"document": pasted("改訂日は要件の対象外と確認した。", "確認記録")}])
+        source = cite(opened)
+        case = await tools.update(
+            case, requirements=[requirement("tests", "observation", source)],
+            scope_review={
+                "citation": {**source, "document_version_id": case["documents"][0]["document_version_id"]},
+                "exclusions": [{"source": cite(opened, line=2), "reason": "提出資料の改訂日"}],
+            },
+        )
+        assert case["requirements_scope"]["status"] == "covered"
+        case = await tools.update(case, documents=[{
+            "document_id": opened["rfp"]["document_id"], "document": pasted('{"failed":0}\n履歴を30日保管する。'),
+        }])
+        coverage = case["requirements_scope"]
+        assert coverage["review"] is None
+        assert coverage["missing_line_count"] == 2
+        assert coverage["gaps"][0]["document_version_id"] == case["documents"][0]["document_version_id"]
+
+    asyncio.run(exercise())
+
+
+def test_resource_order_does_not_create_a_false_expiry(tools):
+    async def exercise():
+        case = await tools.create()
+        deadline = {"at": (START + timedelta(minutes=20)).isoformat(), "inclusive": False, "citation": cite(case)}
+        case = await tools.update(
+            case, options=[{"id": "first", "label": "First", "steps": ["long", "urgent"]},
+                           {"id": "second", "label": "Second", "steps": ["urgent", "long"]},
+                           {"id": "fixed", "label": "Fixed order", "steps": ["fixed-urgent", "long"]}],
+            steps=[{"id": "long", "label": "Long", "duration_seconds": 1800, "resource": "lab"},
+                   {"id": "urgent", "label": "Urgent", "duration_seconds": 600, "resource": "lab",
+                    "complete_by": deadline},
+                   {"id": "fixed-urgent", "label": "Fixed urgent", "duration_seconds": 600, "resource": "lab", "after": ["long"],
+                    "complete_by": deadline}],
+        )
+        options = {row["id"]: row for row in (await tools.propose(case))["options"]}
+        first, second, fixed = (options[id_] for id_ in ("first", "second", "fixed"))
+        assert first["status"] == second["status"] == "conditional"
+        assert first["ready_steps"] == second["ready_steps"] == ["urgent"]
+        assert first["latest_decision"] == second["latest_decision"]
+        assert first["latest_decision"]["at"] == (START + timedelta(minutes=10)).isoformat(timespec="microseconds")
+        assert fixed["status"] == "expired"
+
+    asyncio.run(exercise())
+
+
+def test_resource_search_timeout_does_not_turn_a_working_cutoff_into_a_proof(tools, monkeypatch):
+    from kakudo.rfp import resource_schedule
+
+    solve = resource_schedule._solve
+
+    def no_latest(*args, latest, **kwargs):
+        return ("unknown", {}, None) if latest else solve(*args, latest=latest, **kwargs)
+
+    monkeypatch.setattr(resource_schedule, "_solve", no_latest)
+
+    async def exercise():
+        opened = await tools.create()
+        def limit(minutes):
+            return {"at": (START + timedelta(minutes=minutes)).isoformat(), "inclusive": False,
+                    "citation": cite(opened)}
+
+        case = await tools.update(opened, decision_preview=True,
+                                  options=[{"id": "one", "label": "Shared lab", "steps": ["a", "b"],
+                                            "decide_by": limit(30)}],
+                                  steps=[{"id": id_, "label": id_, "duration_seconds": 300,
+                                          "resource": "lab", "complete_by": limit(20)} for id_ in ("a", "b")])
+        preview = case["decision_preview"]
+        assert preview["next_action"]["certainty"] == "working_schedule"
+        assert preview["next_confirmed_action"]["reason"] == "decision_closed"
+        row = (await tools.propose(case))["options"][0]
+        assert row["schedule_search"] == "unknown_cutoff" and row["latest_decision"] is None
+        assert row["working_schedule_cutoff"]["at"] == (START + timedelta(minutes=10)).isoformat(timespec="microseconds")
+        assert row["confirmed_action_cutoff"]["at"] == (START + timedelta(minutes=30)).isoformat(timespec="microseconds")
+
+    asyncio.run(exercise())
+
+
+def test_resource_duration_range_keeps_the_independent_booking_limit(tools):
+    async def exercise():
+        opened = await tools.create()
+
+        def limit(seconds):
+            return {"at": (START + timedelta(seconds=seconds)).isoformat(), "inclusive": False, "citation": cite(opened)}
+
+        case = await tools.update(
+            opened, decision_preview=True, options=[{"id": "one", "label": "One", "steps": ["prep", "run"]}],
+            steps=[{"id": "prep", "label": "準備", "duration_seconds": 15, "resource": "lab"},
+                   {"id": "run", "label": "試験", "duration_seconds": 60, "resource": "lab", "after": ["prep"],
+                    "window_id": "slot", "duration_range": {"low": 30, "high": 90}}],
+            windows=[{"id": "slot", "label": "検証枠", "book_by": limit(110), "use_by": limit(120), "booking_seconds": 5}],
+        )
+        preview = case["decision_preview"]
+        assert preview["next_action"]["reason"] == "window_use_closed"
+        assert preview["next_action"]["certainty"] == "working_schedule"
+        assert preview["next_confirmed_action"]["reason"] == "reservation_closed"
+        assert datetime.fromisoformat(preview["next_confirmed_action"]["at"]) == START + timedelta(seconds=105)
+
+    asyncio.run(exercise())
+
+
+@pytest.mark.parametrize("nominal", [20, 40])
+def test_a_timed_out_duration_range_does_not_prove_nominal_feasibility(tools, monkeypatch, nominal):
+    from kakudo.rfp import resource_schedule
+
+    plan = resource_schedule.plan
+
+    def only_nominal(jobs, when, ready, solve_until):
+        duration = next(job.duration for job in jobs if job.id == "a")
+        if duration != nominal * 1_000_000:
+            return "unknown", {}, None
+        return plan(jobs, when, ready, solve_until)
+
+    monkeypatch.setattr(resource_schedule, "plan", only_nominal)
+
+    async def exercise():
+        opened, observation = await tools.create_with_observation()
+        source = cite(opened)
+        limit = {"at": (START + timedelta(seconds=70)).isoformat(), "inclusive": False, "citation": source}
+        case = await tools.update(
+            opened, requirements=[requirement("R-IF", "observation", source)], ledger=[hypothesis()],
+            options=[{"id": "one", "label": "One", "steps": ["a", "b"]}],
+            steps=[{"id": "a", "label": "A", "duration_seconds": nominal, "duration_range": {"low": 10, "high": 80},
+                    "resource": "lab", "complete_by": limit},
+                   {"id": "b", "label": "B", "duration_seconds": 40, "resource": "lab", "complete_by": limit}],
+            checks=[check("proof", "one", observed(observation, source), requirement_ids=["R-IF"])],
+        )
+        await tools.check(case, "proof")
+        row = (await tools.propose(case))["options"][0]
+        assert row["status"] == "conditional" and row["latest_decision"] is None
+        assert any(item["reason"] == "longer_schedule_unconfirmed" for item in row["blockers"])
+        assert all(result["status"] == "conditional" for result in row["duration_comparison"].values())
+
+    asyncio.run(exercise())
+
+
+def test_measured_remaining_time_supersedes_the_original_duration_range(tools, monkeypatch):
+    from kakudo.rfp import resource_schedule
+
+    plan = resource_schedule.plan
+    calls = 0
+
+    def one_solve(jobs, when, ready, solve_until):
+        nonlocal calls
+        calls += 1
+        return plan(jobs, when, ready, solve_until) if calls == 1 else ("unknown", {}, None)
+
+    monkeypatch.setattr(resource_schedule, "plan", one_solve)
+
+    async def exercise():
+        opened, observation = await tools.create_with_observation()
+        source = cite(opened)
+        case = await tools.update(
+            opened, requirements=[requirement("R-IF", "observation", source)], ledger=[hypothesis()],
+            options=[{"id": "one", "label": "One", "steps": ["prep", "run"]}],
+            steps=[{"id": "prep", "label": "Prep", "duration_seconds": 50, "duration_range": {"low": 10, "high": 80},
+                    "resource": "lab"},
+                   {"id": "run", "label": "Run", "duration_seconds": 10, "resource": "lab", "after": ["prep"]}],
+            progress=[{"step_id": "prep", "started_at": START.isoformat(), "observed_at": START.isoformat(),
+                       "remaining_seconds": 20, "citation": source}],
+            checks=[check("proof", "one", observed(observation, source), requirement_ids=["R-IF"])],
+        )
+        await tools.check(case, "proof")
+        row = (await tools.propose(case))["options"][0]
+        assert row["status"] == "available" and "duration_comparison" not in row
+        assert calls == 1
+
+    asyncio.run(exercise())
+
+
+def test_duration_range_changes_feasibility_at_both_bounds(tools):
+    async def exercise():
+        opened, observation = await tools.create_with_observation()
+        source = cite(opened)
+        limit = {"at": (START + timedelta(seconds=100)).isoformat(), "inclusive": False, "citation": source}
+        case = await tools.update(opened, requirements=[requirement("R-IF", "observation", source)],
+                                  ledger=[hypothesis()], options=[{"id": "one", "label": "One", "steps": ["run"]}],
+                                  steps=[{"id": "run", "label": "切替", "duration_seconds": 60,
+                                          "duration_range": {"low": 30, "high": 90}, "complete_by": limit}],
+                                  checks=[check("check", "one", observed(observation, source), requirement_ids=["R-IF"])])
+        await tools.check(case, "check")
+        proposal = await tools.propose(case)
+        option = proposal["options"][0]
+        assert option["status"] == "available" and option["latest_decision"] is None
+        assert option["working_schedule_cutoff"]["certainty"] == "working_schedule"
+        for bound, seconds in (("longer", 10), ("shorter", 70)):
+            at = (START + timedelta(seconds=seconds)).isoformat(timespec="microseconds")
+            assert option["duration_comparison"][bound]["cutoff"]["at"] == at
+        tools.time += timedelta(seconds=10)
+        status = (await tools.call("read", {"case_id": case["case_id"]}))["data"]
+        assert status["proposal_status"] == "reevaluate"
+        for seconds, expected in ((10, "conditional"), (40, "conditional"), (70, "expired")):
+            at = (START + timedelta(seconds=seconds)).isoformat()
+            option = (await tools.propose(case, as_of=at))["options"][0]
+            assert option["status"] == expected
+            assert (option["duration_comparison"]["shorter"]["status"] == "expired") == (seconds >= 70)
+            assert option["duration_comparison"]["longer"]["status"] == "expired"
+
+    asyncio.run(exercise())
+
+
+def test_active_preparation_keeps_running_while_the_decision_is_pending(tools):
+    async def exercise():
+        opened, observation = await tools.create_with_observation()
+        source = cite(opened)
+        tools.time += timedelta(minutes=10)
+        limit = {"at": (START + timedelta(hours=1)).isoformat(), "inclusive": False, "citation": source}
+        case = await tools.update(opened, requirements=[requirement("R-IF", "observation", source)],
+                                  ledger=[hypothesis()], options=[{"id": "one", "label": "One", "steps": ["prep", "run"]}],
+                                  steps=[{"id": "prep", "label": "準備", "duration_seconds": 900},
+                                         {"id": "run", "label": "切替", "duration_seconds": 1800,
+                                          "after": ["prep"], "complete_by": limit}],
+                                  progress=[{"step_id": "prep", "started_at": START.isoformat(),
+                                             "observed_at": tools.time.isoformat(), "remaining_seconds": 300,
+                                             "remaining_range": {"low": 120, "high": 540}, "citation": source}],
+                                  checks=[check("proof", "one", observed(observation, source), requirement_ids=["R-IF"])])
+        await tools.check(case, "proof")
+        proposal = await tools.propose(case)
+        option = proposal["options"][0]
+        assert option["status"] == "available" and option["steps"][0]["status"] == "in_progress"
+        assert datetime.fromisoformat(option["latest_decision"]["at"]) == START + timedelta(minutes=30)
+        assert option["duration_comparison"]["longer"]["cutoff"] == option["latest_decision"]
+        tools.time += timedelta(minutes=5)
+        state = (await tools.call("read", {"case_id": case["case_id"]}))["data"]
+        assert state["proposal_status"] == "reevaluate"
+
+    asyncio.run(exercise())
+
+
+def test_proposal_expires_when_other_work_needs_a_resource_progress_update(tools):
+    async def exercise():
+        opened, observation = await tools.create_with_observation()
+        source = cite(opened)
+        case = await tools.update(
+            opened, requirements=[requirement("R-IF", "observation", source)], ledger=[hypothesis()],
+            options=[{"id": "one", "label": "One", "steps": ["review"]}],
+            steps=[{"id": id_, "label": id_, "duration_seconds": 30, "resource": "lab"} for id_ in ("other", "review")],
+            progress=[{"step_id": "other", "started_at": START.isoformat(), "observed_at": START.isoformat(),
+                       "remaining_seconds": 30, "citation": source}],
+            checks=[check("proof", "one", observed(observation, source), requirement_ids=["R-IF"])],
+        )
+        await tools.check(case, "proof")
+        proposal = await tools.propose(case)
+        assert proposal["options"][0]["status"] == "available"
+        tools.time = START + timedelta(seconds=30)
+        current = (await tools.call("read", {"case_id": case["case_id"]}))["data"]
+        assert current["proposal_status"] == "reevaluate" and current["recheck_ids"] == []
+        revised = await tools.propose(case, expected_proposal_id=proposal["proposal_id"])
+        assert revised["options"][0]["status"] == "conditional"
+        assert revised["options"][0]["blockers"][0]["reason"] == "resource_progress_unknown"
+
+    asyncio.run(exercise())
+
+
+def test_completed_preparation_extends_the_start_boundary(tools):
+    async def exercise():
+        case, observation = await tools.create_with_observation()
+        source = cite(case)
+        limit = {"at": (START + timedelta(hours=2)).isoformat(), "inclusive": False, "citation": source}
+        case = await tools.update(
+            case, ledger=[hypothesis()], requirements=[requirement("R-IF", "observation", source)],
+            options=[{"id": "one", "label": "One", "steps": ["prepare", "run"]}],
+            steps=[{"id": "prepare", "label": "Prepare", "duration_seconds": 900},
+                   {"id": "run", "label": "Run", "duration_seconds": 2700, "after": ["prepare"], "window_id": "slot"}],
+            windows=[{"id": "slot", "label": "Slot", "book_by": limit, "use_by": limit}],
+            receipts=[{"window_id": "slot", "secured_at": START.isoformat(), "use_by": limit, "citation": source}],
+            checks=[check("accept", "one", observed(observation, source), requirement_ids=["R-IF"])],
+        )
+        await tools.check(case, "accept")
+        tools.time = START + timedelta(hours=1)
+        assert (await tools.propose(case))["options"][0]["status"] == "expired"
+        case = await tools.update(case, progress=[{
+            "step_id": "prepare", "started_at": (tools.time - timedelta(minutes=15)).isoformat(),
+            "completed_at": tools.time.isoformat(), "observed_at": tools.time.isoformat(), "citation": observation,
+        }])
+        assert not case["recheck_ids"]
+        cutoff = START + timedelta(minutes=75)
+        for offset, status in ((-1, "available"), (0, "expired"), (1, "expired")):
+            replay = await tools.propose(case, as_of=(cutoff + timedelta(microseconds=offset)).isoformat())
+            option = replay["options"][0]
+            assert option["status"] == status
+            assert option["latest_decision"]["at"] == cutoff.isoformat(timespec="microseconds")
+            assert option["steps"][0]["status"] == "completed"
+
+    asyncio.run(exercise())
+
+
+def test_saved_rfp_test_plan_is_rechecked_when_target_changes(tools, tmp_path, monkeypatch):
+    root = tmp_path / "project"
+    root.mkdir()
+    (root / ".gitignore").write_text(".pytest.ini\n.github/workflows/\n")
+    (root / "core.py").write_text("def answer(): return 1\n")
+    (root / "test_alpha.py").write_text("from core import answer\ndef test_alpha(): assert answer()\n")
+    for args in (("init", "-q"), ("add", "."), ("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
+                                                "-c", "commit.gpgsign=false", "commit", "-qm", "initial")):
+        subprocess.run(["git", "-C", str(root), *args], check=True, capture_output=True)
+    config = tmp_path / "host.json"
+    settings = json.loads(config.read_text())
+    settings["projects"] = [{"id": "project", "name": "Project", "root": str(root)}]
+    config.write_text(json.dumps(settings))
+    tools.config = load_config(config)
+    tools.reconnect()
+    (root / "core.py").write_text("def answer(): return 2\n")
+
+    async def exercise():
+        case = await tools.create()
+        case = await tools.update(case, ledger=[hypothesis()], options=[{"id": "one", "label": "One"}],
+                                  checks=[check("plan", "one", {"operation": "test_plan", "input": {"projectId": "project"}})])
+        run = await tools.check(case, "plan")
+        assert run["data"]["verdict"] == "supporting"
+        proposal = await tools.propose(case)
+        assert proposal["executions"] == {"plan": run["data"]["execution_id"]}
+        (root / "README.md").write_text("Independent notes\n")
+        unchanged = (await tools.call("read", {"case_id": case["case_id"]}))["data"]
+        assert unchanged["proposal_status"] == "current"
+        assert unchanged["executions"] == proposal["executions"]
+        for args in (("add", "README.md"), ("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
+                                             "-c", "commit.gpgsign=false", "commit", "-qm", "documentation")):
+            subprocess.run(["git", "-C", str(root), *args], check=True, capture_output=True)
+        unchanged = (await tools.call("read", {"case_id": case["case_id"]}))["data"]
+        assert unchanged["proposal_status"] == "current"
+        assert unchanged["executions"] == proposal["executions"]
+        (root / "test_alpha.py").unlink()
+        (root / "test_beta.py").write_text(
+            "from core import answer\ndef test_beta(): assert answer()\ndef check_beta(): assert answer()\n"
+        )
+        current = (await tools.call("read", {"case_id": case["case_id"]}))["data"]
+        assert current["recheck_ids"] == ["plan"]
+        assert current["recheck_reasons"] == {"plan": "test_plan_target_changed"}
+        assert current["recheck_details"]["plan"] == {"categories": ["code_and_tests", "git_revision"],
+                                                      "paths": ["test_alpha.py", "test_beta.py"]}
+        assert current["proposal_status"] == "reevaluate"
+        refreshed = (await tools.check(case, "plan"))["data"]
+        row = (await tools.call("read", {"case_id": case["case_id"], "execution_id": refreshed["execution_id"]}))["data"]
+        assert row["data"]["plan"]["selection"]["ordered_tests"] == ["test_beta.py::test_beta"]
+        old = (await tools.call("read", {"case_id": case["case_id"], "proposal_id": proposal["proposal_id"]}))["data"]
+        assert old["executions"] == proposal["executions"]
+        (root / ".pytest.ini").write_text("[pytest]\npython_functions = check_*\n")
+        workflow = root / ".github/workflows/ci.yml"
+        workflow.parent.mkdir(parents=True)
+        workflow.write_text("jobs:\n  test:\n    steps:\n      - run: pytest\n")
+        changed = (await tools.call("read", {"case_id": case["case_id"]}))["data"]
+        assert changed["recheck_ids"] == ["plan"]
+        assert changed["recheck_details"]["plan"] == {"categories": ["test_configuration"],
+                                                      "paths": [".github/workflows/ci.yml", ".pytest.ini"]}
+        (root / "junit.xml").write_text("<testsuite />\n")
+        changed = (await tools.call("read", {"case_id": case["case_id"]}))["data"]
+        assert changed["recheck_details"]["plan"] == {"categories": ["test_configuration", "test_evidence"],
+                                                      "paths": [".github/workflows/ci.yml", ".pytest.ini", "junit.xml"]}
+        updated_plan = (await tools.check(case, "plan"))["data"]
+        row = (await tools.call("read", {"case_id": case["case_id"], "execution_id": updated_plan["execution_id"]}))["data"]
+        assert row["data"]["plan"]["selection"]["ordered_tests"] == ["test_beta.py::check_beta"]
+        workflow.unlink()
+        for name in (".pytest.ini", "junit.xml"):
+            (root / name).unlink()
+        await tools.check(case, "plan")
+
+        actual_basis = server.Calculations.test_plan_basis
+        scanned = False
+
+        def racing_basis(calculations, inputs):
+            nonlocal scanned
+            target = actual_basis(calculations, inputs)
+            if not scanned:
+                scanned = True
+                (root / "test_beta.py").write_text("from core import answer\ndef test_beta(): assert answer() == 2\n")
+            return target
+
+        monkeypatch.setattr(server.Calculations, "test_plan_basis", racing_basis)
+        new_proposal = await tools.propose(case, expected_proposal_id=proposal["proposal_id"])
+        assert new_proposal["promotion"] == "test_plan_target_changed"
+        head = (await tools.call("read", {"case_id": case["case_id"]}))["data"]
+        assert head["current_proposal_id"] == proposal["proposal_id"]
+
+    asyncio.run(exercise())
 
 
 def test_migrate_v1_and_preserve_existing_artifact(tmp_path):
@@ -138,6 +922,11 @@ def test_codex_update_keeps_a_compact_schema_and_validates_the_patch(tools):
         inner = json.loads(response.root.contents[0].text)
         assert {"checks", "requirements", "ledger", "options", "answer", "study"} <= inner["properties"].keys()
         assert "case_id" not in inner["properties"]
+        requests = tools.handlers[types.ReadResourceRequest]
+        observation = await requests(types.ReadResourceRequest(params={"uri": str(uri) + "/ObservationCheck"}))
+        fragment = json.loads(observation.root.contents[0].text)
+        assert {"citation", "observed_at", "observed", "expected"} <= set(fragment["required"])
+        assert "expected_source" in fragment["properties"] and "$defs" not in fragment
 
         case = await tools.create()
         args = {"case_id": case["case_id"], "base_case_version_id": case["case_version_id"], "request_id": id_()}
@@ -200,15 +989,20 @@ def test_blocked_step_does_not_reserve_resource_from_ready_work(tools):
                                           "approval_ids": ["Q"], "resource": "team"},
                                          {"id": "early", "label": "Early", "duration_seconds": 30, "resource": "team",
                                           "complete_by": closes}])
-        option = (await tools.propose(case))["options"][0]
+        proposal = await tools.propose(case)
+        option = proposal["options"][0]
         assert option["status"] == "conditional" and option["ready_steps"] == ["early"]
+        approval_input = next(item for item in proposal["important_inputs"] if item["reason"] == "approval_required")
+        assert approval_input["statement"] == "Approval?"
+        assert approval_input["decision_deadline"]["reason"] == "step_deadline"
+        assert approval_input["decision_deadline"]["id"] == "early"
 
     asyncio.run(exercise())
 
 
 def test_existing_receipt_must_meet_a_revised_booking_deadline(tools):
     async def exercise():
-        case = await tools.create()
+        case, observation = await tools.create_with_observation()
         source = cite(case)
         book_by = {"at": (START + timedelta(hours=1)).isoformat(), "inclusive": False, "citation": source}
         use_by = {**book_by, "at": (START + timedelta(hours=2)).isoformat()}
@@ -218,7 +1012,7 @@ def test_existing_receipt_must_meet_a_revised_booking_deadline(tools):
             receipts=[{"window_id": "slot", "secured_at": START.isoformat(), "use_by": use_by, "citation": source}],
             steps=[{"id": "connect", "label": "接続", "duration_seconds": 10, "window_id": "slot"}],
             options=[{"id": "trial", "label": "試作", "steps": ["connect"]}],
-            checks=[check("if", "trial", observed(source), requirement_ids=["R-IF"])],
+            checks=[check("if", "trial", observed(observation, source), requirement_ids=["R-IF"])],
         )
         await tools.check(case, "if")
         assert (await tools.propose(case))["options"][0]["status"] == "available"
@@ -235,7 +1029,7 @@ def test_existing_receipt_must_meet_a_revised_booking_deadline(tools):
 
 def test_current_proposal_is_reevaluated_when_short_receipt_lapses(tools):
     async def exercise():
-        case = await tools.create()
+        case, observation = await tools.create_with_observation()
         source = cite(case)
         book_by = {"at": (START + timedelta(hours=2)).isoformat(), "inclusive": False, "citation": source}
         use_by = {**book_by, "at": (START + timedelta(hours=3)).isoformat()}
@@ -247,7 +1041,7 @@ def test_current_proposal_is_reevaluated_when_short_receipt_lapses(tools):
                        "use_by": {**use_by, "at": receipt_end.isoformat()}}],
             steps=[{"id": "connect", "label": "接続", "duration_seconds": 1800, "window_id": "slot"}],
             options=[{"id": "trial", "label": "試作", "steps": ["connect"]}],
-            checks=[check("if", "trial", observed(source), requirement_ids=["R-IF"])],
+            checks=[check("if", "trial", observed(observation, source), requirement_ids=["R-IF"])],
         )
         await tools.check(case, "if")
         first = await tools.propose(case)
@@ -266,7 +1060,7 @@ def test_current_proposal_is_reevaluated_when_short_receipt_lapses(tools):
 @pytest.mark.parametrize("effect", ["failed_requirements", "approvals"])
 def test_waiting_accounts_for_a_future_negative_outcome(tools, effect):
     async def exercise():
-        case = await tools.create()
+        case, observation = await tools.create_with_observation()
         source = cite(case)
         outcome = {"id": "refusal", "available_after_seconds": 60, "probability": 1,
                    "probability_basis": source, "losses": {"one": 1}, "fallback_loss": 10}
@@ -275,7 +1069,7 @@ def test_waiting_accounts_for_a_future_negative_outcome(tools, effect):
                                   ledger=[hypothesis(), {"id": "F-APPROVAL", "kind": "fact", "statement": "Approved",
                                                           "value": True, "citation": source}],
                                   options=[{"id": "one", "label": "One", "approval_ids": ["F-APPROVAL"]}],
-                                  checks=[check("scope", "one", observed(source), requirement_ids=["R-IF"])],
+                                  checks=[check("scope", "one", observed(observation, source), requirement_ids=["R-IF"])],
                                   study={"loss_unit": "点", "outcomes": [outcome], "paths": [{"id": "wait"}]})
         await tools.check(case, "scope")
         plan = await tools.propose(case)
@@ -288,11 +1082,11 @@ def test_waiting_accounts_for_a_future_negative_outcome(tools, effect):
 
 def test_read_marks_a_proposal_stale_on_engine_revision_change(tools, monkeypatch):
     async def exercise():
-        case = await tools.create()
+        case, observation = await tools.create_with_observation()
         source = cite(case)
         case = await tools.update(case, requirements=[requirement("R-IF", "observation", source)], ledger=[hypothesis()],
                                   options=[{"id": "one", "label": "One"}],
-                                  checks=[check("scope", "one", observed(source), requirement_ids=["R-IF"])])
+                                  checks=[check("scope", "one", observed(observation, source), requirement_ids=["R-IF"])])
         await tools.check(case, "scope")
         proposal = await tools.propose(case)
         monkeypatch.setattr(server, "engine_revision", lambda *_: "changed-engine")
@@ -590,12 +1384,12 @@ def effort_check():
 
 def test_quote_flags_unconfirmed_effort_and_a_past_start_date(tools):
     async def exercise():
-        case = await tools.create()
+        case, observation = await tools.create_with_observation()
         source = cite(case)
         plan = effort_check()
         plan["input"]["startDate"] = START.date().isoformat()
         options = [{"id": key, "label": key} for key in ("known", "pending", "exploratory")]
-        attempts = [check(f"observed-{item['id']}", item["id"], observed(source), requirement_ids=["R-IF"])
+        attempts = [check(f"observed-{item['id']}", item["id"], observed(observation, source), requirement_ids=["R-IF"])
                     for item in options]
         attempts += [check("estimate-known", "known", plan),
                      check("estimate-pending", "pending", plan, depends_on=["Q-WAIT"]),
@@ -660,7 +1454,7 @@ def test_bound_check_does_not_hide_independent_verification_failure(tools):
 @pytest.mark.parametrize("rate,large_status", [(10, "blocked"), (20, "available")])
 def test_first_answer_runs_only_changed_checks_and_gates_same_option_estimates(tools, rate, large_status):
     async def exercise():
-        case = await tools.create()
+        case, observation = await tools.create_with_observation()
         source = cite(case)
         attempts = [check(f"capacity-{choice}", choice, capacity_problem(count), requirement_ids=["IF-001"],
                           bindings=[{"field": "problem.requirements.2.bound.value", "ledger_id": "Q-API", "unit": "回/分"}])
@@ -673,7 +1467,7 @@ def test_first_answer_runs_only_changed_checks_and_gates_same_option_estimates(t
         attempts.append(check("capacity-preview", "large", provisional_input, requirement_ids=["IF-001"]))
         attempts.extend(check(f"effort-{choice}", choice, effort_check(), depends_on=["Q-API"])
                         for choice in ("small", "large", "unknown"))
-        attempts.append(check("independent", "small", observed(source), requirement_ids=["IF-TEST"]))
+        attempts.append(check("independent", "small", observed(observation, source), requirement_ids=["IF-TEST"]))
         options = [{"id": name, "label": name} for name in ("small", "large", "unknown")]
         options[0]["cost_basis"] = {"unit": "円", "per_person_day": 50000, "fixed_cost": 10000, "citation": source}
         case = await tools.update(case, requirements=[requirement("IF-001", "constraint", source),
@@ -696,6 +1490,7 @@ def test_first_answer_runs_only_changed_checks_and_gates_same_option_estimates(t
         ]
         cap_input = next(row for row in provisional["important_inputs"] if row["id"] == "Q-API")
         assert cap_input["reason"] == "unresolved_input" and set(cap_input["option_ids"]) == {"large", "small"}
+        assert cap_input["statement"] == "API 呼出上限はいくつか"
         original_version = case["case_version_id"]
         tools.time += timedelta(minutes=5)
         answer = {"document": pasted(f"呼出上限は毎分{rate}回です。", "顧客回答"), "observed_at": tools.time.isoformat(),
@@ -866,13 +1661,13 @@ def test_wait_can_only_choose_options_still_available_in_each_branch(tools):
     hour = timedelta(hours=1)
 
     async def exercise():
-        case = await tools.create()
-        source = cite(case, line=2)
+        case, observation = await tools.create_with_observation()
+        source = cite(case)
         closes = {"at": (START + hour).isoformat(), "inclusive": False, "citation": source}
         use_by = {**closes, "at": (START + 10 * hour).isoformat(), "inclusive": True}
         study = {"loss_unit": "点", "outcomes": [{"id": "reply", "available_at": (START + 2 * hour).isoformat(), "probability": 1,
                                                   "probability_basis": source, "losses": {"fast": 50, "slot": 30, "fallback": 60},
-                                                  "approvals": {"Q-ACCESS": True}}],
+                                                  "approvals": {"Q-ACCESS": True}, "resolves": ["Q-ACCESS"]}],
                  "paths": [{"id": "commit", "decide_now": "fast"}, {"id": "wait"}]}
         case = await tools.update(case, ledger=[hypothesis(), {"id": "Q-ACCESS", "kind": "question", "statement": "接続承認"}],
                                   requirements=[requirement("R-IF", "observation", source)],
@@ -884,19 +1679,30 @@ def test_wait_can_only_choose_options_still_available_in_each_branch(tools):
                                   options=[{"id": "fast", "label": "今決める案", "decide_by": closes},
                                            {"id": "slot", "label": "枠を使う案", "steps": ["baseline", "use-slot"]},
                                            {"id": "fallback", "label": "回答後の代替案", "approval_ids": ["Q-ACCESS"]}],
-                                  checks=[check(id_, id_, observed(source), requirement_ids=["R-IF"])
+                                  checks=[check(id_, id_, observed(observation, source), requirement_ids=["R-IF"])
                                           for id_ in ("fast", "slot", "fallback")], study=study)
         case_unbooked = case
         for id_ in ("fast", "slot", "fallback"):
             assert (await tools.check(case, id_))["data"]["verdict"] == "verified"
         initial = await tools.propose(case)
         assert initial["study"]["recommended_path_id"] == "commit"
+        approval_input = next(item for item in initial["important_inputs"] if item["id"] == "Q-ACCESS")
+        assert approval_input["statement"] == "接続承認"
+        reply_timing = next(row for row in approval_input["reply_timing"] if row["path_id"] == "wait")
+        assert reply_timing["reply_at"] == (START + 2 * hour).isoformat(timespec="microseconds")
+        booking_input = next(item for item in initial["important_inputs"] if item["reason"] == "reservation_receipt_required")
+        assert booking_input["decision_deadline"]["reason"] == "reservation_closed"
+        assert booking_input["decision_deadline"]["inclusive"] is False
         wait = next(path for path in initial["study"]["paths"] if path["id"] == "wait")
         assert wait["expected_loss"] == 60 and wait["branches"][0]["available_options"] == ["fallback"]
+        lost_slot = next(row for row in wait["branches"][0]["reply_windows"] if row["option_id"] == "slot")
+        assert lost_slot["timely_reply"] is False and lost_slot["answer_by"]["reason"] == "reservation_closed"
         assert next(item for item in initial["options"] if item["id"] == "slot")["ready_steps"] == ["baseline"]
 
         tools.time += timedelta(minutes=10)
-        with_plan = await tools.update(case, study={**study, "paths": [*study["paths"], {
+        with_plan = await tools.update(case, study={**study, "outcomes": [
+            {**study["outcomes"][0], "reservations": {"slot": {"status": "secured"}}},
+        ], "paths": [*study["paths"], {
             "id": "reserve_wait", "reserve_windows": ["slot"], "start_steps": ["baseline"], "cost": 2,
         }]})
         planned = await tools.propose(with_plan)
@@ -905,6 +1711,9 @@ def test_wait_can_only_choose_options_still_available_in_each_branch(tools):
         assert simulated["expected_loss"] == 32 and simulated["prior_steps"][0]["id"] == "baseline"
         assert simulated["branches"][0]["option_id"] == "slot"
         assert simulated["branches"][0]["decision_at"] == wait["branches"][0]["decision_at"]
+        saved_slot = next(row for row in simulated["branches"][0]["reply_windows"] if row["option_id"] == "slot")
+        assert saved_slot["timely_reply"] is True and saved_slot["answer_by"]["reason"] == "window_use_closed"
+        assert simulated["decision_deadline"]["at"] < simulated["branches"][0]["reply_at"] < saved_slot["answer_by"]["at"]
         assert next(item for item in planned["options"] if item["id"] == "slot")["status"] == "conditional"
 
         receipt = {"window_id": "slot", "secured_at": tools.time.isoformat(), "use_by": use_by, "citation": source}
@@ -936,16 +1745,236 @@ def test_wait_can_only_choose_options_still_available_in_each_branch(tools):
     asyncio.run(exercise())
 
 
+def test_preparation_duration_can_change_a_time_limited_choice(tools):
+    async def exercise():
+        opened, observation = await tools.create_with_observation()
+        source = cite(opened)
+        case = await tools.update(
+            opened, requirements=[requirement("R-IF", "observation", source)],
+            ledger=[hypothesis(), {"id": "Q", "kind": "question", "statement": "採用の承認"}],
+            options=[{"id": "slot", "label": "期限付きの変更", "approval_ids": ["Q"], "decide_by": {
+                "at": (START + timedelta(seconds=100)).isoformat(), "inclusive": False, "citation": source,
+            }}],
+            checks=[check("slot", "slot", observed(observation, source), requirement_ids=["R-IF"])],
+            steps=[{"id": "prepare", "label": "先行作業", "duration_seconds": 60, "duration_range": {"low": 30, "high": 120}}],
+            study={"loss_unit": "点", "outcomes": [{"id": "approved", "available_after_seconds": 40,
+                                                    "approvals": {"Q": True}, "resolves": ["Q"], "losses": {"slot": 10},
+                                                    "fallback_loss": 100, "probability": 1, "probability_basis": source}],
+                   "paths": [{"id": "prepare", "start_steps": ["prepare"]}]},
+        )
+        await tools.check(case, "slot")
+        study = (await tools.propose(case, summary=True))["study"]
+        assert study["recommended_path_id"] is None
+        path = study["paths"][0]
+        assert path["status"] == "conditional" and path["expected_loss"] is None
+        assert path["preparation_timing"]["shorter"]["branches"][0]["option_id"] == "slot"
+        assert path["preparation_timing"]["longer"]["branches"][0]["loss"] == 100
+
+    asyncio.run(exercise())
+
+
+@pytest.mark.parametrize("variable_loss, expected_loss", [(10, None), (100, 80)])
+def test_loss_comparison_waits_for_timing_that_can_change_the_choice(tools, variable_loss, expected_loss):
+    async def exercise():
+        opened, observation = await tools.create_with_observation()
+        source = cite(opened)
+        case = await tools.update(
+            opened, requirements=[requirement("R-IF", "observation", source)], ledger=[hypothesis()],
+            options=[{"id": "variable", "label": "Variable", "steps": ["run"]}, {"id": "backup", "label": "Backup"}],
+            steps=[{"id": "run", "label": "切替", "duration_seconds": 60, "duration_range": {"low": 30, "high": 90},
+                    "complete_by": {"at": (START + timedelta(seconds=100)).isoformat(), "inclusive": False, "citation": source}}],
+            checks=[check(id_, id_, observed(observation, source), requirement_ids=["R-IF"])
+                    for id_ in ("variable", "backup")],
+            study={"loss_unit": "点", "outcomes": [{"id": "reply", "available_after_seconds": 40,
+                                                    "losses": {"variable": variable_loss, "backup": 80},
+                                                    "probability": 1, "probability_basis": source}],
+                   "paths": [{"id": "wait"}]},
+        )
+        await tools.check(case, "variable")
+        await tools.check(case, "backup")
+        study = (await tools.propose(case))["study"]
+        path = study["paths"][0]
+        assert path["expected_loss"] == expected_loss
+        if expected_loss is None:
+            assert study["recommended_path_id"] is None
+            assert path["branches"][0]["status"] == "timing_unconfirmed"
+            assert path["branches"][0]["uncertain_options"] == ["variable"]
+        else:
+            assert study["recommended_path_id"] == "wait"
+            assert path["branches"][0]["option_id"] == "backup"
+
+    asyncio.run(exercise())
+
+
+def test_reservation_outcomes_and_correlation_change_the_advice(tools):
+    async def exercise():
+        case, observation = await tools.create_with_observation()
+        source = cite(case)
+        book = {"at": (START + timedelta(hours=2)).isoformat(), "inclusive": False, "citation": source}
+        use = {**book, "at": (START + timedelta(hours=8)).isoformat()}
+        option_ids = ("direct", "slot", "fallback")
+        outcomes = [
+            {"id": f"{reply}-{result}", "available_after_seconds": 14400,
+             "losses": {"direct": 12, "slot": 26, "fallback": 42}, "approvals": {"Q-DIRECT": reply == "good"},
+             "reservations": {"slot": {"status": result}}}
+            for reply in ("good", "bad") for result in ("secured", "failed")
+        ]
+        axis = {"id": "booking", "label": "予約成功率", "confirm_with": "枠の担当者", "citation": source,
+                "when_true": {"good-secured": 0.4, "bad-secured": 0.6},
+                "when_false": {"good-failed": 0.4, "bad-failed": 0.6}}
+        study = {"loss_unit": "点", "outcomes": outcomes,
+                 "paths": [{"id": "commit", "decide_now": "fallback"}, {"id": "wait", "cost": 7},
+                           {"id": "reserve", "cost": 7, "reserve_windows": ["slot"], "reservation_costs": {"slot": 6}}]}
+        case = await tools.update(
+            case, ledger=[hypothesis(), {"id": "Q-DIRECT", "kind": "question", "statement": "Can the direct path pass?"}],
+            requirements=[requirement("R-IF", "observation", source)],
+            options=[{"id": "direct", "label": "Direct", "approval_ids": ["Q-DIRECT"]},
+                     {"id": "slot", "label": "Slot", "steps": ["test"]}, {"id": "fallback", "label": "Fallback"}],
+            windows=[{"id": "slot", "label": "Lab", "book_by": book, "use_by": use, "booking_seconds": 1200}],
+            steps=[{"id": "test", "label": "Test", "window_id": "slot", "duration_seconds": 2700}],
+            checks=[check(id_, id_, observed(observation, source), requirement_ids=["R-IF"]) for id_ in option_ids],
+        )
+        for id_ in option_ids:
+            await tools.check(case, id_)
+        for probability, loss, recommendation in ((1, 33.4, "reserve"), (0.5, 38.2, "wait"), (0.625, 37, None)):
+            case = await tools.update(case, study={**study, "probability_axis": {**axis, "estimate": probability}})
+            proposal = await tools.propose(case)
+            paths = {row["id"]: row for row in proposal["study"]["paths"]}
+            assert paths["reserve"]["expected_loss"] == pytest.approx(loss)
+            assert paths["wait"]["expected_loss"] == pytest.approx(37)
+            assert proposal["study"]["recommended_path_id"] == recommendation
+            if recommendation is None:
+                assert proposal["study"]["tied_paths"] == ["reserve", "wait"]
+            assert next(row for row in proposal["options"] if row["id"] == "slot")["status"] == "conditional"
+            threshold = next(row for row in proposal["study"]["probability_thresholds"]
+                             if set(row["paths"]) == {"wait", "reserve"})
+            assert threshold["tie_probability"] == pytest.approx(0.625)
+            question = next(row for row in proposal["important_inputs"] if row["id"] == "booking")
+            assert question["confirm_with"] == "枠の担当者"
+            assert question["decision_deadline"]["reason"] == "reservation_closed"
+
+        correlated = {**axis, "estimate": 0.5, "when_true": {"bad-secured": 1.0},
+                      "when_false": {"good-failed": 0.8, "bad-failed": 0.2}}
+        case = await tools.update(case, study={**study, "probability_axis": correlated})
+        comparison = (await tools.propose(case))["study"]
+        assert comparison["recommended_path_id"] == "reserve"
+        assert next(row for row in comparison["paths"] if row["id"] == "reserve")["expected_loss"] == pytest.approx(35)
+
+        no_result = [{**row, "reservations": {}} if row["id"] == "bad-secured" else row for row in outcomes]
+        case = await tools.update(case, study={**study, "outcomes": no_result, "probability_axis": correlated})
+        comparison = (await tools.propose(case))["study"]
+        assert comparison["recommended_path_id"] is None
+        path = next(row for row in comparison["paths"] if row["id"] == "reserve")
+        assert path["status"] == "loss_unknown"
+        assert next(row for row in path["branches"] if row["outcome_id"] == "bad-secured")["status"] == "reservation_outcome_unknown"
+
+        late_result = [{**row, "reservations": {"slot": {"status": "secured", "confirmation_seconds": 28800}}}
+                       if row["id"] == "bad-secured" else row for row in outcomes]
+        case = await tools.update(case, study={**study, "outcomes": late_result, "probability_axis": correlated})
+        comparison = (await tools.propose(case))["study"]
+        path = next(row for row in comparison["paths"] if row["id"] == "reserve")
+        late = next(row for row in path["branches"] if row["outcome_id"] == "bad-secured")
+        assert late["option_id"] == "fallback"
+        assert late["reservations"][0]["status"] == "secured"
+        assert "slot" not in late["available_options"]
+        reply_window = next(row for row in late["reply_windows"] if row["option_id"] == "slot")
+        assert reply_window["answer_by"]["reason"] == "window_use_closed"
+        assert reply_window["timely_reply"] is True and late["decision_at"] > reply_window["answer_by"]["at"]
+        assert comparison["recommended_path_id"] == "wait"
+
+    asyncio.run(exercise())
+
+
+@pytest.mark.parametrize("kind", ["synthetic", "actual"])
+def test_calendar_calibration_uses_historical_versions_and_keeps_baseline_forecasts(tools, kind):
+    async def open_case():
+        case, observation = await tools.create_with_observation()
+        source = cite(case)
+        effort = {"operation": "effort", "input": {
+            "problem": "RFP delivery fixture", "items": [{"label": "IF", "type": "api", "count": 1, "complexity": "standard"}],
+            "teamSize": 2, "startDate": tools.time.date().isoformat(), "acceptance": "連携の受入れ", "acceptanceCount": 1,
+            "dependency": "required", "dependencyDetail": "接続承認", "dependencyWait": {"base": 2, "low": 1, "high": 3},
+            "dependency_wait_cause": "approval", "cohort": "integration",
+        }}
+        case = await tools.update(
+            case, ledger=[hypothesis()], requirements=[requirement("R-IF", "observation", source)],
+            options=[{"id": "one", "label": "One"}],
+            checks=[check("verify", "one", observed(observation, source), requirement_ids=["R-IF"]),
+                    check("estimate", "one", effort)],
+        )
+        for id_ in ("verify", "estimate"):
+            await tools.check(case, id_)
+        return case, source
+
+    async def exercise():
+        versions = []
+        for index in range(4):
+            tools.time = START + timedelta(days=index * 98)
+            case, source = await open_case()
+            proposal = await tools.propose(case)
+            quote = proposal["options"][0]["schedule_quote"]
+            assert quote["status"] == "evidence_backed"
+            baseline = quote["estimates"][0]["calendar_days"]
+            decided = tools.time
+            choice = {"proposal_id": proposal["proposal_id"], "option_id": "one",
+                      "decided_at": decided.isoformat(), "citation": source}
+            case = await tools.update(case, adoptions=[choice])
+            tools.time = decided + timedelta(days=baseline["p80"] + 9.99)
+            waits = [{"cause": cause, "started_at": (decided + timedelta(days=first)).isoformat(),
+                      "ended_at": (decided + timedelta(days=last)).isoformat(), "citation": source}
+                     for cause, first, last in (("approval", 1, 4), ("approval", 2, 3), ("lab", 3, 5))]
+            case = await tools.update(case, actuals=[{
+                "proposal_id": choice["proposal_id"], "kind": kind, "status": "accepted",
+                "started_at": decided.isoformat(), "observed_at": tools.time.isoformat(),
+                "accepted_at": tools.time.isoformat(), "citation": source, "waits": waits,
+            }])
+            versions.append({key: case[key] for key in ("case_id", "case_version_id")})
+
+        tools.time = START + timedelta(days=98 * 4)
+        case, _ = await open_case()
+        pre = await tools.propose(case)
+        baseline = pre["options"][0]["schedule_quote"]["estimates"][0]["calendar_days"]
+        spec = {"cohort": "integration", "kind": kind, "sources": versions, "split_at": (START + timedelta(days=196)).isoformat(),
+                "minimum_training": 2, "minimum_evaluation": 2, "coverage_tolerance": 0.25, "p50_max_error_days": 1}
+        calibrated = await tools.update(case, calibration=spec)
+        report = calibrated["calibration"]
+        assert report["status"] == "validated"
+        assert report["raw_metrics"]["p80_coverage"] == 0
+        assert report["calibrated_metrics"]["p80_coverage"] == 1
+        assert report["metric_changes"]["p80_coverage"] == 1
+        assert len(report["training"]) == len(report["evaluation"]) == 2
+        assert report["wait_evaluation"] == {"cases": 2, "mae_days": 1, "missing": {},
+                                             "by_cause": {"approval": {"cases": 2, "mae_days": 1, "bias_days": 1}}}
+        assert report["evaluation"][0]["wait_days_by_cause"] == {"approval": 3, "lab": 2}
+        assert report["evaluation"][0]["recorded_wait_days"] == 4
+        assert report["evaluation"][0]["execution_calendar_days"] == pytest.approx(baseline["p80"] + 9.99)
+        estimate = (await tools.propose(calibrated))["options"][0]["schedule_quote"]["estimates"][0]
+        if kind == "actual":
+            assert estimate["baseline_calendar_days"] == baseline
+            assert estimate["calendar_days"]["p80"] == pytest.approx(baseline["p80"] + 9.99)
+            assert estimate["calibration"]["profile_sha256"] == report["profile_sha256"]
+        else:
+            assert estimate["calendar_days"] == baseline and "calibration" not in estimate
+        archived = (await tools.call("read", {"case_id": case["case_id"], "proposal_id": pre["proposal_id"]}))["data"]
+        assert archived["options"][0]["schedule_quote"]["estimates"][0]["calendar_days"] == baseline
+        insufficient = await tools.update(calibrated, calibration={**spec, "minimum_evaluation": 3})
+        assert insufficient["calibration"]["status"] == "insufficient_data"
+        after = (await tools.propose(insufficient))["options"][0]["schedule_quote"]["estimates"][0]
+        assert after["calendar_days"] == baseline and "calibration" not in after
+
+    asyncio.run(exercise())
+
+
 @pytest.mark.parametrize("inclusive", [True, False])
 def test_read_detects_deadline_boundary_without_rerunning_checks(tools, inclusive):
     async def exercise():
-        case = await tools.create()
+        case, observation = await tools.create_with_observation()
         source = cite(case)
         limit = START + timedelta(minutes=5)
         case = await tools.update(case, ledger=[hypothesis()], requirements=[requirement("R-IF", "observation", source)],
                                   options=[{"id": "one", "label": "One", "decide_by": {
                                       "at": limit.isoformat(), "inclusive": inclusive, "citation": source,
-                                  }}], checks=[check("scope", "one", observed(source), requirement_ids=["R-IF"])])
+                                  }}], checks=[check("scope", "one", observed(observation, source), requirement_ids=["R-IF"])])
         execution = (await tools.check(case, "scope"))["data"]["execution_id"]
         first = await tools.propose(case)
         assert first["promotion"] == "current"

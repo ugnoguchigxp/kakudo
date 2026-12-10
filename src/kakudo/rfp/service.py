@@ -3,12 +3,16 @@
 import asyncio
 from datetime import UTC, datetime
 from functools import partial
+from json import JSONDecodeError
 import sqlite3
 
 from pydantic import ValidationError
 
-from kakudo.project_store import StoreError, open_store
+from kakudo.mcp.contracts import TestPlanInput, ToolFailure
+from kakudo.project_store import ArtifactPayloadError, StoreError, open_store
+from kakudo.test_optimization.project import changed_plan_inputs, same_plan_inputs
 
+from .calibration import record_delivery, validate_calibration
 from .case import apply_changes, validate_state
 from .checks import local_check, prepare, reusable_executions
 from .contracts import (
@@ -16,7 +20,9 @@ from .contracts import (
     SloCheck, TestPlanCheck, UpdateCase,
 )
 from .documents import DocumentError, import_document, import_documents, quote, utf8_page
-from .proposal import current_at, evaluate
+from .evidence import scope_coverage
+from .poc_records import record_poc
+from .proposal import current_at, decision_summary, evaluate
 from .store import CaseError, CaseHead, CaseStore, Claim, stamp
 
 
@@ -84,6 +90,10 @@ class RfpService:
             answer = documents.pop() if request.answer else None
             return await asyncio.to_thread(self._finish, claim, self._update, request, documents, answer)
         if isinstance(request, CheckCase):
+            if request.check_ids is not None:
+                pending, reused, rejected = await asyncio.to_thread(_with_store, self._prepare_batch, request, snapshot=True)
+                results = await asyncio.gather(*(self._run_batch_check(request.case_id, *item) for item in pending))
+                return await asyncio.to_thread(self._finish, claim, self._save_batch, request, pending, results, reused, rejected)
             check, prepared = await asyncio.to_thread(_with_store, self._prepare, request)
             result = await self._check(request.case_id, check, prepared)
             return await asyncio.to_thread(self._finish, claim, self._save_check, request, check, prepared, result)
@@ -101,7 +111,8 @@ class RfpService:
         state = CaseState(rfp_document_id=rfp.document_id, documents={rfp.document_id: rfp})
         version_id = store.save_version(case_id, None, state, request.request_id, when)
         return CaseResult(status="complete", data={"case_id": case_id, "case_version_id": version_id,
-                                                   "rfp": rfp.model_dump(mode="json")})
+                                                   "rfp": rfp.model_dump(mode="json"),
+                                                   "requirements_scope": _scope(store, case_id, state)})
 
     def _update(self, store: CaseStore, when: datetime, request: UpdateCase, documents, answer) -> CaseResult:
         case_id = request.case_id
@@ -116,23 +127,36 @@ class RfpService:
             previous = state.documents.get(change.document_id) if change.document_id else None
             if change.document_id and previous is None:
                 raise CaseError("document_not_in_case", document_id=change.document_id)
-            added.append(store.save_document(case_id, document, change.document_id,
-                                             previous.document_version_id if previous else None,
-                                             request.request_id, when, when))
+            saved = store.save_document(case_id, document, change.document_id,
+                                        previous.document_version_id if previous else None,
+                                        request.request_id, when, when)
+            if change.requirements_source or previous and previous.requirements_source:
+                saved = saved.model_copy(update={"requirements_source": True})
+            added.append(saved)
         answer_ref = (store.save_document(case_id, answer, None, None, request.request_id, request.answer.observed_at, when)
                       if answer else None)
         state = apply_changes(state, request, added, answer_ref, when)
+        record_delivery(store, case_id, state, request, when)
+        record_poc(store, case_id, state, request, when)
+        if "calibration" in request.model_fields_set:
+            state.calibration = (validate_calibration(store, case_id, request.calibration, when, self.engine_version)
+                                 if request.calibration else None)
         validate_state(store, case_id, state, when, request.receipts)
 
         records = store.executions(case_id, parent_id, parent, when)
-        reusable = reusable_executions(state, records, when, self.engine_version)
+        reusable, recheck_reasons, recheck_details = self._reusable(state, records, when)
         inherited = {id_: execution_id for id_, (execution_id, _) in reusable.items()}
         version_id = store.save_version(case_id, parent_id, state, request.request_id, when, list(inherited.values()))
-        return CaseResult(status="complete", data={"case_id": case_id, "case_version_id": version_id,
-                                                   "documents": [item.model_dump(mode="json") for item in added],
-                                                   "answer": answer_ref.model_dump(mode="json") if answer_ref else None,
-                                                   "recheck_ids": sorted(state.checks.keys() - reusable.keys()),
-                                                   "reused_executions": inherited})
+        scope = _scope(store, case_id, state)
+        data = {"case_id": case_id, "case_version_id": version_id, "documents": [item.model_dump(mode="json") for item in added],
+                "answer": answer_ref.model_dump(mode="json") if answer_ref else None, "requirements_scope": scope,
+                "calibration": state.calibration if "calibration" in request.model_fields_set else None,
+                "recheck_ids": sorted(state.checks.keys() - reusable.keys()), "recheck_reasons": recheck_reasons,
+                "recheck_details": recheck_details,
+                "reused_executions": inherited}
+        if request.decision_preview:
+            data["decision_preview"] = decision_summary(evaluate(state, reusable, when, scope, preview=True), preview=True)
+        return CaseResult(status="complete", data=data)
 
     def _read(self, store: CaseStore, request: ReadCase | ReadDocument) -> CaseResult:
         case_id = request.case_id
@@ -157,16 +181,40 @@ class RfpService:
             record, state = store.version(case_id, version_id)
             when = self.clock()
             executions = store.executions(case_id, version_id, record, when)
-            usable = reusable_executions(state, executions, when, self.engine_version)
+            usable, recheck_reasons, recheck_details = self._reusable(state, executions, when)
             data = {"case_version_id": version_id, **record, "recheck_ids": sorted(state.checks.keys() - usable.keys()),
-                    "executions": {id_: execution_id for id_, (execution_id, _) in usable.items()}}
+                    "recheck_reasons": recheck_reasons,
+                    "recheck_details": recheck_details,
+                    "executions": {id_: execution_id for id_, (execution_id, _) in usable.items()},
+                    "requirements_scope": _scope(store, case_id, state)}
             if request.case_version_id is None:
                 proposal = store.record(case_id, head.proposal_id, "rfp_proposal") if head.proposal_id else None
+                target_current = not proposal or all(id_ not in proposal["executions"] for id_ in recheck_reasons)
                 data["current_proposal_id"] = head.proposal_id
                 data["proposal_status"] = ("current" if proposal and proposal["engine_version"] == self.engine_version
-                                           and current_at(proposal, when)
+                                           and target_current and current_at(proposal, when)
                                            and proposal["evidence_version"] == head.evidence_version else "reevaluate")
         return CaseResult(status="complete", data={"case_id": case_id, **data})
+
+    def _reusable(self, state, executions, when, *, historical=False):
+        usable = reusable_executions(state, executions, when, None if historical else self.engine_version)
+        recheck_reasons, recheck_details = {}, {}
+        if not historical:
+            targets = {}
+            for id_, (_, row) in list(usable.items()):
+                if row["operation"] != "test_plan" or row["inputs"] is None:
+                    continue
+                inputs = TestPlanInput.model_validate(row["inputs"]["input"])
+                key = (inputs.projectId, inputs.baseline)
+                if key not in targets:
+                    targets[key] = self.calculations.test_plan_basis(inputs)
+                current = targets[key]
+                saved = row.get("target_basis")
+                if current is None or not saved or not same_plan_inputs(saved, current):
+                    recheck_reasons[id_] = "test_plan_target_unavailable" if current is None else "test_plan_target_changed"
+                    recheck_details[id_] = changed_plan_inputs(saved, current)
+                    del usable[id_]
+        return usable, recheck_reasons, recheck_details
 
     def _prepare(self, store: CaseStore, request: CheckCase):
         _, state = store.version(request.case_id, request.case_version_id)
@@ -174,6 +222,58 @@ class RfpService:
         if check is None:
             raise CaseError("check_not_found", check_id=request.check_id)
         return check, prepare(state, check, self.clock(), self.engine_version)
+
+    def _prepare_batch(self, store: CaseStore, request: CheckCase):
+        record, state = store.version(request.case_id, request.case_version_id)
+        wanted = set(request.check_ids)
+        missing = sorted(wanted - state.checks.keys())
+        if missing:
+            raise CaseError("checks_not_found", check_ids=missing)
+        when = self.clock()
+        records = store.executions(request.case_id, request.case_version_id, record, when)
+        reusable, _, _ = self._reusable(state, [(id_, row) for id_, row in records if row["check_id"] in wanted], when)
+        pending, rejected = [], {}
+        for id_ in request.check_ids:
+            if id_ in reusable:
+                continue
+            check = state.checks[id_]
+            try:
+                pending.append((check, prepare(state, check, when, self.engine_version)))
+            except CaseError as error:
+                rejected[id_] = {**error.result.data, "check_id": id_, "status": "failed", "reused": False}
+        return pending, reusable, rejected
+
+    async def _run_batch_check(self, case_id, check, prepared):
+        try:
+            async with asyncio.timeout(600):
+                return await self._check(case_id, check, prepared), None
+        except (ToolFailure, CaseError, OSError, sqlite3.Error, JSONDecodeError) as error:
+            if isinstance(error, (ToolFailure, CaseError)):
+                return None, str(error)
+            return None, "check_timed_out" if isinstance(error, TimeoutError) else "check_execution_failed"
+
+    def _save_batch(self, store, when, request, pending, results, reused, rejected):
+        rows = {key: {"check_id": key, "execution_id": execution_id, "reused": True,
+                      "status": row["status"], "verdict": row["verdict"], "missing_inputs": row["missingInputs"][:8]}
+                for key, (execution_id, row) in reused.items()}
+        rows.update(rejected)
+        for (check, prepared), (raw, reason) in zip(pending, results):
+            if reason is None:
+                try:
+                    result = self._save_check(store, when, request, check, prepared, raw)
+                except ArtifactPayloadError:
+                    # Payload validation occurs before inserting the execution.
+                    reason = "check_result_invalid_or_too_large"
+            if reason is not None:
+                rows[check.id] = {"check_id": check.id, "status": "failed", "reason": reason, "reused": False}
+                continue
+            rows[check.id] = {"check_id": check.id, "execution_id": result.data["execution_id"], "reused": False,
+                              "status": result.status, "verdict": result.data["verdict"],
+                              "missing_inputs": result.missingInputs[:8]}
+        checks = [rows[id_] for id_ in request.check_ids]
+        status = "complete" if all(row["status"] == "complete" for row in checks) else "partial"
+        return CaseResult(status=status, data={"case_id": request.case_id, "case_version_id": request.case_version_id,
+                                              "checks": checks})
 
     async def _check(self, case_id, check, prepared):
         engine = prepared.engine
@@ -196,7 +296,7 @@ class RfpService:
         async with self.calculations.instant_slots:
             try:
                 return await asyncio.to_thread(_with_store, execute)
-            except (OSError, ValueError) as error:
+            except ValueError as error:
                 if isinstance(error, CaseError):
                     raise
                 return {"status": "partial", "verdict": "partial", "data": None,
@@ -219,6 +319,8 @@ class RfpService:
                   "assumptions": assumptions, "premise_assumptions": prepared.assumptions,
                   "missingInputs": missing, "recorded_at": stamp(when),
                   "seed": result.get("seed"), "trials": result.get("trials")}
+        if operation == "test_plan":
+            record["target_basis"] = result.get("target_basis")
         execution_id = store.save_execution(case_id, record, [request.case_version_id, *prepared.document_ids], when)
         return CaseResult(status=status, assumptions=assumptions, missingInputs=missing,
                           provenance={"engine_version": self.engine_version, "basis_sha256": prepared.basis,
@@ -234,27 +336,53 @@ class RfpService:
             raise CaseError("case_version_not_available_at_evaluation_time")
         records = store.executions(request.case_id, request.case_version_id, record, as_of)
         evidence_version = sum(row["case_version_id"] == request.case_version_id for _, row in records)
-        current_version = self.engine_version if request.as_of is None else None
-        reusable = reusable_executions(state, records, as_of, current_version)
-        data = evaluate(state, reusable, as_of)
+        reusable, recheck_reasons, recheck_details = self._reusable(state, records, as_of, historical=request.as_of is not None)
+        data = evaluate(state, reusable, as_of, _scope(store, request.case_id, state))
         return {**data, "case_version_id": request.case_version_id, "request_id": request.request_id,
                 "evidence_version": evidence_version, "engine_version": self.engine_version,
                 "executions": {id_: execution_id for id_, (execution_id, _) in reusable.items()},
+                "test_plan_execution_ids": [id_ for id_, row in reusable.values() if row.get("target_basis")],
+                "recheck_reasons": recheck_reasons,
+                "recheck_details": recheck_details,
                 "recheck_ids": sorted(state.checks.keys() - reusable.keys())}
+
+    def _proposal_targets_current(self, store, case_id, draft):
+        targets = {}
+        for execution_id in draft["test_plan_execution_ids"]:
+            result = store.record(case_id, execution_id, "rfp_execution")
+            inputs = TestPlanInput.model_validate(result["inputs"]["input"])
+            key = (inputs.projectId, inputs.baseline)
+            if key not in targets:
+                targets[key] = self.calculations.test_plan_basis(inputs)
+            if targets[key] is None or not same_plan_inputs(result["target_basis"], targets[key]):
+                return False
+        return True
 
     def _save_proposal(self, store: CaseStore, when: datetime, request: ProposeCase, draft: dict) -> CaseResult:
         case_id = request.case_id
-        proposal_id = store.save_proposal(case_id, draft, [request.case_version_id, *draft["executions"].values()], when)
         basis = CaseHead(request.case_version_id, request.expected_proposal_id, draft["evidence_version"])
         if request.as_of is not None:
             promotion = "replay"
+        elif not self._proposal_targets_current(store, case_id, draft):
+            promotion = "test_plan_target_changed"
         elif not current_at(draft, self.clock()):
             promotion = "deadline_changed"
         else:
-            promotion = "current" if store.promote(case_id, basis, proposal_id) else "case_or_evidence_changed"
+            promotion = "current" if store.head(case_id) == basis else "case_or_evidence_changed"
+        draft = {**draft, "promotion": promotion, "recorded_at": stamp(when)}
+        proposal_id = store.save_proposal(case_id, draft, [request.case_version_id, *draft["executions"].values()], when)
+        if promotion == "current" and not store.promote(case_id, basis, proposal_id):
+            raise CaseError("case_or_evidence_changed", status="conflict")
         status = "partial" if draft["recheck_ids"] or not draft["options"] else "complete"
-        return CaseResult(status=status, data={"case_id": case_id, "proposal_id": proposal_id,
-                                              "promotion": promotion, **draft})
+        if request.summary:
+            draft = {**decision_summary(draft), **{key: draft[key] for key in (
+                "case_version_id", "promotion", "recheck_ids", "recheck_reasons", "recheck_details",
+            )}}
+        return CaseResult(status=status, data={"case_id": case_id, "proposal_id": proposal_id, **draft})
+
+
+def _scope(store: CaseStore, case_id: str, state: CaseState) -> dict:
+    return scope_coverage(state, lambda id_: store.record(case_id, id_, "rfp_document"))
 
 
 def _check_summary(operation: str, data: dict | None) -> dict | None:

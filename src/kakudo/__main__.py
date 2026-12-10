@@ -80,9 +80,11 @@ def main() -> int:
 
     configure(optimization)
     from kakudo import project_cli
+    from kakudo.poc import cli as poc_cli
     from kakudo.reconciliation import cli as reconciliation_cli
 
     project_cli.configure(commands.add_parser("projects", help="List and maintain the local project records"))
+    poc_cli.configure(commands.add_parser("poc", help="Search recorded PoC verifications and calculate statistics"))
     reconciliation_cli.configure(commands.add_parser("reconcile", help="Reconcile ERP and MES production postings"))
     from kakudo.constraint_repair import cli as constraint_repair_cli
 
@@ -92,6 +94,10 @@ def main() -> int:
 
     manufacturing_logistics_cli.configure(commands.add_parser(
         "manufacturing-logistics", help="Plan and verify factory transfers and empty container returns"))
+    from kakudo.development_planning import cli as development_planning_cli
+
+    development_planning_cli.configure(commands.add_parser(
+        "development-planning", help="Compare development plans and verify acceptance"))
     args = parser.parse_args()
 
     if args.command is None:
@@ -103,6 +109,9 @@ def main() -> int:
 
     if args.command == "projects":
         return project_cli.run(args)
+
+    if args.command == "poc":
+        return poc_cli.run(args)
 
     if args.command == "reconcile":
         return reconciliation_cli.run(args)
@@ -121,6 +130,8 @@ def main() -> int:
         return run_stdio(args.config)
 
     try:
+        if args.command == "development-planning":
+            return development_planning_cli.run(args)
         if args.command == "constraint-repair":
             return constraint_repair_cli.run(args)
         if args.command == "test-optimization":

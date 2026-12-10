@@ -10,6 +10,7 @@ from time import monotonic
 from kakudo.project_files import ScanDeadline, inspect_root
 from kakudo.test_optimization.git_snapshot import Git, InvalidBaseline
 from kakudo.test_optimization.planning import plan_project
+from kakudo.test_optimization.project import planning_basis
 
 
 def calculate(request: dict) -> dict:
@@ -23,8 +24,25 @@ def calculate(request: dict) -> dict:
     if probe is not None and Path(os.fsdecode(probe.removesuffix(b"\n"))).resolve() != root:
         return {"error": "invalid_input"}
     observed = datetime.now(timezone.utc).isoformat()
+    before = None
+    if request.get("track_target"):
+        try:
+            before = planning_basis(root, inspected["identity"], inputs["baseline"])
+        except InvalidBaseline:
+            raise
+        except (OSError, ValueError, ScanDeadline):
+            return {"status": "needs_input", "data": None,
+                    "missingInputs": [{"field": "projectId", "reason": "test_plan_target_unavailable"}]}
     plan = plan_project(inspected, baseline=inputs["baseline"], mode=inputs["mode"],
                         budget_seconds=inputs["budgetSeconds"], seconds=inputs["scanSeconds"])
+    if before is not None:
+        try:
+            after = planning_basis(root, inspected["identity"], inputs["baseline"])
+        except (OSError, ValueError, ScanDeadline):
+            after = None
+        if after != before or any(plan["git"][key] != before[key] for key in ("baseline", "head")):
+            return {"status": "needs_input", "data": None,
+                    "missingInputs": [{"field": "projectId", "reason": "test_plan_target_changed"}]}
     unconfirmed_collection = "collection_uncertain" in plan["impact"]["expanded_for"]
     missing_parser = plan["execution"]["missing_javascript_parser"]
     partial = (plan["scan"]["status"] != "complete" or plan["git"]["status"] != "ok"
@@ -49,6 +67,7 @@ def calculate(request: dict) -> dict:
         "data": {"projectId": project["id"], "projectName": project["name"], "plan": detail, "plannedTime": planned_time},
         "observedAt": observed, "seed": prediction["seed"], "trials": prediction["trials"],
         "assumptions": list(plan["assumptions"].values()),
+        "target_basis": before,
     }
 
 

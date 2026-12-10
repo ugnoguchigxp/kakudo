@@ -238,6 +238,30 @@ args = ["mcp", "--config", "/path/to/kakudo-host.json"]
 
 大きな RFP や添付仕様を読む場合は、Kakudo の設定ファイルに `"importRoots": [{"id": "rfp", "root": "/path/to/rfp-intake"}]` を追加します。取込時はその領域に置いた UTF-8 ファイルの相対パスと SHA-256 を指定します。保存後は案件 ID と資料版から原文を読めます。案件の継続依頼では、案件 ID と追加回答を Codex に渡します。 [案件の操作と受入条件](../spec/rfp-verification-implementation-plan.md)
 
+案件更新で `decision_preview` を有効にすると、検証前に行動の期限、先行作業、確認が必要な入力を確認できます。検証は `check_ids` にまとめ、回答後は返された `recheck_ids` を実行します。提案では、枠の確保などを始める期限、回答が間に合う期限、作業時間によって変わる着手限界を確認できます。 [入力例](../.agents/skills/kakudo-rfp/references/case-update.md) · [合成RFPでの検証](../spec/rfp-validation/decision-improvement-results.md)
+
+## Codex から業務課題を調べる
+
+同じ Kakudo の MCP 設定で `$kakudo-problem` を指定し、現場の相談とログを渡します。Codex が判断する問いと改善案を考え、Kakudo が工程ログを集計して、試作案を比較します。利用者に確認が必要な項目は、どの判断に関係するかと一緒に表示します。
+
+後から観測を足す場合は、案件IDと追加の資料を渡します。同じログの訂正なら、案件内の資料IDで新しい版として取り込みます。影響する検証と判断を見直し、以前の比較も当時の資料版から確認できます。 [受注から出荷指示までの合成例](../examples/workflow-delay/README.md) · [Codex向けの手順](../.agents/skills/kakudo-problem/SKILL.md)
+
+## PoCナレッジベースを使う
+
+過去の RFP 案件にある検証履歴を、課題、試した方式、結果、採否の理由から探せます。検索結果には当時の条件、実行 ID、資料版、新しい案件の条件と異なる点が出ます。CLI と MCP は同じローカルの Project Store を使います。検証の登録や追記は RFP の案件操作で行います。 [実装計画と対象範囲](../spec/poc-knowledge-base-implementation-plan.md) · [PoC の記録項目](../.agents/skills/kakudo-rfp/references/case-update.md#pocの記録)
+
+```sh
+uv run --locked kakudo poc search '再送で二重登録を防いだ検証'
+uv run --locked --extra ranking-eval kakudo poc search '同じ連携依頼を何度送っても結果を一つにする' --mode hybrid
+uv run --locked kakudo poc stats production_pass --filters '{"metric":"duplicate_orders"}'
+```
+
+`hybrid` はローカルにある Ruri モデルを使います。モデルを使えない場合はキーワード検索に切り替わり、返却値の `mode` で分かります。MCP では `kakudo_poc_search` と `kakudo_poc_stats` を使います。CLI の `--as-of` と MCP の `as_of` は、オフセット付き時刻を指定すると、その時点までに利用できた記録で検索・集計します。
+
+今回の条件を CLI の `--compare-conditions` または MCP の `compare_conditions` に渡すと、条件が合う試行が優先されます。一致を必須にする条件は `filters.conditions` で指定します。同じ検証 ID を別の案で使った履歴は、案ごとに確認できます。
+
+統計の初期値は実案件です。`verification_time` は同条件の案件における初回の検証時間と判断への使用件数、`delivery_time` は採用時に固定した見積もりと受入れの実績、`production_pass` は PoC 合格後に同じ基準・条件・測定期間で観測できた本番の達成率を返します。達成率とあわせて、PoC の合格案件数と本番まで追跡できた件数を確認できます。
+
 ## 開発環境
 
 開発時は Python 3.11、Node.js 24、npm を用意します。Python のコードから使う場合、仕様の読み込みと候補の検査・判定は `kakudo.mapping` にあります。 [仕様の読み込み](../src/kakudo/mapping/intake.py) · [候補の検査](../src/kakudo/mapping/problem.py) · [判定結果](../src/kakudo/mapping/solver.py)

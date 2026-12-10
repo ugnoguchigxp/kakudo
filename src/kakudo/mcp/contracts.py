@@ -5,6 +5,10 @@ from typing import Annotated, Any, Generic, Literal, TypeVar
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+
+class ToolFailure(Exception):
+    """An error code safe for the caller."""
+
 TEST_PLAN = "kakudo_test_plan"
 EFFORT = "kakudo_estimate_effort"
 SLO = "kakudo_evaluate_slo"

@@ -1,0 +1,40 @@
+{
+  "schema_version": 1,
+  "case_id": "shipping",
+  "case_revision": "v1",
+  "events": [
+    {
+      "id": "booked-review",
+      "kind": "reservation",
+      "at": "2026-12-14T09:00:00+09:00",
+      "source": "出荷連携の合成案件",
+      "reservation": "review-slot",
+      "status": "confirmed",
+      "cost_yen": 0
+    },
+    {
+      "id": "observed-probe-prepare",
+      "kind": "work",
+      "at": "2026-12-14T11:00:00+09:00",
+      "source": "出荷連携の合成案件",
+      "task": "probe-prepare",
+      "started_at": "2026-12-14T09:00:00+09:00",
+      "result": "passed",
+      "cost_yen": 20000,
+      "usage_minutes": {
+        "engineer": 120
+      }
+    },
+    {
+      "id": "observed-probe",
+      "kind": "work",
+      "at": "2026-12-14T13:00:00+09:00",
+      "source": "出荷連携の合成案件",
+      "task": "probe",
+      "started_at": "2026-12-14T11:00:00+09:00",
+      "result": "unavailable",
+      "cost_yen": 0,
+      "usage_minutes": {}
+    }
+  ]
+}

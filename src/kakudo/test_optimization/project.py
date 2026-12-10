@@ -6,6 +6,7 @@ from contextlib import ExitStack
 from dataclasses import dataclass
 from fnmatch import fnmatchcase
 import json
+from hashlib import sha256
 import os
 from pathlib import Path, PurePosixPath
 import re
@@ -17,7 +18,7 @@ import tomllib
 from kakudo.project_files import ScanDeadline, SECRET_NAME, deadline_alarm, directory, fingerprint, inspect_root, read_file
 
 from .cache import open_cache
-from .ci_scope import WORKFLOWS, read_ci_scope
+from .ci_scope import WORKFLOWS, read_ci_scope, workflow_paths
 from .git_snapshot import Git, GitMetadataLimit, blob_id, read_blob_id
 from .javascript import JS_SUFFIXES, JavaScriptSettings, configure_resolution, javascript_settings, open_parser, root_test_candidate
 from .python_ast import python_structure
@@ -189,6 +190,115 @@ def file_inventory(root, device, snapshot, until, discovered, skipped, unavailab
         except OSError:
             unavailable.append({"file": str(PurePosixPath(*parent)), "reason": "directory_unreadable"})
     return not any(item["reason"].endswith("directory") or item["reason"] == "directory_unreadable" for item in unavailable)
+
+
+def _add_direct_inputs(root, files, unavailable, until):
+    """Track configuration and evidence read independently of Git's file inventory."""
+    from .evidence import READERS
+
+    config = {PurePosixPath(folder, name) for folder in package_roots(files, PYTHON_MANIFESTS) for name in COLLECTION_FILES}
+    config.update(PurePosixPath(folder, name) for folder in package_roots(files, {"package.json"})
+                  for name in ("package.json", "tsconfig.json", "bunfig.toml"))
+    try:
+        config.update(workflow_paths(root))
+    except FileNotFoundError:
+        pass
+    except OSError:
+        unavailable.append({"file": str(WORKFLOWS), "reason": "directory_unreadable"})
+    direct = {name: "configuration" for name in config}
+    direct.update({PurePosixPath(name): "configuration" if kind == "policy" else "planner_evidence"
+                   for kind, (_, names) in READERS.items() for name in names})
+    for relative, kind in direct.items():
+        if time.monotonic() >= until:
+            raise ScanDeadline
+        try:
+            with directory(root, relative.parts[:-1]) as parent:
+                observed = os.stat(relative.name, dir_fd=parent, follow_symlinks=False)
+        except FileNotFoundError:
+            continue
+        except OSError:
+            unavailable.append({"file": str(relative), "reason": "unreadable"})
+            continue
+        files[str(relative)] = (kind, fingerprint(observed))
+
+
+def planning_basis(path, identity, baseline: str, *, seconds=4) -> dict:
+    """Fingerprint the files and Git revisions visible to the local test planner."""
+    path = Path(path)
+    inspected = inspect_root(path)
+    if inspected["path"] != str(path) or tuple(inspected["identity"]) != tuple(identity):
+        raise ValueError("Selected directory changed")
+    until = time.monotonic() + seconds
+    git = Git(path, until)
+    root = git.root()
+    if root is not None and root != path:
+        raise ValueError("The registered project is not the Git root")
+    snapshot = git.snapshot(baseline)
+    files, unavailable = {}, []
+    with directory(None, path.parts[1:]) as fd:
+        info = os.fstat(fd)
+        if (info.st_dev, info.st_ino) != tuple(identity):
+            raise ValueError("Selected directory changed")
+        if not file_inventory(fd, info.st_dev, snapshot, until, files, Counter(), unavailable):
+            raise ScanDeadline
+        _add_direct_inputs(fd, files, unavailable, until)
+    revision = {"baseline": snapshot.baseline if snapshot else None, "head": snapshot.head if snapshot else None}
+    trees = {}
+    if snapshot:
+        for name, entries in (("base", snapshot.base_tree), ("head", snapshot.head_tree), ("index", snapshot.index)):
+            trees[name] = {file: value for file, value in entries.items()
+                           if allowed_path(PurePosixPath(file)) and classify(PurePosixPath(file))}
+    inputs = {"root": str(path), "identity": list(identity), "trees": trees, "files": files,
+              "git_status": snapshot.status if snapshot else None, "outside_scope": snapshot.outside_scope if snapshot else False,
+              "renames": [row for row in snapshot.staged_renames if any(name in trees["index"] for name in row)] if snapshot else [],
+              "unavailable": sorted((row["file"], row["reason"]) for row in unavailable)}
+    file_names = set(files)
+    for tree in trees.values():
+        file_names.update(tree)
+    revision_sensitive = (not snapshot or snapshot.status != "ok" or snapshot.outside_scope
+                          or bool(unavailable) or any(kind == "planner_evidence" for kind, _ in files.values()))
+    categories, file_digests = {}, {}
+    detailed = len(file_names) <= 96
+    for name in sorted(file_names):
+        kind = files[name][0] if name in files else classify(PurePosixPath(name))
+        category = {"planner_evidence": "test_evidence", "configuration": "test_configuration"}.get(kind, "code_and_tests")
+        fingerprint_parts = [files.get(name), *(tree.get(name) for tree in trees.values())]
+        categories.setdefault(category, {})[name] = fingerprint_parts
+        if detailed:
+            file_digests[name] = _basis_digest(fingerprint_parts)
+    parts = {category: _basis_digest(values) for category, values in sorted(categories.items())}
+    payload = {**inputs, **revision}
+    return {**revision, "sha256": _basis_digest(payload), "inputs_sha256": _basis_digest(inputs),
+            "revision_sensitive": revision_sensitive, "parts": parts,
+            "files": file_digests if detailed else None}
+
+
+def _basis_digest(value):
+    return sha256(json.dumps(value, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+
+
+def same_plan_inputs(saved: dict, current: dict) -> bool:
+    if saved.get("project_id") != current.get("project_id"):
+        return False
+    if saved["sha256"] == current["sha256"]:
+        return True
+    return bool(saved.get("inputs_sha256") and saved["inputs_sha256"] == current.get("inputs_sha256")
+                and saved.get("revision_sensitive") is False and current.get("revision_sensitive") is False)
+
+
+def changed_plan_inputs(saved: dict | None, current: dict | None) -> dict:
+    if not saved or not current:
+        return {"categories": ["previous_basis_missing" if not saved else "target_unavailable"]}
+    old_parts, new_parts = saved.get("parts", {}), current.get("parts", {})
+    categories = sorted(key for key in old_parts.keys() | new_parts.keys() if old_parts.get(key) != new_parts.get(key))
+    if any(saved.get(key) != current.get(key) for key in ("head", "baseline")):
+        categories.append("git_revision")
+    output = {"categories": categories or ["planning_context"]}
+    if saved.get("files") is not None and current.get("files") is not None:
+        old_files, new_files = saved["files"], current["files"]
+        output["paths"] = sorted(path for path in old_files.keys() | new_files.keys()
+                                 if old_files.get(path) != new_files.get(path))[:32]
+    return output
 
 
 def changed_symbols(before, after):

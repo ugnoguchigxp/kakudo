@@ -15,11 +15,13 @@ RFP_TOOLS = {
     "kakudo_rfp_read": (ReadCase, CaseResult, "Read a case, its current proposal state, or a specific recorded result."),
     "kakudo_rfp_read_document": (ReadDocument, CaseResult, "Quote exact lines from a saved document version."),
     "kakudo_rfp_update": (UpdateEnvelope, CaseResult,
-                          "Add documents, answers, hypotheses, checks, and options. Send the patch as changes_json; "
-                          "the typed schema is the MCP resource kakudo://rfp/update-schema."),
-    "kakudo_rfp_check": (CheckCase, CaseResult, "Run a registered case check and save its evidence and actual inputs."),
+                          "Add documents, answers, hypotheses, checks, options, or sourced PoC outcomes. "
+                          "Send the patch as changes_json. The typed schema is kakudo://rfp/update-schema. "
+                          "Set decision_preview in the patch for deadlines, ready work, and important inputs before checks."),
+    "kakudo_rfp_check": (CheckCase, CaseResult,
+                         "Run one check by check_id, or a batch by check_ids. The batch reuses current executions."),
     "kakudo_rfp_propose": (ProposeCase, CaseResult,
-                           "Evaluate tests, dates, and feasible options for a case. Setting as_of saves a historical evaluation."),
+                           "Save a proposal for the case. Use summary for a compact response or as_of for historical evaluation."),
 }
 
 RFP_ANNOTATIONS = {

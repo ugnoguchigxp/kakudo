@@ -1,0 +1,986 @@
+{
+  "schema_version": 1,
+  "id": "shipping",
+  "revision": "v1",
+  "scope": "出荷イベントの再送で発生する在庫の二重計上を防ぐ",
+  "acceptance": "同じイベントを再送しても在庫は一度だけ更新され、既存の連携仕様を満たす",
+  "start_at": "2026-12-14T09:00:00+09:00",
+  "deadline": "2026-12-17T15:00:00+09:00",
+  "budget_yen": 120000,
+  "required_probability": "0.90",
+  "quality": {
+    "catalog_revision": "shipping-cases-v1",
+    "target_commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "owner": "warehouse-owner",
+    "unit_environment": "unit-ci",
+    "unit_files": {
+      "shipping.py": 1000
+    },
+    "optional_layers": {
+      "external": {
+        "applies": true,
+        "basis": "接続先との契約と在庫更新を確かめる"
+      },
+      "e2e": {
+        "applies": false,
+        "basis": "画面操作を含まないAPI改修"
+      }
+    },
+    "checks": [
+      {
+        "id": "internal-map-fields",
+        "layer": "internal",
+        "expected": "出荷番号と商品コードを規則どおりに変換する",
+        "assertions": [
+          "result"
+        ],
+        "environment": "app-test",
+        "required": false,
+        "source": "出荷連携の合成案件の受入仕様"
+      },
+      {
+        "id": "internal-stock-update",
+        "layer": "internal",
+        "expected": "在庫と処理履歴を同じ取引で更新する",
+        "assertions": [
+          "result",
+          "stored-data"
+        ],
+        "environment": "app-test",
+        "required": true,
+        "source": "出荷連携の合成案件の受入仕様"
+      },
+      {
+        "id": "internal-bad-quantity",
+        "layer": "internal",
+        "expected": "不正な数量で更新を中断する",
+        "assertions": [
+          "result"
+        ],
+        "environment": "app-test",
+        "required": false,
+        "source": "出荷連携の合成案件の受入仕様"
+      },
+      {
+        "id": "internal-rollback",
+        "layer": "internal",
+        "expected": "更新失敗時に在庫を元の状態に戻す",
+        "assertions": [
+          "result",
+          "stored-data"
+        ],
+        "environment": "app-test",
+        "required": true,
+        "source": "出荷連携の合成案件の受入仕様"
+      },
+      {
+        "id": "internal-replay-transaction",
+        "layer": "internal",
+        "expected": "処理済みの出荷を同じ取引で再実行しても在庫を変えない",
+        "assertions": [
+          "result",
+          "stored-data"
+        ],
+        "environment": "app-test",
+        "required": true,
+        "source": "出荷連携の合成案件の受入仕様"
+      },
+      {
+        "id": "internal-partial-shipment",
+        "layer": "internal",
+        "expected": "分割出荷の数量を合計する",
+        "assertions": [
+          "result"
+        ],
+        "environment": "app-test",
+        "required": false,
+        "source": "出荷連携の合成案件の受入仕様"
+      },
+      {
+        "id": "internal-cancelled-shipment",
+        "layer": "internal",
+        "expected": "取消済みの出荷の更新を拒否する",
+        "assertions": [
+          "result"
+        ],
+        "environment": "app-test",
+        "required": false,
+        "source": "出荷連携の合成案件の受入仕様"
+      },
+      {
+        "id": "internal-unregistered-sku",
+        "layer": "internal",
+        "expected": "未登録商品をエラーとして保全する",
+        "assertions": [
+          "result"
+        ],
+        "environment": "app-test",
+        "required": false,
+        "source": "出荷連携の合成案件の受入仕様"
+      },
+      {
+        "id": "internal-out-of-stock",
+        "layer": "internal",
+        "expected": "在庫不足を判定する",
+        "assertions": [
+          "result"
+        ],
+        "environment": "app-test",
+        "required": false,
+        "source": "出荷連携の合成案件の受入仕様"
+      },
+      {
+        "id": "internal-warehouse-routing",
+        "layer": "internal",
+        "expected": "対象倉庫の在庫を更新する",
+        "assertions": [
+          "result"
+        ],
+        "environment": "app-test",
+        "required": false,
+        "source": "出荷連携の合成案件の受入仕様"
+      },
+      {
+        "id": "internal-audit",
+        "layer": "internal",
+        "expected": "監査記録から更新元を追跡できる",
+        "assertions": [
+          "result"
+        ],
+        "environment": "app-test",
+        "required": false,
+        "source": "出荷連携の合成案件の受入仕様"
+      },
+      {
+        "id": "internal-batch-order",
+        "layer": "internal",
+        "expected": "同一商品のイベント順を保持する",
+        "assertions": [
+          "result"
+        ],
+        "environment": "app-test",
+        "required": false,
+        "source": "出荷連携の合成案件の受入仕様"
+      },
+      {
+        "id": "internal-clock",
+        "layer": "internal",
+        "expected": "時刻のタイムゾーンを保持する",
+        "assertions": [
+          "result"
+        ],
+        "environment": "app-test",
+        "required": false,
+        "source": "出荷連携の合成案件の受入仕様"
+      },
+      {
+        "id": "internal-decimal",
+        "layer": "internal",
+        "expected": "数量の精度を保持する",
+        "assertions": [
+          "result"
+        ],
+        "environment": "app-test",
+        "required": false,
+        "source": "出荷連携の合成案件の受入仕様"
+      },
+      {
+        "id": "internal-concurrent-update",
+        "layer": "internal",
+        "expected": "同時更新下で在庫に整合性がある",
+        "assertions": [
+          "result"
+        ],
+        "environment": "app-test",
+        "required": false,
+        "source": "出荷連携の合成案件の受入仕様"
+      },
+      {
+        "id": "internal-commit-conflict",
+        "layer": "internal",
+        "expected": "競合時の再試行で処理履歴を一件に保つ",
+        "assertions": [
+          "result"
+        ],
+        "environment": "app-test",
+        "required": false,
+        "source": "出荷連携の合成案件の受入仕様"
+      },
+      {
+        "id": "internal-schema-change",
+        "layer": "internal",
+        "expected": "旧版のイベントを受け入れられる",
+        "assertions": [
+          "result"
+        ],
+        "environment": "app-test",
+        "required": false,
+        "source": "出荷連携の合成案件の受入仕様"
+      },
+      {
+        "id": "internal-empty-batch",
+        "layer": "internal",
+        "expected": "空のバッチを処理できる",
+        "assertions": [
+          "result"
+        ],
+        "environment": "app-test",
+        "required": false,
+        "source": "出荷連携の合成案件の受入仕様"
+      },
+      {
+        "id": "internal-max-batch",
+        "layer": "internal",
+        "expected": "最大件数の入力を処理できる",
+        "assertions": [
+          "result"
+        ],
+        "environment": "app-test",
+        "required": false,
+        "source": "出荷連携の合成案件の受入仕様"
+      },
+      {
+        "id": "internal-batch-paging",
+        "layer": "internal",
+        "expected": "複数ページの履歴を重複なく返す",
+        "assertions": [
+          "result"
+        ],
+        "environment": "app-test",
+        "required": false,
+        "source": "出荷連携の合成案件の受入仕様"
+      },
+      {
+        "id": "external-send-shipment",
+        "layer": "external",
+        "expected": "出荷に成功し、応答と接続先の在庫更新を照合できる",
+        "assertions": [
+          "result",
+          "stored-data"
+        ],
+        "environment": "partner-test",
+        "required": true,
+        "source": "出荷連携の合成案件の受入仕様"
+      },
+      {
+        "id": "external-replay",
+        "layer": "external",
+        "expected": "同じ出荷イベントを再送しても在庫更新は一回",
+        "assertions": [
+          "result",
+          "stored-data"
+        ],
+        "environment": "partner-test",
+        "required": true,
+        "source": "出荷連携の合成案件の受入仕様"
+      },
+      {
+        "id": "external-auth-expired",
+        "layer": "external",
+        "expected": "認証期限切れに対応し、在庫を更新しない",
+        "assertions": [
+          "result"
+        ],
+        "environment": "partner-test",
+        "required": false,
+        "source": "出荷連携の合成案件の受入仕様"
+      },
+      {
+        "id": "external-timeout",
+        "layer": "external",
+        "expected": "応答タイムアウト後も取引状態を照合できる",
+        "assertions": [
+          "result",
+          "stored-data"
+        ],
+        "environment": "partner-test",
+        "required": true,
+        "source": "出荷連携の合成案件の受入仕様"
+      },
+      {
+        "id": "external-status-lookup",
+        "layer": "external",
+        "expected": "出荷番号で処理結果を照会できる",
+        "assertions": [
+          "result"
+        ],
+        "environment": "partner-test",
+        "required": false,
+        "source": "出荷連携の合成案件の受入仕様"
+      },
+      {
+        "id": "external-invalid-sku",
+        "layer": "external",
+        "expected": "不明な商品コードの拒否を通知する",
+        "assertions": [
+          "result"
+        ],
+        "environment": "partner-test",
+        "required": false,
+        "source": "出荷連携の合成案件の受入仕様"
+      },
+      {
+        "id": "external-cancelled-order",
+        "layer": "external",
+        "expected": "取消済み注文を受け付けない",
+        "assertions": [
+          "result"
+        ],
+        "environment": "partner-test",
+        "required": false,
+        "source": "出荷連携の合成案件の受入仕様"
+      },
+      {
+        "id": "external-order-reference",
+        "layer": "external",
+        "expected": "接続先の注文IDを紐付ける",
+        "assertions": [
+          "result"
+        ],
+        "environment": "partner-test",
+        "required": false,
+        "source": "出荷連携の合成案件の受入仕様"
+      },
+      {
+        "id": "external-currency",
+        "layer": "external",
+        "expected": "金額データの通貨を保持する",
+        "assertions": [
+          "result"
+        ],
+        "environment": "partner-test",
+        "required": false,
+        "source": "出荷連携の合成案件の受入仕様"
+      },
+      {
+        "id": "external-delivery-date",
+        "layer": "external",
+        "expected": "出荷予定日の形式を守る",
+        "assertions": [
+          "result"
+        ],
+        "environment": "partner-test",
+        "required": false,
+        "source": "出荷連携の合成案件の受入仕様"
+      },
+      {
+        "id": "external-multiple-items",
+        "layer": "external",
+        "expected": "明細が複数あっても全件が一致する",
+        "assertions": [
+          "result"
+        ],
+        "environment": "partner-test",
+        "required": false,
+        "source": "出荷連携の合成案件の受入仕様"
+      },
+      {
+        "id": "external-partial-success",
+        "layer": "external",
+        "expected": "一部失敗の応答を仕分けできる",
+        "assertions": [
+          "result"
+        ],
+        "environment": "partner-test",
+        "required": false,
+        "source": "出荷連携の合成案件の受入仕様"
+      },
+      {
+        "id": "external-rate-limit",
+        "layer": "external",
+        "expected": "接続先の制限に合わせ再試行する",
+        "assertions": [
+          "result"
+        ],
+        "environment": "partner-test",
+        "required": false,
+        "source": "出荷連携の合成案件の受入仕様"
+      },
+      {
+        "id": "external-schema-version",
+        "layer": "external",
+        "expected": "互換契約の応答を処理する",
+        "assertions": [
+          "result"
+        ],
+        "environment": "partner-test",
+        "required": false,
+        "source": "出荷連携の合成案件の受入仕様"
+      },
+      {
+        "id": "external-unknown-state",
+        "layer": "external",
+        "expected": "未知の処理状態を保留として残す",
+        "assertions": [
+          "result"
+        ],
+        "environment": "partner-test",
+        "required": false,
+        "source": "出荷連携の合成案件の受入仕様"
+      },
+      {
+        "id": "external-retry-key",
+        "layer": "external",
+        "expected": "再試行の追跡IDが初回と一致する",
+        "assertions": [
+          "result"
+        ],
+        "environment": "partner-test",
+        "required": false,
+        "source": "出荷連携の合成案件の受入仕様"
+      },
+      {
+        "id": "external-large-input",
+        "layer": "external",
+        "expected": "大件数の送信を処理できる",
+        "assertions": [
+          "result"
+        ],
+        "environment": "partner-test",
+        "required": false,
+        "source": "出荷連携の合成案件の受入仕様"
+      },
+      {
+        "id": "external-unicode",
+        "layer": "external",
+        "expected": "商品の記述にある日本語を保持する",
+        "assertions": [
+          "result"
+        ],
+        "environment": "partner-test",
+        "required": false,
+        "source": "出荷連携の合成案件の受入仕様"
+      },
+      {
+        "id": "external-reorder",
+        "layer": "external",
+        "expected": "イベントの順番が前後しても最終状態が整合する",
+        "assertions": [
+          "result"
+        ],
+        "environment": "partner-test",
+        "required": false,
+        "source": "出荷連携の合成案件の受入仕様"
+      },
+      {
+        "id": "external-max-response",
+        "layer": "external",
+        "expected": "大きな応答を定義した条件内で処理できる",
+        "assertions": [
+          "result"
+        ],
+        "environment": "partner-test",
+        "required": false,
+        "source": "出荷連携の合成案件の受入仕様"
+      }
+    ]
+  },
+  "resources": [
+    {
+      "id": "engineer",
+      "label": "連携担当",
+      "kind": "human",
+      "capacity": 1,
+      "windows": [
+        {
+          "start": "2026-12-14T09:00:00+09:00",
+          "end": "2026-12-14T17:00:00+09:00"
+        },
+        {
+          "start": "2026-12-15T09:00:00+09:00",
+          "end": "2026-12-15T17:00:00+09:00"
+        },
+        {
+          "start": "2026-12-16T09:00:00+09:00",
+          "end": "2026-12-16T17:00:00+09:00"
+        },
+        {
+          "start": "2026-12-17T09:00:00+09:00",
+          "end": "2026-12-17T17:00:00+09:00"
+        }
+      ],
+      "yen_per_hour": 5000,
+      "source": "出荷連携の合成案件"
+    },
+    {
+      "id": "agent",
+      "label": "実装エージェント",
+      "kind": "agent",
+      "capacity": 2,
+      "windows": [
+        {
+          "start": "2026-12-14T09:00:00+09:00",
+          "end": "2026-12-14T18:00:00+09:00"
+        },
+        {
+          "start": "2026-12-15T09:00:00+09:00",
+          "end": "2026-12-15T18:00:00+09:00"
+        },
+        {
+          "start": "2026-12-16T09:00:00+09:00",
+          "end": "2026-12-16T18:00:00+09:00"
+        },
+        {
+          "start": "2026-12-17T09:00:00+09:00",
+          "end": "2026-12-17T18:00:00+09:00"
+        }
+      ],
+      "yen_per_hour": 1500,
+      "source": "出荷連携の合成案件"
+    },
+    {
+      "id": "ci",
+      "label": "CI",
+      "kind": "ci",
+      "capacity": 1,
+      "windows": [
+        {
+          "start": "2026-12-14T09:00:00+09:00",
+          "end": "2026-12-14T17:00:00+09:00"
+        },
+        {
+          "start": "2026-12-15T09:00:00+09:00",
+          "end": "2026-12-15T17:00:00+09:00"
+        },
+        {
+          "start": "2026-12-16T09:00:00+09:00",
+          "end": "2026-12-16T17:00:00+09:00"
+        },
+        {
+          "start": "2026-12-17T09:00:00+09:00",
+          "end": "2026-12-17T17:00:00+09:00"
+        }
+      ],
+      "yen_per_hour": 1000,
+      "source": "出荷連携の合成案件"
+    },
+    {
+      "id": "partner-env",
+      "label": "接続先の検証環境",
+      "kind": "environment",
+      "capacity": 1,
+      "windows": [
+        {
+          "start": "2026-12-14T09:00:00+09:00",
+          "end": "2026-12-14T17:00:00+09:00"
+        },
+        {
+          "start": "2026-12-15T09:00:00+09:00",
+          "end": "2026-12-15T17:00:00+09:00"
+        },
+        {
+          "start": "2026-12-16T09:00:00+09:00",
+          "end": "2026-12-16T17:00:00+09:00"
+        },
+        {
+          "start": "2026-12-17T09:00:00+09:00",
+          "end": "2026-12-17T17:00:00+09:00"
+        }
+      ],
+      "yen_per_hour": 0,
+      "source": "出荷連携の合成案件"
+    },
+    {
+      "id": "reviewer",
+      "label": "出荷業務責任者",
+      "kind": "human",
+      "capacity": 1,
+      "windows": [
+        {
+          "start": "2026-12-17T13:00:00+09:00",
+          "end": "2026-12-17T15:00:00+09:00"
+        }
+      ],
+      "yen_per_hour": 5000,
+      "source": "出荷連携の合成案件",
+      "qualifications": [
+        "warehouse-acceptance"
+      ]
+    }
+  ],
+  "reservations": [
+    {
+      "id": "review-slot",
+      "resource": "reviewer",
+      "window": {
+        "start": "2026-12-17T13:00:00+09:00",
+        "end": "2026-12-17T15:00:00+09:00"
+      },
+      "book_by": "2026-12-15T12:00:00+09:00",
+      "source": "出荷連携の合成案件"
+    }
+  ],
+  "tasks": [
+    {
+      "id": "configure",
+      "label": "既存の重複排除機能を設定",
+      "kind": "work",
+      "minutes": 120,
+      "demands": {
+        "engineer": 1
+      },
+      "fixed_yen": 20000,
+      "source": "出荷連携の合成案件"
+    },
+    {
+      "id": "config-test",
+      "label": "設定案の検証",
+      "kind": "work",
+      "minutes": 60,
+      "demands": {
+        "ci": 1,
+        "partner-env": 1
+      },
+      "fixed_yen": 9000,
+      "source": "出荷連携の合成案件",
+      "test_checks": [
+        "internal-map-fields",
+        "internal-stock-update",
+        "internal-bad-quantity",
+        "internal-rollback",
+        "internal-replay-transaction",
+        "internal-partial-shipment",
+        "internal-cancelled-shipment",
+        "internal-unregistered-sku",
+        "internal-out-of-stock",
+        "internal-warehouse-routing",
+        "internal-audit",
+        "internal-batch-order",
+        "internal-clock",
+        "internal-decimal",
+        "internal-concurrent-update",
+        "internal-commit-conflict",
+        "external-send-shipment",
+        "external-replay",
+        "external-auth-expired",
+        "external-timeout",
+        "external-status-lookup",
+        "external-invalid-sku",
+        "external-cancelled-order",
+        "external-order-reference",
+        "external-currency",
+        "external-delivery-date",
+        "external-multiple-items",
+        "external-partial-success",
+        "external-rate-limit",
+        "external-schema-version",
+        "external-unknown-state",
+        "external-retry-key"
+      ],
+      "tests_unit": true
+    },
+    {
+      "id": "implement",
+      "label": "アプリ側に再送制御を実装",
+      "kind": "work",
+      "minutes": 240,
+      "demands": {
+        "agent": 1
+      },
+      "fixed_yen": 54000,
+      "source": "出荷連携の合成案件",
+      "latest_start": "2026-12-15T12:00:00+09:00"
+    },
+    {
+      "id": "app-test",
+      "label": "改修案の単体・結合・外部結合を実行",
+      "kind": "work",
+      "minutes": 120,
+      "demands": {
+        "ci": 1,
+        "partner-env": 1
+      },
+      "fixed_yen": 28000,
+      "source": "出荷連携の合成案件",
+      "test_checks": [
+        "internal-map-fields",
+        "internal-stock-update",
+        "internal-bad-quantity",
+        "internal-rollback",
+        "internal-replay-transaction",
+        "internal-partial-shipment",
+        "internal-cancelled-shipment",
+        "internal-unregistered-sku",
+        "internal-out-of-stock",
+        "internal-warehouse-routing",
+        "internal-audit",
+        "internal-batch-order",
+        "internal-clock",
+        "internal-decimal",
+        "internal-concurrent-update",
+        "internal-commit-conflict",
+        "external-send-shipment",
+        "external-replay",
+        "external-auth-expired",
+        "external-timeout",
+        "external-status-lookup",
+        "external-invalid-sku",
+        "external-cancelled-order",
+        "external-order-reference",
+        "external-currency",
+        "external-delivery-date",
+        "external-multiple-items",
+        "external-partial-success",
+        "external-rate-limit",
+        "external-schema-version",
+        "external-unknown-state",
+        "external-retry-key"
+      ],
+      "tests_unit": true
+    },
+    {
+      "id": "probe-prepare",
+      "label": "接続先の再送テストを準備・実行",
+      "kind": "work",
+      "minutes": 120,
+      "demands": {
+        "engineer": 1
+      },
+      "fixed_yen": 10000,
+      "source": "出荷連携の合成案件"
+    },
+    {
+      "id": "probe",
+      "label": "接続先で重複排除機能を利用できるかの回答待ち",
+      "kind": "study",
+      "minutes": 120,
+      "demands": {},
+      "fixed_yen": 0,
+      "source": "出荷連携の合成案件",
+      "limit_minutes": 2160,
+      "results": [
+        "available",
+        "unavailable"
+      ]
+    },
+    {
+      "id": "review",
+      "label": "受入条件と検証結果を照合し承認",
+      "kind": "acceptance",
+      "minutes": 120,
+      "demands": {
+        "reviewer": 1
+      },
+      "fixed_yen": 0,
+      "source": "出荷連携の合成案件",
+      "qualification": "warehouse-acceptance",
+      "reservation": "review-slot"
+    }
+  ],
+  "plans": [
+    {
+      "id": "configure-first",
+      "label": "既存機能を前提に設定",
+      "nodes": [
+        {
+          "task": "configure"
+        },
+        {
+          "task": "config-test",
+          "after": [
+            "configure"
+          ]
+        },
+        {
+          "task": "review",
+          "after": [
+            "config-test"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "implement-first",
+      "label": "直接アプリ側を改修",
+      "nodes": [
+        {
+          "task": "implement"
+        },
+        {
+          "task": "app-test",
+          "after": [
+            "implement"
+          ]
+        },
+        {
+          "task": "review",
+          "after": [
+            "app-test"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "probe-first",
+      "label": "調査してから実行案を選ぶ",
+      "nodes": [
+        {
+          "task": "probe-prepare"
+        },
+        {
+          "task": "probe",
+          "after": [
+            "probe-prepare"
+          ]
+        },
+        {
+          "task": "configure",
+          "when": {
+            "probe": "available"
+          }
+        },
+        {
+          "task": "implement",
+          "when": {
+            "probe": "unavailable"
+          }
+        },
+        {
+          "task": "config-test",
+          "after": [
+            "configure"
+          ],
+          "when": {
+            "probe": "available"
+          }
+        },
+        {
+          "task": "app-test",
+          "after": [
+            "implement"
+          ],
+          "when": {
+            "probe": "unavailable"
+          }
+        },
+        {
+          "task": "review",
+          "after_any": [
+            "config-test",
+            "app-test"
+          ]
+        }
+      ]
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "available",
+      "label": "接続先で利用できる",
+      "probability": "0.60",
+      "source": "出荷連携の合成案件",
+      "study_results": {
+        "available": 1,
+        "unavailable": 0
+      },
+      "quality": {
+        "unit": {
+          "covered": 900,
+          "total": 1000
+        },
+        "unit_result": "passed",
+        "checks": {
+          "internal-map-fields": "passed",
+          "internal-stock-update": "passed",
+          "internal-bad-quantity": "passed",
+          "internal-rollback": "passed",
+          "internal-replay-transaction": "passed",
+          "internal-partial-shipment": "passed",
+          "internal-cancelled-shipment": "passed",
+          "internal-unregistered-sku": "passed",
+          "internal-out-of-stock": "passed",
+          "internal-warehouse-routing": "passed",
+          "internal-audit": "passed",
+          "internal-batch-order": "passed",
+          "internal-clock": "passed",
+          "internal-decimal": "passed",
+          "internal-concurrent-update": "passed",
+          "internal-commit-conflict": "passed",
+          "external-send-shipment": "passed",
+          "external-replay": "passed",
+          "external-auth-expired": "passed",
+          "external-timeout": "passed",
+          "external-status-lookup": "passed",
+          "external-invalid-sku": "passed",
+          "external-cancelled-order": "passed",
+          "external-order-reference": "passed",
+          "external-currency": "passed",
+          "external-delivery-date": "passed",
+          "external-multiple-items": "passed",
+          "external-partial-success": "passed",
+          "external-rate-limit": "passed",
+          "external-schema-version": "passed",
+          "external-unknown-state": "passed",
+          "external-retry-key": "passed"
+        }
+      }
+    },
+    {
+      "id": "unavailable",
+      "label": "接続先で利用できない",
+      "probability": "0.40",
+      "source": "出荷連携の合成案件",
+      "study_results": {
+        "available": 0,
+        "unavailable": 1
+      },
+      "quality": {
+        "unit": {
+          "covered": 900,
+          "total": 1000
+        },
+        "unit_result": "passed",
+        "checks": {
+          "internal-map-fields": "passed",
+          "internal-stock-update": "passed",
+          "internal-bad-quantity": "passed",
+          "internal-rollback": "passed",
+          "internal-replay-transaction": "passed",
+          "internal-partial-shipment": "passed",
+          "internal-cancelled-shipment": "passed",
+          "internal-unregistered-sku": "passed",
+          "internal-out-of-stock": "passed",
+          "internal-warehouse-routing": "passed",
+          "internal-audit": "passed",
+          "internal-batch-order": "passed",
+          "internal-clock": "passed",
+          "internal-decimal": "passed",
+          "internal-concurrent-update": "passed",
+          "internal-commit-conflict": "passed",
+          "external-send-shipment": "passed",
+          "external-replay": "passed",
+          "external-auth-expired": "passed",
+          "external-timeout": "passed",
+          "external-status-lookup": "passed",
+          "external-invalid-sku": "passed",
+          "external-cancelled-order": "passed",
+          "external-order-reference": "passed",
+          "external-currency": "passed",
+          "external-delivery-date": "passed",
+          "external-multiple-items": "passed",
+          "external-partial-success": "passed",
+          "external-rate-limit": "passed",
+          "external-schema-version": "passed",
+          "external-unknown-state": "passed",
+          "external-retry-key": "passed"
+        }
+      },
+      "attempts": {
+        "configure": [
+          {
+            "result": "failed"
+          }
+        ]
+      }
+    }
+  ],
+  "effect": {
+    "deployment_at": "2026-12-18T09:00:00+09:00",
+    "metric": "照合担当者の例外対応時間",
+    "comparison": "導入前の一週間と同じ条件の出荷を比較",
+    "decision_rule": "二重計上がなく、照合担当者の例外対応時間が減った場合に採用",
+    "observation_days": 7,
+    "samples": 80,
+    "expected_samples_at": "2026-12-25T15:00:00+09:00"
+  }
+}

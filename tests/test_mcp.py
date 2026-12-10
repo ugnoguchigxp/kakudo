@@ -9,6 +9,7 @@ import subprocess
 import sys
 
 import pytest
+from pydantic import AnyUrl
 
 pytest.importorskip("mcp")
 
@@ -73,7 +74,19 @@ def test_contracts_and_slo_boundaries(tmp_path, monkeypatch):
                 TEST_PLAN, EFFORT, SLO,
                 "kakudo_rfp_create", "kakudo_rfp_read", "kakudo_rfp_read_document",
                 "kakudo_rfp_update", "kakudo_rfp_check", "kakudo_rfp_propose",
+                "kakudo_problem_create", "kakudo_problem_read", "kakudo_problem_read_source",
+                "kakudo_problem_update", "kakudo_problem_check", "kakudo_problem_compare",
+                "kakudo_poc_search", "kakudo_poc_stats",
             }
+            assert tools["kakudo_problem_read"].annotations.readOnlyHint is True
+            assert tools["kakudo_problem_compare"].annotations.readOnlyHint is False
+            assert tools["kakudo_problem_compare"].outputSchema["properties"]["schemaVersion"]["const"] == (
+                "kakudo.mcp.problem.v1"
+            )
+            update_schema = await client.read_resource(AnyUrl("kakudo://problem/update-schema"))
+            fields = json.loads(update_schema.contents[0].text)["properties"]
+            assert {"goals", "hypotheses", "checks", "options", "decisions"} <= fields.keys()
+            assert {"case_id", "base_case_version_id", "request_id"}.isdisjoint(fields)
             plan = tools[TEST_PLAN].annotations
             assert (plan.readOnlyHint, plan.destructiveHint, plan.idempotentHint, plan.openWorldHint) == (
                 False, False, True, False)
@@ -81,6 +94,13 @@ def test_contracts_and_slo_boundaries(tmp_path, monkeypatch):
             for name in (EFFORT, SLO):
                 assert tools[name].annotations.readOnlyHint is True and tools[name].annotations.openWorldHint is False
             assert tools[SLO].outputSchema["properties"]["schemaVersion"]["const"] == "kakudo.mcp.slo-evaluate.v1"
+            for name in ("kakudo_poc_search", "kakudo_poc_stats"):
+                assert tools[name].annotations.readOnlyHint is True
+                assert tools[name].outputSchema["properties"]["schemaVersion"]["const"] == "kakudo.mcp.poc.v1"
+            empty_poc = result(await client.call_tool("kakudo_poc_search", {"query": "受注連携の再送"}))
+            assert empty_poc["data"]["evidence_status"] == "no_matching_records"
+            empty_stats = result(await client.call_tool("kakudo_poc_stats", {"metric": "production_pass"}))
+            assert empty_stats["data"]["groups"] == []
             for (fixture_key, tool) in (("slo", SLO), ("effort", EFFORT), ("testPlan", TEST_PLAN)):
                 invalid = await client.call_tool(tool, FIXTURE["invalid"][fixture_key])
                 assert invalid.isError and invalid.content[0].text == "invalid_input"

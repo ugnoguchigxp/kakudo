@@ -116,7 +116,9 @@ def test_thresholds_are_strictly_inside_the_width_and_trace_to_decisions():
 
 def test_recorded_measurement_changes_the_leading_plan_and_queues_the_decision(example_copy):
     updated = _observe_order_cost(example_copy, "8")
-    comparison = _compare(example_copy)
+    run = run_design(example_copy)
+    report = build_report(run)
+    comparison = compare(run, report)
     ranked = comparison["rankings"]["typical"]
     assert [(row["plan_id"], row["total"], row["adoption_rank"]) for row in ranked] == [
         ("fixed-M-005", "8", 1), ("optimum", "9", 2), ("fixed-M-006", "10", None),
@@ -126,6 +128,12 @@ def test_recorded_measurement_changes_the_leading_plan_and_queues_the_decision(e
     line = next(item for item in base["cost"]["items"] if item["estimate_id"] == "E-007")
     assert line["ledger_id"] == "F-010" and set(line["values"].values()) == {"8"}
     assert not any(item["estimate_id"] == "E-007" for item in comparison["next_measurements"])
+    intro = render_markdown({**report, "comparison": comparison}).split("\n## ", 1)[0]
+    assert (
+        "**標準条件での採用順位1位**\n\n"
+        "- 出荷窓口が確認した配送先の二項目をつないで使う（`M-003`と`M-005`） · 8 時間\n\n"
+        "**得点で選んだ基準案** この対象範囲で採用可能です（`M-003`、`M-004`）。"
+    ) in intro
 
     result = subprocess.run([sys.executable, "-m", "kakudo", "ledger", "reassess", str(updated), "--format", "json"],
                             check=True, capture_output=True)
@@ -135,10 +143,19 @@ def test_recorded_measurement_changes_the_leading_plan_and_queues_the_decision(e
 
 def test_equal_costs_share_adoption_rank(example_copy):
     _observe_order_cost(example_copy, "7")
-    ranked = _compare(example_copy)["rankings"]["typical"]
+    run = run_design(example_copy)
+    report = build_report(run)
+    comparison = compare(run, report)
+    ranked = comparison["rankings"]["typical"]
     assert [(row["plan_id"], row["total"], row["adoption_rank"]) for row in ranked[:2]] == [
         ("fixed-M-005", "8", 1), ("optimum", "8", 1),
     ]
+    intro = render_markdown({**report, "comparison": comparison}).split("\n## ", 1)[0]
+    assert (
+        "**標準条件での採用順位1位**\n\n"
+        "- 注文担当が確認した配送先を使う（`M-003`と`M-004`） · 8 時間\n"
+        "- 出荷窓口が確認した配送先の二項目をつないで使う（`M-003`と`M-005`） · 8 時間\n\n"
+    ) in intro
 
 
 def test_measurement_with_different_unit_does_not_fill_the_cost_line(example_copy):
@@ -184,9 +201,14 @@ def test_comparison_waits_for_a_proven_base_optimum(example_copy):
     design["cases"]["blank-address-options"]["verify_ms"] = 0
     _write_json(example_copy, design)
 
-    result = _compare(example_copy)
+    run = run_design(example_copy)
+    report = build_report(run)
+    result = compare(run, report)
     assert result["status"] == "base_not_optimal"
     assert result["fixed_trials"] == [] and result["rankings"] == {}
+    markdown = render_markdown({**report, "comparison": result})
+    assert "標準条件での採用順位1位" not in markdown
+    assert "元の案の最適性を確認できていないため、費用の比較は保留です。" in markdown
 
 
 def test_report_limits_ranks_to_plans_generated_by_fixing_one_candidate(example_copy):

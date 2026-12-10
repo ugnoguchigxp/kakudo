@@ -86,11 +86,15 @@ def _defaults(value):
     return None
 
 
+def workflow_paths(root):
+    with directory(root, WORKFLOWS.parts) as folder:
+        return sorted(WORKFLOWS / name for name in os.listdir(folder)
+                      if PurePosixPath(name).suffix in {".yaml", ".yml"} and not SECRET_NAME.search(name))
+
+
 def read_ci_scope(root, device):
     try:
-        with directory(root, WORKFLOWS.parts) as folder:
-            names = sorted(name for name in os.listdir(folder)
-                           if PurePosixPath(name).suffix in {".yaml", ".yml"} and not SECRET_NAME.search(name))
+        paths = workflow_paths(root)
     except FileNotFoundError:
         return {"status": "absent", "steps": []}
     except OSError:
@@ -98,8 +102,7 @@ def read_ci_scope(root, device):
 
     steps = []
     complete = True
-    for name in names:
-        filename = WORKFLOWS / name
+    for filename in paths:
         try:
             reason, raw = read_file(root, filename, device, MAX_WORKFLOW_BYTES, max_file_bytes=MAX_WORKFLOW_BYTES)
             workflow = yaml.safe_load(raw) if reason is None else None

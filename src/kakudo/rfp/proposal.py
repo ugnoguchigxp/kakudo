@@ -1,13 +1,17 @@
 """Build evidence-backed proposals and compare paths using only eligible options."""
 
+from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
-from itertools import combinations
-from math import fsum
+from time import monotonic
 
-from .case import ledger_value, within
+from .calibration import corrected
+from .case import ledger_value, unconfirmed_dependencies, within
 from .checks import adoption_checks
 from .contracts import CaseState, Option, Outcome, Receipt
-from .schedule import Boundary, actual_context, approval_blockers, calculate_timeline, deadline_blocker
+from .decisions import compare
+from .schedule import (
+    Boundary, actual_context, approval_blockers, calculate_timeline, deadline_blocker, progress_review_at,
+)
 from .store import stamp
 
 
@@ -83,8 +87,20 @@ def _quote(state: CaseState, option: Option, status: str, executions: dict, when
             conditions.append("schedule_range_unavailable")
         estimate = {"execution_id": execution_id, "case_version_id": row["case_version_id"],
                     "start_date": inputs["startDate"], "calendar_days": calendar_days, "conditions": conditions,
+                    "cohort": inputs.get("cohort"), "dependency_wait_days": inputs["dependencyWait"],
                     "person_days": person_days, "modeled_acceptance_rate": row["data"]["acceptanceRate"],
                     "assumptions": row["assumptions"], "premise_assumptions": premise_assumptions}
+        if inputs.get("dependency_wait_cause"):
+            estimate["dependency_wait_cause"] = inputs["dependency_wait_cause"]
+        profile = state.calibration
+        if (profile and profile["status"] == "validated" and profile["kind"] == "actual"
+                and profile["cohort"] == inputs.get("cohort") and profile["engine_version"] == row["engine_version"]
+                and all(value is not None for value in calendar_days.values())):
+            estimate.update(
+                baseline_calendar_days=calendar_days, calendar_days=corrected(calendar_days, profile["offsets"]),
+                calibration={"profile_sha256": profile["profile_sha256"], "cohort": profile["cohort"],
+                             "training_cases": len(profile["training"]), "evaluation_cases": len(profile["evaluation"])},
+            )
         basis = option.cost_basis
         if basis and basis.citation.document_version_id in documents:
             estimate["modeled_cost"] = {"basis": basis.model_dump(mode="json"),
@@ -97,13 +113,29 @@ def _quote(state: CaseState, option: Option, status: str, executions: dict, when
     return {"status": "evidence_backed" if backed else "conditional", "estimates": estimates}
 
 
+def _first_action_bound(boundaries):
+    return min((item for item in boundaries if item.reason != "evidence_expired"),
+               key=lambda item: (item.at, item.inclusive, not item.proven), default=None)
+
+
+def _timing(timeline) -> dict:
+    first = _first_action_bound(timeline.boundaries)
+    kinds = {blocker["kind"] for blocker in timeline.blockers}
+    status = ("expired" if "expired" in kinds else "blocked" if "failed" in kinds else
+              "conditional" if kinds else "feasible")
+    return {"status": status, "cutoff": first.as_data() if first else None}
+
+
 def _option(state: CaseState, option: Option, records: dict, when: datetime, documents: set[str],
-            receipts: dict[str, Receipt], completed: dict, hypothetical: Outcome | None = None) -> tuple[dict, list[Boundary]]:
+            receipts: dict[str, Receipt], completed: dict, scope_covered: bool, solve_until: float,
+            hypothetical: Outcome | None = None) -> tuple[dict, list[Boundary]]:
     hypothetical_approvals = hypothetical.approvals if hypothetical else {}
     requirements, boundaries = _requirements(state, option, records, when, hypothetical)
     blockers = approval_blockers(state, option.approval_ids, when, documents, hypothetical_approvals)
     if not requirements:
         blockers.append({"id": option.id, "kind": "pending", "reason": "mandatory_requirements_not_defined"})
+    if requirements and not scope_covered:
+        blockers.append({"id": option.id, "kind": "pending", "reason": "requirement_scope_unconfirmed"})
     for item in requirements:
         if item["status"] in ("failed", "scenario_failed", "pending"):
             failed = item["status"] != "pending"
@@ -116,164 +148,165 @@ def _option(state: CaseState, option: Option, records: dict, when: datetime, doc
         if option.decide_by.citation.document_version_id in documents:
             boundaries.append(Boundary(option.decide_by.at, option.decide_by.inclusive,
                                        "decision_closed", option.id, option.decide_by))
-    timeline = calculate_timeline(state, option.steps, when, receipts, hypothetical_approvals, completed, documents)
+    def plan(duration_bound=None):
+        return calculate_timeline(state, option.steps, when, receipts, hypothetical_approvals, completed, documents,
+                                  solve_until, duration_bound=duration_bound)
+
+    timeline = plan()
+    duration_comparison = None
+    sensitivity_boundaries = []
+    if timeline.variable_duration:
+        low, high = plan("low"), plan("high")
+        shorter, longer = _timing(low), _timing(high)
+        sensitivity_boundaries = [replace(item, proven=False) for item in (*low.boundaries, *high.boundaries)
+                                  if item.reason != "reservation_closed"]
+        duration_comparison = {"shorter": shorter, "longer": longer}
+        misses = {"expired", "blocked"}
+        if shorter["status"] in misses:
+            timeline.blockers.extend(item for item in low.blockers
+                                     if item["kind"] in ("expired", "failed") and item not in timeline.blockers)
+        else:
+            duration_failures = [item for item in timeline.blockers
+                                 if item["reason"] in ("window_use_closed", "step_deadline", "resource_schedule_infeasible")]
+            crosses_deadline = longer["status"] in misses
+            unconfirmed = (high.search == "unknown" or bool(duration_failures)
+                           or shorter["status"] == "feasible" and longer["status"] == "conditional")
+            if crosses_deadline or unconfirmed:
+                reason = "duration_range_crosses_deadline" if crosses_deadline else "longer_schedule_unconfirmed"
+                for issue in duration_failures:
+                    issue.update(kind="pending", reason=reason)
+                timeline.blockers.append({"id": option.id, "kind": "pending", "reason": reason})
+        if shorter["cutoff"] != longer["cutoff"] or "unknown" in (low.search, high.search):
+            timeline.boundaries = [replace(item, proven=False) if item.reason != "reservation_closed" else item
+                                   for item in timeline.boundaries]
     blockers.extend(timeline.blockers)
     kinds = {blocker["kind"] for blocker in blockers}
     status = ("expired" if "expired" in kinds else "blocked" if "failed" in kinds else
               "conditional" if kinds else "available")
     boundaries.extend(timeline.boundaries)
-    action_deadlines = sorted((item for item in boundaries if item.reason != "evidence_expired"),
-                              key=lambda item: (item.at, item.inclusive))
+    first = _first_action_bound(boundaries)
     row = {"id": option.id, "label": option.label, "status": status, "requirements": requirements,
            "blockers": blockers, "steps": timeline.steps,
            "ready_steps": [step["id"] for step in timeline.steps if step["status"] == "ready"],
-           "latest_decision": action_deadlines[0].as_data() if action_deadlines else None}
+           "latest_decision": first.as_data() if first and first.proven else None}
+    if first and not first.proven:
+        row["working_schedule_cutoff"] = first.as_data()
+        independent = _first_action_bound([item for item in boundaries if item.proven])
+        if independent:
+            row["confirmed_action_cutoff"] = independent.as_data()
+    if duration_comparison:
+        row["duration_comparison"] = duration_comparison
+    if timeline.search is not None:
+        row["schedule_search"] = timeline.search
     if hypothetical is None:
         row["schedule_quote"] = _quote(state, option, status, records, when, documents, boundaries)
-    return row, boundaries
+    return row, boundaries + sensitivity_boundaries
 
 
-def _prefix(state: CaseState, path, when: datetime, documents: set[str], receipts: dict[str, Receipt]):
-    """Evaluate one common action sequence before consulting any outcome."""
-    starts = when
-    boundaries = []
-    blockers = []
-    held = receipts.copy()
-    for id_ in path.reserve_windows:
-        if id_ in held and within(starts, held[id_].use_by):
-            continue
-        window = state.windows[id_]
-        starts += timedelta(seconds=window.booking_seconds)
-        for deadline, reason in ((window.book_by, "reservation_closed"), (window.use_by, "window_use_closed")):
-            issue = deadline_blocker(deadline, starts, reason, id_, documents)
-            if issue:
-                blockers.append(issue)
-            else:
-                boundaries.append(Boundary(deadline.at, deadline.inclusive, reason, id_, deadline).shifted(starts - when))
-        if not blockers:
-            held[id_] = Receipt(window_id=id_, secured_at=starts, use_by=window.use_by, citation=window.book_by.citation)
-    prepared = calculate_timeline(state, path.start_steps, starts, held, {}, {}, documents)
-    blockers.extend(prepared.blockers)
-    boundaries.extend(item.shifted(starts - when) for item in prepared.boundaries)
-    finish = max(prepared.finished.values(), default=starts)
-    return finish, held, prepared, blockers, boundaries
-
-
-def _outcome_choice(outcome: Outcome, available: list[str]) -> dict:
-    unpriced = [id_ for id_ in available if id_ not in outcome.losses]
-    if unpriced:
-        return {"status": "loss_unknown", "option_id": None, "loss": None, "unpriced_options": unpriced}
-    if available:
-        best = min(available, key=lambda id_: (outcome.losses[id_], id_))
-        return {"status": "option", "option_id": best, "loss": outcome.losses[best]}
-    if outcome.fallback_loss is not None:
-        return {"status": "fallback", "option_id": None, "loss": outcome.fallback_loss}
-    return {"status": "no_option", "option_id": None, "loss": None}
-
-
-def _study(state: CaseState, records: dict, options: dict[str, dict], when: datetime,
-           documents: set[str], receipts: dict[str, Receipt]) -> tuple[dict, list[Boundary]]:
-    study = state.study
-    has_weights = all(outcome.probability is not None and outcome.probability_basis is not None
-                      and outcome.probability_basis.document_version_id in documents for outcome in study.outcomes)
-    outcomes = [outcome for outcome in study.outcomes if not has_weights or outcome.probability > 0]
-    weight = fsum(item.probability for item in outcomes) if has_weights else None
-    paths = []
-    boundaries = []
-    for path in study.paths:
-        ready, held, prepared, blockers, cutoffs = _prefix(state, path, when, documents, receipts)
-        boundaries.extend(cutoffs)
-        if path.decide_now and options[path.decide_now]["status"] != "available":
-            blockers.append({"id": path.decide_now, "reason": "immediate_option_unavailable"})
-        base = {"id": path.id, "cost": path.cost, "decide_now": path.decide_now, "reserve_windows": path.reserve_windows,
-                "prior_steps": prepared.steps, "blockers": blockers}
-        if blockers:
-            status = "unavailable" if path.decide_now or any(i.get("kind") != "pending" for i in blockers) else "conditional"
-            paths.append({**base, "status": status, "expected_loss": None, "branches": [], "loss_range": None})
-            continue
-        branches = []
-        for outcome in outcomes:
-            if path.decide_now:
-                decision_at = when
-                available = [path.decide_now]
-                excluded = []
-            else:
-                if outcome.available_at is not None:
-                    decision_at = max(ready, outcome.available_at)
-                    lag = ready - when
-                else:
-                    lag = max(ready - when, timedelta(seconds=outcome.available_after_seconds))
-                    decision_at = when + lag
-                available, excluded = [], []
-                for option in state.options.values():
-                    row, cutoffs = _option(state, option, records, decision_at, documents, held, prepared.finished, outcome)
-                    boundaries.extend(item.shifted(lag) for item in cutoffs if not item.closed(decision_at))
-                    if row["status"] == "available":
-                        available.append(option.id)
-                    else:
-                        excluded.append({"option_id": option.id, "status": row["status"], "blockers": row["blockers"]})
-            branches.append({"outcome_id": outcome.id, "probability": outcome.probability if has_weights else None,
-                             "decision_at": stamp(decision_at), "available_options": available,
-                             "excluded_options": excluded, **_outcome_choice(outcome, available)})
-        losses = [branch["loss"] for branch in branches]
-        if all(loss is not None for loss in losses):
-            loss_range = [path.cost + min(losses), path.cost + max(losses)]
-            expected = (path.cost + fsum(branch["probability"] * branch["loss"] for branch in branches) / weight
-                        if has_weights else None)
-            status = "compared" if has_weights else "probability_unknown"
-        else:
-            loss_range = expected = None
-            status = "unavailable" if any(branch["status"] == "no_option" for branch in branches) else "loss_unknown"
-        paths.append({**base, "status": status, "expected_loss": expected, "loss_range": loss_range, "branches": branches})
-    comparable = [path for path in paths if path["status"] == "compared"]
-    fully_priced = all(path["status"] in ("unavailable", "compared") for path in paths)
-    recommendation = min(comparable, key=lambda path: (path["expected_loss"], path["id"]))["id"] if comparable and fully_priced else None
-    thresholds = _thresholds(paths, outcomes) if not has_weights and len(outcomes) == 2 else []
-    return {"loss_unit": study.loss_unit, "recommended_path_id": recommendation, "paths": paths,
-            "probability_thresholds": thresholds}, boundaries
-
-
-def _thresholds(paths: list[dict], outcomes: list[Outcome]) -> list[dict]:
-    thresholds = []
-    known = [path for path in paths if path["loss_range"] is not None]
-    for left, right in combinations(known, 2):
-        first, second = [left["cost"] - right["cost"] + a["loss"] - b["loss"]
-                         for a, b in zip(left["branches"], right["branches"])]
-        if first * second < 0:
-            thresholds.append({"paths": [left["id"], right["id"]], "outcome_id": outcomes[0].id,
-                               "tie_probability": second / (second - first)})
-    return thresholds
-
-
-def evaluate(state: CaseState, records: dict, when: datetime) -> dict:
+def evaluate(state: CaseState, records: dict, when: datetime, scope: dict, *, preview=False) -> dict:
     documents, receipts = actual_context(state, when)
+    scope_covered = scope["status"] == "covered"
+    solve_until = monotonic() + (0.15 if preview else 4)
     options, boundaries = {}, []
     for option in state.options.values():
-        row, cutoffs = _option(state, option, records, when, documents, receipts, {})
+        row, cutoffs = _option(state, option, records, when, documents, receipts, {}, scope_covered, solve_until)
         options[option.id] = row
         boundaries.extend(cutoffs)
     study = None
-    if state.study:
-        study, cutoffs = _study(state, records, options, when, documents, receipts)
+    if state.study and not preview:
+        def evaluate_option(option, at, held, completed, outcome):
+            return _option(state, option, records, at, documents, held, completed, scope_covered, solve_until, outcome)
+
+        study, cutoffs = compare(state, options, when, documents, receipts, evaluate_option, solve_until)
         boundaries.extend(cutoffs)
     boundaries.extend(Boundary(receipt.use_by.at, receipt.use_by.inclusive, "receipt_expired", id_, receipt.use_by)
                       for id_, receipt in receipts.items())
     future = sorted((item for item in boundaries if not item.closed(when)), key=lambda item: (item.at, item.inclusive))
+    review_at = progress_review_at(state, when, documents, include_paths=not preview)
     return {"as_of": stamp(when), "next_change": future[0].as_data() if future else None,
-            "options": list(options.values()), "study": study, "important_inputs": _important_inputs(state, options)}
+            "progress_review_at": stamp(review_at) if review_at else None,
+            "options": list(options.values()), "study": study,
+            "important_inputs": _important_inputs(state, options, study, when),
+            "requirements_scope": scope}
 
 
-def _important_inputs(state: CaseState, options: dict[str, dict]) -> list[dict]:
+def decision_summary(proposal: dict, *, preview=False) -> dict:
+    """Expose the next action while keeping the saved report available on demand."""
+    options = []
+    ready = {}
+    actions = []
+    confirmed_actions = []
+    as_of = datetime.fromisoformat(proposal["as_of"])
+    for option in proposal["options"]:
+        deadline = option["latest_decision"] or option.get("working_schedule_cutoff")
+        if deadline and option["status"] in ("available", "conditional"):
+            at = datetime.fromisoformat(deadline["at"])
+            if at > as_of or at == as_of and deadline["inclusive"]:
+                actions.append({**deadline, "option_id": option["id"], "option_label": option["label"]})
+            confirmed = option["latest_decision"] or option.get("confirmed_action_cutoff")
+            if confirmed:
+                at = datetime.fromisoformat(confirmed["at"])
+                if at > as_of or at == as_of and confirmed["inclusive"]:
+                    confirmed_actions.append({**confirmed, "option_id": option["id"], "option_label": option["label"]})
+        if option["status"] in ("available", "conditional"):
+            for step in option["steps"]:
+                if step["status"] == "ready":
+                    entry = ready.setdefault(step["id"], {"id": step["id"], "label": step["label"], "option_ids": []})
+                    entry["option_ids"].append(option["id"])
+        options.append({key: option[key] for key in (
+            "id", "label", "status", "latest_decision", "working_schedule_cutoff",
+            "confirmed_action_cutoff", "duration_comparison",
+        ) if key in option})
+        options[-1]["blockers"] = option["blockers"][:8]
+        if len(option["blockers"]) > 8:
+            options[-1]["blocker_count"] = len(option["blockers"])
+        if not preview:
+            options[-1]["schedule_quote"] = option.get("schedule_quote")
+    result = {"as_of": proposal["as_of"], "options": options,
+              "next_action": min(actions, key=lambda row: (row["at"], row["inclusive"]), default=None),
+              "ready_work": list(ready.values()),
+              "important_inputs": [_input_summary(row) for row in proposal["important_inputs"][:8]]}
+    if proposal.get("progress_review_at"):
+        result["progress_review_at"] = proposal["progress_review_at"]
+    if confirmed_actions and (not result["next_action"] or result["next_action"].get("certainty")):
+        result["next_confirmed_action"] = min(confirmed_actions, key=lambda row: (row["at"], row["inclusive"]))
+    if preview:
+        result["provisional"] = True
+    else:
+        study = proposal.get("study")
+        if study:
+            result["study"] = {**study, "paths": [{key: path[key] for key in (
+                "id", "status", "expected_loss", "loss_range", "expected_loss_range", "decision_deadline", "blockers",
+                "preparation_timing",
+            ) if key in path} for path in study["paths"]]}
+    return result
+
+
+def _input_summary(row):
+    if "reply_timing" not in row:
+        return row
+    paths = []
+    for branch in row["reply_timing"][:4]:
+        options = [option for option in branch["options"]
+                   if not row["option_ids"] or option["option_id"] in row["option_ids"]]
+        paths.append({**branch, "options": options[:8]})
+    return {**row, "reply_timing": paths}
+
+
+def _important_inputs(state: CaseState, options: dict[str, dict], study: dict | None, when: datetime) -> list[dict]:
     inputs = {}
 
     def add(option: dict, id_: str, reason: str, **details):
-        deadline = option["latest_decision"]
-        due = deadline["at"] if deadline else None
-        row = inputs.setdefault((id_, reason), {"id": id_, "reason": reason, "option_ids": [], "decide_by": due, **details})
+        deadline = option["latest_decision"] or option.get("working_schedule_cutoff")
+        row = inputs.setdefault((id_, reason), {"id": id_, "reason": reason, "option_ids": [], "decide_by": None})
+        for field, value in details.items():
+            row.setdefault(field, value)
         if option["id"] not in row["option_ids"]:
             row["option_ids"].append(option["id"])
-        if due is not None and (row["decide_by"] is None or due < row["decide_by"]):
-            row["decide_by"] = due
+        previous = row.get("decision_deadline")
+        if deadline and (previous is None or (deadline["at"], deadline["inclusive"])
+                         < (previous["at"], previous["inclusive"])):
+            row.update(decide_by=deadline["at"], decision_deadline=deadline)
 
     for option in options.values():
         for estimate in (option["schedule_quote"] or {}).get("estimates", ()):
@@ -283,8 +316,11 @@ def _important_inputs(state: CaseState, options: dict[str, dict]) -> list[dict]:
         if option["status"] != "conditional":
             continue
         for blocker in option["blockers"]:
-            if blocker["kind"] == "pending":
-                add(option, blocker["id"], blocker["reason"])
+            if blocker["kind"] != "pending":
+                continue
+            id_, reason = blocker["id"], blocker["reason"]
+            details = {"statement": state.ledger[id_].statement} if reason == "approval_required" else {}
+            add(option, id_, reason, **details)
         pending_requirements = {row["id"] for row in option["requirements"] if row["status"] == "pending"}
         for row in option["requirements"]:
             if row["id"] not in pending_requirements:
@@ -293,15 +329,66 @@ def _important_inputs(state: CaseState, options: dict[str, dict]) -> list[dict]:
                 for missing in evidence["missing_inputs"]:
                     add(option, missing.get("ledger_id", missing["field"]), missing["reason"], field=missing["field"])
         for check in state.checks.values():
-            if check.option_id != option["id"] or not pending_requirements.intersection(check.requirement_ids):
+            if (check.option_id != option["id"] or check.purpose != "verify"
+                    or not pending_requirements.intersection(check.requirement_ids)):
                 continue
             for binding in check.bindings:
                 entry = ledger_value(state, binding.ledger_id)
                 if entry.kind not in ("fact", "estimate") or entry.value is None:
                     add(option, entry.id, "unresolved_input", field=binding.field, statement=entry.statement)
+            dependencies = [*check.depends_on, *state.ledger[check.hypothesis_id].depends_on]
+            for id_ in unconfirmed_dependencies(state, dependencies, when):
+                entry = state.ledger[id_]
+                add(option, entry.id, "unresolved_input", statement=entry.statement)
 
-    return sorted(inputs.values(), key=lambda row: (row["decide_by"] is None, row["decide_by"] or "",
-                                                    -len(row["option_ids"]), row["reason"] != "unresolved_input", row["id"]))
+    if study:
+        paths = {path["id"]: path for path in study["paths"]}
+        axis = study["probability_axis"]
+        for edge in study["probability_thresholds"]:
+            id_ = edge["input_id"]
+            key = (id_, "decision_reversal")
+            entry = inputs.setdefault(key, {"id": id_, "reason": key[1], "option_ids": [], "decide_by": None,
+                                            "loss_unit": study["loss_unit"], "comparisons": []})
+            entry["comparisons"].append(edge)
+            if axis:
+                entry.update(statement=axis["label"], confirm_with=axis["confirm_with"])
+            deadlines = [paths[key]["decision_deadline"] for key in edge["paths"] if paths[key]["decision_deadline"]]
+            if entry.get("decision_deadline"):
+                deadlines.append(entry["decision_deadline"])
+            if deadlines:
+                deadline = min(deadlines, key=lambda item: (item["at"], item["inclusive"]))
+                entry.update(decide_by=deadline["at"], decision_deadline=deadline)
+                if axis and deadline["reason"] == "reservation_closed":
+                    entry["answer_by"] = deadline
+            entry["max_loss_difference"] = max(item["max_loss_difference"] for item in entry["comparisons"])
+        _add_answer_timing(inputs, state, study)
+    return sorted(inputs.values(), key=lambda row: (row.get("reply_too_late", False), row["decide_by"] is None, row["decide_by"] or "",
+                                                    -row.get("max_loss_difference", 0), -len(row["option_ids"]),
+                                                    row["reason"] != "unresolved_input", row["id"]))
+
+
+def _add_answer_timing(inputs: dict, state: CaseState, study: dict):
+    by_question = {}
+    for path in study["paths"]:
+        for branch in path["branches"]:
+            for question in branch["resolves"]:
+                by_question.setdefault(question, []).append({
+                    "path_id": path["id"], "outcome_id": branch["outcome_id"], "reply_at": branch["reply_at"],
+                    "decision_deadline": path["decision_deadline"], "options": branch["reply_windows"],
+                    "chosen_option": branch["option_id"],
+                })
+    for question, timing in by_question.items():
+        entry = {"id": question, "reason": "scenario_answer", "statement": state.ledger[question].statement,
+                 "option_ids": [], "decide_by": None}
+        matching = [row for row in inputs.values() if row["id"] == question]
+        if not matching:
+            inputs[question, entry["reason"]] = entry
+            matching.append(entry)
+        for row in matching:
+            relevant = [option for branch in timing for option in branch["options"]
+                        if not row["option_ids"] or option["option_id"] in row["option_ids"]]
+            row["reply_timing"] = timing[:16]
+            row["reply_too_late"] = bool(relevant) and all(item["timely_reply"] is False for item in relevant)
 
 
 def current_at(record: dict, when: datetime) -> bool:
@@ -312,5 +399,11 @@ def current_at(record: dict, when: datetime) -> bool:
         at = datetime.fromisoformat(boundary["at"])
         if when > at or when == at and not boundary["inclusive"]:
             return False
+    progress_review = record.get("progress_review_at")
+    if progress_review and when >= datetime.fromisoformat(progress_review):
+        return False
+    if any(step["status"] == "in_progress" and when >= datetime.fromisoformat(step["ends_at"])
+           for option in record["options"] for step in option.get("steps", ())):
+        return False
     return not any(_past_start(estimate["start_date"], when) and "start_date_passed" not in estimate.get("conditions", ())
                    for option in record["options"] for estimate in (option.get("schedule_quote") or {}).get("estimates", ()))

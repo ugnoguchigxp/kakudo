@@ -19,6 +19,9 @@ EMPTY_PROJECT_DAYS = 30
 WORKLOAD_PROFILE = "kakudo.workload-profile.v1"
 RFP_KINDS = {kind: f"kakudo.{kind.replace('_', '-')}.v1"
              for kind in ("rfp_document", "rfp_case_version", "rfp_execution", "rfp_proposal")}
+PROBLEM_KINDS = {kind: f"kakudo.{kind.replace('_', '-')}.v1"
+                 for kind in ("problem_document", "problem_case_version", "problem_execution", "problem_proposal")}
+CASE_KINDS = {**RFP_KINDS, **PROBLEM_KINDS}
 # Accepted contract versions per kind. Test plans are the planner's own report, which names its runners.
 KINDS = {
     "workload_scan": (WORKLOAD_PROFILE,),
@@ -26,7 +29,7 @@ KINDS = {
     "slo_evaluation": ("kakudo.slo-evaluation.v1",),
     "cloud_sizing": ("kakudo.cloud-sizing.v1",),
     "test_plan": ("kakudo.test-plan.v1", "kakudo.pytest-plan.v1"),
-    **{kind: (version,) for kind, version in RFP_KINDS.items()},
+    **{kind: (version,) for kind, version in CASE_KINDS.items()},
 }
 PRODUCER = re.compile(r"^[a-z][a-z0-9-]{0,39}$")
 REVISION = re.compile(r"^(?:git:(?:[0-9a-f]{40}|[0-9a-f]{64})|zip:[0-9a-f]{64})$")
@@ -111,6 +114,10 @@ class NotFound(StoreError):
     pass
 
 
+class ArtifactPayloadError(StoreError):
+    """The artifact cannot be serialized or exceeds the storage limit."""
+
+
 def data_directory():
     configured = os.environ.get("KAKUDO_DATA_DIR")
     if configured:
@@ -129,14 +136,14 @@ def now():
 
 def canonical(payload):
     if not isinstance(payload, dict):
-        raise StoreError("保存する内容は JSON オブジェクトにしてください。")
+        raise ArtifactPayloadError("保存する内容は JSON オブジェクトにしてください。")
     try:
         text = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False)
     except (TypeError, ValueError) as error:
-        raise StoreError("保存する内容を JSON に変換できません。") from error
+        raise ArtifactPayloadError("保存する内容を JSON に変換できません。") from error
     data = text.encode("utf-8", "surrogatepass")
     if len(data) > MAX_PAYLOAD_BYTES:
-        raise StoreError("保存する内容は 64 MiB 以下にしてください。")
+        raise ArtifactPayloadError("保存する内容は 64 MiB 以下にしてください。")
     return text, sha256(data).hexdigest()
 
 
@@ -315,8 +322,12 @@ class ProjectStore:
         with self.write():
             self._project_row(source_id)
             self._project_row(target_id)
-            if self.db.execute("SELECT 1 FROM rfp_cases WHERE case_id IN (?, ?)", (source_id, target_id)).fetchone():
-                raise StoreError("RFP 案件は個別の版と履歴を保持します。")
+            case_kind = self.db.execute("""SELECT a.kind FROM rfp_cases c JOIN artifacts a ON a.id = c.case_version_id
+                                           WHERE c.case_id IN (?, ?)""", (source_id, target_id)).fetchone()
+            if case_kind:
+                if case_kind[0] in RFP_KINDS:
+                    raise StoreError("RFP 案件は個別の版と履歴を保持します。")
+                raise StoreError("業務課題の案件は個別の版と履歴を保持します。")
             moving = dict(self.db.execute("SELECT id, kind || ':' || payload_sha256 FROM artifacts WHERE project_id = ?",
                                           (source_id,)).fetchall())
             existing = dict(self.db.execute("SELECT kind || ':' || payload_sha256, id FROM artifacts WHERE project_id = ?",
@@ -419,7 +430,7 @@ class ProjectStore:
         """Save a result. With `project_id=None`, a project named `new_project_name` is created in the same
         transaction, so a refused result leaves nothing behind."""
         expected = KINDS.get(kind)
-        if expected is None or kind in RFP_KINDS:
+        if expected is None or kind in CASE_KINDS:
             raise StoreError("保存する成果物の種類を確認してください。")
         if schema_version is None and isinstance(payload, dict):
             schema_version = payload.get("schema_version")
@@ -453,7 +464,7 @@ class ProjectStore:
         if not self.db.in_transaction:
             raise StoreError("案件の書き込みトランザクションが必要です。")
         text, digest = canonical(payload)
-        artifact_id, _ = self._persist_artifact(case_id, kind, text, digest, RFP_KINDS[kind], "rfp",
+        artifact_id, _ = self._persist_artifact(case_id, kind, text, digest, CASE_KINDS[kind], kind.split("_", 1)[0],
                                                 None, label, stamp, list(dict.fromkeys(inputs)), pinned=True)
         return artifact_id
 
@@ -518,6 +529,8 @@ class ProjectStore:
         row = self.db.execute("SELECT kind FROM artifacts WHERE id = ?", (artifact_id,)).fetchone()
         if row and row[0] in RFP_KINDS:
             raise StoreError("RFP の資料と実行履歴は案件単位で管理します。")
+        if row and row[0] in PROBLEM_KINDS:
+            raise StoreError("業務課題の資料と実行履歴は案件単位で管理します。")
 
     def _metas(self, query, parameters):
         metas = []

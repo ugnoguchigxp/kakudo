@@ -1,0 +1,715 @@
+{
+  "schema_version": 1,
+  "case_id": "shipping",
+  "case_revision": "v1",
+  "events": [
+    {
+      "id": "booked-review",
+      "kind": "reservation",
+      "at": "2026-12-14T09:00:00+09:00",
+      "source": "出荷連携の合成案件",
+      "reservation": "review-slot",
+      "status": "confirmed",
+      "cost_yen": 0
+    },
+    {
+      "id": "observed-probe-prepare",
+      "kind": "work",
+      "at": "2026-12-14T11:00:00+09:00",
+      "source": "出荷連携の合成案件",
+      "task": "probe-prepare",
+      "started_at": "2026-12-14T09:00:00+09:00",
+      "result": "passed",
+      "cost_yen": 20000,
+      "usage_minutes": {
+        "engineer": 120
+      }
+    },
+    {
+      "id": "observed-probe",
+      "kind": "work",
+      "at": "2026-12-14T13:00:00+09:00",
+      "source": "出荷連携の合成案件",
+      "task": "probe",
+      "started_at": "2026-12-14T11:00:00+09:00",
+      "result": "unavailable",
+      "cost_yen": 0,
+      "usage_minutes": {}
+    },
+    {
+      "id": "observed-implement",
+      "kind": "work",
+      "at": "2026-12-14T17:00:00+09:00",
+      "source": "出荷連携の合成案件",
+      "task": "implement",
+      "started_at": "2026-12-14T13:00:00+09:00",
+      "result": "passed",
+      "cost_yen": 60000,
+      "usage_minutes": {
+        "agent": 240
+      }
+    },
+    {
+      "id": "observed-app-test",
+      "kind": "work",
+      "at": "2026-12-15T11:00:00+09:00",
+      "source": "出荷連携の合成案件",
+      "task": "app-test",
+      "started_at": "2026-12-15T09:00:00+09:00",
+      "result": "passed",
+      "cost_yen": 30000,
+      "usage_minutes": {
+        "ci": 120,
+        "partner-env": 120
+      }
+    },
+    {
+      "id": "unit-ci-result",
+      "kind": "unit",
+      "at": "2026-12-15T11:00:00+09:00",
+      "source": "出荷連携の合成案件",
+      "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "catalog_revision": "shipping-cases-v1",
+      "environment": "unit-ci",
+      "coverage_file": "reports/shipping-coverage.json",
+      "junit_file": "reports/shipping-unit.xml"
+    },
+    {
+      "id": "observed-internal-map-fields",
+      "kind": "test",
+      "at": "2026-12-15T11:00:00+09:00",
+      "source": "出荷連携の合成案件",
+      "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "catalog_revision": "shipping-cases-v1",
+      "environment": "app-test",
+      "check": "internal-map-fields",
+      "runner": "pytest",
+      "assertions": [
+        "result"
+      ],
+      "junit": {
+        "file": "reports/shipping-integration.xml",
+        "classname": "shipping.internal",
+        "name": "internal-map-fields"
+      }
+    },
+    {
+      "id": "observed-internal-stock-update",
+      "kind": "test",
+      "at": "2026-12-15T11:00:00+09:00",
+      "source": "出荷連携の合成案件",
+      "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "catalog_revision": "shipping-cases-v1",
+      "environment": "app-test",
+      "check": "internal-stock-update",
+      "runner": "pytest",
+      "assertions": [
+        "result",
+        "stored-data"
+      ],
+      "junit": {
+        "file": "reports/shipping-integration.xml",
+        "classname": "shipping.internal",
+        "name": "internal-stock-update"
+      }
+    },
+    {
+      "id": "observed-internal-bad-quantity",
+      "kind": "test",
+      "at": "2026-12-15T11:00:00+09:00",
+      "source": "出荷連携の合成案件",
+      "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "catalog_revision": "shipping-cases-v1",
+      "environment": "app-test",
+      "check": "internal-bad-quantity",
+      "runner": "pytest",
+      "assertions": [
+        "result"
+      ],
+      "junit": {
+        "file": "reports/shipping-integration.xml",
+        "classname": "shipping.internal",
+        "name": "internal-bad-quantity"
+      }
+    },
+    {
+      "id": "observed-internal-rollback",
+      "kind": "test",
+      "at": "2026-12-15T11:00:00+09:00",
+      "source": "出荷連携の合成案件",
+      "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "catalog_revision": "shipping-cases-v1",
+      "environment": "app-test",
+      "check": "internal-rollback",
+      "runner": "pytest",
+      "assertions": [
+        "result",
+        "stored-data"
+      ],
+      "junit": {
+        "file": "reports/shipping-integration.xml",
+        "classname": "shipping.internal",
+        "name": "internal-rollback"
+      }
+    },
+    {
+      "id": "observed-internal-replay-transaction",
+      "kind": "test",
+      "at": "2026-12-15T11:00:00+09:00",
+      "source": "出荷連携の合成案件",
+      "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "catalog_revision": "shipping-cases-v1",
+      "environment": "app-test",
+      "check": "internal-replay-transaction",
+      "runner": "pytest",
+      "assertions": [
+        "result",
+        "stored-data"
+      ],
+      "junit": {
+        "file": "reports/shipping-integration.xml",
+        "classname": "shipping.internal",
+        "name": "internal-replay-transaction"
+      }
+    },
+    {
+      "id": "observed-internal-partial-shipment",
+      "kind": "test",
+      "at": "2026-12-15T11:00:00+09:00",
+      "source": "出荷連携の合成案件",
+      "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "catalog_revision": "shipping-cases-v1",
+      "environment": "app-test",
+      "check": "internal-partial-shipment",
+      "runner": "pytest",
+      "assertions": [
+        "result"
+      ],
+      "junit": {
+        "file": "reports/shipping-integration.xml",
+        "classname": "shipping.internal",
+        "name": "internal-partial-shipment"
+      }
+    },
+    {
+      "id": "observed-internal-cancelled-shipment",
+      "kind": "test",
+      "at": "2026-12-15T11:00:00+09:00",
+      "source": "出荷連携の合成案件",
+      "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "catalog_revision": "shipping-cases-v1",
+      "environment": "app-test",
+      "check": "internal-cancelled-shipment",
+      "runner": "pytest",
+      "assertions": [
+        "result"
+      ],
+      "junit": {
+        "file": "reports/shipping-integration.xml",
+        "classname": "shipping.internal",
+        "name": "internal-cancelled-shipment"
+      }
+    },
+    {
+      "id": "observed-internal-unregistered-sku",
+      "kind": "test",
+      "at": "2026-12-15T11:00:00+09:00",
+      "source": "出荷連携の合成案件",
+      "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "catalog_revision": "shipping-cases-v1",
+      "environment": "app-test",
+      "check": "internal-unregistered-sku",
+      "runner": "pytest",
+      "assertions": [
+        "result"
+      ],
+      "junit": {
+        "file": "reports/shipping-integration.xml",
+        "classname": "shipping.internal",
+        "name": "internal-unregistered-sku"
+      }
+    },
+    {
+      "id": "observed-internal-out-of-stock",
+      "kind": "test",
+      "at": "2026-12-15T11:00:00+09:00",
+      "source": "出荷連携の合成案件",
+      "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "catalog_revision": "shipping-cases-v1",
+      "environment": "app-test",
+      "check": "internal-out-of-stock",
+      "runner": "pytest",
+      "assertions": [
+        "result"
+      ],
+      "junit": {
+        "file": "reports/shipping-integration.xml",
+        "classname": "shipping.internal",
+        "name": "internal-out-of-stock"
+      }
+    },
+    {
+      "id": "observed-internal-warehouse-routing",
+      "kind": "test",
+      "at": "2026-12-15T11:00:00+09:00",
+      "source": "出荷連携の合成案件",
+      "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "catalog_revision": "shipping-cases-v1",
+      "environment": "app-test",
+      "check": "internal-warehouse-routing",
+      "runner": "pytest",
+      "assertions": [
+        "result"
+      ],
+      "junit": {
+        "file": "reports/shipping-integration.xml",
+        "classname": "shipping.internal",
+        "name": "internal-warehouse-routing"
+      }
+    },
+    {
+      "id": "observed-internal-audit",
+      "kind": "test",
+      "at": "2026-12-15T11:00:00+09:00",
+      "source": "出荷連携の合成案件",
+      "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "catalog_revision": "shipping-cases-v1",
+      "environment": "app-test",
+      "check": "internal-audit",
+      "runner": "pytest",
+      "assertions": [
+        "result"
+      ],
+      "junit": {
+        "file": "reports/shipping-integration.xml",
+        "classname": "shipping.internal",
+        "name": "internal-audit"
+      }
+    },
+    {
+      "id": "observed-internal-batch-order",
+      "kind": "test",
+      "at": "2026-12-15T11:00:00+09:00",
+      "source": "出荷連携の合成案件",
+      "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "catalog_revision": "shipping-cases-v1",
+      "environment": "app-test",
+      "check": "internal-batch-order",
+      "runner": "pytest",
+      "assertions": [
+        "result"
+      ],
+      "junit": {
+        "file": "reports/shipping-integration.xml",
+        "classname": "shipping.internal",
+        "name": "internal-batch-order"
+      }
+    },
+    {
+      "id": "observed-internal-clock",
+      "kind": "test",
+      "at": "2026-12-15T11:00:00+09:00",
+      "source": "出荷連携の合成案件",
+      "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "catalog_revision": "shipping-cases-v1",
+      "environment": "app-test",
+      "check": "internal-clock",
+      "runner": "pytest",
+      "assertions": [
+        "result"
+      ],
+      "junit": {
+        "file": "reports/shipping-integration.xml",
+        "classname": "shipping.internal",
+        "name": "internal-clock"
+      }
+    },
+    {
+      "id": "observed-internal-decimal",
+      "kind": "test",
+      "at": "2026-12-15T11:00:00+09:00",
+      "source": "出荷連携の合成案件",
+      "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "catalog_revision": "shipping-cases-v1",
+      "environment": "app-test",
+      "check": "internal-decimal",
+      "runner": "pytest",
+      "assertions": [
+        "result"
+      ],
+      "junit": {
+        "file": "reports/shipping-integration.xml",
+        "classname": "shipping.internal",
+        "name": "internal-decimal"
+      }
+    },
+    {
+      "id": "observed-internal-concurrent-update",
+      "kind": "test",
+      "at": "2026-12-15T11:00:00+09:00",
+      "source": "出荷連携の合成案件",
+      "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "catalog_revision": "shipping-cases-v1",
+      "environment": "app-test",
+      "check": "internal-concurrent-update",
+      "runner": "pytest",
+      "assertions": [
+        "result"
+      ],
+      "junit": {
+        "file": "reports/shipping-integration.xml",
+        "classname": "shipping.internal",
+        "name": "internal-concurrent-update"
+      }
+    },
+    {
+      "id": "observed-internal-commit-conflict",
+      "kind": "test",
+      "at": "2026-12-15T11:00:00+09:00",
+      "source": "出荷連携の合成案件",
+      "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "catalog_revision": "shipping-cases-v1",
+      "environment": "app-test",
+      "check": "internal-commit-conflict",
+      "runner": "pytest",
+      "assertions": [
+        "result"
+      ],
+      "junit": {
+        "file": "reports/shipping-integration.xml",
+        "classname": "shipping.internal",
+        "name": "internal-commit-conflict"
+      }
+    },
+    {
+      "id": "observed-external-send-shipment",
+      "kind": "test",
+      "at": "2026-12-15T11:00:00+09:00",
+      "source": "出荷連携の合成案件",
+      "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "catalog_revision": "shipping-cases-v1",
+      "environment": "partner-test",
+      "check": "external-send-shipment",
+      "runner": "pytest",
+      "assertions": [
+        "result",
+        "stored-data"
+      ],
+      "junit": {
+        "file": "reports/shipping-integration.xml",
+        "classname": "shipping.external",
+        "name": "external-send-shipment"
+      }
+    },
+    {
+      "id": "observed-external-replay",
+      "kind": "test",
+      "at": "2026-12-15T11:00:00+09:00",
+      "source": "出荷連携の合成案件",
+      "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "catalog_revision": "shipping-cases-v1",
+      "environment": "partner-test",
+      "check": "external-replay",
+      "runner": "pytest",
+      "assertions": [
+        "result",
+        "stored-data"
+      ],
+      "junit": {
+        "file": "reports/shipping-integration.xml",
+        "classname": "shipping.external",
+        "name": "external-replay"
+      }
+    },
+    {
+      "id": "observed-external-auth-expired",
+      "kind": "test",
+      "at": "2026-12-15T11:00:00+09:00",
+      "source": "出荷連携の合成案件",
+      "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "catalog_revision": "shipping-cases-v1",
+      "environment": "partner-test",
+      "check": "external-auth-expired",
+      "runner": "pytest",
+      "assertions": [
+        "result"
+      ],
+      "junit": {
+        "file": "reports/shipping-integration.xml",
+        "classname": "shipping.external",
+        "name": "external-auth-expired"
+      }
+    },
+    {
+      "id": "observed-external-timeout",
+      "kind": "test",
+      "at": "2026-12-15T11:00:00+09:00",
+      "source": "出荷連携の合成案件",
+      "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "catalog_revision": "shipping-cases-v1",
+      "environment": "partner-test",
+      "check": "external-timeout",
+      "runner": "pytest",
+      "assertions": [
+        "result",
+        "stored-data"
+      ],
+      "junit": {
+        "file": "reports/shipping-integration.xml",
+        "classname": "shipping.external",
+        "name": "external-timeout"
+      }
+    },
+    {
+      "id": "observed-external-status-lookup",
+      "kind": "test",
+      "at": "2026-12-15T11:00:00+09:00",
+      "source": "出荷連携の合成案件",
+      "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "catalog_revision": "shipping-cases-v1",
+      "environment": "partner-test",
+      "check": "external-status-lookup",
+      "runner": "pytest",
+      "assertions": [
+        "result"
+      ],
+      "junit": {
+        "file": "reports/shipping-integration.xml",
+        "classname": "shipping.external",
+        "name": "external-status-lookup"
+      }
+    },
+    {
+      "id": "observed-external-invalid-sku",
+      "kind": "test",
+      "at": "2026-12-15T11:00:00+09:00",
+      "source": "出荷連携の合成案件",
+      "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "catalog_revision": "shipping-cases-v1",
+      "environment": "partner-test",
+      "check": "external-invalid-sku",
+      "runner": "pytest",
+      "assertions": [
+        "result"
+      ],
+      "junit": {
+        "file": "reports/shipping-integration.xml",
+        "classname": "shipping.external",
+        "name": "external-invalid-sku"
+      }
+    },
+    {
+      "id": "observed-external-cancelled-order",
+      "kind": "test",
+      "at": "2026-12-15T11:00:00+09:00",
+      "source": "出荷連携の合成案件",
+      "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "catalog_revision": "shipping-cases-v1",
+      "environment": "partner-test",
+      "check": "external-cancelled-order",
+      "runner": "pytest",
+      "assertions": [
+        "result"
+      ],
+      "junit": {
+        "file": "reports/shipping-integration.xml",
+        "classname": "shipping.external",
+        "name": "external-cancelled-order"
+      }
+    },
+    {
+      "id": "observed-external-order-reference",
+      "kind": "test",
+      "at": "2026-12-15T11:00:00+09:00",
+      "source": "出荷連携の合成案件",
+      "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "catalog_revision": "shipping-cases-v1",
+      "environment": "partner-test",
+      "check": "external-order-reference",
+      "runner": "pytest",
+      "assertions": [
+        "result"
+      ],
+      "junit": {
+        "file": "reports/shipping-integration.xml",
+        "classname": "shipping.external",
+        "name": "external-order-reference"
+      }
+    },
+    {
+      "id": "observed-external-currency",
+      "kind": "test",
+      "at": "2026-12-15T11:00:00+09:00",
+      "source": "出荷連携の合成案件",
+      "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "catalog_revision": "shipping-cases-v1",
+      "environment": "partner-test",
+      "check": "external-currency",
+      "runner": "pytest",
+      "assertions": [
+        "result"
+      ],
+      "junit": {
+        "file": "reports/shipping-integration.xml",
+        "classname": "shipping.external",
+        "name": "external-currency"
+      }
+    },
+    {
+      "id": "observed-external-delivery-date",
+      "kind": "test",
+      "at": "2026-12-15T11:00:00+09:00",
+      "source": "出荷連携の合成案件",
+      "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "catalog_revision": "shipping-cases-v1",
+      "environment": "partner-test",
+      "check": "external-delivery-date",
+      "runner": "pytest",
+      "assertions": [
+        "result"
+      ],
+      "junit": {
+        "file": "reports/shipping-integration.xml",
+        "classname": "shipping.external",
+        "name": "external-delivery-date"
+      }
+    },
+    {
+      "id": "observed-external-multiple-items",
+      "kind": "test",
+      "at": "2026-12-15T11:00:00+09:00",
+      "source": "出荷連携の合成案件",
+      "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "catalog_revision": "shipping-cases-v1",
+      "environment": "partner-test",
+      "check": "external-multiple-items",
+      "runner": "pytest",
+      "assertions": [
+        "result"
+      ],
+      "junit": {
+        "file": "reports/shipping-integration.xml",
+        "classname": "shipping.external",
+        "name": "external-multiple-items"
+      }
+    },
+    {
+      "id": "observed-external-partial-success",
+      "kind": "test",
+      "at": "2026-12-15T11:00:00+09:00",
+      "source": "出荷連携の合成案件",
+      "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "catalog_revision": "shipping-cases-v1",
+      "environment": "partner-test",
+      "check": "external-partial-success",
+      "runner": "pytest",
+      "assertions": [
+        "result"
+      ],
+      "junit": {
+        "file": "reports/shipping-integration.xml",
+        "classname": "shipping.external",
+        "name": "external-partial-success"
+      }
+    },
+    {
+      "id": "observed-external-rate-limit",
+      "kind": "test",
+      "at": "2026-12-15T11:00:00+09:00",
+      "source": "出荷連携の合成案件",
+      "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "catalog_revision": "shipping-cases-v1",
+      "environment": "partner-test",
+      "check": "external-rate-limit",
+      "runner": "pytest",
+      "assertions": [
+        "result"
+      ],
+      "junit": {
+        "file": "reports/shipping-integration.xml",
+        "classname": "shipping.external",
+        "name": "external-rate-limit"
+      }
+    },
+    {
+      "id": "observed-external-schema-version",
+      "kind": "test",
+      "at": "2026-12-15T11:00:00+09:00",
+      "source": "出荷連携の合成案件",
+      "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "catalog_revision": "shipping-cases-v1",
+      "environment": "partner-test",
+      "check": "external-schema-version",
+      "runner": "pytest",
+      "assertions": [
+        "result"
+      ],
+      "junit": {
+        "file": "reports/shipping-integration.xml",
+        "classname": "shipping.external",
+        "name": "external-schema-version"
+      }
+    },
+    {
+      "id": "observed-external-unknown-state",
+      "kind": "test",
+      "at": "2026-12-15T11:00:00+09:00",
+      "source": "出荷連携の合成案件",
+      "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "catalog_revision": "shipping-cases-v1",
+      "environment": "partner-test",
+      "check": "external-unknown-state",
+      "runner": "pytest",
+      "assertions": [
+        "result"
+      ],
+      "junit": {
+        "file": "reports/shipping-integration.xml",
+        "classname": "shipping.external",
+        "name": "external-unknown-state"
+      }
+    },
+    {
+      "id": "observed-external-retry-key",
+      "kind": "test",
+      "at": "2026-12-15T11:00:00+09:00",
+      "source": "出荷連携の合成案件",
+      "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "catalog_revision": "shipping-cases-v1",
+      "environment": "partner-test",
+      "check": "external-retry-key",
+      "runner": "pytest",
+      "assertions": [
+        "result"
+      ],
+      "junit": {
+        "file": "reports/shipping-integration.xml",
+        "classname": "shipping.external",
+        "name": "external-retry-key"
+      }
+    },
+    {
+      "id": "observed-review",
+      "kind": "work",
+      "at": "2026-12-17T15:00:00+09:00",
+      "source": "出荷連携の合成案件",
+      "task": "review",
+      "started_at": "2026-12-17T13:00:00+09:00",
+      "result": "passed",
+      "cost_yen": 10000,
+      "usage_minutes": {
+        "reviewer": 120
+      }
+    },
+    {
+      "id": "accepted-by-owner",
+      "kind": "approval",
+      "at": "2026-12-17T15:00:00+09:00",
+      "source": "出荷連携の合成案件",
+      "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "catalog_revision": "shipping-cases-v1",
+      "owner": "warehouse-owner",
+      "decision": "approved"
+    }
+  ]
+}
