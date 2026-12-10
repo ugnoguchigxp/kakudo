@@ -226,6 +226,18 @@ Bun・Node.js のテスト計画で使う TypeScript は、`npm ci --ignore-scri
 
 MCP クライアントから直接接続する場合は、標準入出力で動かすコマンドに `.venv/bin/kakudo mcp --config /path/to/config.json` を指定します。入力は 64 KiB、結果は互換性のためのコピーも含めて 8 MiB までです。 [設定と入出力の詳細](../spec/eumenes-mcp-implementation-plan.md)
 
+## Codex から RFP を検証する
+
+Codex の MCP 設定で、Kakudo の実行ファイルと設定ファイルへの絶対パスを指定します。Kakudo の作業ツリーを開いた Codex で `$kakudo-rfp` を指定し、RFP を貼り付けて見積もりと対策を依頼します。 [Codex の MCP 接続設定](https://learn.chatgpt.com/docs/extend/mcp#connect-codex-to-an-mcp-server) · [RFP 検証の手順](../.agents/skills/kakudo-rfp/SKILL.md)
+
+```toml
+[mcp_servers.kakudo]
+command = "/path/to/kakudo/.venv/bin/kakudo"
+args = ["mcp", "--config", "/path/to/kakudo-host.json"]
+```
+
+大きな RFP や添付仕様を読む場合は、Kakudo の設定ファイルに `"importRoots": [{"id": "rfp", "root": "/path/to/rfp-intake"}]` を追加します。取込時はその領域に置いた UTF-8 ファイルの相対パスと SHA-256 を指定します。保存後は案件 ID と資料版から原文を読めます。案件の継続依頼では、案件 ID と追加回答を Codex に渡します。 [案件の操作と受入条件](../spec/rfp-verification-implementation-plan.md)
+
 ## 開発環境
 
 開発時は Python 3.11、Node.js 24、npm を用意します。Python のコードから使う場合、仕様の読み込みと候補の検査・判定は `kakudo.mapping` にあります。 [仕様の読み込み](../src/kakudo/mapping/intake.py) · [候補の検査](../src/kakudo/mapping/problem.py) · [判定結果](../src/kakudo/mapping/solver.py)

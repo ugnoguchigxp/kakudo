@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections import defaultdict
+from collections.abc import Mapping
 
 from pydantic import TypeAdapter
 
@@ -95,7 +96,7 @@ def _implementation_cost(run: DesignRun, selected: list[dict]) -> dict:
     }
 
 
-def build_report(run: DesignRun) -> dict:
+def build_report(run: DesignRun, *, expected_sample_errors: Mapping[int, dict] | None = None) -> dict:
     solution, problem = run.solution, run.problem
     checked_ids = {candidate.ledger_id for candidate in problem.candidates if candidate.ledger_id is not None}
     scoped_questions = {
@@ -135,9 +136,12 @@ def build_report(run: DesignRun) -> dict:
          "result": sample_result(problem.spec, solution.mapping, sample)}
         for sample in run.case.samples
     ] if solution.selection is not None else []
+    accepted_errors = expected_sample_errors or {}
+    unexpected_errors = any("error" in sample["result"] and sample["result"] != accepted_errors.get(index)
+                            for index, sample in enumerate(samples))
     if solution.selection is None:
         adoption = "no_plan"
-    elif stale_design_ids or stale_versions or any("error" in sample["result"] for sample in samples):
+    elif stale_design_ids or stale_versions or unexpected_errors:
         adoption = "review_required"
     elif selected_question_ids or solution.partial:
         adoption = "partial"

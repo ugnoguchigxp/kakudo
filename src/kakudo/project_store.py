@@ -12,11 +12,13 @@ import stat
 from time import monotonic
 import uuid
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 MAX_PAYLOAD_BYTES = 64 * 1024 * 1024
 KEEP_ARTIFACTS = 20
 EMPTY_PROJECT_DAYS = 30
 WORKLOAD_PROFILE = "kakudo.workload-profile.v1"
+RFP_KINDS = {kind: f"kakudo.{kind.replace('_', '-')}.v1"
+             for kind in ("rfp_document", "rfp_case_version", "rfp_execution", "rfp_proposal")}
 # Accepted contract versions per kind. Test plans are the planner's own report, which names its runners.
 KINDS = {
     "workload_scan": (WORKLOAD_PROFILE,),
@@ -24,6 +26,7 @@ KINDS = {
     "slo_evaluation": ("kakudo.slo-evaluation.v1",),
     "cloud_sizing": ("kakudo.cloud-sizing.v1",),
     "test_plan": ("kakudo.test-plan.v1", "kakudo.pytest-plan.v1"),
+    **{kind: (version,) for kind, version in RFP_KINDS.items()},
 }
 PRODUCER = re.compile(r"^[a-z][a-z0-9-]{0,39}$")
 REVISION = re.compile(r"^(?:git:(?:[0-9a-f]{40}|[0-9a-f]{64})|zip:[0-9a-f]{64})$")
@@ -73,6 +76,25 @@ CREATE TABLE artifact_inputs (
   PRIMARY KEY (artifact_id, input_id)
 );
 CREATE INDEX artifact_inputs_input ON artifact_inputs(input_id);
+"""
+
+RFP_SCHEMA = """
+CREATE TABLE rfp_cases (
+  case_id          TEXT PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE,
+  case_version_id  TEXT NOT NULL REFERENCES artifacts(id) DEFERRABLE INITIALLY DEFERRED,
+  proposal_id      TEXT REFERENCES artifacts(id) DEFERRABLE INITIALLY DEFERRED,
+  evidence_version INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE rfp_requests (
+  request_id     TEXT PRIMARY KEY,
+  case_id        TEXT REFERENCES projects(id) ON DELETE CASCADE,
+  fingerprint    TEXT NOT NULL,
+  generation     INTEGER NOT NULL,
+  received_at    TEXT NOT NULL,
+  lease_until    TEXT NOT NULL,
+  result         TEXT
+);
+CREATE INDEX rfp_requests_case ON rfp_requests(case_id);
 """
 
 META = """a.id, a.project_id, a.kind, a.schema_version, a.producer, a.source_revision, a.label, a.pinned,
@@ -180,10 +202,19 @@ class ProjectStore:
         self.db.execute("BEGIN IMMEDIATE")
         try:
             yield
+            self.db.execute("COMMIT")
         except BaseException:
-            self.db.execute("ROLLBACK")
+            if self.db.in_transaction:
+                self.db.execute("ROLLBACK")
             raise
-        self.db.execute("COMMIT")
+
+    @contextmanager
+    def read_snapshot(self):
+        self.db.execute("BEGIN")
+        try:
+            yield
+        finally:
+            self.db.rollback()
 
     def migrate(self):
         version = self.db.execute("PRAGMA user_version").fetchone()[0]
@@ -193,10 +224,16 @@ class ProjectStore:
             return
         with self.write():
             version = self.db.execute("PRAGMA user_version").fetchone()[0]
+            if version > SCHEMA_VERSION:
+                raise StoreError("記録の形式が新しい Kakudo で作られています。Kakudo を更新してください。")
             if version == 0:
                 for statement in filter(str.strip, SCHEMA.split(";")):
                     self.db.execute(statement)
-                self.db.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
+                version = 1
+            if version == 1:
+                for statement in filter(str.strip, RFP_SCHEMA.split(";")):
+                    self.db.execute(statement)
+                self.db.execute("PRAGMA user_version = 2")
 
     # -- projects -----------------------------------------------------------------------------
 
@@ -278,6 +315,8 @@ class ProjectStore:
         with self.write():
             self._project_row(source_id)
             self._project_row(target_id)
+            if self.db.execute("SELECT 1 FROM rfp_cases WHERE case_id IN (?, ?)", (source_id, target_id)).fetchone():
+                raise StoreError("RFP 案件は個別の版と履歴を保持します。")
             moving = dict(self.db.execute("SELECT id, kind || ':' || payload_sha256 FROM artifacts WHERE project_id = ?",
                                           (source_id,)).fetchall())
             existing = dict(self.db.execute("SELECT kind || ':' || payload_sha256, id FROM artifacts WHERE project_id = ?",
@@ -380,7 +419,7 @@ class ProjectStore:
         """Save a result. With `project_id=None`, a project named `new_project_name` is created in the same
         transaction, so a refused result leaves nothing behind."""
         expected = KINDS.get(kind)
-        if expected is None:
+        if expected is None or kind in RFP_KINDS:
             raise StoreError("保存する成果物の種類を確認してください。")
         if schema_version is None and isinstance(payload, dict):
             schema_version = payload.get("schema_version")
@@ -403,30 +442,44 @@ class ProjectStore:
                 project_id = self._new_project(new_project_name, stamp)
             else:
                 self._project_row(project_id)
-            for input_id in inputs:
-                owner = self.db.execute("SELECT project_id FROM artifacts WHERE id = ?", (input_id,)).fetchone()
-                if owner is None or owner[0] != project_id:
-                    raise StoreError("入力には同じプロジェクトの成果物を指定してください。")
-            row = self.db.execute("SELECT id FROM artifacts WHERE project_id = ? AND kind = ? AND payload_sha256 = ?",
-                                  (project_id, kind, digest)).fetchone()
-            duplicate = row is not None
-            if duplicate:
-                artifact_id = row[0]
-                for input_id in inputs:
-                    if self._is_ancestor(artifact_id, input_id):
-                        raise StoreError("入力にすると由来が循環するため、保存できません。")
-            else:
-                artifact_id = str(uuid.uuid4())
-                self.db.execute("""INSERT INTO artifacts (id, project_id, kind, schema_version, producer, source_revision,
-                                   label, created_at, payload, payload_sha256) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-                                (artifact_id, project_id, kind, schema_version, producer, revision,
-                                 label.strip() if label else None, stamp, text, digest))
-            self.db.executemany("INSERT OR IGNORE INTO artifact_inputs VALUES (?, ?)",
-                                ((artifact_id, input_id) for input_id in inputs if input_id != artifact_id))
-            self.db.execute("UPDATE projects SET updated_at = ? WHERE id = ?", (stamp, project_id))
+            artifact_id, duplicate = self._persist_artifact(project_id, kind, text, digest, schema_version,
+                                                            producer, revision, label, stamp, inputs)
             if not duplicate:
                 self._prune(project_id, kind, KEEP_ARTIFACTS)
         return {**self.artifact_meta(artifact_id), "duplicate": duplicate}
+
+    def save_case_artifact(self, case_id, kind, payload, *, label=None, inputs=(), stamp):
+        """Save a pinned record and its full lineage in the caller's write transaction."""
+        if not self.db.in_transaction:
+            raise StoreError("案件の書き込みトランザクションが必要です。")
+        text, digest = canonical(payload)
+        artifact_id, _ = self._persist_artifact(case_id, kind, text, digest, RFP_KINDS[kind], "rfp",
+                                                None, label, stamp, list(dict.fromkeys(inputs)), pinned=True)
+        return artifact_id
+
+    def _persist_artifact(self, project_id, kind, text, digest, schema_version, producer, revision,
+                          label, stamp, inputs, *, pinned=False):
+        for input_id in inputs:
+            owner = self.db.execute("SELECT project_id FROM artifacts WHERE id = ?", (input_id,)).fetchone()
+            if owner is None or owner[0] != project_id:
+                raise StoreError("入力には同じプロジェクトの成果物を指定してください。")
+        row = self.db.execute("SELECT id FROM artifacts WHERE project_id = ? AND kind = ? AND payload_sha256 = ?",
+                              (project_id, kind, digest)).fetchone()
+        if row is None:
+            artifact_id = str(uuid.uuid4())
+            self.db.execute("""INSERT INTO artifacts (id, project_id, kind, schema_version, producer, source_revision,
+                               label, pinned, created_at, payload, payload_sha256) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                            (artifact_id, project_id, kind, schema_version, producer, revision,
+                             label.strip() if label else None, int(pinned), stamp, text, digest))
+        else:
+            artifact_id = row[0]
+            for input_id in inputs:
+                if self._is_ancestor(artifact_id, input_id):
+                    raise StoreError("入力にすると由来が循環するため、保存できません。")
+        self.db.executemany("INSERT OR IGNORE INTO artifact_inputs VALUES (?, ?)",
+                            ((artifact_id, input_id) for input_id in inputs if input_id != artifact_id))
+        self.db.execute("UPDATE projects SET updated_at = ? WHERE id = ?", (stamp, project_id))
+        return artifact_id, row is not None
 
     def _is_ancestor(self, artifact_id, descendant_id):
         """True when `artifact_id` is `descendant_id` itself or one of its (transitive) inputs."""
@@ -448,6 +501,7 @@ class ProjectStore:
 
     def delete_artifact(self, artifact_id):
         with self.write():
+            self._check_case_artifact(artifact_id)
             if self.db.execute("SELECT 1 FROM artifact_inputs WHERE input_id = ?", (artifact_id,)).fetchone():
                 raise StoreError("ほかの成果物の入力になっているため削除できません。")
             if self.db.execute("DELETE FROM artifacts WHERE id = ?", (artifact_id,)).rowcount != 1:
@@ -455,9 +509,15 @@ class ProjectStore:
 
     def set_pinned(self, artifact_id, pinned):
         with self.write():
+            self._check_case_artifact(artifact_id)
             if self.db.execute("UPDATE artifacts SET pinned = ? WHERE id = ?", (int(bool(pinned)), artifact_id)).rowcount != 1:
                 raise NotFound("成果物が見つかりません。")
         return self.artifact_meta(artifact_id)
+
+    def _check_case_artifact(self, artifact_id):
+        row = self.db.execute("SELECT kind FROM artifacts WHERE id = ?", (artifact_id,)).fetchone()
+        if row and row[0] in RFP_KINDS:
+            raise StoreError("RFP の資料と実行履歴は案件単位で管理します。")
 
     def _metas(self, query, parameters):
         metas = []

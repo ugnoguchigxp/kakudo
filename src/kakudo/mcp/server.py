@@ -1,4 +1,4 @@
-"""The local stdio MCP endpoint for the three development operations."""
+"""The local stdio MCP endpoint for development calculations and RFP cases."""
 
 import asyncio
 import json
@@ -13,16 +13,21 @@ from typing import get_args
 from anyio import CancelScope, move_on_after
 from mcp import types
 from mcp.server.lowlevel import Server
+from mcp.server.lowlevel.helper_types import ReadResourceContents
 from mcp.server.stdio import stdio_server
-from pydantic import ValidationError
+from pydantic import AnyUrl, ValidationError
 
+from kakudo.mapping.jsonio import decode_json
 from kakudo.project_store import open_store
+from kakudo.rfp.contracts import CaseResult, UpdateCase, UpdateEnvelope
+from kakudo.rfp.service import RfpService
 
 from .config import HostConfiguration, RegisteredProject, load_config
 from .contracts import (
     EFFORT, SLO, TEST_PLAN, EffortInput, EffortResult, MissingInput, SloInput, SloResult,
     TestPlanInput, TestPlanResult,
 )
+from .rfp_tools import RFP_ANNOTATIONS, RFP_TOOLS, UPDATE_SCHEMA_URI, engine_revision
 
 INPUT_LIMIT = 64 * 1024
 RESULT_LIMIT = 8 * 1024 * 1024
@@ -122,7 +127,7 @@ class Calculations:
         self.scan_slot = asyncio.Semaphore(1)
         self.instant_slots = asyncio.Semaphore(2)
 
-    async def test_plan(self, inputs: TestPlanInput) -> dict:
+    async def test_plan(self, inputs: TestPlanInput, *, record=True) -> dict:
         projects = self.config.projects
         project_id = inputs.projectId
         if project_id is None and len(projects) == 1:
@@ -139,7 +144,7 @@ class Calculations:
                     "id": project_id, "name": project.name, "root": str(project.root), "identity": project.identity,
                 },
             }, min(inputs.scanSeconds + 12, 597))
-        if result.get("data") is not None:
+        if record and result.get("data") is not None:
             result["data"]["artifactId"] = await asyncio.to_thread(record_test_plan, project, result["data"]["plan"])
         return result
 
@@ -165,53 +170,109 @@ def error_result(code: str) -> types.CallToolResult:
     return types.CallToolResult(isError=True, content=[types.TextContent(type="text", text=code)])
 
 
-def create_server(config: HostConfiguration) -> Server:
+def bounded_result(output: dict, *, case_tool: bool) -> types.CallToolResult:
+    def response(data: dict) -> types.CallToolResult:
+        return types.CallToolResult(structuredContent=data, content=[types.TextContent(type="text", text=encode(data).decode())])
+
+    result = response(output)
+    if len(result.model_dump_json(exclude_none=True).encode()) <= RESULT_LIMIT:
+        return result
+    if case_tool and (data := output.get("data")) and "case_id" in data:
+        keys = ("case_id", "case_version_id", "execution_id", "proposal_id", "document_version_id",
+                "current_proposal_id", "proposal_status", "promotion")
+        receipt = {key: data[key] for key in keys if key in data}
+        result = response(CaseResult(status="partial", data={**receipt, "reason": "result_too_large"}).model_dump(mode="json"))
+        if len(result.model_dump_json(exclude_none=True).encode()) <= RESULT_LIMIT:
+            return result
+    return error_result("result_too_large")
+
+
+def invalid_case_input(error: ValidationError) -> types.CallToolResult:
+    issues = error.errors(include_url=False, include_context=False, include_input=False)
+    fields = [{"path": ".".join(map(str, issue["loc"])), "type": issue["type"], "message": issue["msg"]}
+              for issue in issues[:12]]
+    payload = {"reason": "invalid_input", "fields": fields}
+    return error_result(encode(payload).decode())
+
+
+def case_update(envelope: UpdateEnvelope) -> UpdateCase:
+    changes = decode_json(envelope.changes_json, "changes_json")
+    identity = envelope.model_dump(exclude={"changes_json"})
+    if not isinstance(changes, dict) or changes.keys() & identity.keys():
+        raise ValueError("changes_json must be an object of changes without the case or request IDs")
+    return UpdateCase.model_validate_json(encode({**identity, **changes}))
+
+
+def create_server(config: HostConfiguration, *, clock=None) -> Server:
     server = Server("kakudo", version=KAKUDO_VERSION)
     calculations = Calculations(config)
+    rfp = RfpService(config, calculations, engine_revision(config.checkout, KAKUDO_VERSION), clock)
+    tools = {**TOOLS, **RFP_TOOLS}
+    annotations = {**ANNOTATIONS, **RFP_ANNOTATIONS}
+
+    @server.list_resources()
+    async def list_resources() -> list[types.Resource]:
+        return [types.Resource(uri=AnyUrl(UPDATE_SCHEMA_URI), name="Kakudo RFP update schema",
+                               description="The typed fields inside kakudo_rfp_update.changes_json.",
+                               mimeType="application/schema+json")]
+
+    @server.read_resource()
+    async def read_resource(uri: AnyUrl) -> list[ReadResourceContents]:
+        if str(uri) != UPDATE_SCHEMA_URI:
+            raise ValueError("unknown resource")
+        schema = UpdateCase.model_json_schema()
+        identity = UpdateEnvelope.model_fields.keys() - {"changes_json"}
+        schema["properties"] = {key: value for key, value in schema["properties"].items() if key not in identity}
+        schema.pop("required", None)
+        return [ReadResourceContents(encode(schema).decode(), mime_type="application/schema+json")]
 
     @server.list_tools()
     async def list_tools() -> list[types.Tool]:
         return [types.Tool(name=name, description=description, inputSchema=input_type.model_json_schema(),
                            outputSchema=output_type.model_json_schema(),
-                           annotations=ANNOTATIONS[name])
-                for name, (input_type, output_type, description) in TOOLS.items()]
+                           annotations=annotations[name])
+                for name, (input_type, output_type, description) in tools.items()]
 
     @server.call_tool(validate_input=False)
     async def call_tool(name: str, arguments: dict) -> types.CallToolResult:
-        entry = TOOLS.get(name)
+        entry = tools.get(name)
         if entry is None:
             return error_result("invalid_input")
         input_type, output_type, _ = entry
         try:
-            if len(encode(arguments)) > INPUT_LIMIT:
+            encoded = encode(arguments)
+            if len(encoded) > INPUT_LIMIT:
                 return error_result("invalid_input")
-            inputs = input_type.model_validate(arguments)
-        except (ValidationError, ValueError):
+            inputs = input_type.model_validate_json(encoded) if name in RFP_TOOLS else input_type.model_validate(arguments)
+            if isinstance(inputs, UpdateEnvelope):
+                inputs = case_update(inputs)
+        except ValidationError as error:
+            return invalid_case_input(error) if name in RFP_TOOLS else error_result("invalid_input")
+        except ValueError:
             return error_result("invalid_input")
         try:
-            if isinstance(inputs, TestPlanInput):
-                raw = await calculations.test_plan(inputs)
+            if name in RFP_TOOLS:
+                output = (await rfp.call(name, inputs)).model_dump(mode="json")
             else:
-                raw = await calculations.compute("effort" if name == EFFORT else "slo", inputs)
-            provenance = {"kakudoVersion": KAKUDO_VERSION, "inputs": inputs.model_dump(mode="json")}
-            for key in ("observedAt", "seed", "trials"):
-                if key in raw:
-                    provenance[key] = raw[key]
-            if raw["data"] is not None and isinstance(inputs, TestPlanInput):
-                provenance["inputs"]["projectId"] = raw["data"]["projectId"]
-            output = output_type(
-                schemaVersion=get_args(output_type.model_fields["schemaVersion"].annotation)[0],
-                status=raw["status"], data=raw["data"], assumptions=raw.get("assumptions", []),
-                missingInputs=raw.get("missingInputs", []), provenance=provenance,
-            ).model_dump(mode="json")
-            result = types.CallToolResult(structuredContent=output,
-                                          content=[types.TextContent(type="text", text=encode(output).decode())])
-            if len(result.model_dump_json(exclude_none=True).encode()) > RESULT_LIMIT:
-                return error_result("result_too_large")
-            return result
+                if isinstance(inputs, TestPlanInput):
+                    raw = await calculations.test_plan(inputs)
+                else:
+                    raw = await calculations.compute("effort" if name == EFFORT else "slo", inputs)
+                provenance = {"kakudoVersion": KAKUDO_VERSION, "inputs": inputs.model_dump(mode="json")}
+                for key in ("observedAt", "seed", "trials"):
+                    if key in raw:
+                        provenance[key] = raw[key]
+                if raw["data"] is not None and isinstance(inputs, TestPlanInput):
+                    provenance["inputs"]["projectId"] = raw["data"]["projectId"]
+                output = output_type(
+                    schemaVersion=get_args(output_type.model_fields["schemaVersion"].annotation)[0],
+                    status=raw["status"], data=raw["data"], assumptions=raw.get("assumptions", []),
+                    missingInputs=raw.get("missingInputs", []), provenance=provenance,
+                ).model_dump(mode="json")
+            return bounded_result(output, case_tool=name in RFP_TOOLS)
         except ToolFailure as error:
             return error_result(str(error))
-        except (KeyError, OSError, TypeError, ValueError):
+        except (KeyError, OSError, sqlite3.Error, TypeError, ValueError):
             return error_result("execution_failed")
 
     return server
