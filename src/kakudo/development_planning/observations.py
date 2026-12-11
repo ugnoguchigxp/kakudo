@@ -178,7 +178,8 @@ class Snapshot:
         )
 
 
-def snapshot(case: Case, log: ObservationLog | None, as_of: datetime) -> Snapshot:
+def ordered_observations(case: Case, log: ObservationLog | None) -> tuple[Observation, ...]:
+    """Validate the log and retain the first representation of each observation ID."""
     index = {}
     if log is not None:
         if (case.id, case.revision) != (log.case_id, log.case_revision):
@@ -187,21 +188,37 @@ def snapshot(case: Case, log: ObservationLog | None, as_of: datetime) -> Snapsho
             previous = index.setdefault(event.id, event)
             if previous != event:
                 raise ValueError(f"Conflicting observations with ID {event.id}.")
-    events = tuple(sorted((event for event in index.values() if event.available_at <= as_of), key=event_order))
+    return tuple(sorted(index.values(), key=event_order))
+
+
+def _work_progress_order(event: Work) -> tuple:
+    # Several updates can share a clock reading. Cumulative progress and the
+    # attempt number put a partial record before completion or a retry.
+    at, known_at, _ = event_order(event)
+    return at, event.attempt, event.result is not None, known_at, event.cost_yen, tuple(sorted(event.usage_minutes.items()))
+
+
+def replay_observations(case: Case, ordered: tuple[Observation, ...], as_of: datetime) -> Snapshot:
+    events = tuple(event for event in ordered if event.available_at <= as_of)
     tasks = by_id(case.tasks, "task")
     reservations = by_id(case.reservations, "reservation")
     work: dict[str, dict[int, Work]] = {}
     bookings: dict[str, ReservationState] = {}
-    for event in events:
-        if isinstance(event, Work):
-            references((event.task,), tasks, f"{event.id} task")
-            _record_work(event, tasks[event.task], work.setdefault(event.task, {}), case.start_at)
-        elif isinstance(event, Booking):
-            references((event.reservation,), reservations, f"{event.id} reservation")
-            previous = bookings.get(event.reservation)
-            cutoff = reservations[event.reservation].book_by
-            bookings[event.reservation] = _record_booking(event, previous, cutoff)
+    work_events = (event for event in events if isinstance(event, Work))
+    for event in sorted(work_events, key=_work_progress_order):
+        references((event.task,), tasks, f"{event.id} task")
+        _record_work(event, tasks[event.task], work.setdefault(event.task, {}), case.start_at)
+    booking_events = (event for event in events if isinstance(event, Booking))
+    for event in sorted(booking_events, key=lambda item: (*event_order(item)[:2], item.cost_yen)):
+        references((event.reservation,), reservations, f"{event.id} reservation")
+        previous = bookings.get(event.reservation)
+        cutoff = reservations[event.reservation].book_by
+        bookings[event.reservation] = _record_booking(event, previous, cutoff)
     return Snapshot(events, {task: tuple(attempts.values()) for task, attempts in work.items()}, bookings)
+
+
+def snapshot(case: Case, log: ObservationLog | None, as_of: datetime) -> Snapshot:
+    return replay_observations(case, ordered_observations(case, log), as_of)
 
 
 def _record_booking(event: Booking, previous: ReservationState | None, cutoff: datetime) -> ReservationState:
@@ -237,6 +254,10 @@ def _record_work(event: Work, task, attempts: dict[int, Work], case_start: datet
                 or event.cost_yen < previous.cost_yen
                 or any(event.usage_minutes[key] < amount for key, amount in previous.usage_minutes.items())):
             raise ValueError(f"{event.id}: conflicting or decreasing work observation.")
+        if (event.result is None and event.remaining_minutes != previous.remaining_minutes
+                and (event.at, event.available_at, event.cost_yen, event.usage_minutes)
+                == (previous.at, previous.available_at, previous.cost_yen, previous.usage_minutes)):
+            raise ValueError(f"{event.id}: conflicting remaining times at the same instant; specify when the update became known.")
     elif event.attempt != len(attempts) + 1:
         raise ValueError(f"{event.id}: missing earlier work attempts.")
     elif event.attempt > 1:

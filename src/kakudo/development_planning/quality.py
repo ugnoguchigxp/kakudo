@@ -6,7 +6,7 @@ import hashlib
 import json
 from datetime import datetime, timedelta
 from decimal import Decimal
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from xml.etree import ElementTree
 
 from kakudo.mapping.jsonio import decode_json
@@ -78,11 +78,12 @@ def forecast_quality(policy: QualityPolicy, estimate: QualityEstimate | None, ob
 
 
 class Reports:
-    """Resolve only reports explicitly named in the local observation log."""
+    """Read named reports from the input directory or from explicitly supplied bytes."""
 
-    def __init__(self, directory: Path, project_root: Path):
+    def __init__(self, directory: Path, project_root: Path | PurePosixPath, *, uploaded_files: dict[str, bytes] | None = None):
         self.directory = directory.resolve()
-        self.project_root = project_root.resolve()
+        self.project_root = Path(project_root).resolve() if uploaded_files is None else PurePosixPath(project_root)
+        self._uploaded_files = uploaded_files
         self.fingerprints: dict[str, str] = {}
         self._files: dict[str, bytes] = {}
         self._tests: dict[str, list[dict]] = {}
@@ -90,26 +91,34 @@ class Reports:
     def read(self, name: str) -> bytes:
         if name in self._files:
             return self._files[name]
-        path = (self.directory / name).resolve(strict=True)
-        if not path.is_relative_to(self.directory) or not path.is_file():
-            raise ValueError(f"Evidence report must be a local file inside the log directory: {name}")
-        with path.open("rb") as stream:
-            content = stream.read(MAX_REPORT + 1)
+        if self._uploaded_files is not None:
+            if name not in self._uploaded_files:
+                raise ValueError(f"参照ファイル「{name}」を添付してください。")
+            content = self._uploaded_files[name]
+        else:
+            path = (self.directory / name).resolve(strict=True)
+            if not path.is_relative_to(self.directory) or not path.is_file():
+                raise ValueError(f"Evidence report must be a local file inside the log directory: {name}")
+            with path.open("rb") as stream:
+                content = stream.read(MAX_REPORT + 1)
         if len(content) > MAX_REPORT:
             raise ValueError(f"Evidence report exceeds the supported file size: {name}")
         self.fingerprints[name] = hashlib.sha256(content).hexdigest()
         self._files[name] = content
         return content
 
-    def coverage(self, name: str, scope: dict) -> tuple[dict[str, Lines], Lines | None]:
+    def coverage_entries(self, name: str) -> dict:
         raw = self.read(name)
         payload = decode_json(raw.decode("utf-8-sig"), name)
         entries = payload.get("files") if isinstance(payload, dict) else None
         if not isinstance(entries, dict):
             raise ValueError(f"{name}: expected Coverage.py file entries.")
+        return entries
+
+    def coverage(self, name: str, scope: dict) -> tuple[dict[str, Lines], Lines | None]:
         branch_counts = {}
         selected = {}
-        for original, info in entries.items():
+        for original, info in self.coverage_entries(name).items():
             path = python_path(original, self.project_root)
             if path not in scope:
                 continue
@@ -240,6 +249,7 @@ def observed_quality(policy: QualityPolicy, events: tuple, reports: Reports) -> 
             result = None
         if seen and outcomes.get(check.id) != result:
             conflicting.add(check.id)
+            mismatched.setdefault(seen.id, "conflicting_test_results")
             mismatched[event.id] = "conflicting_test_results"
         if check.id in conflicting:
             outcomes.pop(check.id, None)

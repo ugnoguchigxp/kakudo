@@ -15,17 +15,27 @@ test("CommonJSエントリのないSDKを導入済みとして扱い、未導入
   assert.equal(sdkState(resolverFailingWith("MODULE_NOT_FOUND")), "missing");
 });
 
-test("READMEのデモ名と表示順がデモ一覧と一致する", () => {
+test("READMEのデモの参照先と表示順がデモ一覧と一致する", () => {
   const readme = readFileSync(resolve(__dirname, "../../README.md"), "utf8");
   const [, browserDemos] = readme.split(/^## ブラウザデモ$/m);
   assert.ok(browserDemos, "READMEにブラウザデモの節が必要です");
   assert.doesNotMatch(readme, /\]\((?:examples\/[a-z0-9-]+\/index\.html|https?:\/\/(?:127\.0\.0\.1|localhost)(?=[:/)]))/);
+  const titles = { development: "ソフトウェア開発", production: "工場と物流", applications: "暮らしと身近な題材" };
+  const guideSections = {
+    "ごみ収集ルートのデモ": "waste-collection", "山岳捜索計画のデモ": "mountain-search",
+    "フェルミ推定のデモ": "fermi-estimation", "魔法瓶の魔人のデモ": "answer-detective", "閲覧数の見積もりデモ": "hyperloglog",
+  };
   const [, ...sections] = browserDemos.split(/^## /m, 1)[0].split(/^### /m);
-  const tableRow = /^\| ([^|\n]+) \| /gm;
-  assert.deepEqual(sections.map((section) => ({
-    label: section.split("\n", 1)[0].trimEnd(),
-    names: Array.from(section.matchAll(tableRow), ([, name]) => name).slice(2),
-  })), demoGroups.map(({ label, demos: entries }) => ({ label, names: entries.map(({ label }) => label) })));
+  const tableRow = /^\| \[[^\]\n]+\]\(([^)]+)\) \| /gm;
+  const documented = sections.map((section) => ({
+    title: section.split("\n", 1)[0].trimEnd(),
+    ids: Array.from(section.matchAll(tableRow), ([, target]) => {
+      const [file, anchor] = target.split("#");
+      if (file === "docs/guide.md") return guideSections[anchor];
+      return /^examples\/([a-z0-9-]+)\/README\.md$/.exec(file)?.[1];
+    }),
+  })).filter(({ ids }) => ids.length);
+  assert.deepEqual(documented, demoGroups.map(({ id, demos: entries }) => ({ title: titles[id], ids: entries.map(({ id }) => id) })));
 });
 
 test("共通ローカル版のルートからデモ一覧と全プレビューを取得できる", async () => {

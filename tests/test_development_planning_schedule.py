@@ -33,6 +33,37 @@ def predict(source, log=None, at=START):
     return forecast(case, snapshot(case, observed, at), at, Reports(EXAMPLE, EXAMPLE))
 
 
+@pytest.mark.parametrize(("progress_id", "completed_id"), [("aaa", "zzz"), ("zzz", "aaa")])
+@pytest.mark.parametrize("known_at", [None, time("2026-12-14T11:01")])
+def test_same_time_progress_and_receipts_use_cumulative_values(source, progress_id, completed_id, known_at):
+    case = Case.model_validate(source)
+    at = time("2026-12-14T11:00")
+    work = {"kind": "work", "task": "probe-prepare", "at": at, "started_at": START, "source": "test"}
+    booking = {"kind": "reservation", "reservation": "review-slot", "status": "confirmed", "at": START, "source": "test"}
+    log = ObservationLog.model_validate({"schema_version": 1, "case_id": case.id, "case_revision": case.revision, "events": [
+        {**work, "id": completed_id, "result": "passed", "cost_yen": 20000, "usage_minutes": {"engineer": 120}},
+        {**work, "id": progress_id, "known_at": known_at, "remaining_minutes": 10, "cost_yen": 18000, "usage_minutes": {"engineer": 110}},
+        {**booking, "id": "a-booking-update", "cost_yen": 100},
+        {**booking, "id": "z-booking-original", "cost_yen": 0},
+    ]})
+    known = snapshot(case, log, known_at or at)
+    (completed,) = known.work["probe-prepare"]
+    assert completed.id == completed_id and completed.result == "passed"
+    assert known.bookings["review-slot"].latest.id == "a-booking-update"
+    assert known.spent == 20100
+
+
+def test_conflicting_remaining_times_need_distinct_observation_times(source):
+    case = Case.model_validate(source)
+    work = {"kind": "work", "task": "probe-prepare", "at": START, "started_at": START, "source": "test",
+            "cost_yen": 0, "usage_minutes": {"engineer": 0}}
+    log = ObservationLog.model_validate({"schema_version": 1, "case_id": case.id, "case_revision": case.revision, "events": [
+        {**work, "id": "a", "remaining_minutes": 120}, {**work, "id": "b", "remaining_minutes": 90},
+    ]})
+    with pytest.raises(ValueError, match="conflicting remaining times at the same instant"):
+        snapshot(case, log, START)
+
+
 @pytest.mark.parametrize(("capacity", "second_hour"), [(0, None), (1, 10), (2, 9)])
 def test_capacity_and_early_release(source, capacity, second_hour):
     source["plans"] = [{"id": "parallel", "label": "parallel", "nodes": [

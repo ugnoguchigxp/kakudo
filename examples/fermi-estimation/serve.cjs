@@ -20,6 +20,7 @@ const { INTERVIEW_PATH, createEffortInterview } = require("../effort-estimation/
 const { createApp: createAnswerDetectiveApp } = require("../answer-detective/serve.cjs");
 const { createWorkloadRoutes } = require("../workload-analysis/routes.cjs");
 const { createTestOptimizationRoutes } = require("../test-optimization/routes.cjs");
+const { createDevelopmentPlanningRoute, path: DEVELOPMENT_PLANNING_PATH } = require("../development-planning/routes.cjs");
 const { createReconciliationRoutes, prefix: RECONCILIATION_PREFIX } = require("../transaction-reconciliation/routes.cjs");
 const { createLogisticsRoute, path: LOGISTICS_PATH } = require("../manufacturing-logistics-optimization/routes.cjs");
 const { createProjectRoutes } = require("../shared/project-routes.cjs");
@@ -110,6 +111,7 @@ function createApp({
   const resolveProject = projectRecords.resolve;
   const handleWorkload = createWorkloadRoutes({ origin, readJson, run, resolveProject, ...workload });
   const handleTestOptimization = createTestOptimizationRoutes({ origin, readJson, resolveProject, ...testOptimization });
+  const handleDevelopmentPlanning = createDevelopmentPlanningRoute({ origin, readJson });
   const handleReconciliation = createReconciliationRoutes({ origin, readJson });
   const handleLogistics = createLogisticsRoute({ origin, readJson });
   const python = demoPython();
@@ -124,6 +126,7 @@ function createApp({
     try {
       if (url.pathname.startsWith("/api/workload/")) return await handleWorkload(request, url.pathname);
       if (url.pathname.startsWith("/api/test-optimization/")) return await handleTestOptimization(request, url.pathname);
+      if (url.pathname === DEVELOPMENT_PLANNING_PATH) return await handleDevelopmentPlanning(request);
       if (url.pathname.startsWith(RECONCILIATION_PREFIX)) return await handleReconciliation(request, url.pathname);
       if (url.pathname === LOGISTICS_PATH) return await handleLogistics(request);
       if (url.pathname === "/api/projects" || url.pathname.startsWith("/api/projects/")) {

@@ -132,7 +132,9 @@ def test_conflicting_results_at_the_same_time_cannot_certify_a_required_case(cas
     verification = verify(case, snapshot(case, ObservationLog.model_validate(log_data), ACCEPTANCE), reports())
     assert verification["status"] == "pending"
     assert verification["quality"]["missing_required"] == ["external-replay"]
-    assert "conflicting_test_results" in verification["quality"]["unusable_results"].values()
+    assert verification["quality"]["unusable_results"] == {
+        proof["id"]: "conflicting_test_results", other["id"]: "conflicting_test_results",
+    }
 
 
 @pytest.mark.parametrize("event_id", ["aa-first", "zz-last"])

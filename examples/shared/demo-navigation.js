@@ -11,6 +11,10 @@
           description: "人員配置やAIの活用が、開発工数と納期にどう影響するかを比べます。",
         },
         {
+          id: "development-planning", label: "開発計画見積", hint: "ローカルアプリが必要", documents: ["README.md"],
+          description: "品質・納期・予算を満たす実行案を比べ、予約、調査結果、試験の証拠を反映します。",
+        },
+        {
           id: "semantic-integration", label: "異種システムIF連携設計", documents: ["ledger.yaml", "README.md"],
           description: "受注システムと倉庫システムの項目対応を選び、変換ルールや連携結果を確認します。",
         },

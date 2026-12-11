@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>開発計画見積 | Kakudo</title>
+  <link rel="stylesheet" href="../shared/demo-layout.css">
+  <link rel="stylesheet" href="../shared/demo-components.css">
+  <link rel="stylesheet" href="styles.css">
+  <script defer src="../shared/demo-navigation.js"></script>
+  <script defer src="../shared/calculation-help.js"></script>
+  <script defer src="../shared/dom.js"></script>
+  <script defer src="../shared/format.js"></script>
+  <script defer src="../shared/api.js"></script>
+  <script defer src="views.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <header class="demo-header">
+    <div class="demo-shell demo-header-inner planning-header">
+      <span class="demo-brand">Kakudo</span>
+      <span class="product-name">開発計画見積</span>
+      <div class="planning-controls">
+        <button id="open-case" class="demo-button" type="button" aria-haspopup="dialog" disabled>案件を読み込む</button>
+        <calculation-help>
+          <template>
+            <p id="help-summary">各案を同じシナリオで試算し、受入が成立して期限と予算を同時に満たす確率を比較します。達成目標を満たす案のうち、期待原価が最も低い案を推奨します。</p>
+            <p>受入判定では、対象コミットとシナリオ一覧の版、試験の結果、受入責任者の承認を照合します。</p>
+            <p><a href="README.md">操作手順と入力形式</a></p>
+          </template>
+        </calculation-help>
+        <details class="demo-nav" data-demo="development-planning">
+          <summary>デモ一覧</summary>
+          <nav aria-label="デモ一覧"><p>デモ一覧を読み込めませんでした。</p></nav>
+        </details>
+      </div>
+    </div>
+  </header>
+
+  <main class="demo-shell planning">
+    <div class="case-intro">
+      <div class="case-heading"><h1 id="case-title" class="demo-title">開発計画見積</h1><span id="sample-badge" class="kakudo-badge" hidden>合成例</span></div>
+      <dl id="constraints" class="constraints" hidden></dl>
+      <details id="case-details" class="case-details" hidden>
+        <summary>案件の受入条件</summary>
+        <p id="case-criterion"></p>
+        <p id="case-version" class="muted"></p>
+      </details>
+    </div>
+    <p id="connection" class="connection">Kakudoのローカルアプリで開いてください。 <a href="http://127.0.0.1:4178/development-planning/index.html">ローカル画面</a> · <a href="README.md">操作手順</a></p>
+    <div class="feedback">
+      <p id="status" role="status"></p>
+      <p id="page-error" class="kakudo-alert" role="alert" hidden></p>
+      <button id="retry" class="demo-button" type="button" hidden>再試行</button>
+    </div>
+
+    <div id="workspace" hidden>
+      <div class="planning-tabs" role="tablist" aria-label="開発計画見積の画面">
+        <button id="tab-compare" type="button" role="tab" aria-controls="compare" aria-selected="true">案の比較</button>
+        <button id="tab-observations" type="button" role="tab" aria-controls="observations" aria-selected="false" tabindex="-1">観測の記録</button>
+        <button id="tab-acceptance" type="button" role="tab" aria-controls="acceptance" aria-selected="false" tabindex="-1">受入判定</button>
+      </div>
+
+      <section id="compare" role="tabpanel" aria-labelledby="tab-compare" tabindex="0">
+        <div class="planning-grid">
+          <div class="panel comparison-panel">
+            <div class="panel-heading"><h2>実行案の比較</h2><p id="plan-condition" class="muted"></p></div>
+            <div id="comparison-result"></div>
+            <div id="study-branches" class="study"></div>
+          </div>
+          <aside class="panel action-panel" aria-label="見積の次の行動">
+            <h2>次の行動</h2>
+            <div id="forecast-actions"></div>
+          </aside>
+        </div>
+      </section>
+
+      <section id="observations" role="tabpanel" aria-labelledby="tab-observations" tabindex="0" hidden>
+        <div class="planning-grid">
+          <div class="panel">
+            <div class="panel-heading"><h2>観測記録</h2><button id="save-log" class="demo-button" type="button">観測ログを保存</button></div>
+            <div id="observation-records"></div>
+          </div>
+          <aside class="panel action-panel" aria-label="観測の操作">
+            <h2>記録と再見積もり</h2>
+            <div class="actions">
+              <button id="open-booking" class="demo-button" type="button" aria-haspopup="dialog">予約結果を記録</button>
+              <button id="open-work" class="demo-button primary" type="button" aria-haspopup="dialog">作業・調査結果を記録</button>
+              <button id="open-log" class="demo-button" type="button" aria-haspopup="dialog">観測ログを取り込む</button>
+            </div>
+            <form id="replay-form" class="replay-form">
+              <label for="as-of">見積の基準時刻</label>
+              <input id="as-of" type="text" required spellcheck="false" aria-describedby="as-of-hint">
+              <small id="as-of-hint">ISO 8601形式。タイムゾーンを含めて入力します。</small>
+              <button class="demo-button" type="submit">この時点で再評価</button>
+            </form>
+          </aside>
+        </div>
+      </section>
+
+      <section id="acceptance" role="tabpanel" aria-labelledby="tab-acceptance" tabindex="0" hidden>
+        <div class="planning-grid">
+          <div class="panel">
+            <div id="verdict" class="verdict"></div>
+            <h2>品質基準</h2>
+            <div id="quality-layers"></div>
+            <h2 class="subheading">判定に使う記録</h2>
+            <div id="quality-records"></div>
+          </div>
+          <aside class="panel action-panel" aria-label="受入の次の行動">
+            <h2>次の行動</h2>
+            <div id="verification-actions"></div>
+            <button id="open-evidence" class="demo-button primary action-button" type="button" aria-haspopup="dialog">試験結果を取り込む</button>
+          </aside>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <dialog id="import-dialog" aria-labelledby="import-title">
+    <form id="import-form">
+      <div class="dialog-heading"><h2 id="import-title"></h2><button class="demo-button" type="button" data-close>閉じる</button></div>
+      <p id="import-description" class="muted"></p>
+      <label id="document-label" for="document"></label>
+      <input id="document" type="file" accept=".json,.yaml,.yml" required>
+      <label for="attachments">参照ファイル（任意）</label>
+      <input id="attachments" type="file" multiple aria-describedby="attachment-hint">
+      <small id="attachment-hint">必要なファイルを選び、入力に記載した相対パスを指定します。</small>
+      <div id="attachment-paths" class="attachment-paths"></div>
+      <div id="project-root-field" class="field" hidden>
+        <label for="project-root">計測時のプロジェクトルート（任意）</label>
+        <input id="project-root" type="text" placeholder="/workspace/project" spellcheck="false" aria-describedby="project-root-hint">
+        <small id="project-root-hint">絶対ソースパスを使うレポートに共通の計測ルートです。</small>
+      </div>
+      <p id="import-error" class="kakudo-alert" role="alert" hidden></p>
+      <div class="dialog-actions"><button id="import-submit" class="demo-button primary" type="submit">読み込む</button></div>
+      <div id="presets" class="preset-actions" hidden></div>
+    </form>
+  </dialog>
+
+  <dialog id="record-dialog" aria-labelledby="record-title">
+    <form id="record-form">
+      <div class="dialog-heading"><h2 id="record-title"></h2><button class="demo-button" type="button" data-close>閉じる</button></div>
+      <div class="form-fields">
+        <div class="field"><label for="record-target">対象</label><select id="record-target" required></select></div>
+        <div class="field"><label for="record-result">結果</label><select id="record-result" required></select></div>
+        <div id="work-fields" class="form-fields full-width">
+          <div class="field"><label for="record-start">着手時刻</label><input id="record-start" type="text" spellcheck="false" aria-describedby="record-time-hint"></div>
+          <div class="field"><label for="record-attempt">試行回</label><input id="record-attempt" type="number" min="1" step="1"></div>
+          <div id="remaining-field" class="field" hidden><label for="record-remaining">残り時間（分）</label><input id="record-remaining" type="number" min="1" step="1"></div>
+          <div id="record-usage" class="form-fields full-width"></div>
+        </div>
+        <div class="field"><label for="record-at">発生時刻</label><input id="record-at" type="text" required spellcheck="false" aria-describedby="record-time-hint"></div>
+        <div class="field"><label for="record-known">判明時刻（任意）</label><input id="record-known" type="text" spellcheck="false" aria-describedby="record-time-hint"></div>
+        <small id="record-time-hint" class="full-width">日時はISO 8601形式で、タイムゾーンを含めて入力します。</small>
+        <div class="field"><label for="record-cost">この記録までの累積原価（円）</label><input id="record-cost" type="number" min="0" step="any" required></div>
+        <div class="field"><label for="record-source">根拠</label><input id="record-source" type="text" required maxlength="500" placeholder="予約控え、調査チケットなど"></div>
+      </div>
+      <p id="record-error" class="kakudo-alert" role="alert" hidden></p>
+      <div class="dialog-actions"><button id="record-submit" class="demo-button primary" type="submit">記録して再評価</button></div>
+    </form>
+  </dialog>
+</body>
+</html>

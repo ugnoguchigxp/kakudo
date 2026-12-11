@@ -25,7 +25,7 @@ Python 3.11 以上と `uv` を用意します。`README.md` があるフォル�
 uv run dev
 ```
 
-ターミナルに表示されたアドレスをブラウザで開くと、28 件のデモを選べます。負荷の見積もり、テスト計画、フェルミ推定はここから開きます。工場間輸送の再計算や、AI に相談する機能も使えます。 [起動後のデモ一覧](http://127.0.0.1:4178/)
+ターミナルに表示されたアドレスをブラウザで開くと、29 件のデモを選べます。開発計画見積、負荷の見積もり、テスト計画、フェルミ推定はここから開きます。工場間輸送の再計算や、AI に相談する機能も使えます。
 
 <a name="開発スイート"></a>
 
@@ -39,6 +39,7 @@ uv run dev
 | デモ | 何を変えるか | 何が分かるか |
 | --- | --- | --- |
 | [開発の作業時間](examples/effort-estimation/README.md) | 人数、担当、AI の使い方、回答待ちの日数 | 全員の作業時間と、完了日の見込み |
+| [開発計画見積](examples/development-planning/README.md#専用画面で操作する) | 予約や調査の結果、試験の証拠 | 品質・納期・予算を満たす実行案と、受入に必要な記録 |
 | [データの受け渡し](examples/semantic-integration/README.md) | 注文と出荷の項目の組み合わせ、単位の換え方 | 渡される値と、仕様を変えたときに直す箇所 |
 | [調査計画](examples/information-value-optimization/README.md) | 聞き取りや試作の費用、日数、予想される答え | 今決める場合と、調べてから決める場合の費用の差 |
 | [システムにかかる負荷](examples/workload-analysis/README.md) | 調べるコード、利用者数、データ量 | 必要な処理能力やメモリの見込み |
@@ -48,8 +49,6 @@ uv run dev
 | [テスト計画](examples/test-optimization/README.md) | コードの変更範囲、テストに使える時間 | 時間内に実行するテストと、確かめられる範囲 |
 | [24 拠点の処理予定](examples/global-batch-scheduling/README.md) | 拠点ごとの処理開始時刻 | 混みやすい時間、完了予定、稼働費用 |
 | [障害からの復旧](examples/incident-recovery/README.md) | 拠点から得られた記録、復旧の手順 | 次に調べること、停止時間、やり直す処理の件数 |
-
-[開発計画見積のCLI](examples/development-planning/README.md)では、品質・納期・予算を満たす実行案を比較し、予約や調査の結果を反映して残りの計画を見積もれます。
 
 <a name="生産工程スイート"></a>
 
