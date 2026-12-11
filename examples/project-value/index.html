@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>プロジェクト価値評価 | Kakudo</title>
+    <link rel="stylesheet" href="../shared/demo-layout.css">
+    <link rel="stylesheet" href="../shared/demo-components.css">
+    <link rel="stylesheet" href="styles.css">
+  </head>
+  <body data-demo="project-value">
+    <header class="demo-header">
+      <div class="demo-shell demo-header-inner">
+        <span class="demo-brand">Kakudo</span>
+        <calculation-help>
+          <template>
+            <p id="help-summary">評価条件とプロジェクトの資料を Codex に渡し、観点ごとの点数、根拠、未確認事項を表示します。</p>
+            <p>評価条件が揃う場合は、選んだ保存済み評価からの点差を計算します。</p>
+            <p><a href="README.md">評価と記録の手順</a></p>
+          </template>
+        </calculation-help>
+        <details class="demo-nav" data-demo="project-value">
+          <summary>デモ一覧</summary>
+          <nav aria-label="デモ一覧"></nav>
+        </details>
+      </div>
+    </header>
+    <main class="demo-shell project-value-entry">
+      <h1>プロジェクト価値評価</h1>
+      <p><code>uv run dev</code> の起動後、ターミナルに表示されたアドレスのデモ一覧から開いてください。</p>
+      <p>画面の準備に失敗した場合は、<code>npm ci --ignore-scripts --prefix examples/project-value</code> と
+        <code>npm run build --prefix examples/project-value</code> で準備できます。</p>
+      <p><a href="README.md">評価と記録の手順</a></p>
+    </main>
+    <script src="../shared/demo-navigation.js" defer></script>
+    <script src="../shared/calculation-help.js" defer></script>
+  </body>
+</html>

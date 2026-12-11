@@ -23,6 +23,7 @@ const policies = {
   "workload-analysis": csp + "; form-action 'none'",
   "performance-slo": csp + "; form-action 'none'",
   "test-optimization": csp + "; form-action 'none'",
+  "project-value": csp + "; form-action 'none'",
   "development-planning": csp + "; form-action 'none'",
   "transaction-reconciliation": csp + "; form-action 'none'",
   "manufacturing-logistics-optimization": csp + "; form-action 'none'",

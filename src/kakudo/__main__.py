@@ -80,10 +80,12 @@ def main() -> int:
 
     configure(optimization)
     from kakudo import project_cli
+    from kakudo.project_value import cli as project_value_cli
     from kakudo.poc import cli as poc_cli
     from kakudo.reconciliation import cli as reconciliation_cli
 
     project_cli.configure(commands.add_parser("projects", help="List and maintain the local project records"))
+    project_value_cli.configure(commands.add_parser("project-value", help="Evaluate and compare software projects"))
     poc_cli.configure(commands.add_parser("poc", help="Search recorded PoC verifications and calculate statistics"))
     reconciliation_cli.configure(commands.add_parser("reconcile", help="Reconcile ERP and MES production postings"))
     from kakudo.constraint_repair import cli as constraint_repair_cli
@@ -109,6 +111,9 @@ def main() -> int:
 
     if args.command == "projects":
         return project_cli.run(args)
+
+    if args.command == "project-value":
+        return project_value_cli.run(args)
 
     if args.command == "poc":
         return poc_cli.run(args)

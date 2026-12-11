@@ -73,7 +73,7 @@ def _prepare_node(state: Path) -> tuple[Path, Path]:
     target = f"{system}-{arch}"
     checksum = NODE_CHECKSUMS.get(target)
     if checksum is None:
-        raise ValueError(f"この環境（{target}）では Node.js 22 以上と npm を PATH に用意してください。")
+        raise ValueError(f"この環境（{target}）では Node.js 22.12 以上と npm を PATH に用意してください。")
 
     windows = system == "win"
     release = f"node-v{NODE_VERSION}-{target}"
@@ -123,8 +123,8 @@ def _node_commands(state: Path) -> tuple[Path, list[str]]:
         except (OSError, subprocess.CalledProcessError):
             pass
         else:
-            major = version.removeprefix("v").partition(".")[0]
-            if major.isdecimal() and int(major) >= 22:
+            major, minor, *_ = (version.removeprefix("v") + ".0").split(".")
+            if major.isdecimal() and minor.isdecimal() and (int(major), int(minor)) >= (22, 12):
                 return Path(node).absolute(), [npm]
     bundled_node, bundled_npm = _prepare_node(state)
     return bundled_node, [str(bundled_node), str(bundled_npm)]
@@ -148,6 +148,29 @@ def _prepare_npm(npm: list[str], directory: Path, env: dict[str, str]) -> None:
     stamp.write_text(fingerprint, encoding="ascii")
 
 
+def _prepare_project_value(npm: list[str], directory: Path, env: dict[str, str]) -> None:
+    inputs = [directory / name for name in ("package.json", "package-lock.json", "vite.config.mjs", "tsconfig.json")]
+    inputs.extend(sorted(file for file in (directory / "web").rglob("*") if file.is_file()))
+    fingerprint = sha256()
+    for file in inputs:
+        fingerprint.update(file.relative_to(directory).as_posix().encode() + b"\0")
+        with file.open("rb") as source:
+            fingerprint.update(file_digest(source, "sha256").digest())
+    dist = directory / "dist"
+    stamp = dist / ".kakudo-build"
+    if (dist / "index.html").is_file() and stamp.is_file() and stamp.read_text(encoding="ascii") == fingerprint.hexdigest():
+        return
+
+    _prepare_npm(npm, directory, env)
+    with TemporaryDirectory(dir=directory / "node_modules", prefix=".kakudo-build-") as temporary:
+        target = Path(temporary) / "dist"
+        subprocess.run([*npm, "run", "build", "--", "--outDir", str(target)], cwd=directory, env=env, check=True)
+        (target / stamp.name).write_text(fingerprint.hexdigest(), encoding="ascii")
+        if dist.exists():
+            dist.rename(Path(temporary) / "previous")
+        target.rename(dist)
+
+
 def run(args: Namespace) -> int:
     try:
         if args.port is not None and not 1 <= args.port <= 65535:
@@ -164,6 +187,13 @@ def run(args: Namespace) -> int:
             if node.is_relative_to(state):
                 env["PATH"] = os.pathsep.join((str(node.parent), env.get("PATH") or os.defpath))
             _prepare_npm(npm, script.parent, env)
+            value_demo = root / "examples" / "project-value"
+            if (value_demo / "package.json").is_file():
+                try:
+                    _prepare_project_value(npm, value_demo, env)
+                except (OSError, subprocess.CalledProcessError, ValueError):
+                    print("プロジェクト価値評価の画面を準備できませんでした。デモの入口で準備手順を確認してください。",
+                          file=sys.stderr)
 
         command = [str(node), str(script)]
         if os.name != "nt":

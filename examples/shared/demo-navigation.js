@@ -7,6 +7,10 @@
       label: "開発スイート",
       demos: [
         {
+          id: "project-value", label: "プロジェクト価値評価", hint: "ローカルアプリが必要", documents: ["README.md"],
+          description: "評価の根拠と未確認事項から改善案を考え、前回の評価と比べます。",
+        },
+        {
           id: "effort-estimation", label: "ソフトウェア工数見積", documents: ["ledger.yaml", "README.md"],
           description: "人員配置やAIの活用が、開発工数と納期にどう影響するかを比べます。",
         },

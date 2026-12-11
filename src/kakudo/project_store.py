@@ -12,6 +12,8 @@ import stat
 from time import monotonic
 import uuid
 
+from kakudo.project_value import EVALUATION_KIND, KINDS as PROJECT_VALUE_KINDS
+
 SCHEMA_VERSION = 2
 MAX_PAYLOAD_BYTES = 64 * 1024 * 1024
 KEEP_ARTIFACTS = 20
@@ -29,6 +31,7 @@ KINDS = {
     "slo_evaluation": ("kakudo.slo-evaluation.v1",),
     "cloud_sizing": ("kakudo.cloud-sizing.v1",),
     "test_plan": ("kakudo.test-plan.v1", "kakudo.pytest-plan.v1"),
+    **PROJECT_VALUE_KINDS,
     **{kind: (version,) for kind, version in CASE_KINDS.items()},
 }
 PRODUCER = re.compile(r"^[a-z][a-z0-9-]{0,39}$")
@@ -443,6 +446,14 @@ class ProjectStore:
         inputs = list(dict.fromkeys(inputs or ()))
         if len(inputs) > 16 or not all(isinstance(value, str) for value in inputs):
             raise StoreError("成果物の入力を確認してください。")
+        reference = None
+        if kind in PROJECT_VALUE_KINDS:
+            from kakudo.project_value.contracts import validated_artifact
+
+            try:
+                payload, reference = validated_artifact(kind, payload)
+            except ValueError as error:
+                raise StoreError("保存する価値評価の形式を確認してください。") from error
         text, digest = canonical(payload)
         revision = source_revision if source_revision is not None else payload_revision(kind, payload)
         if revision is not None and not REVISION.match(revision):
@@ -453,11 +464,22 @@ class ProjectStore:
                 project_id = self._new_project(new_project_name, stamp)
             else:
                 self._project_row(project_id)
+            if kind in PROJECT_VALUE_KINDS and (inputs or producer == "project-value"):
+                self._check_value_basis(project_id, inputs, reference)
             artifact_id, duplicate = self._persist_artifact(project_id, kind, text, digest, schema_version,
                                                             producer, revision, label, stamp, inputs)
             if not duplicate:
                 self._prune(project_id, kind, KEEP_ARTIFACTS)
         return {**self.artifact_meta(artifact_id), "duplicate": duplicate}
+
+    def _check_value_basis(self, project_id, inputs, reference):
+        if len(inputs) != int(reference is not None):
+            raise StoreError("比較または改善案に使った評価を指定してください。")
+        if inputs and self.db.execute("""SELECT 1 FROM artifacts
+                                        WHERE id = ? AND project_id = ? AND kind = ?
+                                          AND json_extract(payload, '$.run_id') = ?""",
+                                     (inputs[0], project_id, EVALUATION_KIND, reference)).fetchone() is None:
+            raise StoreError("同じプロジェクトにある元の評価を指定してください。")
 
     def save_case_artifact(self, case_id, kind, payload, *, label=None, inputs=(), stamp):
         """Save a pinned record and its full lineage in the caller's write transaction."""

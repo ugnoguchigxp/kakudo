@@ -4,6 +4,7 @@
   const KIND_LABELS = {
     workload_scan: "スキャン", workload_profile: "Workload Profile", slo_evaluation: "SLO評価",
     cloud_sizing: "クラウドサイジング", test_plan: "テスト計画",
+    project_value_evaluation: "プロジェクト価値評価", project_value_improvements: "改善案",
   };
   const dateFormat = new Intl.DateTimeFormat("ja-JP", { dateStyle: "short", timeStyle: "short" });
 
@@ -55,14 +56,17 @@
     let opened = null;
     let available = false;
     let artifactRequest = 0;
+    let disposed = false;
 
     const projectSelect = element("select", { className: "project-records-select" });
+    projectSelect.setAttribute("aria-label", "プロジェクト");
     const projectLabel = element("label", { className: "project-records-field" }, ["プロジェクト", projectSelect]);
     const mergeButton = element("button", { type: "button", className: "demo-button project-records-merge", hidden: true,
       textContent: "選択したソースをこのプロジェクトに統合" });
     const status = element("p", { className: "project-records-status", role: "status" });
     const rows = [projectLabel];
     const artifactSelect = element("select", { className: "project-records-select" });
+    artifactSelect.setAttribute("aria-label", "保存済み");
     const openButton = element("button", { type: "button", className: "demo-button", textContent: open?.label ?? "読み込む" });
     if (open) {
       rows.push(element("div", { className: "project-records-row" }, [
@@ -101,10 +105,10 @@
 
     function syncSave() {
       save.forEach((action, index) => {
-        const ready = action.ready ? action.ready() : true;
+        const ready = action.ready ? action.ready({ projectId: selected() }) : true;
         saveButtons[index].disabled = !available || !selected() || !ready;
       });
-      openButton.disabled = !available || !artifactSelect.value;
+      openButton.disabled = !available || !artifactSelect.value || (open?.ready ? !open.ready() : false);
       // Long names are cut off with an ellipsis; keep the full text of the choices on hover.
       for (const select of [projectSelect, artifactSelect]) select.title = select.selectedOptions[0]?.text ?? "";
     }
@@ -119,7 +123,7 @@
       try {
         // Ask per kind: the server returns the newest entries, and other kinds must not crowd these out.
         const lists = await Promise.all(open.kinds.map(kind => api.artifacts(projectId, kind)));
-        if (request !== artifactRequest) return;
+        if (disposed || request !== artifactRequest) return;
         const usable = lists.flatMap(({ artifacts }) => artifacts).filter(meta => !open.accept || open.accept(meta))
           .sort((a, b) => b.created_at.localeCompare(a.created_at));
         artifactSelect.replaceChildren(new Option(usable.length ? "成果物を選択" : "読み込める成果物はありません", ""),
@@ -134,6 +138,7 @@
     async function refresh() {
       try {
         const { projects: list } = await api.list();
+        if (disposed) return;
         projects.clear();
         for (const project of list) projects.set(project.id, project);
         if (resolved && !projects.has(resolved.id)) projects.set(resolved.id, resolved);
@@ -159,14 +164,18 @@
 
     openButton.addEventListener("click", async () => {
       const artifactId = artifactSelect.value;
+      const projectId = selected();
       if (!artifactId) return;
       openButton.disabled = true;
       say("読み込んでいます…");
       try {
         const artifact = await api.get(artifactId);
+        if (disposed || selected() !== projectId || artifactSelect.value !== artifactId) return;
         await open.onOpen(artifact);
+        if (disposed || selected() !== projectId || artifactSelect.value !== artifactId) return;
         opened = { project_id: artifact.project_id, id: artifact.id, kind: artifact.kind };
-        const changed = artifact.revision_status === "different" ? "走査後にソースのコミットが変わっています。" : "";
+        const changed = artifact.revision_status === "different"
+          ? open.revisionMessage ?? "走査後にソースのコミットが変わっています。" : "";
         say(`${artifactLabel(artifact)} を読み込みました。${changed}`);
       } catch (error) {
         say(error.message, true);
@@ -190,10 +199,11 @@
       try {
         const meta = await api.save({ project_id: projectId, kind: action.kind, producer, label: labelInput.value.trim() || null,
           inputs: built.inputs ?? [], payload: built.payload });
+        if (disposed) return;
         const name = projects.get(projectId)?.name ?? "プロジェクト";
         say(meta.duplicate ? `同じ内容が「${name}」に保存済みです。` : `「${name}」に保存しました。`);
         labelInput.value = "";
-        action.onSaved?.(meta);
+        action.onSaved?.(meta, built);
         await refresh();
       } catch (error) {
         say(error.message, true);
@@ -213,7 +223,7 @@
         resolved = { id: project.id, name: project.name, matched: "existing" };
         say(`「${project.name}」に統合しました。`);
         await refresh();
-        onProjectChange?.(selected());
+        onProjectChange?.(selected(), { merged: true });
       } catch (error) {
         say(error.message, true);
       } finally {
@@ -225,6 +235,10 @@
 
     return {
       refresh,
+      dispose() {
+        disposed = true;
+        root.replaceChildren();
+      },
       /**
        * The project the server resolved for the current folder, ZIP or repository selection.
        * With `fromSource`, a missing record means resolving failed: clear the destination so results of the

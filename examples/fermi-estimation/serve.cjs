@@ -24,6 +24,8 @@ const { createDevelopmentPlanningRoute, path: DEVELOPMENT_PLANNING_PATH } = requ
 const { createReconciliationRoutes, prefix: RECONCILIATION_PREFIX } = require("../transaction-reconciliation/routes.cjs");
 const { createLogisticsRoute, path: LOGISTICS_PATH } = require("../manufacturing-logistics-optimization/routes.cjs");
 const { createProjectRoutes } = require("../shared/project-routes.cjs");
+const { createProjectValueRoutes, prefix: PROJECT_VALUE_PREFIX } = require("../project-value/routes.cjs");
+const { projectValueFile } = require("../project-value/static.cjs");
 
 const DEFAULT_ORIGIN = "http://127.0.0.1:4178";
 const INTAKE_PATH = "/api/disaster-response/intake";
@@ -95,6 +97,7 @@ function createApp({
   workload,
   testOptimization,
   projects,
+  projectValue,
   effortInterview,
   answerDetective,
 } = {}) {
@@ -109,6 +112,9 @@ function createApp({
   });
   const projectRecords = createProjectRoutes({ origin, readJson, ...projects });
   const resolveProject = projectRecords.resolve;
+  const handleProjectValue = createProjectValueRoutes({
+    ...projectValue, origin, readJson, resolveProject, dataDir: projects?.dataDir,
+  });
   const handleWorkload = createWorkloadRoutes({ origin, readJson, run, resolveProject, ...workload });
   const handleTestOptimization = createTestOptimizationRoutes({ origin, readJson, resolveProject, ...testOptimization });
   const handleDevelopmentPlanning = createDevelopmentPlanningRoute({ origin, readJson });
@@ -129,6 +135,7 @@ function createApp({
       if (url.pathname === DEVELOPMENT_PLANNING_PATH) return await handleDevelopmentPlanning(request);
       if (url.pathname.startsWith(RECONCILIATION_PREFIX)) return await handleReconciliation(request, url.pathname);
       if (url.pathname === LOGISTICS_PATH) return await handleLogistics(request);
+      if (url.pathname.startsWith(PROJECT_VALUE_PREFIX)) return await handleProjectValue(request, url.pathname);
       if (url.pathname === "/api/projects" || url.pathname.startsWith("/api/projects/")) {
         return await projectRecords.route(request, url.pathname);
       }
@@ -204,6 +211,10 @@ function createApp({
           reportFailure("fermi-estimation", "research", code);
         }
         return json({ findings, evidence: sign("findings", body.plan, findings).toString("hex") });
+      }
+      if (url.pathname.startsWith("/project-value/")) {
+        const response = await projectValueFile(url.pathname, request.method);
+        if (response) return response;
       }
       return await staticFile(url.pathname, request.method);
     } catch (error) {

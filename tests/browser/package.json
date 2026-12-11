@@ -1,6 +1,6 @@
 {
   "name": "kakudo-browser-checks",
   "private": true,
-  "scripts": { "test": "node --test demos.test.cjs manufacturing-logistics.test.cjs development-planning.test.cjs" },
+  "scripts": { "test": "node --test demos.test.cjs manufacturing-logistics.test.cjs development-planning.test.cjs project-value.test.cjs" },
   "devDependencies": { "playwright": "1.65.2" }
 }

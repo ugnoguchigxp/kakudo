@@ -1,0 +1,168 @@
+.value-header-actions,
+.value-page-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.value-header-actions .demo-button,
+.value-page-heading .demo-button {
+  text-decoration: none;
+}
+
+.value-page.evaluator-shell {
+  --value-section-gap: 16px;
+  --evaluator-gap: var(--value-section-gap);
+  --evaluator-card-padding: clamp(14px, 1.65vw, 24px);
+  --evaluator-panel-radius: var(--demo-panel-radius);
+  --evaluator-control-height: var(--demo-control-height);
+  --evaluator-input-height: var(--demo-control-height);
+  --evaluator-control-radius: var(--demo-control-radius);
+  --evaluator-accent: var(--demo-accent);
+  --evaluator-accent-strong: var(--demo-accent-dark);
+  --evaluator-accent-soft: var(--demo-highlight);
+  --evaluator-border: var(--rule);
+  --evaluator-ink: var(--ink);
+  --evaluator-muted: var(--muted);
+  --evaluator-page: var(--page);
+  --evaluator-surface: var(--surface);
+  --evaluator-surface-muted: var(--demo-highlight);
+  min-block-size: 0;
+  padding-block: clamp(22px, 3vw, 40px) 48px;
+}
+
+.value-page-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px var(--value-section-gap);
+  margin-block-end: var(--value-section-gap);
+}
+
+.value-page-heading > div {
+  min-inline-size: 0;
+}
+
+.value-page-heading p {
+  margin: 4px 0 0;
+  overflow-wrap: anywhere;
+}
+
+.value-grid,
+.value-results,
+.value-controls,
+.value-source-panel {
+  display: grid;
+  min-inline-size: 0;
+  gap: var(--value-section-gap);
+  align-content: start;
+}
+
+.value-grid {
+  grid-template-columns: minmax(235px, 300px) minmax(0, 1fr);
+  align-items: start;
+}
+
+.value-source-panel {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.value-source-panel > * {
+  min-inline-size: 0;
+}
+
+.value-page .value-source-panel,
+.value-page .evaluator-panel,
+.value-page .empty-results,
+.value-page .focused-improvement-card {
+  padding: var(--evaluator-card-padding);
+  border: 1px solid var(--rule);
+  border-radius: var(--demo-panel-radius);
+  background: var(--surface);
+  box-shadow: none;
+}
+
+.value-controls .project-records {
+  margin-block: 0;
+  padding: var(--evaluator-card-padding);
+}
+
+.value-controls h2 {
+  margin: 0;
+  font-size: 1.15rem;
+  font-weight: 750;
+}
+
+.value-page .demo-button.primary {
+  border-color: var(--demo-accent);
+  background: var(--demo-accent);
+  color: white;
+}
+
+.value-page .demo-button.primary:not(:disabled):hover {
+  background: var(--demo-accent-dark);
+}
+
+.value-score-strip > div {
+  padding: 10px 14px;
+  border: 1px solid var(--rule);
+}
+
+.value-score-strip > div:first-child {
+  background: var(--demo-highlight);
+}
+
+.value-score-strip small {
+  color: var(--muted);
+  font-size: .8rem;
+  font-weight: 600;
+}
+
+.value-page .dimension-row {
+  background: var(--surface);
+}
+
+.value-page .dimension-row.selected {
+  background: var(--demo-highlight);
+}
+
+.value-profile {
+  font-size: .875rem;
+}
+
+.value-profile fieldset {
+  display: grid;
+  gap: 12px;
+  padding: 12px 0 0;
+}
+
+.value-profile textarea {
+  height: auto;
+}
+
+.value-axes {
+  margin: 0;
+  padding: 8px 0;
+  list-style: none;
+}
+
+.source-path,
+.evaluation-meta,
+.dimension-evidence {
+  color: var(--muted);
+  font-size: .875rem;
+  overflow-wrap: anywhere;
+}
+
+.evaluation-evidence ul {
+  padding-inline-start: 20px;
+  list-style: disc;
+}
+
+@media (max-width: 760px) {
+  .value-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

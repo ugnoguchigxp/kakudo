@@ -10,6 +10,7 @@ from kakudo.project_store import KINDS, MAX_PAYLOAD_BYTES, StoreError, open_stor
 KIND_LABELS = {
     "workload_scan": "負荷推定のスキャン", "workload_profile": "Workload Profile", "slo_evaluation": "SLO評価",
     "cloud_sizing": "クラウドサイジング", "test_plan": "テスト計画",
+    "project_value_evaluation": "プロジェクト価値評価", "project_value_improvements": "改善案",
 }
 
 
