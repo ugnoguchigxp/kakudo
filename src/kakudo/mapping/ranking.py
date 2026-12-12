@@ -30,7 +30,7 @@ def descending(scores: dict[str, int] | dict[str, float], limit: int) -> list[st
 class Ruri:
     def __init__(self) -> None:
         try:
-            from sentence_transformers import CrossEncoder, SentenceTransformer
+            from sentence_transformers import CrossEncoder, SentenceTransformer  # pyright: ignore[reportMissingImports]
         except ImportError as error:
             raise ValueError("install the ranking-eval extra to capture ruri scores") from error
         options = {

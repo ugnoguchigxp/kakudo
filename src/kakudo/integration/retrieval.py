@@ -321,8 +321,8 @@ def check_ruri_availability(
         "reason": "",
     }
     try:
-        import sentence_transformers  # noqa: F401
-        import torch  # noqa: F401
+        import sentence_transformers  # noqa: F401 # pyright: ignore[reportMissingImports]
+        import torch  # noqa: F401 # pyright: ignore[reportMissingImports]
 
         status["sentence_transformers"] = True
         status["torch"] = True
@@ -369,8 +369,8 @@ class RuriProvider:
         self.mode: Literal["live", "snapshot", "unavailable"] = "live"
 
         try:
-            from sentence_transformers import CrossEncoder, SentenceTransformer
-            from torch import set_num_threads
+            from sentence_transformers import CrossEncoder, SentenceTransformer  # pyright: ignore[reportMissingImports]
+            from torch import set_num_threads  # pyright: ignore[reportMissingImports]
         except ImportError as exc:
             raise ModelUnavailableError(
                 f"Ruri requires sentence-transformers and torch ({exc}). Never emit fake Ruri scores."
