@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from typing import Any, cast
+
 import numpy as np
 import pandas as pd
 from sklearn.cluster import DBSCAN
@@ -8,13 +10,14 @@ from sklearn.inspection import permutation_importance
 from sklearn.preprocessing import MinMaxScaler, StandardScaler
 
 from kakudo.tabulens.errors import AnalysisInputError
+from kakudo.tabulens.services.frames import column, columns, to_numeric_series
 from kakudo.tabulens.services.ml.model_factory import build_model as _build_model
 
 
 def run_analysis(
     df: pd.DataFrame,
     feature_cols: list,
-    label_col: str = None,
+    label_col: str | None = None,
     algorithm: str = "random_forest",
     preprocessing: dict | None = None,
     run_cleansing: bool = True,
@@ -31,35 +34,36 @@ def run_analysis(
     working_df = working_df.reset_index(drop=True)
     working_df["_row_id"] = np.arange(1, len(working_df) + 1)
 
-    X_raw = working_df[feature_cols].copy()
-    numeric_cols = [col for col in X_raw.columns if pd.api.types.is_numeric_dtype(X_raw[col])]
+    X_raw = columns(working_df, feature_cols).copy()
+    numeric_cols = [col for col in X_raw.columns if pd.api.types.is_numeric_dtype(column(X_raw, col))]
     categorical_cols = [col for col in X_raw.columns if col not in numeric_cols]
 
     if run_cleansing and preprocessing.get("handle_missing") == "drop":
         drop_mask = X_raw.isna().any(axis=1)
         working_df = working_df.loc[~drop_mask].reset_index(drop=True)
-        X_raw = working_df[feature_cols].copy()
-        numeric_cols = [col for col in X_raw.columns if pd.api.types.is_numeric_dtype(X_raw[col])]
+        X_raw = columns(working_df, feature_cols).copy()
+        numeric_cols = [col for col in X_raw.columns if pd.api.types.is_numeric_dtype(column(X_raw, col))]
         categorical_cols = [col for col in X_raw.columns if col not in numeric_cols]
 
     if run_cleansing:
         missing_method = preprocessing.get("handle_missing", "mean")
         for col in numeric_cols:
-            numeric_series = pd.to_numeric(X_raw[col], errors="coerce")
+            numeric_series = to_numeric_series(column(X_raw, col))
             fill_value = _resolve_numeric_fill_value(numeric_series, missing_method)
             X_raw[col] = numeric_series.fillna(fill_value)
 
         for col in categorical_cols:
-            if X_raw[col].dropna().empty:
+            raw_series = column(X_raw, col)
+            if raw_series.dropna().empty:
                 fill_value = "unknown"
             else:
-                fill_value = X_raw[col].mode(dropna=True).iloc[0]
-            X_raw[col] = X_raw[col].fillna(fill_value).astype(str)
+                fill_value = raw_series.mode(dropna=True).iloc[0]
+            X_raw[col] = raw_series.fillna(fill_value).astype(str)
 
         if preprocessing.get("outlier_removal"):
             keep_mask = pd.Series(True, index=working_df.index)
             for col in numeric_cols:
-                series = pd.to_numeric(X_raw[col], errors="coerce")
+                series = to_numeric_series(column(X_raw, col))
                 q1 = series.quantile(0.25)
                 q3 = series.quantile(0.75)
                 iqr = q3 - q1
@@ -71,17 +75,17 @@ def run_analysis(
 
     encoded_parts = []
     if numeric_cols:
-        numeric_frame = X_raw[numeric_cols].apply(pd.to_numeric, errors="coerce")
+        numeric_frame = columns(X_raw, numeric_cols).apply(pd.to_numeric, errors="coerce")
         encoded_parts.append(numeric_frame)
     if categorical_cols:
-        categorical_frame = X_raw[categorical_cols].astype(str)
+        categorical_frame = columns(X_raw, categorical_cols).astype(str)
         encoding = preprocessing.get("categorical_encoding", "label")
         if encoding == "onehot":
             encoded_parts.append(pd.get_dummies(categorical_frame, prefix=categorical_cols, dummy_na=False))
         else:
             label_encoded = pd.DataFrame(index=categorical_frame.index)
             for col in categorical_cols:
-                codes, _ = pd.factorize(categorical_frame[col], sort=True)
+                codes, _ = pd.factorize(column(categorical_frame, col), sort=True)
                 label_encoded[col] = codes.astype(float)
             encoded_parts.append(label_encoded)
 
@@ -102,20 +106,20 @@ def run_analysis(
         # imputed/re-encoded source values rather than keeping blanks.
         for col in feature_cols:
             if col in X_raw.columns:
-                result_df[col] = X_raw[col].values
+                result_df[col] = column(X_raw, col).values
 
         norm_prefix = preprocessing.get("normalization", "minmax")
         if numeric_cols and norm_prefix != "none":
             scaler = MinMaxScaler() if norm_prefix == "minmax" else StandardScaler()
-            scaled_numeric = scaler.fit_transform(X_raw[numeric_cols].apply(pd.to_numeric, errors="coerce"))
+            scaled_numeric = scaler.fit_transform(columns(X_raw, numeric_cols).apply(pd.to_numeric, errors="coerce"))
             scaled_frame = pd.DataFrame(scaled_numeric, columns=numeric_cols, index=result_df.index)
             for col in numeric_cols:
-                result_df[col] = scaled_frame[col]
+                result_df[col] = column(scaled_frame, col)
                 # Keep legacy normalized helper columns for compatibility.
-                result_df[f"norm_{col}"] = scaled_frame[col]
+                result_df[f"norm_{col}"] = column(scaled_frame, col)
 
     if run_feature_selection and label_col and label_col in result_df.columns:
-        y_for_importance = result_df[label_col].copy()
+        y_for_importance = column(result_df, label_col).copy()
         y_for_importance = y_for_importance.fillna(
             "unknown" if y_for_importance.dtype == object else 0
         )
@@ -129,9 +133,10 @@ def run_analysis(
         if importance_is_classification:
             importance_target = pd.factorize(y_for_importance.astype(str), sort=True)[0]
         else:
-            importance_target = pd.to_numeric(y_for_importance, errors="coerce").fillna(0)
+            importance_target = to_numeric_series(y_for_importance).fillna(0)
 
-        importance_model = _build_model(
+        # The estimator class depends on the algorithm; fit/feature_importances_ are probed with hasattr.
+        importance_model: Any = _build_model(
             algorithm,
             pd.Series(importance_target, index=X_model.index),
             force_classification=importance_is_classification,
@@ -141,12 +146,12 @@ def run_analysis(
             if hasattr(importance_model, "feature_importances_"):
                 importance_map = {
                     column: float(score)
-                    for column, score in zip(X_model.columns, importance_model.feature_importances_)
+                    for column, score in zip(X_model.columns, importance_model.feature_importances_, strict=True)
                 }
             else:
                 scoring = "accuracy" if importance_is_classification else "r2"
                 try:
-                    permutation = permutation_importance(
+                    permutation: Any = permutation_importance(
                         importance_model,
                         X_model,
                         importance_target,
@@ -156,7 +161,7 @@ def run_analysis(
                     )
                     importance_map = {
                         column: float(max(0.0, score))
-                        for column, score in zip(X_model.columns, permutation.importances_mean)
+                        for column, score in zip(X_model.columns, permutation.importances_mean, strict=True)
                     }
                 except Exception:
                     importance_map = {}
@@ -165,12 +170,12 @@ def run_analysis(
                 metadata["feature_importance"] = importance_map
 
     if run_ml and label_col and label_col in result_df.columns:
-        y = result_df[label_col].copy()
+        y = column(result_df, label_col).copy()
         y = y.fillna("unknown" if y.dtype == object else 0)
         y = y.loc[X_model.index]
 
         if y.nunique(dropna=True) > 1:
-            model = _build_model(algorithm, y)
+            model: Any = _build_model(algorithm, y)  # predict_proba is probed with hasattr below
             model.fit(X_model, y)
             predictions = model.predict(X_model)
             result_df["_predicted_class"] = predictions
@@ -232,7 +237,7 @@ def run_analysis(
                     candidate: float(np.linalg.norm(cluster_basis[idx] - centroids[candidate]))
                     for candidate in candidate_labels
                 }
-                nearest_label = min(distances, key=distances.get)
+                nearest_label = min(distances, key=lambda candidate: distances[candidate])
             else:
                 nearest_label = label
         else:
@@ -243,7 +248,7 @@ def run_analysis(
                 candidate: float(np.linalg.norm(cluster_basis[idx] - centroid))
                 for candidate, centroid in centroids.items()
             }
-            nearest_label = min(distances, key=distances.get)
+            nearest_label = min(distances, key=lambda candidate: distances[candidate])
 
         if label_col and label_col in result_df.columns:
             nearest_major_class.append(cluster_major_class.get(nearest_label))
@@ -281,8 +286,8 @@ def run_analysis(
         top_feature_differences = [
             {
                 "feature": feature,
-                "cluster_mean": float(cluster_mean.get(feature, 0.0)),
-                "global_mean": float(global_mean.get(feature, 0.0)),
+                "cluster_mean": float(cast(float, cluster_mean.get(feature, 0.0))),
+                "global_mean": float(cast(float, global_mean.get(feature, 0.0))),
             }
             for feature in feature_diffs.index
         ]

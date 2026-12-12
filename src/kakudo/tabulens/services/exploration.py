@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, cast
 from uuid import uuid4
 
 import numpy as np
@@ -8,6 +8,7 @@ import pandas as pd
 
 from kakudo.tabulens.errors import analysis_error_message
 from kakudo.tabulens.models.schemas import (
+    ActionPriority,
     ColumnMapping,
     DataProfile,
     DataProfileColumn,
@@ -17,10 +18,15 @@ from kakudo.tabulens.models.schemas import (
     ExplorationRequest,
     ModelSweepItem,
     ModelSweepResult,
+    ModelViability,
     ModelWorkflowRequest,
+    NextActionName,
+    OverallVerdict,
+    SignalStrength,
     TargetFeasibility,
     UseCaseType,
 )
+from kakudo.tabulens.services.frames import column, to_numeric_series
 from kakudo.tabulens.services.ml.model_workflows import run_model_workflow
 
 
@@ -49,7 +55,7 @@ def build_data_profile(df: pd.DataFrame) -> DataProfile:
     columns: list[DataProfileColumn] = []
 
     for name in df.columns:
-        series = df[name]
+        series = column(df, name)
         missing_rate = float(series.isna().mean()) if row_count else 0.0
         unique_non_null = int(series.nunique(dropna=True))
         unique_ratio = float(unique_non_null / max(1, row_count))
@@ -90,11 +96,11 @@ def build_target_feasibility(df: pd.DataFrame, label_column: str | None, task_ty
             warnings=["label_column_missing"],
         )
 
-    series = df[label_column]
+    series = column(df, label_column)
     if task_type in {"classification", "regression"}:
         target_kind = task_type
     else:
-        numeric_ratio = float(pd.to_numeric(series, errors="coerce").notna().mean()) if len(series) else 0.0
+        numeric_ratio = float(to_numeric_series(series).notna().mean()) if len(series) else 0.0
         target_kind = "regression" if numeric_ratio >= 0.95 else "classification"
 
     if target_kind == "classification":
@@ -175,11 +181,11 @@ def build_exploration_evaluation(
     feature_columns = set(mapping.feature_columns)
     risky_feature_flags: set[str] = set()
     warning_columns: dict[str, list[str]] = {}
-    for column in profile.columns:
-        if column.name in feature_columns:
-            risky_feature_flags.update(column.warning_flags)
-            for warning in column.warning_flags:
-                warning_columns.setdefault(warning, []).append(column.name)
+    for profile_column in profile.columns:
+        if profile_column.name in feature_columns:
+            risky_feature_flags.update(profile_column.warning_flags)
+            for warning in profile_column.warning_flags:
+                warning_columns.setdefault(warning, []).append(profile_column.name)
     if "likely_identifier" in risky_feature_flags:
         risk_flags.append("likely_identifier_features")
     if "high_missing_rate" in risky_feature_flags:
@@ -274,7 +280,7 @@ def _classification_feasibility(series: pd.Series, label_column: str) -> TargetF
 
 def _regression_feasibility(series: pd.Series, label_column: str) -> TargetFeasibility:
     warnings: list[str] = []
-    numeric = pd.to_numeric(series, errors="coerce")
+    numeric = to_numeric_series(series)
     valid = numeric.dropna()
     if valid.empty:
         warnings.append("non_numeric_target")
@@ -285,7 +291,7 @@ def _regression_feasibility(series: pd.Series, label_column: str) -> TargetFeasi
     baseline_mae = float(np.mean(np.abs(residual)))
     baseline_rmse = float(np.sqrt(np.mean(np.square(residual))))
     feasibility = "high"
-    if float(valid.std(ddof=0)) <= 1e-8:
+    if float(cast(float, valid.std(ddof=0))) <= 1e-8:
         warnings.append("near_constant_target")
         feasibility = "low"
     if float(valid.isna().mean()) > 0.2:
@@ -354,14 +360,14 @@ def _evaluate_classification_signal(
     target: TargetFeasibility,
     successful: list[ModelSweepItem],
     risk_flags: list[str],
-) -> tuple[str, str, float, list[str]]:
+) -> tuple[SignalStrength, ModelViability, float, list[str]]:
     best = max(successful, key=lambda item: float(item.primary_metric or -1.0))
     baseline = _to_float(target.baseline_metrics.get("baseline_accuracy"))
     improvement = _baseline_improvement(target.target_kind, baseline, best.primary_metric)
     name = _ALGORITHM_NAMES.get(best.algorithm, best.algorithm)
     reasons: list[str] = [f"分類の候補で最も成績がよかったモデルは{name}です。"]
-    signal_strength = "unknown"
-    model_viability = "unknown"
+    signal_strength: SignalStrength = "unknown"
+    model_viability: ModelViability = "unknown"
     confidence = 0.35
 
     if improvement is not None:
@@ -411,14 +417,14 @@ def _evaluate_regression_signal(
     target: TargetFeasibility,
     successful: list[ModelSweepItem],
     risk_flags: list[str],
-) -> tuple[str, str, float, list[str]]:
+) -> tuple[SignalStrength, ModelViability, float, list[str]]:
     best = min(successful, key=lambda item: float(item.primary_metric or float("inf")))
     baseline_rmse = _to_float(target.baseline_metrics.get("baseline_rmse"))
     improvement = _baseline_improvement(target.target_kind, baseline_rmse, best.primary_metric)
     name = _ALGORITHM_NAMES.get(best.algorithm, best.algorithm)
     reasons: list[str] = [f"回帰の候補で最も成績がよかったモデルは{name}です。"]
-    signal_strength = "unknown"
-    model_viability = "unknown"
+    signal_strength: SignalStrength = "unknown"
+    model_viability: ModelViability = "unknown"
     confidence = 0.35
     gain_ratio = 0.0
 
@@ -426,7 +432,8 @@ def _evaluate_regression_signal(
         gain_ratio = improvement / baseline_rmse
         reasons.append(f"基準に対する二乗平均平方根誤差（RMSE）の改善率は {gain_ratio * 100:+.1f}% です。")
         confidence += min(0.35, max(0.0, gain_ratio))
-        if gain_ratio >= 0.20 and _extract_test_r2(best) is not None and _extract_test_r2(best) > 0.40:
+        best_r2 = _extract_test_r2(best)
+        if gain_ratio >= 0.20 and best_r2 is not None and best_r2 > 0.40:
             signal_strength = "strong"
         elif gain_ratio >= 0.08:
             signal_strength = "medium"
@@ -472,7 +479,7 @@ def _baseline_improvement(task_type: str, baseline: float | None, model_value: f
     return float(baseline) - float(model_value)
 
 
-def _determine_overall_verdict(signal_strength: str, model_viability: str, risk_flags: list[str]) -> str:
+def _determine_overall_verdict(signal_strength: SignalStrength, model_viability: ModelViability, risk_flags: list[str]) -> OverallVerdict:
     if "not_enough_rows" in risk_flags:
         return "not_enough_data"
     if _has_target_failure(risk_flags):
@@ -491,13 +498,13 @@ def _determine_overall_verdict(signal_strength: str, model_viability: str, risk_
 def _build_next_actions(
     target_kind: str,
     risk_flags: list[str],
-    signal_strength: str,
-    model_viability: str,
+    signal_strength: SignalStrength,
+    model_viability: ModelViability,
     warning_columns: dict[str, list[str]],
 ) -> list[ExplorationNextAction]:
     actions: list[ExplorationNextAction] = []
 
-    def add(action: str, reason: str, priority: str) -> None:
+    def add(action: NextActionName, reason: str, priority: ActionPriority) -> None:
         if any(item.action == action for item in actions):
             return
         actions.append(

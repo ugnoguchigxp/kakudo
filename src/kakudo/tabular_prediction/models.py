@@ -9,16 +9,18 @@ from sklearn.linear_model import LinearRegression, LogisticRegression
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import MinMaxScaler, OneHotEncoder
 
-from .table import numeric
+from .table import column, numeric
 
 RANDOM_STATE = 42
 
 
+def _feature(frame: pd.DataFrame, name: str, kind: str) -> pd.Series:
+    values = column(frame, name)
+    return numeric(values) if kind == "numeric" else values.where(values.notna(), np.nan)
+
+
 def feature_values(frame: pd.DataFrame, columns: dict[str, str]) -> pd.DataFrame:
-    return pd.DataFrame({
-        name: numeric(frame[name]) if kind == "numeric" else frame[name].where(frame[name].notna(), np.nan)
-        for name, kind in columns.items()
-    }, index=frame.index)
+    return pd.DataFrame({name: _feature(frame, name, kind) for name, kind in columns.items()}, index=frame.index)
 
 
 def candidates(classification: bool) -> tuple[str, str]:

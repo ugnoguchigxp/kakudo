@@ -1,10 +1,12 @@
 """Read the saved table and identify the rows available for each assessment."""
 
 import csv
+from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal, InvalidOperation
 from io import StringIO
+from typing import Any, cast
 
 import numpy as np
 import pandas as pd
@@ -16,6 +18,16 @@ class InputRequired(ValueError):
     def __init__(self, field: str, reason: str, **details):
         super().__init__(reason)
         self.issue = {"field": field, "reason": reason, **details}
+
+
+def column(frame: pd.DataFrame, name: str) -> pd.Series:
+    # Column labels are unique (read_table rejects duplicate headings), so selection yields a Series.
+    return cast(pd.Series, frame[name])
+
+
+def _label(values: pd.Series) -> str:
+    # Series built from table columns are named with the CSV heading, which is a string.
+    return cast(str, values.name)
 
 
 def _csv_records(text: str):
@@ -80,20 +92,20 @@ def diagnose_columns(frame: pd.DataFrame) -> dict:
 
 
 def _first_line(values: pd.Series, mask: pd.Series) -> int:
-    return int(values.index[mask].get_level_values("source_line")[0])
+    return int(cast(pd.MultiIndex, values.index[mask.to_numpy()]).get_level_values("source_line")[0])
 
 
 def require_values(values: pd.Series, reason="missing_values") -> None:
     missing = values.isna()
     if missing.any():
-        raise InputRequired(values.name, reason, rows=int(missing.sum()), first_line=_first_line(values, missing))
+        raise InputRequired(_label(values), reason, rows=int(missing.sum()), first_line=_first_line(values, missing))
 
 
 def numeric(values: pd.Series) -> pd.Series:
-    numbers = pd.to_numeric(values, errors="coerce").astype(float)
+    numbers = cast(pd.Series, pd.to_numeric(values, errors="coerce")).astype(float)
     invalid = values.notna() & ~np.isfinite(numbers)
     if invalid.any():
-        raise InputRequired(values.name, "invalid_numeric_values", rows=int(invalid.sum()),
+        raise InputRequired(_label(values), "invalid_numeric_values", rows=int(invalid.sum()),
                             first_line=_first_line(values, invalid))
     return numbers
 
@@ -108,12 +120,12 @@ def ranking(values: pd.Series) -> pd.Series:
             return None
         return number if number.is_finite() else None
 
-    return values.map(parse)
+    return cast(pd.Series, values.map(parse))
 
 
 def _times(values: pd.Series) -> pd.Series:
     parsed = []
-    for (line, _), value in values.items():
+    for (line, _), value in cast(Iterable[tuple[tuple[int, int], Any]], values.items()):
         if value is None:
             parsed.append(None)
             continue
@@ -123,7 +135,7 @@ def _times(values: pd.Series) -> pd.Series:
                 raise ValueError("missing UTC offset")
             parsed.append(instant)
         except (ValueError, OverflowError) as error:
-            raise InputRequired(values.name, "invalid_timestamp", first_line=int(line)) from error
+            raise InputRequired(_label(values), "invalid_timestamp", first_line=int(line)) from error
     return pd.Series(parsed, index=values.index, name=values.name, dtype=object)
 
 
@@ -137,35 +149,35 @@ class Partitions:
 
 
 def partition(frame: pd.DataFrame, settings: PredictionSettings, *, expected_test_ids: set[str] | None = None) -> Partitions:
-    ids = frame[settings.row_id_column]
+    ids = column(frame, settings.row_id_column)
     require_values(ids, "missing_row_ids")
     duplicates = ids.duplicated(keep=False)
     if duplicates.any():
-        raise InputRequired(ids.name, "duplicate_row_ids", rows=int(duplicates.sum()),
+        raise InputRequired(_label(ids), "duplicate_row_ids", rows=int(duplicates.sum()),
                             first_line=_first_line(ids, duplicates))
     split = settings.split
-    outcome_available = frame[settings.label_column].notna()
+    outcome_available = column(frame, settings.label_column).notna()
     if isinstance(split, TimeSplit):
-        times = _times(frame[split.time_column])
+        times = _times(column(frame, split.time_column))
         require_values(times, "missing_decision_times")
         training = times < split.selection_from
         selection = (times >= split.selection_from) & (times < split.test_from)
         test = (times >= split.test_from) & (times < split.test_until)
-        outcome_time = _times(frame[split.label_time_column])
+        outcome_time = _times(column(frame, split.label_time_column))
         invalid_outcomes = outcome_time.notna() & (outcome_time < times)
         if invalid_outcomes.any():
-            raise InputRequired(outcome_time.name, "outcome_before_decision", rows=int(invalid_outcomes.sum()),
+            raise InputRequired(_label(outcome_time), "outcome_before_decision", rows=int(invalid_outcomes.sum()),
                                 first_line=_first_line(outcome_time, invalid_outcomes))
         outcome_available &= outcome_time.notna()
         training_available = outcome_available & (outcome_time < split.selection_from)
         selection_available = outcome_available & (outcome_time < split.test_from)
         groups = times.map(lambda value: value.date().isoformat()).rename("decision_date")
     else:
-        groups = frame[split.group_column]
+        groups = column(frame, split.group_column)
         require_values(groups, "missing_groups")
         unknown = sorted(set(split.selection_groups + split.test_groups) - set(groups))
         if unknown:
-            raise InputRequired(groups.name, "unknown_split_groups", groups=unknown)
+            raise InputRequired(_label(groups), "unknown_split_groups", groups=unknown)
         selection = groups.isin(split.selection_groups)
         test = groups.isin(split.test_groups)
         training = ~(selection | test)
@@ -178,12 +190,12 @@ def partition(frame: pd.DataFrame, settings: PredictionSettings, *, expected_tes
     evaluation = settings.evaluation
     excluded_batches = 0
     if isinstance(evaluation, ClassificationEvaluation):
-        batches = frame[evaluation.batch_column]
-        require_values(batches[included], "missing_review_batches")
+        batches = column(frame, evaluation.batch_column)
+        require_values(cast(pd.Series, batches[included]), "missing_review_batches")
         for mask in (training, selection, test):
-            if batches[mask].isin(batches[~mask]).any():
-                raise InputRequired(batches.name, "review_batch_crosses_split")
-        pending_batches = batches[selection & ~selection_available].unique()
+            if cast(pd.Series, batches[mask]).isin(cast(pd.Series, batches[~mask])).any():
+                raise InputRequired(_label(batches), "review_batch_crosses_split")
+        pending_batches = cast(pd.Series, batches[selection & ~selection_available]).unique()
         excluded_batches = len(pending_batches)
         selection_available = selection_available & ~batches.isin(pending_batches)
 

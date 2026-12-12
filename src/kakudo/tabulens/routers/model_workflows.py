@@ -211,6 +211,8 @@ async def predict_workflow(workflow_id: ResourceId, request: WorkflowPredictRequ
 
 
 def _load_workflow_source(request: ModelWorkflowRequest):
+    # run_workflow rejects a request without source_job_id before calling this.
+    assert request.source_job_id is not None
     state = load_job_state(request.source_job_id)
     if state is None or "workflow_id" in state:
         raise HTTPException(404, "前処理の結果が見つかりません。前処理をやり直してください。")

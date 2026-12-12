@@ -1,8 +1,9 @@
 from __future__ import annotations
 
 import math
+from collections.abc import Hashable, Iterable
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, cast
 
 import numpy as np
 import pandas as pd
@@ -29,7 +30,11 @@ from sklearn.svm import OneClassSVM
 
 from kakudo.tabulens.errors import AnalysisInputError
 from kakudo.tabulens.models.schemas import ColumnMapping, ModelWorkflowRequest, UseCaseType
+from kakudo.tabulens.services.frames import column, columns, to_numeric_series
 from kakudo.tabulens.services.ml.model_factory import build_model
+
+# scikit-learn's stubs type zero_division as str although the runtime accepts 0.
+_ZERO_DIVISION: Any = 0
 
 
 @dataclass
@@ -76,10 +81,10 @@ def _run_prediction_workflow(df: pd.DataFrame, request: ModelWorkflowRequest, wo
     working_df, feature_cols = _apply_row_filters(working_df, feature_cols, label_column, request.preprocessing)
     _ensure_min_rows(working_df, 2, "分類・回帰の学習")
 
-    X = working_df[feature_cols].copy()
-    y = working_df[label_column].copy()
+    X = columns(working_df, feature_cols).copy()
+    y = column(working_df, label_column).copy()
     if task_type == "regression":
-        numeric_y = pd.to_numeric(y, errors="coerce")
+        numeric_y = to_numeric_series(y)
         if numeric_y.isna().any():
             raise AnalysisInputError("回帰の目的列には、欠損のない数値列を指定してください。")
         y = numeric_y
@@ -133,7 +138,8 @@ def _run_prediction_workflow(df: pd.DataFrame, request: ModelWorkflowRequest, wo
     X_test_proc = preprocessor.transform(X_test)
     X_all_proc = preprocessor.transform(X)
 
-    model = build_model(
+    # The estimator class depends on the algorithm; predict_proba is probed with hasattr below.
+    model: Any = build_model(
         request.algorithm,
         y_train,
         force_classification=task_type == "classification",
@@ -146,7 +152,7 @@ def _run_prediction_workflow(df: pd.DataFrame, request: ModelWorkflowRequest, wo
     result_df["_split_role"] = "unused"
     result_df.loc[train_idx, "_split_role"] = "train"
     result_df.loc[test_idx, "_split_role"] = "test"
-    unused_count = int((result_df["_split_role"] == "unused").sum())
+    unused_count = int((column(result_df, "_split_role") == "unused").sum())
 
     metadata: dict[str, Any] = {
         "workflow_id": workflow_id,
@@ -182,30 +188,30 @@ def _run_prediction_workflow(df: pd.DataFrame, request: ModelWorkflowRequest, wo
         metrics = {
             "accuracy": float(accuracy_score(y_test.astype(str), y_test_pred.astype(str))),
             "balanced_accuracy": float(balanced_accuracy_score(y_test.astype(str), y_test_pred.astype(str))),
-            "precision": float(precision_score(y_test.astype(str), y_test_pred.astype(str), average="weighted", zero_division=0)),
-            "recall": float(recall_score(y_test.astype(str), y_test_pred.astype(str), average="weighted", zero_division=0)),
-            "f1": float(f1_score(y_test.astype(str), y_test_pred.astype(str), average="weighted", zero_division=0)),
+            "precision": float(precision_score(y_test.astype(str), y_test_pred.astype(str), average="weighted", zero_division=_ZERO_DIVISION)),
+            "recall": float(recall_score(y_test.astype(str), y_test_pred.astype(str), average="weighted", zero_division=_ZERO_DIVISION)),
+            "f1": float(f1_score(y_test.astype(str), y_test_pred.astype(str), average="weighted", zero_division=_ZERO_DIVISION)),
             "confidence_mean": float(np.mean(test_confidence)) if len(test_confidence) else 0.0,
             "train_accuracy": float(accuracy_score(y_train.astype(str), y_train_pred.astype(str))),
             "train_balanced_accuracy": float(balanced_accuracy_score(y_train.astype(str), y_train_pred.astype(str))),
-            "train_precision": float(precision_score(y_train.astype(str), y_train_pred.astype(str), average="weighted", zero_division=0)),
-            "train_recall": float(recall_score(y_train.astype(str), y_train_pred.astype(str), average="weighted", zero_division=0)),
-            "train_f1": float(f1_score(y_train.astype(str), y_train_pred.astype(str), average="weighted", zero_division=0)),
+            "train_precision": float(precision_score(y_train.astype(str), y_train_pred.astype(str), average="weighted", zero_division=_ZERO_DIVISION)),
+            "train_recall": float(recall_score(y_train.astype(str), y_train_pred.astype(str), average="weighted", zero_division=_ZERO_DIVISION)),
+            "train_f1": float(f1_score(y_train.astype(str), y_train_pred.astype(str), average="weighted", zero_division=_ZERO_DIVISION)),
             "train_confidence_mean": float(np.mean(train_confidence)) if len(train_confidence) else 0.0,
             "test_accuracy": float(accuracy_score(y_test.astype(str), y_test_pred.astype(str))),
             "test_balanced_accuracy": float(balanced_accuracy_score(y_test.astype(str), y_test_pred.astype(str))),
-            "test_precision": float(precision_score(y_test.astype(str), y_test_pred.astype(str), average="weighted", zero_division=0)),
-            "test_recall": float(recall_score(y_test.astype(str), y_test_pred.astype(str), average="weighted", zero_division=0)),
-            "test_f1": float(f1_score(y_test.astype(str), y_test_pred.astype(str), average="weighted", zero_division=0)),
+            "test_precision": float(precision_score(y_test.astype(str), y_test_pred.astype(str), average="weighted", zero_division=_ZERO_DIVISION)),
+            "test_recall": float(recall_score(y_test.astype(str), y_test_pred.astype(str), average="weighted", zero_division=_ZERO_DIVISION)),
+            "test_f1": float(f1_score(y_test.astype(str), y_test_pred.astype(str), average="weighted", zero_division=_ZERO_DIVISION)),
             "confusion_matrix": _build_confusion_matrix(y_test.astype(str), y_test_pred.astype(str)),
             "train_count": int(len(train_idx)),
             "test_count": int(len(test_idx)),
             "unused_count": unused_count,
         }
     else:
-        all_predictions = pd.to_numeric(all_predictions, errors="coerce")
+        all_predictions = to_numeric_series(all_predictions)
         result_df["_predicted_value"] = all_predictions
-        actual = pd.to_numeric(result_df[label_column], errors="coerce")
+        actual = to_numeric_series(column(result_df, label_column))
         result_df["_actual_value"] = actual
         result_df["_residual"] = result_df["_actual_value"] - result_df["_predicted_value"]
         result_df["_absolute_error"] = result_df["_residual"].abs()
@@ -215,9 +221,9 @@ def _run_prediction_workflow(df: pd.DataFrame, request: ModelWorkflowRequest, wo
         result_df.loc[test_idx, "_error_flag"] = result_df.loc[test_idx, "_absolute_error"] >= threshold if len(test_idx) else False
 
         y_test_pred = pd.Series(model.predict(X_test_proc), index=y_test.index)
-        y_test_actual = pd.to_numeric(y_test, errors="coerce")
+        y_test_actual = to_numeric_series(y_test)
         y_train_pred = pd.Series(model.predict(X_train_proc), index=y_train.index)
-        y_train_actual = pd.to_numeric(y_train, errors="coerce")
+        y_train_actual = to_numeric_series(y_train)
         metrics = {
             "mae": float(mean_absolute_error(y_test_actual, y_test_pred)),
             "rmse": float(np.sqrt(np.mean((y_test_actual - y_test_pred) ** 2))),
@@ -261,7 +267,7 @@ def _run_anomaly_workflow(df: pd.DataFrame, request: ModelWorkflowRequest, workf
     working_df["_row_id"] = np.arange(1, len(working_df) + 1)
     working_df, feature_cols = _apply_row_filters(working_df, feature_cols, "", request.preprocessing)
     _ensure_min_rows(working_df, 2, "異常検知")
-    X = working_df[feature_cols].copy()
+    X = columns(working_df, feature_cols).copy()
     preprocessor = _build_preprocessor(X, request.preprocessing)
     X_proc = preprocessor.fit_transform(X)
 
@@ -275,11 +281,11 @@ def _run_anomaly_workflow(df: pd.DataFrame, request: ModelWorkflowRequest, workf
     elif algorithm == "local_outlier_factor":
         n_neighbors = int(request.params.get("n_neighbors", min(20, max(2, len(X_proc) // 2))))
         n_neighbors = max(1, min(n_neighbors, max(1, len(X_proc) - 1)))
-        model = LocalOutlierFactor(n_neighbors=n_neighbors, contamination=contamination)
+        model = LocalOutlierFactor(n_neighbors=n_neighbors, contamination=cast(Any, contamination))
         labels = model.fit_predict(X_proc)
         score = -model.negative_outlier_factor_
     else:
-        model = IsolationForest(random_state=42, contamination=contamination)
+        model = IsolationForest(random_state=42, contamination=cast(Any, contamination))
         labels = model.fit_predict(X_proc)
         score = -model.decision_function(X_proc)
 
@@ -291,22 +297,22 @@ def _run_anomaly_workflow(df: pd.DataFrame, request: ModelWorkflowRequest, workf
     result_df["_anomaly_reason"] = np.where(result_df["_is_anomaly"], "score_above_threshold", "within_normal_range")
 
     metrics = {
-        "anomaly_count": int(result_df["_is_anomaly"].sum()),
-        "anomaly_rate": float(result_df["_is_anomaly"].mean()) if len(result_df) else 0.0,
+        "anomaly_count": int(column(result_df, "_is_anomaly").sum()),
+        "anomaly_rate": float(column(result_df, "_is_anomaly").mean()) if len(result_df) else 0.0,
         "score_mean": float(np.nanmean(score)) if len(score) else 0.0,
         "score_p90": float(np.nanpercentile(score, 90)) if len(score) else 0.0,
         "threshold": threshold,
         "algorithm": algorithm,
     }
     if request.mapping.label_column and request.mapping.label_column in result_df.columns:
-        y_true = _coerce_binary_labels(result_df[request.mapping.label_column])
+        y_true = _coerce_binary_labels(column(result_df, request.mapping.label_column))
         if y_true is not None and len(set(y_true)) > 1:
             y_pred = (result_df["_is_anomaly"]).astype(int)
             metrics.update(
                 {
-                    "precision": float(precision_score(y_true, y_pred, zero_division=0)),
-                    "recall": float(recall_score(y_true, y_pred, zero_division=0)),
-                    "f1": float(f1_score(y_true, y_pred, zero_division=0)),
+                    "precision": float(precision_score(y_true, y_pred, zero_division=_ZERO_DIVISION)),
+                    "recall": float(recall_score(y_true, y_pred, zero_division=_ZERO_DIVISION)),
+                    "f1": float(f1_score(y_true, y_pred, zero_division=_ZERO_DIVISION)),
                 }
             )
 
@@ -383,7 +389,7 @@ def _run_clustering_workflow(df: pd.DataFrame, request: ModelWorkflowRequest, wo
     working_df["_row_id"] = np.arange(1, len(working_df) + 1)
     working_df, feature_cols = _apply_row_filters(working_df, feature_cols, "", request.preprocessing)
     _ensure_min_rows(working_df, 2, "クラスタリング")
-    X = working_df[feature_cols].copy()
+    X = columns(working_df, feature_cols).copy()
     preprocessor = _build_preprocessor(X, request.preprocessing)
     X_proc = preprocessor.fit_transform(X)
 
@@ -453,12 +459,12 @@ def _run_noise_reduction_workflow(df: pd.DataFrame, request: ModelWorkflowReques
     candidate_mask = pd.Series(False, index=result_df.index)
 
     if feature_cols:
-        X = working_df[feature_cols].copy()
+        X = columns(working_df, feature_cols).copy()
         preprocessor = _build_preprocessor(X, request.preprocessing)
         X_proc = preprocessor.fit_transform(X)
         contamination = float(request.params.get("contamination", 0.1))
         if len(X_proc) > 2:
-            detector = IsolationForest(random_state=42, contamination=contamination)
+            detector = IsolationForest(random_state=42, contamination=cast(Any, contamination))
             scores = -detector.fit(X_proc).decision_function(X_proc)
             anomaly_flags = detector.predict(X_proc) == -1
         else:
@@ -524,11 +530,11 @@ def _apply_row_filters(
             filtered_df = filtered_df.dropna(subset=drop_columns).reset_index(drop=True)
 
     if getattr(preprocessing, "outlier_removal", False) and active_features:
-        numeric_feature_cols = [col for col in active_features if col in filtered_df.columns and pd.api.types.is_numeric_dtype(filtered_df[col])]
+        numeric_feature_cols = [col for col in active_features if col in filtered_df.columns and pd.api.types.is_numeric_dtype(column(filtered_df, col))]
         if numeric_feature_cols:
             keep_mask = pd.Series(True, index=filtered_df.index)
             for col in numeric_feature_cols:
-                series = pd.to_numeric(filtered_df[col], errors="coerce")
+                series = to_numeric_series(column(filtered_df, col))
                 q1 = series.quantile(0.25)
                 q3 = series.quantile(0.75)
                 iqr = q3 - q1
@@ -583,7 +589,7 @@ def _build_preprocessor(X: pd.DataFrame, preprocessing) -> ColumnTransformer:
     else:
         numeric_imputer = SimpleImputer(strategy="mean")
 
-    numeric_steps = [("imputer", numeric_imputer)]
+    numeric_steps: list[tuple[str, Any]] = [("imputer", numeric_imputer)]
     if normalization == "standard":
         numeric_steps.append(("scaler", StandardScaler()))
     elif normalization == "minmax":
@@ -593,7 +599,7 @@ def _build_preprocessor(X: pd.DataFrame, preprocessing) -> ColumnTransformer:
         try:
             categorical_encoder = OneHotEncoder(handle_unknown="ignore", sparse_output=False)
         except TypeError:
-            categorical_encoder = OneHotEncoder(handle_unknown="ignore", sparse=False)
+            categorical_encoder = OneHotEncoder(handle_unknown="ignore", sparse=False)  # pyright: ignore[reportCallIssue] -- pre-1.2 scikit-learn fallback
     else:
         categorical_encoder = OrdinalEncoder(handle_unknown="use_encoded_value", unknown_value=-1)
 
@@ -646,11 +652,13 @@ def _coerce_binary_labels(series: pd.Series) -> list[int] | None:
 
 def _build_item_scores(df: pd.DataFrame, item_col: str, rating_col: str | None) -> dict[str, float]:
     if rating_col and rating_col in df.columns:
-        numeric_rating = pd.to_numeric(df[rating_col], errors="coerce")
+        numeric_rating = to_numeric_series(column(df, rating_col))
         grouped = df.assign(_rating=numeric_rating).groupby(item_col)["_rating"].agg(["mean", "count"])
+        # Every row of the aggregated frame holds scalar "mean" and "count" values.
+        stats = cast(Iterable[tuple[Hashable, Any]], grouped.iterrows())
         return {
             str(item): float(row["mean"] if pd.notna(row["mean"]) else 0.0) + float(row["count"]) * 0.01
-            for item, row in grouped.iterrows()
+            for item, row in stats
         }
     counts = df[item_col].astype(str).value_counts()
     return {str(item): float(count) for item, count in counts.items()}

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, cast
 
 import numpy as np
 import pandas as pd
@@ -8,6 +8,7 @@ from sklearn.decomposition import PCA
 
 from kakudo.tabulens.errors import AnalysisInputError
 from kakudo.tabulens.models.schemas import BoundaryAxisRange, BoundaryGridCell, BoundaryPoint, BoundarySnapshot, JobRequest, ModelWorkflowRequest
+from kakudo.tabulens.services.frames import column, columns, to_numeric_series
 from kakudo.tabulens.services.ml.classifier import _build_model
 
 
@@ -53,7 +54,7 @@ def build_boundary_snapshot(
     if x_model.shape[1] < 2:
         raise AnalysisInputError("境界グラフには、前処理後に使える説明変数が2列以上必要です。")
 
-    y = working_df[label_col].copy()
+    y = column(working_df, label_col).copy()
     y = y.fillna("unknown" if _is_classification_target(y) else 0)
     if not _is_classification_target(y):
         raise AnalysisInputError("この境界グラフには分類の学習結果が必要です。")
@@ -90,7 +91,7 @@ def build_boundary_snapshot(
         result_indexed = result_indexed.set_index("_row_id", drop=False)
     else:
         result_indexed = result_indexed.copy()
-        result_indexed["_row_id"] = working_df["_row_id"].values
+        result_indexed["_row_id"] = column(working_df, "_row_id").values
         result_indexed = result_indexed.set_index("_row_id", drop=False)
 
     points: list[BoundaryPoint] = []
@@ -98,7 +99,7 @@ def build_boundary_snapshot(
         source_row = result_indexed.loc[row_id] if row_id in result_indexed.index else row
         true_value = row[label_col]
         predicted_value = source_row.get("_predicted_class", predictions.iloc[position])
-        confidence_value = source_row.get("_prediction_confidence", confidences[position])
+        confidence_value = cast(float, source_row.get("_prediction_confidence", confidences[position]))
         is_misclassified = _stringify(true_value) != _stringify(predicted_value)
         cluster_id = source_row.get("_cluster_id")
         if isinstance(cluster_id, float) and pd.isna(cluster_id):
@@ -106,7 +107,7 @@ def build_boundary_snapshot(
 
         points.append(
             BoundaryPoint(
-                row_id=int(row_id),
+                row_id=int(cast(int, row_id)),
                 x=float(coords[position, 0]),
                 y=float(coords[position, 1]),
                 true_label=_stringify(true_value),
@@ -132,7 +133,7 @@ def build_boundary_snapshot(
         )
 
     classes = [str(value) for value in getattr(model, "classes_", pd.unique(y))]
-    statistics = {
+    statistics: dict[str, Any] = {
         "point_count": int(len(points)),
         "misclassified_count": int(sum(1 for item in points if item.is_misclassified)),
         "low_confidence_count": int(sum(1 for item in points if item.confidence < 0.6)),
@@ -200,14 +201,14 @@ def _build_clustering_snapshot(
         result_indexed = result_indexed.set_index("_row_id", drop=False)
     else:
         result_indexed = result_indexed.copy()
-        result_indexed["_row_id"] = working_df["_row_id"].values
+        result_indexed["_row_id"] = column(working_df, "_row_id").values
         result_indexed = result_indexed.set_index("_row_id", drop=False)
 
     points: list[BoundaryPoint] = []
     for position, (row_id, row) in enumerate(working_df.set_index("_row_id", drop=False).iterrows()):
         source_row = result_indexed.loc[row_id] if row_id in result_indexed.index else row
         cluster_id = _stringify(source_row.get("_cluster_id")) or "noise"
-        distance_to_centroid = pd.to_numeric(source_row.get("_distance_to_centroid"), errors="coerce")
+        distance_to_centroid = cast(float, pd.to_numeric(source_row.get("_distance_to_centroid"), errors="coerce"))
         confidence_value = (
             max(0.0, min(1.0, 1.0 - float(distance_to_centroid)))
             if pd.notna(distance_to_centroid)
@@ -215,7 +216,7 @@ def _build_clustering_snapshot(
         )
         points.append(
             BoundaryPoint(
-                row_id=int(row_id),
+                row_id=int(cast(int, row_id)),
                 x=float(coords[position, 0]),
                 y=float(coords[position, 1]),
                 true_label=cluster_id,
@@ -291,21 +292,21 @@ def _prepare_analysis_inputs(
     working_df = working_df.reset_index(drop=True)
     working_df["_row_id"] = np.arange(1, len(working_df) + 1)
 
-    x_raw = working_df[feature_cols].copy()
-    numeric_cols = [col for col in x_raw.columns if pd.api.types.is_numeric_dtype(x_raw[col])]
+    x_raw = columns(working_df, feature_cols).copy()
+    numeric_cols = [col for col in x_raw.columns if pd.api.types.is_numeric_dtype(column(x_raw, col))]
     categorical_cols = [col for col in x_raw.columns if col not in numeric_cols]
 
     if run_cleansing and preprocessing.get("handle_missing") == "drop":
         drop_mask = x_raw.isna().any(axis=1)
         working_df = working_df.loc[~drop_mask].reset_index(drop=True)
-        x_raw = working_df[feature_cols].copy()
-        numeric_cols = [col for col in x_raw.columns if pd.api.types.is_numeric_dtype(x_raw[col])]
+        x_raw = columns(working_df, feature_cols).copy()
+        numeric_cols = [col for col in x_raw.columns if pd.api.types.is_numeric_dtype(column(x_raw, col))]
         categorical_cols = [col for col in x_raw.columns if col not in numeric_cols]
 
     if run_cleansing:
         missing_method = preprocessing.get("handle_missing", "mean")
         for col in numeric_cols:
-            numeric_series = pd.to_numeric(x_raw[col], errors="coerce")
+            numeric_series = to_numeric_series(column(x_raw, col))
             if missing_method == "mean":
                 fill_value = numeric_series.mean()
             elif missing_method == "median":
@@ -317,16 +318,17 @@ def _prepare_analysis_inputs(
             x_raw[col] = numeric_series.fillna(fill_value)
 
         for col in categorical_cols:
-            if x_raw[col].dropna().empty:
+            raw_series = column(x_raw, col)
+            if raw_series.dropna().empty:
                 fill_value = "unknown"
             else:
-                fill_value = x_raw[col].mode(dropna=True).iloc[0]
-            x_raw[col] = x_raw[col].fillna(fill_value).astype(str)
+                fill_value = raw_series.mode(dropna=True).iloc[0]
+            x_raw[col] = raw_series.fillna(fill_value).astype(str)
 
         if preprocessing.get("outlier_removal"):
             keep_mask = pd.Series(True, index=working_df.index)
             for col in numeric_cols:
-                series = pd.to_numeric(x_raw[col], errors="coerce")
+                series = to_numeric_series(column(x_raw, col))
                 q1 = series.quantile(0.25)
                 q3 = series.quantile(0.75)
                 iqr = q3 - q1
@@ -338,17 +340,17 @@ def _prepare_analysis_inputs(
 
     encoded_parts: list[pd.DataFrame] = []
     if numeric_cols:
-        numeric_frame = x_raw[numeric_cols].apply(pd.to_numeric, errors="coerce")
+        numeric_frame = cast(pd.DataFrame, columns(x_raw, numeric_cols).apply(pd.to_numeric, errors="coerce"))
         encoded_parts.append(numeric_frame)
     if categorical_cols:
-        categorical_frame = x_raw[categorical_cols].astype(str)
+        categorical_frame = columns(x_raw, categorical_cols).astype(str)
         encoding = preprocessing.get("categorical_encoding", "label")
         if encoding == "onehot":
             encoded_parts.append(pd.get_dummies(categorical_frame, prefix=categorical_cols, dummy_na=False))
         else:
             label_encoded = pd.DataFrame(index=categorical_frame.index)
             for col in categorical_cols:
-                codes, _ = pd.factorize(categorical_frame[col], sort=True)
+                codes, _ = pd.factorize(column(categorical_frame, col), sort=True)
                 label_encoded[col] = codes.astype(float)
             encoded_parts.append(label_encoded)
 

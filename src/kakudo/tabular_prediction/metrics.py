@@ -2,6 +2,7 @@
 
 from math import fsum
 from statistics import mean
+from typing import cast
 
 import numpy as np
 import pandas as pd
@@ -13,6 +14,8 @@ from .table import InputRequired
 def top_rows(frame: pd.DataFrame, scores: pd.Series, settings: PredictionSettings, *,
              ascending=False, current_ranks: pd.Series | None = None) -> pd.Index:
     evaluation = settings.evaluation
+    # Only the classification comparison and score rank rows within review batches.
+    assert isinstance(evaluation, ClassificationEvaluation)
     ranking = pd.DataFrame({
         "batch": frame[evaluation.batch_column], "score": scores, "id": frame[settings.row_id_column],
     })
@@ -28,7 +31,10 @@ def top_rows(frame: pd.DataFrame, scores: pd.Series, settings: PredictionSetting
 
 def classification_score(frame, labels, scores, current_ranks, settings):
     selected = top_rows(frame, scores, settings, current_ranks=current_ranks)
-    return int(labels.loc[selected].eq(settings.evaluation.positive_label).sum())
+    evaluation = settings.evaluation
+    # top_rows above already requires classification settings.
+    assert isinstance(evaluation, ClassificationEvaluation)
+    return int(labels.loc[selected].eq(evaluation.positive_label).sum())
 
 
 def _hit_counts(totals):
@@ -65,7 +71,7 @@ def classification_comparison(frame, labels, scores, baseline, groups, settings)
     details = [
         {"column": column, "value": key, **_hit_counts(totals)}
         for column, values in breakdowns.items()
-        for key, totals in indicators.groupby(values).sum().to_dict("index").items()
+        for key, totals in cast(pd.DataFrame, indicators.groupby(values).sum()).to_dict("index").items()
     ]
     return summary, details, summary["additional_hits"] >= evaluation.minimum_additional_hits
 

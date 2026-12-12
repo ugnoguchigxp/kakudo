@@ -9,6 +9,7 @@ from pathlib import Path
 import shutil
 import sys
 from tempfile import TemporaryDirectory
+from typing import cast
 
 from kakudo.mcp.contracts import Contract
 from kakudo.problem.contracts import CheckEditedPrediction, CheckProblem, PredictionCheck, ReadProblem
@@ -107,6 +108,8 @@ def _case_view(request, version_id, state, executions, *, pinned_record=None, dr
                   "check_id": check_id, "settings": check, "historical": pinned_record is not None}
         if check is None:
             return result
+        # checks.get(None) is always None, so a found check means check_id is set.
+        assert check_id is not None
         reference = documents[check["document_id"]]
         result["document"] = reference
         history = store.prediction_history(case_id, check_id)
@@ -157,9 +160,11 @@ async def open_case(request: CaseViewRequest | CaseRunRequest):
     head = await service.call("kakudo_problem_read", ReadProblem(case_id=request.case_id))
     if head.status != "complete":
         raise case_failure(head)
-    state = head.data["state"]
+    # A "complete" result always carries data (Result.data_matches_status).
+    assert head.data is not None
+    state = cast(dict, head.data["state"])
     version_id = head.data["case_version_id"]
-    executions = head.data["executions"]
+    executions = cast(dict, head.data["executions"])
     if isinstance(request, CaseRunRequest):
         if request.case_version_id != version_id:
             raise CaseComparisonError("案件の版が変わりました。最新の案件を開いてください。", 409)

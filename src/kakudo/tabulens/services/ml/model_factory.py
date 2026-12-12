@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from typing import Any
+
 from sklearn.ensemble import (
     GradientBoostingClassifier,
     GradientBoostingRegressor,
@@ -24,6 +26,7 @@ def build_model(
         or str(y.dtype).startswith("category")
     )
     class_weight = params.get("class_weight")
+    kwargs: dict[str, Any]
 
     if algorithm == "random_forest":
         if is_classification:

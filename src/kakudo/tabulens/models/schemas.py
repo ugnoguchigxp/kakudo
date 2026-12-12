@@ -192,19 +192,26 @@ class ModelSweepResult(BaseModel):
     best_algorithm: Optional[str] = None
 
 
+NextActionName = Literal[
+    "inspect_features",
+    "exclude_risky_columns",
+    "change_target",
+    "collect_more_rows",
+    "try_balanced_class_weight",
+    "try_regularized_model",
+    "inspect_clusters",
+    "inspect_outliers",
+]
+ActionPriority = Literal["high", "medium", "low"]
+SignalStrength = Literal["none", "weak", "medium", "strong", "unknown"]
+ModelViability = Literal["not_useful", "unclear", "promising", "strong", "unknown"]
+OverallVerdict = Literal["try_more", "usable_signal", "needs_better_features", "needs_better_target", "not_enough_data"]
+
+
 class ExplorationNextAction(BaseModel):
-    action: Literal[
-        "inspect_features",
-        "exclude_risky_columns",
-        "change_target",
-        "collect_more_rows",
-        "try_balanced_class_weight",
-        "try_regularized_model",
-        "inspect_clusters",
-        "inspect_outliers",
-    ]
+    action: NextActionName
     reason: str
-    priority: Literal["high", "medium", "low"] = "medium"
+    priority: ActionPriority = "medium"
     affected_columns: List[str] = Field(default_factory=list)
 
 
@@ -222,9 +229,9 @@ class ExplorationDecision(BaseModel):
 
 
 class ExplorationEvaluation(BaseModel):
-    signal_strength: Literal["none", "weak", "medium", "strong", "unknown"] = "unknown"
-    model_viability: Literal["not_useful", "unclear", "promising", "strong", "unknown"] = "unknown"
-    overall_verdict: Literal["try_more", "usable_signal", "needs_better_features", "needs_better_target", "not_enough_data"] = "try_more"
+    signal_strength: SignalStrength = "unknown"
+    model_viability: ModelViability = "unknown"
+    overall_verdict: OverallVerdict = "try_more"
     confidence: float = 0.0
     reasons: List[str] = Field(default_factory=list)
     risk_flags: List[str] = Field(default_factory=list)
