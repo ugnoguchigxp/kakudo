@@ -5,13 +5,15 @@ const path = require("node:path");
 
 function effort(root, input) {
   const { toBundle } = require(path.join(root, "examples/effort-estimation/intake.js"));
-  const { estimate } = require(path.join(root, "examples/effort-estimation/workspace.js"));
+  const { getInput } = require(path.join(root, "examples/effort-estimation/estimate-input.js"));
+  const { simulate } = require(path.join(root, "examples/shared/effort-engine.js"));
   const bundle = { ...toBundle(input), history: [], observations: [] };
   const settings = {
     start: input.startDate, deadline: input.startDate, holidays: [], effortBudget: 0,
     trials: 10000, seed: 481516, useCalibration: false,
   };
-  const result = estimate({ bundle, headcount: input.teamSize, team: "traditional", settings });
+  const { input: simulation } = getInput({ bundle, headcount: input.teamSize, team: "traditional", settings });
+  const result = simulate(simulation);
   const quantiles = ({ p50, p80 }) => ({ p50, p80 });
   return {
     data: {
