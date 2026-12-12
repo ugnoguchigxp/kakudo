@@ -86,6 +86,7 @@ class _Diagnosis:
         start = [id_ for id_ in core if id_ in soft]
         changeable = minimize(start, lambda subset: _part(check([*local_hard, *subset]), soft))
         hard_core = _part(check([*local_hard, *changeable]), hard)
+        assert hard_core is not None  # minimize() keeps `changeable` unsatisfiable together with the hard requirements
         fixed = minimize(hard_core, lambda subset: _part(check([*subset, *changeable]), hard))
         return {"requirement_ids": changeable, "hard_ids": fixed}
 
@@ -247,7 +248,7 @@ def _repair(run: _Diagnosis, report: dict, conflicts: list[dict]) -> None:
         answers = [
             run.expect("the cheapest repair", run.z3.check(
                 run.z3.cheaper_repair(chosen.cost, part.problem.requirements), run.deadline, part.variables), "UNSAT")
-            for part, chosen in zip(run.parts, best) if chosen.cost > 0
+            for part, chosen in zip(run.parts, best, strict=True) if chosen.cost > 0
         ]
         optimality = "UNKNOWN" if "UNKNOWN" in answers else "UNSAT"
     status = "optimal" if optimality == "UNSAT" else "feasible"
@@ -255,7 +256,7 @@ def _repair(run: _Diagnosis, report: dict, conflicts: list[dict]) -> None:
 
     # Alternatives change the plan of one part and keep the recommended plan everywhere else.
     candidates = []
-    for index, (part, chosen) in enumerate(zip(run.parts, best)):
+    for index, (part, chosen) in enumerate(zip(run.parts, best, strict=True)):
         if not chosen.changes:
             continue
         excluded = [chosen.ids]
@@ -277,6 +278,7 @@ def _single_changes(run: _Diagnosis, report: dict, conflicts: list[dict]) -> Non
     for requirement in run.problem.requirements:
         if requirement.id not in in_conflict or requirement.relax is None:
             continue
+        assert requirement.bound is not None  # relax applies only to bounds
         part = next(item for item in parts if requirement.id in item.ids)
         single = cheapest_repair(part.problem, run.deadline, only=requirement.id)
         row = {"requirement_id": requirement.id, "from": requirement.bound.value, "to": None, "cost": None,

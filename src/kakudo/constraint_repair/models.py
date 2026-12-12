@@ -4,10 +4,13 @@ from __future__ import annotations
 
 from math import prod
 from pathlib import Path
-from typing import Annotated, Literal, Self
+from typing import TYPE_CHECKING, Annotated, Literal, Self, cast
 
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+if TYPE_CHECKING:
+    from kakudo.ledger import Ledger
 
 # CP-SAT works in int64 and also checks that linear expressions and the objective cannot
 # overflow. Values stay well inside that range: variables and costs up to 10^15, each side of
@@ -114,6 +117,7 @@ class Requirement(RepairModel):
     def variable_ids(self) -> tuple[str, ...]:
         if self.bound is not None:
             return (self.bound.variable,)
+        assert self.relation is not None  # consistent() requires a bound or a relation
         return tuple(name for side in (self.relation.left, self.relation.right) for term in side for name in term.vars)
 
     @property
@@ -122,13 +126,17 @@ class Requirement(RepairModel):
 
     @property
     def max_slack(self) -> int:
-        return 0 if self.relax is None else abs(self.relax.limit - self.bound.value)
+        if self.relax is None:
+            return 0
+        assert self.bound is not None  # consistent() allows relax only on a bound
+        return abs(self.relax.limit - self.bound.value)
 
     @property
     def max_cost(self) -> int:
         return 0 if self.relax is None else self.relax.fixed_cost + self.relax.cost_per_unit * self.max_slack
 
     def change_value(self, slack: int) -> int:
+        assert self.bound is not None  # only bound requirements carry a changeable value
         return self.bound.value + slack if self.bound.operator == "<=" else self.bound.value - slack
 
     def unit_weight(self) -> int:
@@ -170,6 +178,7 @@ class ConstraintProblem(RepairModel):
                 if requirement.relax is not None and not domain.min <= requirement.relax.limit <= domain.max:
                     raise ValueError(f"{requirement.id}: relax.limit {requirement.relax.limit} is outside {domain.id}")
             else:
+                assert requirement.relation is not None  # consistent() requires a bound or a relation
                 for side in (requirement.relation.left, requirement.relation.right):
                     total = 0
                     for term in side:
@@ -204,7 +213,10 @@ class ConstraintProblem(RepairModel):
         return self.model_copy(update={"requirements": requirements})
 
 
-class _Loader(getattr(yaml, "CSafeLoader", yaml.SafeLoader)):
+_LoaderBase = cast("type[yaml.SafeLoader]", getattr(yaml, "CSafeLoader", yaml.SafeLoader))
+
+
+class _Loader(_LoaderBase):
     pass
 
 
@@ -217,10 +229,16 @@ def load_problem(path: str | Path) -> ConstraintProblem:
 
 
 def check_ledger(problem: ConstraintProblem, path: str | Path) -> None:
-    """Require ledger references to exist and unconfirmed requirements to point at open questions."""
-    from kakudo.ledger import Hypothesis, Question, load_ledger
+    from kakudo.ledger import load_ledger
 
-    entries = {entry.id: entry for entry in load_ledger(path).entries}
+    validate_ledger_references(problem, load_ledger(path))
+
+
+def validate_ledger_references(problem: ConstraintProblem, ledger: Ledger) -> None:
+    """Require ledger references to exist and unconfirmed requirements to point at open questions."""
+    from kakudo.ledger import Hypothesis, Question
+
+    entries = {entry.id: entry for entry in ledger.entries}
     for requirement in problem.requirements:
         if requirement.ledger_id is None:
             continue

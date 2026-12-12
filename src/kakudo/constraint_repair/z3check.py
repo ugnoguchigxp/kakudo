@@ -5,8 +5,7 @@ from __future__ import annotations
 import time
 from collections.abc import Iterable, Sequence
 from functools import reduce
-from operator import mul
-from typing import Literal
+from typing import Literal, cast
 
 import z3
 
@@ -14,6 +13,10 @@ from .cpsat import Plan
 from .models import ConstraintProblem, Requirement, Term
 
 Answer = Literal["SAT", "UNSAT", "UNKNOWN"]
+
+
+def _times(left: z3.ArithRef, right: z3.ArithRef) -> z3.ArithRef:
+    return cast(z3.ArithRef, left * right)
 
 
 class Z3Check:
@@ -26,14 +29,14 @@ class Z3Check:
             for item in problem.variables
         }
 
-    def _side(self, terms: Sequence[Term]):
-        parts = []
+    def _side(self, terms: Sequence[Term]) -> z3.ArithRef:
+        parts: list[z3.ArithRef] = []
         for term in terms:
-            value = z3.IntVal(term.coef, ctx=self.context)
+            value: z3.ArithRef = z3.IntVal(term.coef, ctx=self.context)
             if term.vars:
-                value = value * reduce(mul, (self.variables[name] for name in term.vars))
+                value = _times(value, reduce(_times, (self.variables[name] for name in term.vars)))
             parts.append(value)
-        return z3.Sum(parts) if len(parts) > 1 else parts[0]
+        return cast(z3.ArithRef, z3.Sum(parts)) if len(parts) > 1 else parts[0]
 
     def requirement(self, requirement: Requirement, value=None) -> z3.BoolRef:
         if requirement.bound is not None:
@@ -43,12 +46,13 @@ class Z3Check:
             operator = bound.operator
         else:
             relation = requirement.relation
+            assert relation is not None  # Requirement requires a bound or a relation
             left, right, operator = self._side(relation.left), self._side(relation.right), relation.operator
         if operator == "<=":
-            return left <= right
+            return cast(z3.BoolRef, left <= right)
         if operator == ">=":
-            return left >= right
-        return left == right
+            return cast(z3.BoolRef, left >= right)
+        return cast(z3.BoolRef, left == right)
 
     def check(self, formulas: Iterable[z3.BoolRef], deadline: float, variables: Iterable[str] | None = None) -> Answer:
         """Check the formulas within the variable domains.
@@ -63,7 +67,7 @@ class Z3Check:
         solver.set(random_seed=0, timeout=min(remaining, 2**32 - 2))
         domain = self.domain.values() if variables is None else (self.domain[name] for name in set(variables))
         solver.add(*domain, *formulas)
-        return str(solver.check()).upper()
+        return cast(Answer, str(solver.check()).upper())
 
     def subset(self, ids: Iterable[str], deadline: float) -> Answer:
         requirements = [self.problem.requirement(id_) for id_ in ids]
@@ -86,28 +90,31 @@ class Z3Check:
 
         Helper names contain ``#``, which variable IDs cannot, so they never alias an input variable.
         """
-        formulas, costs = [], []
+        formulas: list[z3.BoolRef] = []
+        costs: list[z3.ArithRef] = []
         for requirement in self.problem.requirements if requirements is None else requirements:
             if not requirement.changeable:
                 formulas.append(self.requirement(requirement))
                 continue
-            options = []
+            options: list[tuple[z3.BoolRef, z3.ArithRef]] = []
             if requirement.relax is not None:
                 relax = requirement.relax
+                assert requirement.bound is not None  # relax applies only to bounds
                 amount = z3.Int(f"slack#{requirement.id}", ctx=self.context)
-                formulas.append(z3.And(amount >= 0, amount <= requirement.max_slack))
+                formulas.append(cast(z3.BoolRef, z3.And(amount >= 0, amount <= requirement.max_slack)))
                 value = requirement.bound.value + amount if requirement.bound.operator == "<=" else requirement.bound.value - amount
-                options.append((self.requirement(requirement, value), z3.If(amount > 0, relax.fixed_cost + relax.cost_per_unit * amount, 0)))
+                options.append((self.requirement(requirement, value),
+                                cast(z3.ArithRef, z3.If(amount > 0, relax.fixed_cost + cast(z3.ArithRef, relax.cost_per_unit * amount), 0))))
             else:
                 options.append((self.requirement(requirement), z3.IntVal(0, ctx=self.context)))
             if requirement.remove_cost is not None:
                 gone = z3.Bool(f"removed#{requirement.id}", ctx=self.context)
                 holds, price = options[0]
-                formulas.append(z3.Or(gone, holds))
-                costs.append(z3.If(gone, requirement.remove_cost, price))
+                formulas.append(cast(z3.BoolRef, z3.Or(gone, holds)))
+                costs.append(cast(z3.ArithRef, z3.If(gone, requirement.remove_cost, price)))
             else:
                 formulas.append(options[0][0])
                 costs.append(options[0][1])
-        total = z3.Sum(costs) if costs else z3.IntVal(0, ctx=self.context)
+        total = cast(z3.ArithRef, z3.Sum(costs)) if costs else z3.IntVal(0, ctx=self.context)
         formulas.append(total < cost)
         return formulas

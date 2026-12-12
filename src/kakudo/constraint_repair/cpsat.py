@@ -26,7 +26,7 @@ def _solve(model: cp_model.CpModel, deadline: float) -> tuple[int, cp_model.CpSo
         raise ValueError(f"CP-SAT rejected the constraint model: {model.validate()}")
     if status == cp_model.UNKNOWN:
         raise Undecided("time_limit")
-    return status, solver
+    return int(status), solver
 
 
 class _Encoding:
@@ -65,6 +65,7 @@ class _Encoding:
             operator = bound.operator
         else:
             relation = requirement.relation
+            assert relation is not None  # Requirement requires a bound or a relation
             left, right, operator = self.side(relation.left), self.side(relation.right), relation.operator
         if operator == "<=":
             return self.model.add(left <= right)
@@ -236,6 +237,7 @@ def cheapest_repair(problem: ConstraintProblem, deadline: float, *, only: str | 
         parts = []
         if may_relax:
             relax = requirement.relax
+            assert relax is not None  # may_relax implies a relax rule
             relaxed = model.new_bool_var(f"relaxed_{requirement.id}")
             amount = model.new_int_var(0, requirement.max_slack, f"slack_{requirement.id}")
             model.add(amount >= relaxed)
@@ -249,6 +251,7 @@ def cheapest_repair(problem: ConstraintProblem, deadline: float, *, only: str | 
         if may_remove:
             gone = model.new_bool_var(f"removed_{requirement.id}")
             removed[requirement.id] = gone
+            assert requirement.remove_cost is not None  # may_remove implies a remove cost
             cost_terms.append(requirement.remove_cost * gone)
             parts.append(gone)
             constraint.only_enforce_if(gone.Not())
@@ -289,8 +292,10 @@ def cheapest_repair(problem: ConstraintProblem, deadline: float, *, only: str | 
         if id_ not in changed or not solver.value(changed[id_]):
             continue
         if id_ in removed and solver.value(removed[id_]):
+            assert requirement.remove_cost is not None  # only removable requirements enter `removed`
             changes.append(Change(id_, "remove", 0, requirement.remove_cost))
         else:
+            assert requirement.relax is not None  # a changed, unremoved requirement was relaxed
             amount = solver.value(slack[id_])
             changes.append(Change(id_, "relax", amount, requirement.relax.fixed_cost + requirement.relax.cost_per_unit * amount))
     return Plan(tuple(changes), sum(change.cost for change in changes), optimal)

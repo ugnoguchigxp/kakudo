@@ -124,9 +124,11 @@ def transform(spec: SpecPair, mapping: dict[str, Expression], payload: object) -
                 if row.position is None:
                     raise ExpressionError("position_requires_expanded_record")
                 return row.position
+            assert action.group is not None  # count and sum require a group
             items = row.children.get(action.group, [])
             if action.op == "count":
                 return len(items)
+            assert action.kind is not None  # sum requires a result kind
             total = sum((number(calculate(action.args[0], item)) for item in items), Fraction(0))
             return render_number(total, action.kind, action.scale, "exact")
 

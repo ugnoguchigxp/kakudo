@@ -3,7 +3,7 @@
 import json
 from decimal import Decimal
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 
 def fixed_point(value: Decimal) -> str:
@@ -11,7 +11,8 @@ def fixed_point(value: Decimal) -> str:
         raise ValueError("expected a finite JSON number")
     # Scientific notation can expand to a much larger value than its source text.
     digits = value.as_tuple()
-    if max(len(digits.digits), value.adjusted() + 1, -digits.exponent + 1) > 4300:
+    exponent = cast(int, digits.exponent)  # finite, so the exponent is an int
+    if max(len(digits.digits), value.adjusted() + 1, -exponent + 1) > 4300:
         raise ValueError("number exceeds the supported fixed-point size")
     return format(value, "f")
 

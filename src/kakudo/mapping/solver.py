@@ -10,14 +10,14 @@ from ortools.sat.python import cp_model
 
 from .models import Contract, Evidence, Expression
 from .problem import Problem
-from .verification import Proof, explain_infeasible, verify
+from .verification import ConstraintKind, Proof, explain_infeasible, verify
 
 SearchStatus = Literal["optimal", "feasible", "infeasible", "unknown"]
 
 
 @dataclass(frozen=True)
 class ModelConstraint:
-    kind: Literal["required_output", "output_limit", "input_capacity", "dependency", "exclusion", "fixed_candidate"]
+    kind: ConstraintKind
     subjects: tuple[str, ...]
     limit: int | None = None
 

@@ -7,6 +7,7 @@ import json
 import re
 import unicodedata
 from dataclasses import dataclass
+from typing import cast
 
 from pydantic import Field as Constraint
 
@@ -155,6 +156,9 @@ def _check_mapping(index: _MappingIndex, outputs: dict[str, Expression]) -> tupl
     inputs: set[str] = set()
     evidence: list[Evidence] = []
 
+    def group_of(group_id: str | None) -> RecordGroup | None:
+        return None if group_id is None else groups.get(group_id)
+
     def collect(*items: Evidence) -> None:
         for item in items:
             if item not in evidence:
@@ -172,13 +176,14 @@ def _check_mapping(index: _MappingIndex, outputs: dict[str, Expression]) -> tupl
     def domain(expression: Expression, group_id: str | None):
         def structural(expr: Expression):
             if expr.op == "position":
-                current = groups.get(group_id)
+                current = group_of(group_id)
                 if current is None or current.direction != "target":
                     raise ValueError("position requires an expanded output record")
+                assert current.repeat_from is not None  # RecordGroup requires a repeat source for target groups
                 repeat = source[current.repeat_from]
-                maximum = max(repeat.enum) if repeat.enum else int(number(repeat.maximum))
+                maximum = max(cast("list[int]", repeat.enum)) if repeat.enum else int(number(repeat.maximum))
                 return aggregate_domain(expr, 1, max(1, maximum))
-            group = groups.get(expr.group)
+            group = group_of(expr.group)
             if group is None or group.parent != group_id or group.direction == "target":
                 raise ValueError(f"{expr.group}: aggregation requires a direct source child group")
             group_evidence = group.evidence or spec.evidence
@@ -199,7 +204,7 @@ def _check_mapping(index: _MappingIndex, outputs: dict[str, Expression]) -> tupl
             raise ValueError(f"{field_id}: target_meaning_unconfirmed")
         try:
             check_output(domain(expr, field.group), field)
-            group = groups.get(field.group)
+            group = group_of(field.group)
             source_keys = spec.source_keys if group is None else group.source_keys
             target_keys = spec.target_keys if group is None else group.target_keys
             if field.id in target_keys:
@@ -368,13 +373,13 @@ def build_problem(spec: SpecPair, experiment: Experiment, *, generate_references
         diagnostics.append(Diagnostic(
             code=code, subject=field.id, ledger_ids=_ledger_ids((field.evidence or spec.evidence,)),
         ))
-    arguments = dict(
-        schema_version=VERSION, spec=spec, experiment=experiment, candidates=sorted(candidates, key=lambda c: c.id),
+    problem = Problem(
+        id="", schema_version=VERSION, spec=spec, experiment=experiment,
+        candidates=sorted(candidates, key=lambda c: c.id),
         assumptions=sorted({
             *experiment.assume_fields, *(f"template:{key}" for key in experiment.assume_templates),
         }), diagnostics=diagnostics, pruned=sorted(pruned), include_unconfirmed=include_unconfirmed,
     )
-    problem = Problem(id="", **arguments)
     return problem.model_copy(update={"id": problem_identity(problem)})
 
 

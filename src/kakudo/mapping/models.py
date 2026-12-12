@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 from fractions import Fraction
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, cast
 
 from pydantic import BaseModel, ConfigDict, Field as Constraint, model_validator
 
@@ -24,7 +24,7 @@ class Contract(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
 
 
-def number(value: Number) -> Fraction:
+def number(value: object) -> Fraction:
     if type(value) is int:
         return Fraction(value)
     if type(value) is str and re.fullmatch(r"-?[0-9]+(?:\.[0-9]+)?", value):
@@ -32,7 +32,7 @@ def number(value: Number) -> Fraction:
     raise ValueError("expected an integer or a fixed-point decimal string")
 
 
-def conversion_factor(value: Number) -> Fraction:
+def conversion_factor(value: object) -> Fraction:
     if isinstance(value, str) and re.fullmatch(r"-?[0-9]+/[1-9][0-9]*", value):
         return Fraction(value)
     return number(value)
@@ -79,7 +79,7 @@ class Field(Contract):
     def key(self) -> str:
         return self.property_name or self.id
 
-    def accepts(self, value: Atom) -> bool:
+    def accepts(self, value: object) -> bool:
         if value is None:
             return self.nullable
         if self.kind == "string":
@@ -279,7 +279,7 @@ class SpecPair(Contract):
                    or fields[key].nullable or fields[key].branch for key in keys):
                 raise ValueError("root record keys must be required nonnullable root fields")
         groups = {group.id: group for group in self.groups}
-        seen = {None}
+        seen: set[str | None] = {None}
         for group in self.groups:
             if group.parent not in seen:
                 raise ValueError(f"{group.id}: parent group must appear first")
@@ -289,7 +289,7 @@ class SpecPair(Contract):
                     raise ValueError(f"{group.id}: child direction is incompatible with its parent")
             if group.repeat_from is not None:
                 repeat = sources.get(group.repeat_from)
-                ancestors = {None}
+                ancestors: set[str | None] = {None}
                 parent_id = group.parent
                 while parent_id is not None:
                     ancestors.add(parent_id)
@@ -297,9 +297,11 @@ class SpecPair(Contract):
                 if (repeat is None or repeat.group not in ancestors or repeat.kind != "integer"
                         or not repeat.required or repeat.nullable):
                     raise ValueError(f"{group.id}: repeat source must be a required integer in an ancestor record")
-                lower = min(repeat.enum) if repeat.enum else repeat.minimum
-                upper = max(repeat.enum) if repeat.enum else repeat.maximum
-                if lower is None or upper is None or number(lower) < group.minimum or number(upper) > group.maximum:
+                # an integer field's enum members are ints (checked by Field.accepts)
+                lower = min(cast("list[int]", repeat.enum)) if repeat.enum else repeat.minimum
+                upper = max(cast("list[int]", repeat.enum)) if repeat.enum else repeat.maximum
+                if (lower is None or upper is None or number(lower) < group.minimum
+                        or number(upper) > cast(int, group.maximum)):  # maximum=None raises TypeError, as before
                     raise ValueError(f"{group.id}: repeat source falls outside the group cardinality")
             seen.add(group.id)
             for keys, fields in ((group.source_keys, sources), (group.target_keys, targets)):

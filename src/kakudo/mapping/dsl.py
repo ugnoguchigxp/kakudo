@@ -6,11 +6,18 @@ import math
 from collections.abc import Callable
 from dataclasses import dataclass, replace
 from fractions import Fraction
-from typing import Any, Protocol
+from typing import Any, Protocol, TypeVar, cast
 
 from .models import Atom, Expression, Field, InputRelation, Kind, conversion_factor, number
 
 MISSING = object()
+T = TypeVar("T")
+
+
+def _req(value: T | None) -> T:
+    """Unwrap a parameter that Expression.validate_signature requires for the operator."""
+    assert value is not None
+    return value
 
 
 class ExpressionError(ValueError):
@@ -25,7 +32,7 @@ class FieldLookup(Protocol):
 
 def references(expr: Expression) -> set[str]:
     if expr.op == "ref":
-        return {expr.field}
+        return {_req(expr.field)}
     return set().union(*(references(arg) for arg in expr.args))
 
 
@@ -49,16 +56,18 @@ def render_number(value: Fraction, kind: str, scale: int, rounding: str) -> Atom
 def _apply(expr: Expression, values: list[Atom]) -> Atom:
     match expr.op:
         case "concat":
-            return (expr.separator or "").join(values)
+            return (expr.separator or "").join(cast("list[str]", values))
         case "split":
-            parts = values[0].split(expr.separator)
-            if expr.index >= len(parts):
+            parts = cast(str, values[0]).split(expr.separator)
+            index = _req(expr.index)
+            if index >= len(parts):
                 raise ExpressionError("split_index_out_of_range")
-            return parts[expr.index]
+            return parts[index]
         case "lookup":
-            if values[0] not in expr.table:
+            table = _req(expr.table)
+            if values[0] not in table:
                 raise ExpressionError("unregistered_code")
-            return expr.table[values[0]]
+            return table[cast(str, values[0])]
         case "cast" | "scale":
             if expr.kind == "string":
                 return str(values[0])
@@ -66,7 +75,7 @@ def _apply(expr: Expression, values: list[Atom]) -> Atom:
                 return values[0]
             value = number(values[0])
             factor = conversion_factor(expr.factor) if expr.op == "scale" else Fraction(1)
-            return render_number(value * factor, expr.kind, expr.scale, expr.rounding)
+            return render_number(value * factor, _req(expr.kind), expr.scale, expr.rounding)
         case "add" | "sub":
             scale = max(len(v.partition(".")[2]) if isinstance(v, str) else 0 for v in values)
             kind = "decimal" if any(isinstance(v, str) for v in values) else "integer"
@@ -83,7 +92,7 @@ def evaluate(expr: Expression, environment: dict[str, Atom],
              structural: Callable[[Expression], Atom] | None = None) -> Any:
     match expr.op:
         case "ref":
-            return environment.get(expr.field, MISSING)
+            return environment.get(_req(expr.field), MISSING)
         case "literal":
             return expr.value
         case "count" | "sum" | "position":
@@ -128,6 +137,7 @@ class Domain:
         if field.multiple_of is not None:
             # A value must satisfy both the representation scale and multipleOf.
             step = number(field.multiple_of)
+            assert multiple is not None  # multiple_of is only valid on numeric fields
             multiple = Fraction(math.lcm(multiple.numerator, step.numerator),
                                 math.gcd(multiple.denominator, step.denominator))
         return cls(
@@ -152,7 +162,7 @@ def _gcd(left: Fraction, right: Fraction) -> Fraction:
 def _results(kind: Kind | None, values: list[Atom], scale: int = 0, unit: str | None = None) -> Domain:
     non_null = tuple(dict.fromkeys(v for v in values if v is not None))
     numeric = [number(value) for value in non_null] if kind in {"integer", "decimal"} else []
-    sizes = [len(value) for value in non_null] if kind == "string" else []
+    sizes = [len(cast(str, value)) for value in non_null] if kind == "string" else []
     return Domain(
         kind,
         minimum=min(numeric, default=None), maximum=max(numeric, default=None),
@@ -163,10 +173,10 @@ def _results(kind: Kind | None, values: list[Atom], scale: int = 0, unit: str | 
 
 
 def _common(domains: list[Domain], on_missing: bool = False) -> Domain:
-    kinds = {item.kind for item in domains if item.kind is not None}
+    kinds: set[Kind] = {item.kind for item in domains if item.kind is not None}
     if len(kinds) > 1:
         raise ExpressionError("incompatible_branch_types")
-    kind = next(iter(kinds), None)
+    kind: Kind | None = next(iter(kinds), None)
     typed = [item for item in domains if item.kind is not None]
     nullable = domains[-1].nullable if on_missing else any(item.nullable for item in domains)
     missing = domains[-1].missing if on_missing else any(item.missing for item in domains)
@@ -180,12 +190,18 @@ def _common(domains: list[Domain], on_missing: bool = False) -> Domain:
         multiple = _gcd(multiple, other) if multiple is not None and other is not None else None
     return Domain(
         kind,
-        minimum=min(d.minimum for d in typed) if all(d.minimum is not None for d in typed) else None,
-        maximum=max(d.maximum for d in typed) if all(d.maximum is not None for d in typed) else None,
+        minimum=min(d.minimum for d in typed if d.minimum is not None) if all(
+            d.minimum is not None for d in typed
+        ) else None,
+        maximum=max(d.maximum for d in typed if d.maximum is not None) if all(
+            d.maximum is not None for d in typed
+        ) else None,
         scale=max(d.scale for d in typed), multiple=multiple,
         min_length=min(d.min_length for d in typed),
-        max_length=max(d.max_length for d in typed) if all(d.max_length is not None for d in typed) else None,
-        values=tuple(dict.fromkeys(v for d in typed for v in d.values)) if all(
+        max_length=max(d.max_length for d in typed if d.max_length is not None) if all(
+            d.max_length is not None for d in typed
+        ) else None,
+        values=tuple(dict.fromkeys(v for d in typed if d.values is not None for v in d.values)) if all(
             d.values is not None for d in typed
         ) else None,
         nullable=nullable, missing=missing, unit=typed[0].unit,
@@ -199,22 +215,23 @@ def _scaled(expr: Expression, arg: Domain) -> Domain:
         return arg
     if arg.kind not in {"integer", "decimal"} or expr.kind not in {"integer", "decimal"}:
         raise ExpressionError("numeric_operand_required")
+    kind: Kind = _req(expr.kind)  # None was rejected above
     unit = expr.unit if expr.unit is not None else arg.unit
     if arg.values is not None:
-        return _results(expr.kind, [_apply(expr, [v]) for v in arg.values], expr.scale, unit)
+        return _results(kind, [_apply(expr, [v]) for v in arg.values], expr.scale, unit)
     factor = conversion_factor(expr.factor) if expr.op == "scale" else Fraction(1)
-    multiple = abs(factor) * arg.multiple
+    multiple = abs(factor) * cast(Fraction, arg.multiple)  # None would raise TypeError, as before
     if expr.rounding == "exact" and (multiple * 10**expr.scale).denominator != 1:
         raise ExpressionError("inexact_conversion")
     if factor == 0:
-        return _results(expr.kind, [render_number(Fraction(0), expr.kind, expr.scale, expr.rounding)], expr.scale, unit)
+        return _results(kind, [render_number(Fraction(0), kind, expr.scale, expr.rounding)], expr.scale, unit)
     lower, upper = (arg.minimum, arg.maximum) if factor > 0 else (arg.maximum, arg.minimum)
     return Domain(
-        expr.kind,
-        minimum=number(render_number(lower * factor, expr.kind, expr.scale, expr.rounding))
+        kind,
+        minimum=number(render_number(lower * factor, kind, expr.scale, expr.rounding))
         if lower is not None and (expr.rounding != "exact" or (lower * factor * 10**expr.scale).denominator == 1)
         else (lower * factor if lower is not None else None),
-        maximum=number(render_number(upper * factor, expr.kind, expr.scale, expr.rounding))
+        maximum=number(render_number(upper * factor, kind, expr.scale, expr.rounding))
         if upper is not None and (expr.rounding != "exact" or (upper * factor * 10**expr.scale).denominator == 1)
         else (upper * factor if upper is not None else None),
         scale=expr.scale, multiple=multiple if expr.rounding == "exact" else Fraction(1, 10**expr.scale), unit=unit,
@@ -230,8 +247,8 @@ def infer(expr: Expression, fields: FieldLookup, relations: list[InputRelation],
             raise ExpressionError(f"unknown_or_inaccessible_field: {field_id}")
         return Domain.field(field)
     if expr.op == "literal":
-        kinds = {str: "string", int: "integer", bool: "boolean", type(None): None}
-        return _results(kinds[type(expr.value)], [expr.value], unit=expr.unit)
+        literal_kinds: dict[type, Kind | None] = {str: "string", int: "integer", bool: "boolean", type(None): None}
+        return _results(literal_kinds[type(expr.value)], [expr.value], unit=expr.unit)
     if expr.op in {"count", "sum", "position"}:
         if structural is None:
             raise ExpressionError("record_scope_unavailable")
@@ -252,10 +269,10 @@ def infer(expr: Expression, fields: FieldLookup, relations: list[InputRelation],
         separators = len(expr.separator or "") * (len(args) - 1)
         return Domain(
             "string", min_length=separators + sum(arg.min_length for arg in args),
-            max_length=separators + sum(arg.max_length for arg in args) if all(
+            max_length=separators + sum(arg.max_length or 0 for arg in args) if all(
                 arg.max_length is not None for arg in args
             ) else None,
-            values=((expr.separator or "").join(arg.values[0] for arg in args),) if all(
+            values=((expr.separator or "").join(_only_string(arg) for arg in args),) if all(
                 arg.values is not None and len(arg.values) == 1 for arg in args
             ) else None,
         )
@@ -266,7 +283,8 @@ def infer(expr: Expression, fields: FieldLookup, relations: list[InputRelation],
         kinds = {type(value) for value in results if value is not None}
         if len(kinds) > 1:
             raise ExpressionError("incompatible_lookup_types")
-        return _results({str: "string", int: "integer", bool: "boolean"}.get(next(iter(kinds), None)), results)
+        names: dict[type | None, Kind] = {str: "string", int: "integer", bool: "boolean"}
+        return _results(names.get(next(iter(kinds), None)), results)
     if expr.op in {"cast", "scale"}:
         if expr.op == "scale" and args[0].kind not in {"integer", "decimal"}:
             raise ExpressionError("numeric_operand_required")
@@ -297,19 +315,25 @@ def infer(expr: Expression, fields: FieldLookup, relations: list[InputRelation],
             lower = max(Fraction(0), lower) if lower is not None else Fraction(0)
     return Domain(
         "decimal" if "decimal" in kinds else "integer", minimum=lower, maximum=upper,
-        scale=scale, multiple=_gcd(left.multiple, right.multiple), unit=left.unit,
+        scale=scale, multiple=_gcd(cast(Fraction, left.multiple), cast(Fraction, right.multiple)), unit=left.unit,
     )
+
+
+def _only_string(domain: Domain) -> str:
+    assert domain.values is not None  # the caller checked that every operand has exactly one value
+    return cast(str, domain.values[0])
 
 
 def aggregate_domain(expr: Expression, minimum: int, maximum: int | None, member: Domain | None = None) -> Domain:
     if expr.op in {"count", "position"}:
         return Domain("integer", minimum=Fraction(minimum),
                       maximum=None if maximum is None else Fraction(maximum), multiple=Fraction(1))
+    assert member is not None  # sum takes exactly one argument, so the caller supplies its domain
     if (member.kind != expr.kind or member.missing or member.nullable
-            or (member.multiple * 10**expr.scale).denominator != 1):
+            or (cast(Fraction, member.multiple) * 10**expr.scale).denominator != 1):
         raise ExpressionError("aggregate_requires_present_numeric_operands_at_the_declared_scale")
     if maximum == 0:
-        return _results(expr.kind, [render_number(Fraction(0), expr.kind, expr.scale, "exact")], expr.scale, member.unit)
+        return _results(expr.kind, [render_number(Fraction(0), _req(expr.kind), expr.scale, "exact")], expr.scale, member.unit)
 
     def bound(value, is_lower):
         if value is None:
@@ -346,7 +370,7 @@ def check_output(domain: Domain, field: Field) -> None:
             raise ExpressionError("output_below_minimum")
         if field.maximum is not None and (domain.maximum is None or domain.maximum > number(field.maximum)):
             raise ExpressionError("output_above_maximum")
-        if domain.scale > field.scale and (domain.multiple * 10**field.scale).denominator != 1:
+        if domain.scale > field.scale and (cast(Fraction, domain.multiple) * 10**field.scale).denominator != 1:
             raise ExpressionError("output_precision_not_guaranteed")
-        if field.multiple_of is not None and (domain.multiple / number(field.multiple_of)).denominator != 1:
+        if field.multiple_of is not None and (cast(Fraction, domain.multiple) / number(field.multiple_of)).denominator != 1:
             raise ExpressionError("output_multiple_not_guaranteed")

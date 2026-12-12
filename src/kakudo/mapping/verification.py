@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import time
-from typing import Literal
+from typing import Literal, cast
 
 import z3
 
@@ -11,11 +11,15 @@ from .models import Contract
 from .problem import Problem, check_frozen_candidates, validate_selection
 
 
+ProofStatus = Literal["SAT", "UNSAT", "UNKNOWN"]
+ConstraintKind = Literal["required_output", "output_limit", "input_capacity", "dependency", "exclusion", "fixed_candidate"]
+
+
 class Proof(Contract):
     schema_version: Literal[1] = 1
     problem_id: str
     query: Literal["feasibility", "strict_improvement"]
-    status: Literal["SAT", "UNSAT", "UNKNOWN"]
+    status: ProofStatus
     selection: list[str] | None = None
     score: int | None = None
     witness: list[str] | None = None
@@ -27,7 +31,7 @@ class Proof(Contract):
     reason: str | None = None
 
 
-ConstraintKey = tuple[str, tuple[str, ...], int | None]
+ConstraintKey = tuple[ConstraintKind, tuple[str, ...], int | None]
 
 
 class Encoding:
@@ -47,7 +51,7 @@ class Encoding:
         for field in problem.spec.target:
             count = self.total((item.id, 1) for item in problem.candidates if field.id in item.outputs)
             if field.required:
-                self._add(("required_output", (field.id,), None), count == 1)
+                self._add(("required_output", (field.id,), None), cast(z3.BoolRef, count == 1))
             else:
                 limit = 0 if field.excluded else 1
                 self._add(("output_limit", (field.id,), limit), count <= limit)
@@ -58,11 +62,12 @@ class Encoding:
             if candidate in self.variables:
                 for requirement in requirements:
                     required = self.variables.get(requirement, z3.BoolVal(False, ctx=self.context))
-                    self._add(("dependency", (candidate, requirement), None), z3.Implies(self.variables[candidate], required))
+                    self._add(("dependency", (candidate, requirement), None),
+                              cast(z3.BoolRef, z3.Implies(self.variables[candidate], required)))
         for left, right in problem.experiment.excludes:
             if left in self.variables and right in self.variables:
                 self._add(("exclusion", tuple(sorted((left, right))), None),
-                          z3.Not(z3.And(self.variables[left], self.variables[right])))
+                          cast(z3.BoolRef, z3.Not(z3.And(self.variables[left], self.variables[right]))))
         for candidate in problem.fixed_candidates:
             if candidate not in self.variables:
                 raise ValueError(f"cannot fix an unchecked candidate: {candidate}")
@@ -76,8 +81,8 @@ class Encoding:
         self.solver.add(z3.Implies(label, formula))
         self.tracked.append((key, label))
 
-    def total(self, contributions):
-        return z3.Sum([self.zero, *(z3.If(self.variables[key], weight, 0) for key, weight in contributions)])
+    def total(self, contributions) -> z3.ArithRef:
+        return cast(z3.ArithRef, z3.Sum([self.zero, *(z3.If(self.variables[key], weight, 0) for key, weight in contributions)]))
 
     def check(self, deadline: float, assumptions: tuple[z3.BoolRef, ...] = ()):
         remaining = int((deadline - time.monotonic()) * 1000)
@@ -91,7 +96,7 @@ class Encoding:
         chosen = set(selection)
         if len(chosen) != len(selection) or chosen - self.variables.keys():
             raise ValueError("selection contains duplicated or unknown candidate IDs")
-        return tuple(var if key in chosen else z3.Not(var) for key, var in self.variables.items())
+        return tuple(var if key in chosen else cast(z3.BoolRef, z3.Not(var)) for key, var in self.variables.items())
 
     def selection(self) -> list[str]:
         model = self.solver.model()
@@ -139,6 +144,7 @@ def verify(problem: Problem, selection: list[str] | None) -> Proof:
             raise ValueError("Z3 rejected a selection accepted by the mapping validator")
         if fixed == z3.unknown:
             return _unproven(problem, selection, score, reason)
+        assert score is not None  # validate_selection scored the selection above
         encoding.require_improvement(score)
     answer, reason = encoding.check(deadline)
     witness = encoding.selection() if answer == z3.sat else None
@@ -151,11 +157,13 @@ def verify(problem: Problem, selection: list[str] | None) -> Proof:
     lower = max((value for value in (score, witness_score) if value is not None), default=None)
     if upper is not None and lower is not None and upper < lower:
         raise ValueError("verification bounds inconsistent with the independently evaluated score")
-    if answer == z3.sat and score is not None and witness_score <= score:
-        raise ValueError("verification returned a witness without strict improvement")
+    if answer == z3.sat and score is not None:
+        assert witness_score is not None  # a SAT answer always yields a witness
+        if witness_score <= score:
+            raise ValueError("verification returned a witness without strict improvement")
     return Proof(
         problem_id=problem.id, query="feasibility" if score is None else "strict_improvement",
-        status=str(answer).upper(), selection=selection, score=score, witness=witness,
+        status=cast(ProofStatus, str(answer).upper()), selection=selection, score=score, witness=witness,
         witness_score=witness_score, lower_bound=lower, upper_bound=upper, upper_bound_basis=basis,
         gap=upper - lower if upper is not None and lower is not None else None,
         reason=reason,
