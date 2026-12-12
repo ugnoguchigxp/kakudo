@@ -12,7 +12,8 @@ const origin = "http://127.0.0.1:4178";
 const requested = process.env.KAKUDO_DEMOS;
 
 test("広域の19便を地図で比較し、費用・締切余裕と受入枠を再試算できる", {
-  timeout: 30_000,
+  // About 10 s alone; over 30 s while the other browser test files run in parallel.
+  timeout: 90_000,
   skip: requested && !requested.split(",").includes("manufacturing-logistics-optimization"),
 }, async () => {
   const browser = await chromium.launch({ executablePath: process.env.KAKUDO_CHROMIUM_PATH });
