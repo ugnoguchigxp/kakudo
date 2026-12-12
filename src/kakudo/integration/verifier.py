@@ -79,6 +79,7 @@ class FormalVerifier:
         factor: int | None = None,
         factor_range: tuple[int, int] = (1, 10000),
         apply_conversion: bool = True,
+        guard_bounds: bool = False,
     ) -> PropertyProof:
         """Verify physical quantity conservation: source_qty * factor == target_qty (in base PCS)."""
         t0 = time.perf_counter()
@@ -101,7 +102,16 @@ class FormalVerifier:
             violations.append(cast(z3.BoolRef, out_qty < t_lo))
         if t_hi is not None:
             violations.append(cast(z3.BoolRef, out_qty > t_hi))
-        s.add(z3.Or(*violations))
+        invalid = z3.Or(*violations[1:])
+        if guard_bounds:
+            # The write guard is evaluated on the DSL result. The reference uses physical units.
+            reference = cast(z3.ArithRef, qty * k)
+            safe = z3.And(
+                reference >= t_lo if t_lo is not None else True, reference <= t_hi if t_hi is not None else True
+            )
+            s.add(z3.Or(safe != z3.Not(invalid), z3.And(safe, violations[0])))
+        else:
+            s.add(z3.Or(*violations))
 
         status, ce, reason = _solve_counterexample(s, {"source_qty": qty, "pieces_per_box": k})
         detail = None
@@ -111,7 +121,7 @@ class FormalVerifier:
         elif status == "UNKNOWN":
             detail = reason
         return PropertyProof(
-            property_name="unit_conservation",
+            property_name="guarded_unit_conservation" if guard_bounds else "unit_conservation",
             target_field_id=target_field.field_id,
             status=status,
             scope=f"{source_field.name} ({source_field.unit}) -> {target_field.name} ({target_field.unit})",
@@ -124,13 +134,48 @@ class FormalVerifier:
             solver_time_ms=round((time.perf_counter() - t0) * 1000.0, 3),
         )
 
+    @staticmethod
+    def _factor_bounds(node: DslNode, fields: dict[str, FieldSpec]) -> tuple[int, int] | None:
+        if node.op != "ConvertUnit" or len(node.args) != 2 or node.factor is not None:
+            return None
+        qty, lookup = node.args
+        if qty.op != "Copy" or lookup.op != "Lookup" or len(lookup.args) != 1 or lookup.args[0].op != "Copy":
+            return None
+        sf = fields.get(qty.field_id or "")
+        key = fields.get(lookup.args[0].field_id or "")
+        if (
+            not key
+            or not sf
+            or key.api_id != sf.api_id
+            or key.parent_array_path != sf.parent_array_path
+            or key.name != lookup.lookup_key
+            or sf.unit != node.from_unit
+        ):
+            return None
+        result = next(
+            (
+                f
+                for f in fields.values()
+                if f.api_id == lookup.lookup_api_id
+                and f.direction == "response"
+                and f.name == lookup.lookup_result_field
+                and f.data_type == "integer"
+            ),
+            None,
+        )
+        if result:
+            low, high = _to_int_bounds(result)
+            if low is not None and high is not None and 0 < low <= high:
+                return low, high
+        return None
+
     def verify_dsl_unit_ast(
         self,
         source_fields: dict[str, FieldSpec],
         target_field: FieldSpec,
         node: DslNode,
         *,
-        factor_range: tuple[int, int] = (1, 100),
+        factor_range: tuple[int, int] = (1, 10000),
         max_lines: int = 3,
     ) -> PropertyProof:
         """Translate ConvertUnit / Aggregate(sum, ConvertUnit) DSL ASTs into Z3 and verify bounded line conservation."""
@@ -139,7 +184,18 @@ class FormalVerifier:
             inner = node.args[0]
             qty_ref = inner.args[0].field_id if inner.args and inner.args[0].op == "Copy" else None
             sf = source_fields.get(qty_ref or "")
-            if sf is None:
+            bounds = self._factor_bounds(inner, source_fields)
+            abstract = len(inner.args) == 1 and inner.factor is None
+            if (
+                not sf
+                or max_lines < 1
+                or (not abstract and not bounds)
+                or inner.to_unit != target_field.unit
+                or sf.unit != inner.from_unit
+                or sf.semantic_role != target_field.semantic_role
+                or len(node.args) != 1
+                or node.array_path != sf.parent_array_path
+            ):
                 return PropertyProof(
                     property_name="aggregate_unit_conservation",
                     target_field_id=target_field.field_id,
@@ -149,7 +205,11 @@ class FormalVerifier:
                 )
             s = self._new_solver()
             lo, hi = _to_int_bounds(sf)
-            line_vars: dict[str, z3.ExprRef] = {}
+            factor_range = bounds or factor_range
+            length = z3.Int("line_count")
+            s.add(length >= 1, length <= max_lines)
+            expected: z3.ArithRef = z3.IntVal(0)
+            line_vars: dict[str, z3.ExprRef] = {"count": length}
             line_terms: list[z3.ArithRef] = []
             for idx in range(max_lines):
                 q_i = z3.Int(f"line_{idx}_qty")
@@ -160,10 +220,12 @@ class FormalVerifier:
                 s.add(k_i >= factor_range[0], k_i <= factor_range[1])
                 line_vars[f"line_{idx}_qty"] = q_i
                 line_vars[f"line_{idx}_pack"] = k_i
-                line_terms.append(cast(z3.ArithRef, q_i * k_i))
+                # Reference balance accumulates all order lines. The AST must read this same array.
+                expected = cast(z3.ArithRef, z3.If(idx < length, expected + cast(z3.ArithRef, q_i * k_i), expected))
+                line_terms.append(cast(z3.ArithRef, z3.If(idx < length, q_i * k_i, 0)))
             total_expr = cast(z3.ArithRef, z3.Sum(line_terms))
             t_lo, t_hi = _to_int_bounds(target_field)
-            conds = [total_expr != sum(line_terms)]
+            conds = [total_expr != expected]
             if t_lo is not None:
                 conds.append(total_expr < t_lo)
             if t_hi is not None:
@@ -175,7 +237,10 @@ class FormalVerifier:
                 target_field_id=target_field.field_id,
                 status=status,
                 scope=f"DSL AST 集約数量保存 (1..{max_lines}行合計 -> {target_field.name})",
-                assumptions=[f"各明細数量 [{lo}, {hi}], 入数 {factor_range[0]}..{factor_range[1]}"],
+                assumptions=[
+                    "入数は仮定値" if abstract else "同一明細キーの参照API仕様",
+                    f"各明細数量 [{lo}, {hi}], 入数 {factor_range[0]}..{factor_range[1]}",
+                ],
                 counterexample=ce,
                 violation_detail=f"集約数量境界違反: {ce}" if ce else reason,
                 solver_time_ms=round((time.perf_counter() - t0) * 1000.0, 3),
@@ -475,11 +540,15 @@ class FormalVerifier:
     ) -> PropertyProof:
         """Check whether a transformation is injective/reversible or exhibits information loss."""
         t0 = time.perf_counter()
-        if node.op == "Cast" and node.max_length is not None and source_field.max_length and source_field.max_length > node.max_length:
+        if (
+            node.op == "Cast"
+            and node.max_length is not None
+            and (source_field.max_length is None or source_field.max_length > node.max_length)
+        ):
             s = self._new_solver()
             len1 = z3.Int("len_x1")
             len2 = z3.Int("len_x2")
-            s.add(len1 > node.max_length, len1 <= source_field.max_length)
+            s.add(len1 == node.max_length + 1)
             s.add(len2 == node.max_length)
             status, ce, reason = _solve_counterexample(s, {"len_x1": len1, "len_x2": len2})
             return PropertyProof(
@@ -620,15 +689,30 @@ class FormalVerifier:
                 continue
 
             sf = source_fields.get(cand.source_field_ids[0]) if cand.source_field_ids else None
-            if cand.dsl.op == "ConvertUnit" and sf is not None:
-                proofs.append(
-                    self.verify_unit_conservation(
-                        sf,
-                        tf,
-                        factor=int(cand.dsl.factor) if cand.dsl.factor is not None else None,
-                        factor_range=(1, 100),
+            if cand.dsl.op == "ConvertUnit":
+                bounds = self._factor_bounds(cand.dsl, source_fields)
+                if (
+                    not bounds
+                    or not sf
+                    or cand.dsl.args[0].field_id != sf.field_id
+                    or cand.dsl.to_unit != tf.unit
+                    or sf.semantic_role != tf.semantic_role
+                ):
+                    proofs.append(
+                        PropertyProof(
+                            property_name="unit_conservation",
+                            target_field_id=tf.field_id,
+                            status="NOT_MODELED",
+                            scope="取得元・換算単位・入数の参照範囲が未解決",
+                        )
                     )
-                )
+                else:
+                    for guarded in (False, True):
+                        proofs.append(
+                            self.verify_unit_conservation(sf, tf, factor_range=bounds, guard_bounds=guarded)
+                        )
+            elif sf and sf.unit and tf.unit and sf.unit != tf.unit and cand.dsl.op == "Copy":
+                proofs.append(self.verify_unit_conservation(sf, tf, apply_conversion=False))
             elif cand.dsl.op == "Aggregate":
                 proofs.append(self.verify_dsl_unit_ast(source_fields, tf, cand.dsl))
             elif cand.dsl.op == "EnumMap" and sf is not None and cand.dsl.mapping is not None:
@@ -637,7 +721,21 @@ class FormalVerifier:
                 proofs.append(self.verify_numeric_bounds(sf, tf))
 
             if tf.currency == "JPY" and sf is not None and sf.currency == "JPY":
-                proofs.append(self.verify_monetary_conservation(target_field_id=tf.field_id))
+                if (
+                    cand.dsl.op == "Copy"
+                    and cand.dsl.field_id == sf.field_id
+                    and sf.semantic_role == tf.semantic_role
+                ):
+                    proofs.append(self.verify_monetary_conservation(target_field_id=tf.field_id, tolerance_ticks=0))
+                else:
+                    proofs.append(
+                        PropertyProof(
+                            property_name="monetary_conservation",
+                            target_field_id=tf.field_id,
+                            status="NOT_MODELED",
+                            scope="金額の取得元・計算式を確認してください",
+                        )
+                    )
 
             if sf is not None and cand.dsl.op in {"Cast", "Round"}:
                 proofs.append(self.verify_reversibility_and_loss(sf, tf, cand.dsl))

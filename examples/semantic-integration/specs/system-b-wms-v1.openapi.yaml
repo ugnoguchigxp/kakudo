@@ -831,13 +831,24 @@ components:
           x-ja-definition: 登録日時（UTC）
     WmsShipmentConfirmed:
       type: object
-      required: [outbound_id, source_order_ref, warehouse_id, waybill_no, confirmed_at_utc, total_shipped_pcs, total_gross_weight_g, temp_zone, shipped_lines]
+      required: [shipment_id, remaining_pcs, outbound_id, source_order_ref, warehouse_id, waybill_no, confirmed_at_utc, total_shipped_pcs, total_gross_weight_g, temp_zone, shipped_lines]
       properties:
+        shipment_id:
+          type: string
+          x-ja-definition: 出荷ごとの一意な実績ID（分納時も別ID）
+          x-key-role: pk
+          x-semantic-role: shipment_identifier
+        remaining_pcs:
+          type: integer
+          minimum: 0
+          x-unit: PCS
+          x-semantic-role: remaining_quantity
+          x-ja-definition: 出荷後の未出荷残数
         outbound_id:
           type: string
           x-ja-definition: 出庫指示ID
-          x-key-role: pk
-          x-semantic-role: shipment_identifier
+          x-key-role: fk
+          x-semantic-role: outbound_identifier
         source_order_ref:
           type: string
           x-ja-definition: 連携元ERP受注番号

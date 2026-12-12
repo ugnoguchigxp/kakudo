@@ -112,7 +112,7 @@
     document.getElementById("kpi-opt-status").textContent =
       `${st.prototype_status || "-"} / 厳格:${st.strict_status || "-"}`;
     document.getElementById("kpi-opt-sub").textContent =
-      `必須充足 ${st.required_coverage_pct ?? 0}% · 採用 ${st.selected_count ?? 0}件 · Z3: ${st.optimality_proof || "-"}`;
+      `試作の必須 ${st.required_coverage_pct ?? 0}% · 仮置き ${st.selected_count ?? 0}件 · Z3: ${st.optimality_proof || "-"}`;
 
     const rs = data.retrieval?.ruri_status || {};
     document.getElementById("kpi-ruri-model").textContent = rs.embedding_model || "Unavailable";
@@ -126,7 +126,7 @@
       `UNKNOWN ${z3c.UNKNOWN} · NOT_MODELED ${z3c.NOT_MODELED} (${sc.links.length}リンク)`;
 
     const happy = (sc.executions || []).find((e) => e.scenario === "none") || sc.executions?.[0];
-    document.getElementById("kpi-exec-status").textContent = happy?.success ? "連携実行成功" : "実行エラー";
+    document.getElementById("kpi-exec-status").textContent = happy?.success ? "基準案の仮想実行成功" : "実行エラー";
     if (sc.scenario_id === "unidirectional") {
       document.getElementById("kpi-exec-sub").textContent =
         `${happy?.order_no || "-"} → WMS:${happy?.outbound_id || "-"} (${happy?.steps?.length || 0}ステップ)`;

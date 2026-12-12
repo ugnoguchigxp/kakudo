@@ -65,6 +65,13 @@ class DemoHandler(BaseHTTPRequestHandler):
         if operation is None:
             self.send_error(HTTPStatus.NOT_FOUND)
             return
+        origin = self.headers.get("Origin")
+        if origin and origin != "http://" + self.headers.get("Host", ""):
+            self.send_error(HTTPStatus.FORBIDDEN)
+            return
+        if self.headers.get_content_type() != "application/json":
+            self.send_error(HTTPStatus.UNSUPPORTED_MEDIA_TYPE)
+            return
         raw_len = self.headers.get("Content-Length", "0")
         try:
             length = int(raw_len)
@@ -88,7 +95,7 @@ class DemoHandler(BaseHTTPRequestHandler):
 
         try:
             result = operation(body)
-        except ValueError as exc:
+        except (ValueError, TypeError, KeyError, AttributeError) as exc:
             self._send_json({"error": str(exc)}, status=HTTPStatus.BAD_REQUEST)
         else:
             self._send_json(result)

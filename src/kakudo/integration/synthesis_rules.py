@@ -90,7 +90,9 @@ def _find_id_lookup(
     target_system: SystemSpec,
 ) -> tuple[ApiSpec, FieldSpec] | None:
     """Check if target_system has a master lookup API mapping external code -> target key."""
-    if tgt_field.key_role not in {"pk", "fk"}:
+    if tgt_field.key_role not in {"pk", "fk"} or (
+        src_field.name == tgt_field.name and src_field.code_system == tgt_field.code_system
+    ):
         return None
     tgt_leaf = tgt_field.name
     src_tokens = set(tokenize_for_bm25(f"{src_field.name} {src_field.ja_definition} {src_field.en_definition}"))
@@ -379,6 +381,48 @@ class RuleCandidates:
         retrieval = self.retrieval
         # 4. Retrieved single/lookup/conversion candidates
         retrieved_list = retrieval.candidates_by_target.get(tf.field_id, [])
+        # An explicit key relationship must remain available outside the retrieval shortlist.
+        for source in primary_sources.values():
+            if (
+                source.key_role == "none"
+                or not source.semantic_role
+                or source.semantic_role != tf.semantic_role
+                or bool(source.parent_array_path) != bool(tf.parent_array_path)
+                or any(r.source_field_id == source.field_id for r in retrieved_list)
+            ):
+                continue
+            relation = _find_id_lookup(source, tf, target_system)
+            if not relation:
+                continue
+            api, out = relation
+            expr = DslNode(
+                op="Lookup",
+                args=[DslNode(op="Copy", field_id=source.field_id)],
+                lookup_api_id=api.api_id,
+                lookup_key=api.param_fields[0].name,
+                lookup_result_field=out.name,
+                target_type=tf.data_type,
+            )
+            candidates.append(
+                validate_candidate(
+                    MappingCandidate(
+                        candidate_id=_candidate_id("lkp", tf.field_id, [source.field_id, api.api_id]),
+                        target_field_id=tf.field_id,
+                        source_field_ids=[source.field_id],
+                        pattern="master_lookup",
+                        dsl=expr,
+                        required_apis=[source.api_id, api.api_id],
+                        semantic_score=5000,
+                        complexity=dsl_complexity(expr),
+                        external_master_dep=1,
+                        cache_dependent=1,
+                        proposed_by="schema_lookup",
+                        rationale="仕様の識別子の役割と照合APIのキーが一致（検索外の固定評点50点）",
+                    ),
+                    src_index,
+                    tgt_index,
+                )
+            )
         for rc in retrieved_list:
             sf = src_index.get(rc.source_field_id)
             if sf is None:
@@ -431,6 +475,7 @@ class RuleCandidates:
                             dsl=dsl,
                             required_apis=[*req_apis, l_api.api_id],
                             semantic_score=min(10000, score + 1800),
+                            retrieval_points=score,
                             complexity=dsl_complexity(dsl),
                             external_master_dep=1,
                             cache_dependent=1,
@@ -452,6 +497,7 @@ class RuleCandidates:
                             dsl=bad,
                             required_apis=req_apis,
                             semantic_score=score,
+                            retrieval_points=score,
                             hard_valid=False,
                             rejection_reason=f"ID体系不整合: {sf.name} はWMS内部ID ({tf.name}) と体系が異なるためマスター照合必須",
                         )
@@ -484,7 +530,8 @@ class RuleCandidates:
                                 pattern="unit_conversion",
                                 dsl=dsl,
                                 required_apis=req_apis,
-                                semantic_score=score + 800,
+                                semantic_score=min(10000, score + 800),
+                                retrieval_points=score,
                                 complexity=dsl_complexity(dsl),
                                 rationale=f"静的単位換算 ({sf.unit} -> {tf.unit})",
                             ),
@@ -494,7 +541,14 @@ class RuleCandidates:
                     )
                 else:
                     uom_res = _find_uom_lookup(sf, tf, source_system, target_system)
-                    item_f = next((f for f in source_api.response_fields if f.name == "item_cd"), None)
+                    item_f = next(
+                        (
+                            f
+                            for f in src_api_index[sf.api_id].response_fields
+                            if uom_res and f.name == uom_res[2].name and f.parent_array_path == sf.parent_array_path
+                        ),
+                        None,
+                    )
                     if uom_res and item_f:
                         uom_api, factor_f, key_f = uom_res
                         dsl = DslNode(
@@ -524,6 +578,7 @@ class RuleCandidates:
                                     dsl=dsl,
                                     required_apis=list(dict.fromkeys([*req_apis, uom_api.api_id])),
                                     semantic_score=min(10000, score + 1600),
+                                    retrieval_points=score,
                                     complexity=dsl_complexity(dsl),
                                     external_master_dep=1,
                                     cache_dependent=1,
@@ -544,6 +599,7 @@ class RuleCandidates:
                                 dsl=DslNode(op="Copy", field_id=sf.field_id),
                                 required_apis=req_apis,
                                 semantic_score=score,
+                                retrieval_points=score,
                                 rationale="直接コピー候補（単位制約検証対象）",
                             ),
                             src_index,
@@ -572,6 +628,7 @@ class RuleCandidates:
                             dsl=dsl,
                             required_apis=req_apis,
                             semantic_score=min(10000, score + 1200),
+                            retrieval_points=score,
                             complexity=dsl_complexity(dsl),
                             rationale=f"コード体系変換 ({sf.code_system or sf.name} -> {tf.code_system or tf.name})",
                         ),
@@ -599,6 +656,7 @@ class RuleCandidates:
                             dsl=dsl,
                             required_apis=req_apis,
                             semantic_score=min(10000, score + 1000),
+                            retrieval_points=score,
                             complexity=dsl_complexity(dsl),
                             rationale=f"タイムゾーン変換 ({sf.timezone} -> {tf.timezone})",
                         ),
@@ -649,6 +707,7 @@ class RuleCandidates:
                             dsl=dsl,
                             required_apis=req_apis,
                             semantic_score=min(10000, score + 600),
+                            retrieval_points=score,
                             complexity=dsl_complexity(dsl),
                             info_loss=2 if need_trunc else 0,
                             rationale=(
@@ -676,6 +735,7 @@ class RuleCandidates:
                         dsl=dsl,
                         required_apis=req_apis,
                         semantic_score=min(10000, score + bonus),
+                        retrieval_points=score,
                         complexity=0,
                         external_master_dep=0 if sf.field_id in primary_sources else 1,
                         rationale=f"直接対応 ({sf.name} -> {tf.name})",

@@ -1,5 +1,7 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
+  "source_api_id": "erp_get_order",
+  "target_api_id": "wms_create_outbound_order",
   "description": "ベンチマーク正解データ（探索・LLM・最適化エンジンからは厳密に隔離）",
   "target_expectations": {
     "system_b_wms:wms_create_outbound_order:request:$.source_order_ref": {
@@ -54,6 +56,7 @@
       "required_apis": ["erp_get_order"]
     },
     "system_b_wms:wms_create_outbound_order:request:$.ship_to_address": {
+      "examples": [{"inputs": {"system_a_erp:erp_get_order:response:$.ship_to_prefecture": "都", "system_a_erp:erp_get_order:response:$.ship_to_city": "市", "system_a_erp:erp_get_order:response:$.ship_to_street": "町"}, "output": "都市町"}],
       "level": 4,
       "expected_sources": [
         "system_a_erp:erp_get_order:response:$.ship_to_prefecture",
@@ -69,6 +72,7 @@
       "required_apis": ["erp_get_order"]
     },
     "system_b_wms:wms_create_outbound_order:request:$.requested_ship_at": {
+      "examples": [{"inputs": {"system_a_erp:erp_get_order:response:$.requested_ship_dt": "2026-01-02T05:00:00+09:00"}, "output": "2026-01-01T20:00:00Z"}],
       "level": 4,
       "expected_sources": ["system_a_erp:erp_get_order:response:$.requested_ship_dt"],
       "forbidden_sources": [
@@ -80,6 +84,7 @@
       "required_apis": ["erp_get_order"]
     },
     "system_b_wms:wms_create_outbound_order:request:$.order_status": {
+      "parameters": {"mapping": {"10": "DRAFT", "20": "RELEASED", "30": "SHIPPED", "90": "CANCELLED"}},
       "level": 4,
       "expected_sources": ["system_a_erp:erp_get_order:response:$.status_cd"],
       "forbidden_sources": [],
@@ -105,6 +110,7 @@
       "allows_info_loss": true
     },
     "system_b_wms:wms_create_outbound_order:request:$.partner_id": {
+      "parameters": {"lookup_result_field": "partner_id", "lookup_api_id": "wms_lookup_partner"},
       "level": 5,
       "expected_sources": ["system_a_erp:erp_get_order:response:$.cust_no"],
       "forbidden_sources": [],
@@ -113,6 +119,7 @@
       "required_apis": ["erp_get_order", "wms_lookup_partner"]
     },
     "system_b_wms:wms_create_outbound_order:request:$.lines[*].sku_id": {
+      "parameters": {"lookup_result_field": "sku_id", "lookup_api_id": "wms_lookup_sku"},
       "level": 5,
       "expected_sources": ["system_a_erp:erp_get_order:response:$.lines[*].item_cd"],
       "forbidden_sources": [],
@@ -121,6 +128,7 @@
       "required_apis": ["erp_get_order", "wms_lookup_sku"]
     },
     "system_b_wms:wms_create_outbound_order:request:$.lines[*].quantity_pcs": {
+      "examples": [{"inputs": {"system_a_erp:erp_get_order:response:$.lines[*].order_qty": 3, "system_a_erp:erp_get_order:response:$.lines[*].item_cd": "A"}, "output": 36, "lookups": {"erp_get_uom_conversion/item_cd/A/pieces_per_box": 12}}, {"inputs": {"system_a_erp:erp_get_order:response:$.lines[*].order_qty": 3, "system_a_erp:erp_get_order:response:$.lines[*].item_cd": "A"}, "reject": true}],
       "level": 5,
       "expected_sources": [
         "system_a_erp:erp_get_order:response:$.lines[*].order_qty",
@@ -136,6 +144,7 @@
       "required_apis": ["erp_get_order", "erp_get_uom_conversion"]
     },
     "system_b_wms:wms_create_outbound_order:request:$.total_quantity_pcs": {
+      "examples": [{"inputs": {"lines": [{"system_a_erp:erp_get_order:response:$.lines[*].order_qty": 3, "system_a_erp:erp_get_order:response:$.lines[*].item_cd": "A"}, {"system_a_erp:erp_get_order:response:$.lines[*].order_qty": 3, "system_a_erp:erp_get_order:response:$.lines[*].item_cd": "A"}]}, "output": 72, "lookups": {"erp_get_uom_conversion/item_cd/A/pieces_per_box": 12}}, {"inputs": {"lines": [{"system_a_erp:erp_get_order:response:$.lines[*].order_qty": 3, "system_a_erp:erp_get_order:response:$.lines[*].item_cd": "A"}, {"system_a_erp:erp_get_order:response:$.lines[*].order_qty": 3, "system_a_erp:erp_get_order:response:$.lines[*].item_cd": "A"}]}, "reject": true}],
       "level": 5,
       "expected_sources": [
         "system_a_erp:erp_get_order:response:$.lines[*].order_qty",

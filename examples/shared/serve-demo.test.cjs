@@ -156,7 +156,16 @@ test("双方のローカル版でデータ配置の HTML に CSP を適用する
   }
 });
 
-test("共通のローカル版で異種システム連携の再最適化と仮想実行を行える", async () => {
+test("共通のローカル版で異種システム連携の再最適化と仮想実行を行える", async t => {
+  const { mkdtempSync, rmSync } = require("node:fs");
+  const records = mkdtempSync(resolve(require("node:os").tmpdir(), "semantic-records-"));
+  const before = process.env.KAKUDO_DATA_DIR;
+  process.env.KAKUDO_DATA_DIR = records;
+  t.after(() => {
+    if (before === undefined) delete process.env.KAKUDO_DATA_DIR;
+    else process.env.KAKUDO_DATA_DIR = before;
+    rmSync(records, { recursive: true, force: true });
+  });
   const origin = "http://127.0.0.1:4178";
   const app = fermi();
   const post = (action, body, from = origin) => app(new Request(`${origin}/api/${action}`, {
@@ -173,10 +182,16 @@ test("共通のローカル版で異種システム連携の再最適化と仮�
   assert.equal(optimized.status, "PARTIAL");
   assert.equal(optimized.optimality_proof, "PROVEN_OPTIMAL");
 
-  const execution = await post("execute", { order_no: "ORD-2026-0001" });
+  assert.equal((await post("execute", { order_no: "ORD-2026-0001" })).status, 400);
+  const { project_id, design_id, artifact_id } = await (await post("reoptimize", {})).json();
+  const ref = { project_id, design_id, artifact_id };
+  assert.equal((await (await post("execute", ref)).json()).success, false);
+  const execution = await post("execute", { ...ref, order_no: "ORD-2026-0001", assumptions: { warehouse_id: "WH-TOKYO-01" } });
   assert.equal(execution.status, 200);
   const replay = await execution.json();
   assert.equal(replay.success, true);
+  assert.equal(replay.design_id, design_id);
+  assert.equal(replay.adoption, "HOLD");
   assert.equal(replay.outbound_id, "OUT-2026-0001");
   assert.deepEqual(replay.transformed_payload.lines.map((line) => line.quantity_pcs), [36, 12]);
 });

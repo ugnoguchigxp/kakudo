@@ -3,7 +3,7 @@
 from .benchmark import BenchmarkSuiteResult, PipelineMetrics, run_benchmark
 from .dsl import DslError, DslNode, DslTypeInfo, OP_REGISTRY, execute_dsl, infer_dsl_type, to_kakudo_expression
 from .evolution import EvolutionReport, SpecChangeItem, analyze_spec_evolution
-from .exporter import DesignBundle, export_design_bundle, load_and_execute_bundle
+from .exporter import DesignBundle, execute_network_bundle, export_design_bundle, load_and_execute_bundle
 from .fitgap import FitGapCategory, FitGapItem, FitGapReport, build_integration_ledger, classify_fit_gap, incremental_reevaluate
 from .hub_simulator import (
     DistributedFaultScenario,
@@ -100,9 +100,27 @@ from .topology import (
     default_four_system_links,
     optimize_topology_cpsat,
 )
+from .review import (
+    Approval,
+    Calibration,
+    Observation,
+    SelectionPolicy,
+    assess_candidates,
+    select_review,
+    summarize_review,
+    compare_costs,
+)
 from .verifier import FormalVerifier, PropertyProof, VerificationStatus, VerificationSuiteResult
 
 __all__ = [
+    "Approval",
+    "Calibration",
+    "Observation",
+    "SelectionPolicy",
+    "assess_candidates",
+    "select_review",
+    "summarize_review",
+    "compare_costs",
     "ApiOperator",
     "ApiSpec",
     "ArchitecturePlan",
@@ -201,6 +219,7 @@ __all__ = [
     "generate_architecture_candidates",
     "incremental_reevaluate",
     "infer_dsl_type",
+    "execute_network_bundle",
     "load_and_execute_bundle",
     "load_middleware_catalog",
     "load_openapi_system",

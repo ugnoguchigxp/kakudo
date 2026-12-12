@@ -9,6 +9,18 @@ import z3
 from ortools.sat.python import cp_model
 from pydantic import Field
 
+from .contracts import fingerprint
+from .dsl import DslNode
+from .review import (
+    Approval,
+    Calibration,
+    SelectionPolicy,
+    review_basis,
+    assess_candidates,
+    summarize_review,
+    compare_costs,
+    GENERATOR,
+)
 from .fitgap import classify_fit_gap
 from .middleware import (
     ConversionTableAvailability,
@@ -72,6 +84,8 @@ class LinkDesignSummary(IntegrationModel):
     confirmation_required_fields: list[str] = Field(default_factory=list)
     retrieval_candidates: dict[str, list[dict[str, Any]]] = Field(default_factory=dict)
     rejected_candidates: list[dict[str, Any]] = Field(default_factory=list)
+    review: dict[str, Any] = Field(default_factory=dict)
+    target_fields: list[FieldSpec] = Field(default_factory=list)
     fit_gap_items: list[dict[str, Any]] = Field(default_factory=list)
 
 
@@ -106,6 +120,26 @@ class TopologyResult(IntegrationModel):
     metrics: TopologyMetrics
     solve_time_ms: float
 
+    def signature(self) -> str:
+        return fingerprint(
+            [
+                self.topology,
+                [
+                    link.model_dump(
+                        mode="json",
+                        include={
+                            "link_id",
+                            "target_api_id",
+                            "target_fields",
+                            "selected_mappings",
+                            "missing_required_fields",
+                        },
+                    )
+                    for link in self.links
+                ],
+            ]
+        )
+
 
 class ScalingPoint(IntegrationModel):
     system_count: int
@@ -120,7 +154,8 @@ class MultiSystemDesignReport(IntegrationModel):
     topologies: list[TopologyResult]
     strict_hub_result: TopologyResult
     scaling_curve: list[ScalingPoint]
-    recommended_topology: TopologyKind
+    recommended_topology: TopologyKind | None
+    cost_comparison: dict[str, Any] = Field(default_factory=dict)
     ledger_questions: list[dict[str, Any]] = Field(default_factory=list)
 
 
@@ -267,11 +302,95 @@ def _collect_link_candidates(
     )
     all_raw_cands.extend(conv_cands)
 
+    # Reverse events are self-contained. Do not substitute delivery history or an unrelated lookup.
+    event_fields = [f for api in primary_source_apis for f in api.response_fields]
+    for tf in target_fields:
+        if link.direction_kind == "reverse" and target_api.system_id == catalog.hub_id:
+            matches = [
+                f
+                for f in event_fields
+                if tf.semantic_role
+                and f.semantic_role == tf.semantic_role
+                and bool(f.parent_array_path) == bool(tf.parent_array_path)
+                and f.unit == tf.unit
+                and f.data_type == tf.data_type
+                and f.timezone == tf.timezone
+            ]
+            crosswalk = any(
+                t.bidirectional
+                and tf.name in [*t.key_names, t.output_field_name]
+                and tf.semantic_role == t.output_semantic_role
+                and tf.semantic_role in t.key_semantic_roles
+                for t in catalog.conversion_tables
+            )
+            if matches:
+                all_raw_cands = [
+                    c
+                    for c in all_raw_cands
+                    if c.target_field_id != tf.field_id or (crosswalk and c.dsl.lookup_source == "conversion_table")
+                ]
+                for f in matches:
+                    if crosswalk and tf.name != f.name:
+                        continue
+                    all_raw_cands.append(
+                        MappingCandidate(
+                            candidate_id="event:" + fingerprint([tf.field_id, f.field_id])[:16],
+                            target_field_id=tf.field_id,
+                            source_field_ids=[f.field_id],
+                            pattern="1:1",
+                            dsl=DslNode(op="Copy", field_id=f.field_id),
+                            required_apis=[f.api_id],
+                            semantic_score=9800,
+                            rationale="当該イベントの意味・単位・型と配列の階層が一致",
+                        )
+                    )
+        if not allowed_stg and tf.semantic_role == "box_gross_weight" and not tf.parent_array_path:
+            qty = next(
+                (f for f in event_fields if f.semantic_role == "ordered_quantity" and f.parent_array_path), None
+            )
+            weight = next(
+                (f for f in event_fields if f.semantic_role == tf.semantic_role and f.unit == tf.unit), None
+            )
+            if not qty or not weight:
+                continue
+            all_raw_cands = [c for c in all_raw_cands if c.target_field_id != tf.field_id]
+            args = [DslNode(op="Copy", field_id=f.field_id) for f in (qty, weight)]
+            all_raw_cands.append(
+                MappingCandidate(
+                    candidate_id="weight:" + fingerprint([tf.field_id, qty.field_id, weight.field_id])[:16],
+                    target_field_id=tf.field_id,
+                    source_field_ids=[qty.field_id, weight.field_id],
+                    pattern="aggregate",
+                    dsl=DslNode(
+                        op="Aggregate",
+                        agg_op="sum",
+                        array_path=qty.parent_array_path,
+                        target_type="decimal",
+                        args=[DslNode(op="Arithmetic", arith_op="mul", args=args, target_type="decimal")],
+                    ),
+                    required_apis=[qty.api_id, weight.api_id],
+                    semantic_score=9500,
+                    rationale="各明細の箱数と1箱当たり総重量の積を集計",
+                )
+            )
     # Deduplicate and filter admissible, retaining hard rejections for link inspector visibility
     admissible_by_id: dict[str, MappingCandidate] = {}
     rejected_list: list[dict[str, Any]] = []
     seen_rej: set[str] = set()
+    targets = {f.field_id: f for f in target_fields}
+    sources = {f.field_id: f for f in [*source_read_fields, *upstream_stg_fields]}
     for cand in all_raw_cands:
+        tf = targets[cand.target_field_id]
+        if cand.dsl.op in {"Copy", "Cast"}:
+            for sid in cand.source_field_ids:
+                sf = sources.get(sid)
+                if sf and any(
+                    t.kind == "id_crosswalk" and tf.name == t.output_field_name and sf.name in t.key_names
+                    for t in catalog.conversion_tables
+                ):
+                    cand = cand.model_copy(
+                        update={"hard_valid": False, "rejection_reason": "異なる識別コード体系の直接転記"}
+                    )
         if not cand.hard_valid and cand.rejection_reason and cand.candidate_id not in seen_rej:
             seen_rej.add(cand.candidate_id)
             rejected_list.append(
@@ -379,10 +498,25 @@ def optimize_topology_cpsat(
     allow_confirmations: bool = True,
     verify_with_z3: bool = True,
     ruri: RuriProvider | RuriSnapshotProvider | None = None,
+    policy: SelectionPolicy | None = None,
+    link_policies: dict[str, SelectionPolicy] | None = None,
+    approvals: list[Approval] | None = None,
+    calibration: Calibration | None = None,
+    family: str = "demo",
+    preview: bool = True,
+    available_permissions: set[str] | None = None,
 ) -> TopologyResult:
     """Solve joint multi-system mapping + conversion-table + staging-DB optimization with CP-SAT + Z3."""
     t0 = time.perf_counter()
 
+    link_reviews = {}
+    forced = set()
+    budgets = {}
+    if set(link_policies or {}) - {l.link_id for l in links}:
+        raise ValueError("Unknown link policy")
+    constrained = bool(
+        policy or link_policies or approvals or calibration or not preview or available_permissions is not None
+    )
     slot_candidates: list[tuple[str, FieldSpec, list[MappingCandidate]]] = []
     link_target_fields: dict[str, list[FieldSpec]] = {}
     link_all_cands: dict[str, list[MappingCandidate]] = {}
@@ -404,6 +538,54 @@ def optimize_topology_cpsat(
             ruri=ruri,
         )
         api_index.update(l_api_idx)
+        rules = (link_policies or {}).get(link.link_id, policy or SelectionPolicy())
+        if rules.max_api_budget is not None:
+            budgets[link.link_id] = rules.max_api_budget
+        eligible = []
+        for c in cands:
+            missing = available_permissions is not None and any(
+                set(api_index[a].required_permissions) - available_permissions
+                for a in [link.target_api_id, *c.required_apis]
+                if a in api_index
+            )
+            eligible.append(
+                c.model_copy(update={"hard_valid": False, "rejection_reason": "API権限不足"}) if missing else c
+            )
+        basis = review_basis(tfields, eligible, api_index)
+        for c in eligible:
+            tables = [
+                catalog.get_table(dep.split(":", 1)[1]).model_dump(mode="json")
+                for dep in c.required_apis
+                if dep.startswith("conversion_table:")
+            ]
+            basis[c.candidate_id] = fingerprint([link.link_id, basis[c.candidate_id], tables])
+        subset, review_fields = assess_candidates(
+            tfields,
+            eligible,
+            rules,
+            basis=basis,
+            generator=GENERATOR,
+            family=family,
+            approvals=approvals,
+            calibration=calibration,
+            preview=preview,
+        )
+        link_reviews[link.link_id] = {
+            "fields": review_fields,
+            "policy": rules.model_dump(mode="json"),
+            "threshold": rules.threshold,
+            "preview": preview,
+        }
+        if constrained:
+            forced.update((link.link_id, cid) for cid in rules.pins.values())
+            forced.update(
+                (link.link_id, r["candidate_id"])
+                for f in review_fields.values()
+                for r in f["candidates"]
+                if r["status"] == "confirmed"
+            )
+            original = {c.candidate_id: c for c in cands}
+            cands = [original[c.candidate_id] if c.requires_confirmation else c for c in subset]
         link_target_fields[link.link_id] = tfields
         link_all_cands[link.link_id] = cands
         link_retrievals[link.link_id] = l_ret
@@ -478,6 +660,31 @@ def optimize_topology_cpsat(
         elif c_vars:
             model.add(sum(c_vars) <= 1)
 
+    for pinned in forced:
+        if pinned not in x:
+            raise ValueError("Cannot pin an ineligible mapping")
+        model.add(x[pinned] == 1)
+    if policy and policy.max_api_budget is not None:
+        model.add(sum(y_api.values()) <= policy.max_api_budget)
+    for lid, budget in budgets.items():
+        local = {a: model.new_bool_var(f"link:{lid}:{a}") for a in y_api}
+        for c in link_all_cands[lid]:
+            for a in c.required_apis:
+                if a in local:
+                    model.add_implication(x[lid, c.candidate_id], local[a])
+        model.add(sum(local.values()) <= budget)
+    writes = {
+        f.field_id.replace(":staging_write:", ":staging_db:").replace(":request:", ":response:"): [
+            x[l, c.candidate_id] for c in cs
+        ]
+        for l, f, cs in slot_candidates
+        if ":staging_write:" in f.field_id
+    }
+    for lid, _, cs in slot_candidates:
+        for c in cs:
+            for dep in c.source_field_ids:
+                if dep in writes:
+                    model.add(x[lid, c.candidate_id] <= sum(writes[dep]))
     for var in y_api.values():
         obj_terms.append(-api_penalty * var)
     for tid, pen in conv_penalties.items():
@@ -489,7 +696,31 @@ def optimize_topology_cpsat(
     solver = cp_model.CpSolver()
     solver.parameters.max_time_in_seconds = 5.0
     solver.parameters.num_search_workers = 1
+    if constrained:
+        for released_only in (True, False):
+            for required in (True, False):
+                terms = []
+                for lid, tf, cs in slot_candidates:
+                    if tf.required != required:
+                        continue
+                    valid_ids = {
+                        r["candidate_id"]
+                        for r in link_reviews[lid]["fields"][tf.field_id]["candidates"]
+                        if r["status"] in {"confirmed", "automatic"}
+                    }
+                    terms.extend(
+                        x[lid, c.candidate_id] for c in cs if not released_only or c.candidate_id in valid_ids
+                    )
+                if terms:
+                    model.maximize(sum(terms))
+                    code = solver.solve(model)
+                    if code != cp_model.OPTIMAL:
+                        raise ValueError("候補固定・API予算・必須項目を確認してください " + solver.status_name(code))
+                    model.add(sum(terms) == round(solver.objective_value))
+        model.maximize(sum(obj_terms))
     status_code = solver.solve(model)
+    if status_code not in {cp_model.OPTIMAL, cp_model.FEASIBLE}:
+        raise ValueError("最適化を完了できません " + solver.status_name(status_code))
 
     best_obj = round(solver.objective_value) if status_code in {cp_model.OPTIMAL, cp_model.FEASIBLE} else None
     proof_status: Literal["PROVEN_OPTIMAL", "UNPROVEN", "NOT_CHECKED"] = "NOT_CHECKED"
@@ -571,6 +802,8 @@ def optimize_topology_cpsat(
         )
         l_fg = classify_fit_gap(link_target_fields[link.link_id], l_opt, link_all_cands[link.link_id])
 
+        review = link_reviews[link.link_id]
+        review["counts"] = summarize_review(review["fields"], selected_map)
         link_summaries.append(
             LinkDesignSummary(
                 link_id=link.link_id,
@@ -578,11 +811,15 @@ def optimize_topology_cpsat(
                 direction_kind=link.direction_kind,
                 target_system_id=link.target_system_id,
                 target_api_id=link.target_api_id,
-                covered_required=len([tf for tf in link_target_fields[link.link_id] if tf.required and tf.field_id in selected_map]),
+                covered_required=len(
+                    [tf for tf in link_target_fields[link.link_id] if tf.required and tf.field_id in selected_map]
+                ),
                 total_required=len([tf for tf in link_target_fields[link.link_id] if tf.required]),
                 covered_total=len(selected_map),
                 total_fields=len(link_target_fields[link.link_id]),
                 selected_mappings=selected_map,
+                review=review,
+                target_fields=link_target_fields[link.link_id],
                 used_apis=sorted(l_apis),
                 used_conversion_tables=sorted(l_tbls),
                 used_staging_tables=sorted(l_stgs),
@@ -977,6 +1214,9 @@ def compare_topologies(
     *,
     hub_links: list[IntegrationLinkSpec] | None = None,
     hybrid_links: list[IntegrationLinkSpec] | None = None,
+    months: int = 12,
+    latency_limit_ms: int | None = None,
+    verified_designs: set[str] | None = None,
     ruri: RuriProvider | RuriSnapshotProvider | None = None,
 ) -> MultiSystemDesignReport:
     """Compare Direct Mesh, Canonical Hub+Outbox, and Hybrid Hub topologies across shared systems."""
@@ -1041,15 +1281,40 @@ def compare_topologies(
                 }
             )
 
-    recommended: TopologyKind = (
-        "canonical_hub_outbox"
-        if hub_proto.metrics.required_coverage_pct >= direct.metrics.required_coverage_pct
-        else "direct_mesh"
-    )
+    options = []
+    common = {f.field_id for l in direct.links for f in l.target_fields if f.required}
+    for r in results:
+        external = [l for l in r.links if l.target_system_id != catalog.hub_id]
+        covered = {fid for l in external for fid in l.selected_mappings} & common
+        reasons = []
+        if covered != common or any(l.missing_required_fields for l in r.links):
+            reasons.append("必須の連携が未充足")
+        if any(l.confirmation_required_fields for l in r.links) or any(not t.approved for t in r.selected_tables):
+            reasons.append("未承認の業務ルール・変換表")
+        if r.solver_status != "OPTIMAL" or r.optimality_proof != "PROVEN_OPTIMAL":
+            reasons.append("最適性未確認")
+        if r.signature() not in (verified_designs or set()):
+            reasons.append("設計の検証・確認待ち")
+        options.append(
+            {
+                "id": r.topology,
+                "label": r.metrics.label,
+                "design_id": r.signature(),
+                "setup": r.metrics.setup_cost_hours,
+                "monthly": r.metrics.monthly_maintenance_hours,
+                "latency_ms": r.metrics.estimated_e2e_latency_ms,
+                "covered": len(covered),
+                "required": len(common),
+                "blockers": reasons,
+            }
+        )
+    comparison = compare_costs(options, months, latency_limit_ms)
+    best = comparison["recommended"]
     return MultiSystemDesignReport(
         topologies=results,
         strict_hub_result=strict_hub,
         scaling_curve=compute_scaling_curve(),
-        recommended_topology=recommended,
+        recommended_topology=best[0] if len(best) == 1 else None,
+        cost_comparison=comparison,
         ledger_questions=questions,
     )

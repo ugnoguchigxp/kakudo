@@ -2,6 +2,13 @@ hub_id: middleware_hub
 name: Canonical Integration Middleware Hub (中間DB・変換テーブル・Outbox)
 version: "1.0.0"
 
+scopes:
+  bidirectional:
+    conversion_tables: [mw_tbl_partner_crosswalk, mw_tbl_sku_crosswalk, mw_tbl_uom_pack_cache, mw_tbl_warehouse_routing]
+    exclude_columns:
+      canonical_orders: [carrier_service_code, gl_account_code, tax_category_code]
+    subscribers: [system_a_erp, system_b_wms]
+
 conversion_tables:
   - table_id: mw_tbl_partner_crosswalk
     name: 顧客・取引先IDクロスウォーク表
@@ -191,6 +198,7 @@ staging_tables:
         semantic_role: order_identifier
         ja_definition: 正規化ERP受注番号
       - name: cust_no
+        code_system: ERP_CUSTOMER_CODE
         data_type: string
         required: true
         key_role: fk
@@ -379,13 +387,19 @@ staging_tables:
         lifecycle_stage: shipped_confirmed
         semantic_role: shipped_quantity
         ja_definition: 実出荷合計個数（PCS）
+      - name: remaining_pcs
+        data_type: integer
+        required: true
+        unit: PCS
+        semantic_role: remaining_quantity
+        ja_definition: 未出荷残数
       - name: remainder_pcs
         data_type: integer
         required: false
         unit: PCS
         lifecycle_stage: shipped_confirmed
         semantic_role: remainder_quantity
-        ja_definition: 分納端数残数（PCS・中間DB算出項目）
+        ja_definition: 開封箱の出荷済み端数（PCS・未出荷残数とは別に算出）
       - name: lines[*].line_seq
         data_type: integer
         required: true

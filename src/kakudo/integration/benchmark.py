@@ -46,6 +46,7 @@ class PipelineMetrics(IntegrationModel):
     executable_plan_rate: float
     constraint_satisfaction_rate: float
     z3_proof_rate: float
+    executed_orders: int = 0
     execution_success_rate: float
     business_state_consistency: float
     api_call_count: int
@@ -151,6 +152,58 @@ def _top1_to_mappings(
     return mappings
 
 
+def candidate_matches(chosen: MappingCandidate, expected: dict[str, Any]) -> bool:
+    """Score a whole mapping, including all inputs and the semantics of its expression."""
+    from .contracts import dependencies
+    from .dsl import DslError, execute_dsl
+
+    if not chosen.hard_valid or chosen.requires_confirmation or chosen.dsl.op in {"Require", "Reject"}:
+        return False
+    for variant in [expected, *expected.get("alternatives", [])]:
+        rule = {**expected, **variant}
+        node = chosen.dsl
+        if node.op != rule.get("expected_op") or rule.get("requires_abstention"):
+            continue
+        if not set(rule.get("required_apis", [])).issubset(chosen.required_apis):
+            continue
+        sources = rule.get("expected_sources", [])
+        actual = set(chosen.source_field_ids)
+        if actual.intersection(rule.get("forbidden_sources", [])):
+            continue
+        if node.op in {"Copy", "Cast", "ConvertTimezone", "EnumMap"}:
+            if len(actual) != 1 or not actual.issubset(sources):
+                continue
+        elif not set(sources).issubset(actual):
+            continue
+        refs = list(dependencies(node))
+        if not set(refs).issubset(actual) or (node.op == "Concat" and refs != sources):
+            continue
+        if node.op == "Aggregate" and (node.agg_op != "sum" or not node.args or node.args[0].op != "ConvertUnit"):
+            continue
+        inner = node.args[0] if node.op == "Aggregate" else node
+        if inner.op == "ConvertUnit" and (
+            len(inner.args) != 2 or inner.args[1].op != "Lookup" or inner.args[0].field_id != sources[0]
+        ):
+            continue
+        if any(getattr(node, k, None) != v for k, v in rule.get("parameters", {}).items()):
+            continue
+        valid = True
+        for example in rule.get("examples", []):
+
+            def lookup(api, key, value, field, example=example):
+                return example.get("lookups", {}).get(f"{api}/{key}/{value}/{field}")
+
+            try:
+                out = execute_dsl(node, example["inputs"], lookup)
+            except (DslError, ValueError, ArithmeticError, IndexError, TypeError):
+                valid &= bool(example.get("reject"))
+            else:
+                valid &= not example.get("reject", False) and out == example["output"]
+        if valid:
+            return True
+    return False
+
+
 def _score_mappings(
     target_fields: list[FieldSpec],
     selected: dict[str, MappingCandidate],
@@ -167,16 +220,23 @@ def _score_mappings(
     for tf in target_fields:
         exp = expectations.get(tf.field_id)
         chosen = selected.get(tf.field_id)
-        if tf.required and chosen is not None and chosen.dsl.op != "Reject":
+        if (
+            tf.required
+            and chosen is not None
+            and chosen.hard_valid
+            and not chosen.requires_confirmation
+            and chosen.dsl.op not in {"Require", "Reject"}
+        ):
             req_covered += 1
 
         if exp is None:
             continue
-        expected_sources = set(exp.get("expected_sources", []))
         forbidden = set(exp.get("forbidden_sources", []))
         if forbidden:
             trap_total += 1
         if exp.get("requires_abstention"):
+            if chosen and not chosen.requires_confirmation and chosen.dsl.op not in {"Require", "Reject"}:
+                fp += 1
             if exp.get("expected_fit") == "Gap":
                 unmap_total += 1
                 if chosen is None or chosen.dsl.op == "Reject":
@@ -194,7 +254,7 @@ def _score_mappings(
         chosen_srcs = set(chosen.source_field_ids)
         if chosen_srcs & forbidden:
             false_traps += 1
-        if chosen_srcs & expected_sources and not (chosen_srcs & forbidden):
+        if candidate_matches(chosen, exp):
             tp += 1
         else:
             fp += 1
@@ -267,10 +327,11 @@ def _evaluate_execution_and_proofs(
 
     return {
         "executable_plan_rate": 1.0 if (flow.executable and constraints_ok) else 0.0,
-        "constraint_satisfaction_rate": 1.0 if constraints_ok else round(
-            sum(1 for c in mappings.values() if c.hard_valid) / max(1, len(mappings)), 4
-        ),
+        "constraint_satisfaction_rate": 1.0
+        if constraints_ok
+        else round(sum(1 for c in mappings.values() if c.hard_valid) / max(1, len(mappings)), 4),
         "z3_proof_rate": z3_rate,
+        "executed_orders": int(run_exec),
         "execution_success_rate": exec_ok,
         "business_state_consistency": state_ok,
         "api_call_count": len(flow.steps),
@@ -294,8 +355,8 @@ def run_benchmark(
     gt = json.loads(ground_truth_path.read_text(encoding="utf-8"))
     expectations: dict[str, dict[str, Any]] = gt["target_expectations"]
 
-    source_api = source_system.get_api("erp_get_order")
-    target_api = target_system.get_api("wms_create_outbound_order")
+    source_api = source_system.get_api(gt.get("source_api_id", "erp_get_order"))
+    target_api = target_system.get_api(gt.get("target_api_id", "wms_create_outbound_order"))
     # Source fields are response payloads from READ APIs of System A
     source_fields = [f for api in source_system.apis if api.access_mode == "read" for f in api.response_fields]
     target_fields = list(target_api.request_fields)
@@ -397,7 +458,14 @@ def run_benchmark(
             if c.target_field_id not in llm_map or c.semantic_score > llm_map[c.target_field_id].semantic_score:
                 llm_map[c.target_field_id] = c
         llm_tok, llm_cost = 0, 0.0
-    record_pipeline("6_llm_only", "6. LLM単体マッピング（制約ソルバーなし）", ret_exact, llm_map, llm_tokens=llm_tok, llm_cost=llm_cost)
+    record_pipeline(
+        "6_llm_only" if llm_provider else "6_lexical_rules",
+        "6. LLM単体マッピング" if llm_provider else "6. 語彙検索＋変換ルール（LLM未使用）",
+        ret_exact,
+        llm_map,
+        llm_tokens=llm_tok,
+        llm_cost=llm_cost,
+    )
 
     # 7. Hybrid + Reranker + LLM / Synthesizer (unoptimized greedy per field without global API/capacity constraints)
     tracemalloc.start()
@@ -461,13 +529,15 @@ def run_benchmark(
         llm_tokens=synth_res.llm_usage.tokens_in + synth_res.llm_usage.tokens_out,
         llm_cost=synth_res.llm_usage.cost_usd,
         run_z3=True,
-        run_exec=True,
+        run_exec=source_api.api_id == "erp_get_order" and target_api.api_id == "wms_create_outbound_order",
         peak_mb=peak8 / (1024 * 1024),
     )
 
     # Document template ablation
     ablation: list[AblationRow] = []
     for tpl in ("name_only", "name_and_desc", "full_context"):
+        if isinstance(ruri, RuriSnapshotProvider) and tpl != "full_context":
+            continue
         ret_t = run_ret(template=tpl, use_bm25=True, use_lexical=True, use_embedding=(ruri is not None), use_reranker=(ruri is not None))
         rec_k, _, mrr, ndcg_k, _ = _retrieval_metrics(ret_t, expectations, k)
         ablation.append(

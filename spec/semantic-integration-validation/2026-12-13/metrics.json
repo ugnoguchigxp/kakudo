@@ -1,0 +1,640 @@
+{
+  "date": "2026-12-13",
+  "baseline": "9e59816",
+  "generator": "synthesis-v2",
+  "inputs": {
+    "examples/semantic-integration/benchmark/calibration_cases.json": "4c3a1236bc647424b17740ebfc20ebb0ed77dd89fc1f1ef33f176a0239a1fcf4",
+    "examples/semantic-integration/benchmark/eval_dataset.json": "127f792edca940b9fbea4ac8a17c76d7b5990961c42d31486ee8e83c7faab0f7",
+    "examples/semantic-integration/benchmark/ground_truth.json": "69c9bcc9b9834b69d70f5dcb9e130f0abb62c6a8d3e347706e3785038b068381",
+    "examples/semantic-integration/benchmark/ruri-snapshot.json": "539674501fa1f35190ef0171ad4596a2a1727151d9273f59db880e7ffde1883b",
+    "examples/semantic-integration/ledger.yaml": "135b14f784791e4fa65cddf5976e2f4dfee30b34993c80eda28502d1d9bf285d",
+    "examples/semantic-integration/specs/middleware-hub-v1.yaml": "0db23e4b391b18b4bb20089e2d9a39196ddf4bffff517c26d8cac47606020162",
+    "examples/semantic-integration/specs/system-a-erp-v1.openapi.yaml": "3c6a6199895a7449ed1a19adf6a303aca17f41078c50dec3ad782bd51ce11a3a",
+    "examples/semantic-integration/specs/system-a-erp-v1.semantics.yaml": "8cf9c3f45d3120646314980ac4ffd425f3d91235b2f5d27a983b5722624bd6a6",
+    "examples/semantic-integration/specs/system-b-wms-v1.openapi.yaml": "096826af2e077e41183b68d865a03cbf4b068f1faa5b70359bd1c4569cf39bfd",
+    "examples/semantic-integration/specs/system-b-wms-v1.semantics.yaml": "95244954449170e18350a1e95e81788b673f5b786fd9c9051e1acbb4ccb42c86",
+    "examples/semantic-integration/specs/system-b-wms-v2.openapi.yaml": "304a72874c563df8121c7c5c99723fd643850d16e2f2ca05d8129fc41c2e5ffc",
+    "examples/semantic-integration/specs/system-b-wms-v2.semantics.yaml": "470efde5f0c472d34643950180c3f98684eb984625795067939de969d7fdc212",
+    "examples/semantic-integration/specs/system-c-tms-v1.openapi.yaml": "ffab39d8bc8fe7771119bda4e241b515507aa2cbd1e9c91555d98928bb99aac0",
+    "examples/semantic-integration/specs/system-c-tms-v1.semantics.yaml": "e122e1f172cbc985685befc7208141d89eb63a1b5e9188a738250b36653ed19c",
+    "examples/semantic-integration/specs/system-d-billing-v1.openapi.yaml": "06e3bf163943b8e7cbf473acc7742a0d064ea07c8f180e9e85c1ff1385ae0702",
+    "examples/semantic-integration/specs/system-d-billing-v1.semantics.yaml": "6a7f3e6c4abe542e3ccd9ee3688e4daf2989930987d226efccf14968024640f6"
+  },
+  "outputs": {
+    "examples/semantic-integration/artifacts/field-mappings.csv": "f22058afe497fba311840de06a25e00e2234bb6757a2444d3ebcca6b1423ab5a",
+    "examples/semantic-integration/artifacts/integration-design.json": "cb04aad16b311c7955aefd6090ac9c455400f9a596a7c31ad6cec8de8ede51f1",
+    "examples/semantic-integration/artifacts/integration-design.yaml": "8c838eed07960717cce0d5451b0223e39b3558809d3e11f9a25e12ec4e0b5336",
+    "examples/semantic-integration/artifacts/integration-report.md": "24d95adfbea911824b7953e915dd14d35345c6892db749d63b71498283fc5ebf",
+    "examples/semantic-integration/artifacts/multi-system-topology.json": "8b906bdba4fe2f8ba573fd4c2b6239ee1ca811f5f408600b197eeae81deea52f",
+    "examples/semantic-integration/artifacts/scenarios-summary.json": "db34e0ede4c8de561e16695b76fb9d1c9dc279a4c4b47edbbfd6ee8f2b969e6c",
+    "examples/semantic-integration/simulation-data.js": "363ef7e8c11608bdcb68a4bdc86bd61ba2e050c666c46337a29b9f0712e5d805"
+  },
+  "scenarios": {
+    "unidirectional": {
+      "design_id": "51b21a98eaf813b860e782343464e82d6242b3d68a36317176d6f2337dbc5686",
+      "links": {
+        "L1_a_to_b": {
+          "selected": 16,
+          "counts": {
+            "required": 15,
+            "covered": 0,
+            "optional": 0,
+            "review": 16,
+            "none": 2,
+            "automatic": 0,
+            "confirmed": 0
+          },
+          "changed": []
+        }
+      },
+      "proofs": {
+        "PROVEN": 25,
+        "COUNTEREXAMPLE": 2,
+        "UNKNOWN": 0,
+        "NOT_MODELED": 1
+      },
+      "trials": [
+        {
+          "run_id": "ba42b56a927b4fe880c23f84960c69e9",
+          "case": "none",
+          "expect_success": true,
+          "success": true,
+          "error": null
+        },
+        {
+          "run_id": "1ca588c13571469dadd9dbb1267a64ae",
+          "case": "missing_required",
+          "expect_success": false,
+          "success": false,
+          "error": "MISSING_REQUIRED $.warehouse_id"
+        },
+        {
+          "run_id": "796a8ccd82b445b0b0ec5407912aa950",
+          "case": "unknown_product",
+          "expect_success": false,
+          "success": false,
+          "error": "LINE_KEY_MISMATCH"
+        },
+        {
+          "run_id": "16497053d1cd4083a1d49983c57edaba",
+          "case": "master_mismatch",
+          "expect_success": false,
+          "success": false,
+          "error": "[404 PARTNER_NOT_FOUND] No partner mapped for CUST-9999-UNSYNCED"
+        },
+        {
+          "run_id": "417af78321fb4ba791956e5bee9b56ea",
+          "case": "unknown_unit",
+          "expect_success": false,
+          "success": false,
+          "error": "[400 UNKNOWN_UNIT] Expected BOX"
+        },
+        {
+          "run_id": "04e4b38cc92d4d0b86c0c7ded37a4f14",
+          "case": "unknown_status",
+          "expect_success": false,
+          "success": false,
+          "error": "UNKNOWN_ENUM $.status_cd: '99'"
+        },
+        {
+          "run_id": "026fa0bc937c413286457ce5862c91fb",
+          "case": "null_value",
+          "expect_success": false,
+          "success": false,
+          "error": "INVALID_TYPE $.requested_ship_dt: expected string"
+        },
+        {
+          "run_id": "d09d0dac025844ffa5a45081adaef023",
+          "case": "precision_overflow",
+          "expect_success": false,
+          "success": false,
+          "error": "PRECISION_OVERFLOW $.total_amount"
+        },
+        {
+          "run_id": "e0438be96d3245b9a91f9bb0d313baa8",
+          "case": "api_timeout",
+          "expect_success": false,
+          "success": false,
+          "error": "[504 GATEWAY_TIMEOUT] wms_lookup_sku"
+        },
+        {
+          "run_id": "3e72f6625cd644e0a8245479490255cb",
+          "case": "transient_503",
+          "expect_success": true,
+          "success": true,
+          "error": null
+        },
+        {
+          "run_id": "fea770cbfdf242c2856913621b4992fa",
+          "case": "duplicate_write",
+          "expect_success": true,
+          "success": true,
+          "error": null
+        },
+        {
+          "run_id": "33dac9dd29404b7794eddda11e3ce207",
+          "case": "stale_cache",
+          "expect_success": false,
+          "success": false,
+          "error": "LINE_CONSERVATION 0010"
+        },
+        {
+          "run_id": "0260d32c75914cdea47645342a8b5b3f",
+          "case": "spec_mismatch",
+          "expect_success": false,
+          "success": false,
+          "error": "[400 SPEC_VERSION_MISMATCH] v2.1 requires erp_order_reference and carrier_service_code"
+        }
+      ]
+    },
+    "bidirectional": {
+      "design_id": "e49233961ee54fd2bec438c5a1140e68f5d0beabc758b2ee611f289a67c8afd2",
+      "links": {
+        "B0_a_to_hub": {
+          "selected": 22,
+          "counts": {
+            "required": 21,
+            "covered": 0,
+            "optional": 0,
+            "review": 22,
+            "none": 0,
+            "automatic": 0,
+            "confirmed": 0
+          },
+          "changed": [
+            "middleware_hub:staging_write:canonical_orders:request:$.cust_no",
+            "middleware_hub:staging_write:canonical_orders:request:$.estimated_weight_kg",
+            "middleware_hub:staging_write:canonical_orders:request:$.lines[*].quantity_pcs",
+            "middleware_hub:staging_write:canonical_orders:request:$.partner_id",
+            "middleware_hub:staging_write:canonical_orders:request:$.picking_note",
+            "middleware_hub:staging_write:canonical_orders:request:$.warehouse_id"
+          ]
+        },
+        "B1_hub_to_b": {
+          "selected": 16,
+          "counts": {
+            "required": 15,
+            "covered": 0,
+            "optional": 0,
+            "review": 16,
+            "none": 2,
+            "automatic": 0,
+            "confirmed": 0
+          },
+          "changed": [
+            "system_b_wms:wms_create_outbound_order:request:$.lines[*].sku_id"
+          ]
+        },
+        "B2_b_to_hub": {
+          "selected": 9,
+          "counts": {
+            "required": 9,
+            "covered": 0,
+            "optional": 0,
+            "review": 9,
+            "none": 1,
+            "automatic": 0,
+            "confirmed": 0
+          },
+          "changed": [
+            "middleware_hub:staging_write:canonical_shipments:request:$.confirmed_at_utc",
+            "middleware_hub:staging_write:canonical_shipments:request:$.lines[*].item_cd",
+            "middleware_hub:staging_write:canonical_shipments:request:$.lines[*].line_seq",
+            "middleware_hub:staging_write:canonical_shipments:request:$.order_no",
+            "middleware_hub:staging_write:canonical_shipments:request:$.remaining_pcs",
+            "middleware_hub:staging_write:canonical_shipments:request:$.shipment_id",
+            "middleware_hub:staging_write:canonical_shipments:request:$.waybill_no"
+          ]
+        },
+        "B3_hub_to_a": {
+          "selected": 8,
+          "counts": {
+            "required": 7,
+            "covered": 0,
+            "optional": 0,
+            "review": 8,
+            "none": 1,
+            "automatic": 0,
+            "confirmed": 0
+          },
+          "changed": [
+            "system_a_erp:erp_post_shipment_result:request:$.remaining_pcs"
+          ]
+        }
+      },
+      "proofs": {
+        "PROVEN": 9,
+        "COUNTEREXAMPLE": 0,
+        "UNKNOWN": 0,
+        "NOT_MODELED": 0
+      },
+      "trials": [
+        {
+          "run_id": "3b8e99b5f96749d38b3c699f31002cc9",
+          "case": "none",
+          "expect_success": true,
+          "success": true,
+          "error": null
+        },
+        {
+          "run_id": "bc7451ff52fa415f9a47d772f35f3b25",
+          "case": "partial_shipment_roundtrip",
+          "expect_success": true,
+          "success": true,
+          "error": null
+        },
+        {
+          "run_id": "45892cdd50b6474fa4235fb37ff49096",
+          "case": "partial_shipment_completion",
+          "expect_success": true,
+          "success": true,
+          "error": null
+        },
+        {
+          "run_id": "34c97b23562e45d6a3834ce6087d7518",
+          "case": "echo_loop_attempt",
+          "expect_success": true,
+          "success": true,
+          "error": null
+        },
+        {
+          "run_id": "dea5a50ff74247eaa2f34754d16eb45c",
+          "case": "conversion_key_missing",
+          "expect_success": false,
+          "success": false,
+          "error": "[422 CONVERSION_KEY_MISSING] mw_tbl_warehouse_routing has no entry for 北海道|AMBIENT"
+        },
+        {
+          "run_id": "eaca62ee65ad417eb0801fca8f0deba6",
+          "case": "stale_conversion_table",
+          "expect_success": false,
+          "success": false,
+          "error": "[409 STALE_CONVERSION_TABLE] Converted 309 PCS diverges from expected 48 PCS"
+        },
+        {
+          "run_id": "d0839e97a9914fcc9dfd2db17cd6fa98",
+          "case": "out_of_order_events",
+          "expect_success": true,
+          "success": true,
+          "error": null
+        }
+      ]
+    },
+    "four_system": {
+      "design_id": "e1a5d35805fa790c23f8bff65e3790f8f6a6f541ec16549d930ffe023fd11e53",
+      "links": {
+        "H0_a_to_hub": {
+          "selected": 25,
+          "counts": {
+            "required": 24,
+            "covered": 0,
+            "optional": 0,
+            "review": 25,
+            "none": 0,
+            "automatic": 0,
+            "confirmed": 0
+          },
+          "changed": [
+            "middleware_hub:staging_write:canonical_orders:request:$.carrier_service_code",
+            "middleware_hub:staging_write:canonical_orders:request:$.cust_no",
+            "middleware_hub:staging_write:canonical_orders:request:$.estimated_weight_kg",
+            "middleware_hub:staging_write:canonical_orders:request:$.lines[*].quantity_pcs",
+            "middleware_hub:staging_write:canonical_orders:request:$.partner_id",
+            "middleware_hub:staging_write:canonical_orders:request:$.picking_note",
+            "middleware_hub:staging_write:canonical_orders:request:$.warehouse_id"
+          ]
+        },
+        "H1_hub_to_b": {
+          "selected": 16,
+          "counts": {
+            "required": 15,
+            "covered": 0,
+            "optional": 0,
+            "review": 16,
+            "none": 2,
+            "automatic": 0,
+            "confirmed": 0
+          },
+          "changed": []
+        },
+        "H2_hub_to_c": {
+          "selected": 10,
+          "counts": {
+            "required": 9,
+            "covered": 0,
+            "optional": 0,
+            "review": 10,
+            "none": 0,
+            "automatic": 0,
+            "confirmed": 0
+          },
+          "changed": []
+        },
+        "H3_hub_to_d": {
+          "selected": 10,
+          "counts": {
+            "required": 10,
+            "covered": 0,
+            "optional": 0,
+            "review": 10,
+            "none": 0,
+            "automatic": 0,
+            "confirmed": 0
+          },
+          "changed": []
+        }
+      },
+      "proofs": {
+        "PROVEN": 10,
+        "COUNTEREXAMPLE": 0,
+        "UNKNOWN": 0,
+        "NOT_MODELED": 0
+      },
+      "trials": [
+        {
+          "run_id": "2d110677a27847d4bb0ab5da3be9a9a2",
+          "case": "none",
+          "expect_success": true,
+          "success": true,
+          "error": null
+        },
+        {
+          "run_id": "3590ecbcbe9a4dd1a71bc581c43417c8",
+          "case": "partial_fanout_failure",
+          "expect_success": true,
+          "success": true,
+          "error": null
+        },
+        {
+          "run_id": "935922ac5e734969af533b67345ad28b",
+          "case": "conversion_key_missing",
+          "expect_success": false,
+          "success": false,
+          "error": "[422 CONVERSION_KEY_MISSING] No routing/carrier conversion entry for '北海道|AMBIENT'"
+        },
+        {
+          "run_id": "c336be1071fe439687b682ab2064120d",
+          "case": "stale_conversion_table",
+          "expect_success": false,
+          "success": false,
+          "error": "[409 STALE_CONVERSION_TABLE] Converted 309 PCS != expected 48 PCS"
+        },
+        {
+          "run_id": "f2aff71db0ae4de690cd95945eee94be",
+          "case": "out_of_order_events",
+          "expect_success": true,
+          "success": true,
+          "error": null
+        }
+      ]
+    }
+  },
+  "architecture": {
+    "direct": {
+      "design_id": "0c4ba561767c2df8cea0859c4937efb7b459b1370799a7bfc334f52e4b783afc",
+      "run_id": "eeeb056bede54a8297524f9deb04e775",
+      "steps": 2,
+      "estimate_ms": 115,
+      "calls": 0,
+      "virtual_ms": 0,
+      "success": false,
+      "error": "NOT_EXECUTABLE: system_b_wms:wms_create_outbound_order:request:$.lines[*].quantity_pcs, system_b_wms:wms_create_outbound_order:request:$.lines[*].sku_id, system_b_wms:wms_create_outbound_order:request:$.partner_id, system_b_wms:wms_create_outbound_order:request:$.total_quantity_pcs"
+    },
+    "master_lookup": {
+      "design_id": "51b21a98eaf813b860e782343464e82d6242b3d68a36317176d6f2337dbc5686",
+      "run_id": "4df0c79fc9ec4c28bc490284cf5b1363",
+      "steps": 6,
+      "estimate_ms": 225,
+      "calls": 8,
+      "virtual_ms": 275,
+      "success": true,
+      "error": null
+    },
+    "cached_master": {
+      "design_id": "6e035e2b35b6e7a5130106fa27a4724736a6c540c5c1fa6e3b5f5de6530c2a0b",
+      "run_id": "2a162d04789c4f15b07ddf6fd3c0ebca",
+      "steps": 6,
+      "estimate_ms": 131,
+      "calls": 8,
+      "virtual_ms": 139,
+      "success": true,
+      "error": null
+    },
+    "pre_sync": {
+      "design_id": "7c78a20b0126d93fd1daf310c81e9cc6dc639bfdf9fd4f8d38f9096fa086f1ee",
+      "run_id": "907d5687d76946dfb49431e7d6958b67",
+      "steps": 8,
+      "estimate_ms": 225,
+      "calls": 12,
+      "virtual_ms": 455,
+      "success": true,
+      "error": null
+    },
+    "canonical_model": {
+      "design_id": "39636f572fb929d6f2f7d519fa3f1d7f1000ba1a42c86667577240b0561e33dc",
+      "run_id": "d3a4493883634e798bad401a3c4eb315",
+      "steps": 7,
+      "estimate_ms": 233,
+      "calls": 9,
+      "virtual_ms": 283,
+      "success": true,
+      "error": null
+    }
+  },
+  "mutations_f1": {
+    "baseline": 0.9333,
+    "quantity_pcs": 0.8667,
+    "total_quantity_pcs": 0.8667,
+    "ship_to_address": 0.8667
+  },
+  "evaluation": {
+    "version": "2026-12-13",
+    "gates": {
+      "18": "unmeasured",
+      "19": "unmeasured",
+      "20": "unmeasured"
+    },
+    "policies": {
+      "coverage": {
+        "n": 0,
+        "selected": 0,
+        "correct": 0,
+        "possible": 0,
+        "precision": null,
+        "recall": null,
+        "top3": null,
+        "f1": null,
+        "critical": 0,
+        "false_required": 0,
+        "below_threshold": 0,
+        "held": {},
+        "corrected": 0,
+        "by_family": {},
+        "by_required": {
+          "True": {
+            "n": 0,
+            "selected": 0,
+            "correct": 0,
+            "possible": 0,
+            "precision": null,
+            "recall": null,
+            "top3": null,
+            "f1": null,
+            "critical": 0,
+            "false_required": 0,
+            "below_threshold": 0,
+            "held": {},
+            "corrected": 0
+          },
+          "False": {
+            "n": 0,
+            "selected": 0,
+            "correct": 0,
+            "possible": 0,
+            "precision": null,
+            "recall": null,
+            "top3": null,
+            "f1": null,
+            "critical": 0,
+            "false_required": 0,
+            "below_threshold": 0,
+            "held": {},
+            "corrected": 0
+          }
+        }
+      },
+      "balanced": {
+        "n": 0,
+        "selected": 0,
+        "correct": 0,
+        "possible": 0,
+        "precision": null,
+        "recall": null,
+        "top3": null,
+        "f1": null,
+        "critical": 0,
+        "false_required": 0,
+        "below_threshold": 0,
+        "held": {},
+        "corrected": 0,
+        "by_family": {},
+        "by_required": {
+          "True": {
+            "n": 0,
+            "selected": 0,
+            "correct": 0,
+            "possible": 0,
+            "precision": null,
+            "recall": null,
+            "top3": null,
+            "f1": null,
+            "critical": 0,
+            "false_required": 0,
+            "below_threshold": 0,
+            "held": {},
+            "corrected": 0
+          },
+          "False": {
+            "n": 0,
+            "selected": 0,
+            "correct": 0,
+            "possible": 0,
+            "precision": null,
+            "recall": null,
+            "top3": null,
+            "f1": null,
+            "critical": 0,
+            "false_required": 0,
+            "below_threshold": 0,
+            "held": {},
+            "corrected": 0
+          }
+        }
+      },
+      "precision": {
+        "n": 0,
+        "selected": 0,
+        "correct": 0,
+        "possible": 0,
+        "precision": null,
+        "recall": null,
+        "top3": null,
+        "f1": null,
+        "critical": 0,
+        "false_required": 0,
+        "below_threshold": 0,
+        "held": {},
+        "corrected": 0,
+        "by_family": {},
+        "by_required": {
+          "True": {
+            "n": 0,
+            "selected": 0,
+            "correct": 0,
+            "possible": 0,
+            "precision": null,
+            "recall": null,
+            "top3": null,
+            "f1": null,
+            "critical": 0,
+            "false_required": 0,
+            "below_threshold": 0,
+            "held": {},
+            "corrected": 0
+          },
+          "False": {
+            "n": 0,
+            "selected": 0,
+            "correct": 0,
+            "possible": 0,
+            "precision": null,
+            "recall": null,
+            "top3": null,
+            "f1": null,
+            "critical": 0,
+            "false_required": 0,
+            "below_threshold": 0,
+            "held": {},
+            "corrected": 0
+          }
+        }
+      }
+    },
+    "calibration": {
+      "bands": [
+        {
+          "band": "<90",
+          "n": 0,
+          "mean": null,
+          "observed": null,
+          "gap": null
+        },
+        {
+          "band": "90..<95",
+          "n": 0,
+          "mean": null,
+          "observed": null,
+          "gap": null
+        },
+        {
+          "band": "95..<99",
+          "n": 0,
+          "mean": null,
+          "observed": null,
+          "gap": null
+        },
+        {
+          "band": ">=99",
+          "n": 0,
+          "mean": null,
+          "observed": null,
+          "gap": null
+        }
+      ],
+      "ece": null,
+      "uncalibrated_pct": null
+    },
+    "cases": [],
+    "median_time_ratio": null
+  }
+}

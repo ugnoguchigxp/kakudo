@@ -10,7 +10,7 @@
     let activeTopo = topoKeys.length > 1
       ? (sc.comparison?.report?.recommended_topology && topoLinksMap[sc.comparison.report.recommended_topology]
           ? sc.comparison.report.recommended_topology
-          : topoKeys[0])
+          : (topoLinksMap.canonical_hub_outbox ? "canonical_hub_outbox" : topoKeys[0]))
       : (topoKeys[0] || "direct_mesh");
 
     function currentLinks() {
@@ -36,10 +36,14 @@
 
     function renderLink() {
       const links = currentLinks();
-      const link = links.find((l) => l.link_id === activeLinkId) || links[0];
+      const original = links.find((l) => l.link_id === activeLinkId) || links[0];
+      const review = globalThis.SemanticReview;
+      const state = review.stateFor(sc,activeTopo,original);
+      const saved = state.saved;
+      const link = saved ? {...original,...saved,retrieval_candidates:saved.retrieval_candidates} : original;
       const targetSys = Object.values(data.systems).find((s) => s.system_id === link.target_system_id);
       const targetApi = targetSys?.apis.find((a) => a.api_id === link.target_api_id);
-      const rawTargetFields = (targetApi?.fields || []).filter((f) => f.direction === "request");
+      const rawTargetFields = (saved?.target_fields || targetApi?.fields || []).filter((f) => f.direction === "request");
       const fitGapList = link.fit_gap_items || [];
       const fitGapIds = new Set(fitGapList.map((i) => i.target_field_id));
       const targetFields =
@@ -50,7 +54,7 @@
       const fitByTarget = Object.fromEntries(fitGapList.map((i) => [i.target_field_id, i]));
       const retrievalMap = link.retrieval_candidates || {};
       const proofsByTarget = {};
-      for (const p of allProofs) {
+      for (const p of saved?.verification?.proofs || allProofs) {
         if (p.target_field_id) (proofsByTarget[p.target_field_id] ||= []).push(p);
       }
 
@@ -174,9 +178,13 @@
 
       renderPanel(panel, `
         <div class="panel-card">
-          <h2>意味的フィールドマッピング図 — ${escapeHtml(link.label)}</h2>
+          <h2>${escapeHtml(link.label)}</h2>
           ${topoChips}
           ${linkChips}
+          <section id="review-workspace"></section>
+        </div>
+        <div class="panel-card">
+          <h2>意味的フィールドマッピング図</h2>
           <div class="control-row">
             <span class="badge badge-direct">緑: 直接対応 (Direct / 中間DB)</span>
             <span class="badge badge-transform">青: 変換・集約・連結 (Transform/Composite)</span>
@@ -194,7 +202,7 @@
             </div>
             <div id="mapping-inspector" class="panel-card" style="margin-bottom:0">
               <h3>項目詳細インスペクター</h3>
-              <p>左図の右列（連携先フィールド）をクリックすると、採用根拠、変換DSL AST、利用された変換テーブル/API、Ruri候補スコア、Z3検証結果を表示します。</p>
+              <p>左図の右列（連携先フィールド）をクリックすると、選択根拠、変換DSL AST、利用された変換テーブル/API、Ruri候補スコア、Z3検証結果を表示します。</p>
             </div>
           </div>
         </div>
@@ -231,33 +239,31 @@
                 <tr>
                   <th>連携先項目</th>
                   <th>Fit &amp; Gap</th>
-                  <th>採用入力元 (API / 中間DB / 変換表)</th>
-                  <th>採用DSL</th>
+                  <th>試算の入力元 (API / 中間DB / 変換表)</th>
+                  <th>選択したDSL</th>
                   <th>依存リソース</th>
-                  <th>Ruri Embedding (Top-1)</th>
-                  <th>Ruri Reranker (Top-1)</th>
+                  <th>候補の評点</th>
+                  <th>確信度</th>
                 </tr>
               </thead>
               <tbody>
                 ${targetFields
                   .map((tf) => {
-                    const cands = retrievalMap[tf.field_id] || [];
-                    const top = cands[0];
                     const fg = fitByTarget[tf.field_id] || { category: "Gap" };
                     const sel = selectedMap[tf.field_id];
-                    const embBg = top?.embedding_score != null ? `rgba(23,94,75,${Math.max(0.08, Math.min(0.45, top.embedding_score * 0.5))})` : "#f5f5f5";
-                    const rerBg = top?.reranker_score != null ? `rgba(20,75,143,${Math.max(0.08, Math.min(0.45, top.reranker_score * 0.5))})` : "#f5f5f5";
+                    const field = link.review.fields[tf.field_id];
+                    const candidate = field && review.selected(field);
                     const srcDisplay = sel?.source_field_ids?.length
                       ? sel.source_field_ids.map(shortName).join(" + ")
-                      : (top ? shortName(top.source_field_id) : "-");
+                      : "保留";
                     return `<tr>
                       <td><code>${escapeHtml(tf.name)}</code></td>
                       <td><span class="badge ${fitBadgeClass(fg.category)}">${escapeHtml(fg.category)}</span></td>
                       <td><code>${escapeHtml(srcDisplay)}</code></td>
                       <td><code>${sel ? escapeHtml(sel.dsl.op) : "NONE"}</code></td>
                       <td><code>${escapeHtml((sel?.required_apis || []).join(", ") || "-")}</code></td>
-                      <td class="heat-cell" style="background:${embBg}">${top?.embedding_score != null ? top.embedding_score.toFixed(4) : "N/A"}</td>
-                      <td class="heat-cell" style="background:${rerBg}">${top?.reranker_score != null ? top.reranker_score.toFixed(4) : "N/A"}</td>
+                      <td>${sel ? (sel.semantic_score/100).toFixed(2)+"点" : "—"}</td>
+                      <td>${sel ? review.confidence(candidate) : "—"}</td>
                     </tr>`;
                   })
                   .join("")}
@@ -267,6 +273,7 @@
         </div>
       `);
 
+      const compare = review.mount(document.getElementById("review-workspace"),sc,original,state,renderLink);
       function inspectTarget(targetId) {
         const tf = targetFields.find((f) => f.field_id === targetId);
         if (!tf) return;
@@ -279,7 +286,7 @@
         document.getElementById("mapping-inspector").innerHTML = `
           <h3>${escapeHtml(tf.name)} <span class="badge ${fitBadgeClass(fg.category)}">${escapeHtml(fg.category)}</span></h3>
           <p>${escapeHtml(tf.ja_definition)} (${escapeHtml(tf.data_type)}${tf.unit ? `, 単位: ${escapeHtml(tf.unit)}` : ""}${tf.timezone ? `, TZ: ${escapeHtml(tf.timezone)}` : ""})</p>
-          <p><strong>採用理由:</strong> ${escapeHtml(sel?.rationale || fg.rationale)}</p>
+          <p><strong>選択理由:</strong> ${escapeHtml(sel?.rationale || fg.rationale)}</p>
           ${sel?.required_apis?.length ? `<p><strong>依存リソース:</strong> <code>${escapeHtml(sel.required_apis.join(", "))}</code></p>` : ""}
           ${sel ? `<p><strong>変換DSL AST:</strong></p><pre class="code-block">${escapeHtml(JSON.stringify(sel.dsl, null, 2))}</pre>` : ""}
           <h4>上位検索候補 (Ruri Embedding / Reranker)</h4>
@@ -311,14 +318,14 @@
         });
       });
       panel.querySelectorAll('.mapping-node[data-side="target"]').forEach((node) => {
-        node.addEventListener("click", () => inspectTarget(node.dataset.id));
+        node.addEventListener("click", () => { inspectTarget(node.dataset.id); compare(node.dataset.id); });
       });
       if (targetFields.length) {
         const preferred =
           targetFields.find((f) =>
             ["quantity_pcs", "carrier_service_code", "gl_account_code", "shipped_qty"].includes(f.name)
           ) || targetFields[0];
-        inspectTarget(preferred.field_id);
+        inspectTarget(state.focusId || preferred.field_id);
       }
     }
 

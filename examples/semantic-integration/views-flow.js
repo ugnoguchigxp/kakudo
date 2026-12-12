@@ -7,7 +7,6 @@
 
     if (sc.flow_mode === "single_if_plans") {
       const plans = sc.comparison?.plans || [];
-      const execList = sc.executions || [];
       let activeArch = "master_lookup";
       let activeStepIdx = 0;
       let activeFault = "none";
@@ -15,6 +14,11 @@
       function renderSingleIf() {
         const plan = plans.find((p) => p.flow.architecture === activeArch) || plans[0];
         const steps = plan.flow.steps;
+        const execList = (sc.plan_executions?.[activeArch] || []).filter(e => e.design_id===plan.flow.design_id);
+        if (!execList.length) {
+          renderPanel(panel,'<p>この設計の実行記録がありません。</p>');
+          return;
+        }
         const exec = execList.find((e) => e.scenario === activeFault) || execList[0];
 
         const nodeW = 190;
@@ -62,10 +66,13 @@
                 ${nodesSvg}
               </svg>
             </div>
-            <p class="hint" style="margin-top:8px">プランナー: <code>${escapeHtml(plan.flow.planner_algorithm)}</code> · 実行可能: <strong>${plan.flow.executable ? "Yes" : "No"}</strong></p>
+            <p class="hint" style="margin-top:8px">設計ID ${escapeHtml(plan.flow.design_id.slice(0,12))} · プランナー: <code>${escapeHtml(plan.flow.planner_algorithm)}</code> · 実行可能: <strong>${plan.flow.executable ? "Yes" : "No"}</strong></p>
           </div>
 
           <div class="panel-card">
+            <p>設計見積　${plan.metrics.api_call_count}手順 / ${plan.metrics.estimated_latency_ms} ms（事前同期を除く）</p>
+            <p>仮想実行　${exec.steps.reduce((sum,s)=>sum+s.attempts,0)}回 / ${exec.steps.reduce((sum,s)=>sum+s.latency_ms,0)} ms（明細別の照合・再試行・事前同期を含む）</p>
+            <p class="hint">仮想時間は台帳とAPI仕様に基づく試算です。本番の実測値は未取得です。</p>
             <h2>仮想APIシミュレーター ステップ実行・異常系テスト (12シナリオ)</h2>
             <div class="control-row">
               <label>実行シナリオ / 障害注入:
@@ -153,6 +160,8 @@
       const currentTopo = topologies.find((t) => t.topology === activeTopo) || topologies[0];
       const currentExec = execList.find((e) => e.scenario === activeScenario) || execList[0];
       const snaps = currentExec?.db_snapshots || {};
+      const option = report.cost_comparison.options.find(o=>o.id===activeTopo);
+      const matches = option?.design_id===currentExec?.design_id;
 
       renderPanel(panel, `
         <div class="panel-card">
@@ -179,6 +188,7 @@
           </div>
         </div>
 
+        ${!matches ? '<div class="panel-card">この構成の実行記録はありません。採用保留です。</div>' : `
         <div class="panel-card">
           <h2>SQLite 中間DB・変換テーブル・Outbox ファンアウト仮想実行</h2>
           <div class="control-row">
@@ -186,7 +196,7 @@
             <select id="hub-scenario-select">
               ${execList
                 .map(
-                  (ex) => `<option value="${escapeHtml(ex.scenario)}" ${ex.scenario === currentExec.scenario ? "selected" : ""}>${escapeHtml(ex.scenario)} (${ex.success ? "連携・ガード成功" : "DLQ/ドリフト検知"})</option>`
+                  (ex) => `<option value="${escapeHtml(ex.scenario)}" ${ex.scenario === currentExec.scenario ? "selected" : ""}>${escapeHtml(({partial_shipment_roundtrip: "分納初回 · 43個出荷、残り5個", partial_shipment_completion: "分納完了 · 43個＋5個を出荷"})[ex.scenario] || ex.scenario)} (${ex.success ? "連携・ガード成功" : "DLQ/ドリフト検知"})</option>`
                 )
                 .join("")}
             </select>
@@ -246,6 +256,8 @@
             </div>
           </div>
         </div>
+          <details><summary>接続別の候補IDと送信値</summary><pre class="code-block">${escapeHtml(JSON.stringify({design_id:currentExec.design_id,field_trace:currentExec.field_trace,requests:currentExec.requests},null,2))}</pre></details>
+        `}
       `);
 
       panel.querySelectorAll("[data-flow-topo]").forEach((btn) =>
@@ -254,7 +266,7 @@
           renderHubOutbox();
         })
       );
-      document.getElementById("hub-scenario-select").addEventListener("change", (e) => {
+      document.getElementById("hub-scenario-select")?.addEventListener("change", (e) => {
         activeScenario = e.target.value;
         renderHubOutbox();
       });

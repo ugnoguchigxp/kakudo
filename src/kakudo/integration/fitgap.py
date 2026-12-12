@@ -250,7 +250,12 @@ def build_integration_ledger(
             author="仕様パーサー",
             recorded_on=today,
             statement="System A の受注明細数量 order_qty は BOX（箱）単位、System B の出庫指示数量 quantity_pcs は PCS（個）単位である。",
-            evidence=(LedgerEvidence(document="system-a-erp-v1.openapi.yaml", location="#/components/schemas/ErpOrderLine/properties/order_qty"),),
+            evidence=(
+                LedgerEvidence(
+                    document="system-a-erp-v1.openapi.yaml",
+                    location="#/components/schemas/ErpOrderLine/properties/order_qty",
+                ),
+            ),
         ),
         Fact(
             id="F-002",
@@ -258,7 +263,12 @@ def build_integration_ledger(
             author="仕様パーサー",
             recorded_on=today,
             statement="System A の受注日時は Asia/Tokyo (+09:00)、System B の出庫希望日時は UTC である。",
-            evidence=(LedgerEvidence(document="system-b-wms-v1.openapi.yaml", location="#/components/schemas/WmsOutboundOrderRequest/properties/requested_ship_at"),),
+            evidence=(
+                LedgerEvidence(
+                    document="system-b-wms-v1.openapi.yaml",
+                    location="#/components/schemas/WmsOutboundOrderRequest/properties/requested_ship_at",
+                ),
+            ),
         ),
         Fact(
             id="F-003",
@@ -266,7 +276,9 @@ def build_integration_ledger(
             author="仕様パーサー",
             recorded_on=today,
             statement="System B の partner_id と sku_id はそれぞれ取引先マスターAPI・SKUマスターAPIによるID照合が必要である。",
-            evidence=(LedgerEvidence(document="system-b-wms-v1.openapi.yaml", location="#/paths/~1wms~1v2~1partners"),),
+            evidence=(
+                LedgerEvidence(document="system-b-wms-v1.openapi.yaml", location="#/paths/~1wms~1v2~1partners"),
+            ),
         ),
         Hypothesis(
             id="H-001",
@@ -290,10 +302,10 @@ def build_integration_ledger(
             author="連携設計エンジン",
             recorded_on=today,
             statement="オンデマンドマスター照合型連携（案B）の1受注あたり総API遅延(ms)。",
-            basis="各APIの仕様レイテンシ合計（受注取得45ms+単位換算25ms+取引先25ms+SKU25ms+出庫登録70ms）に基づく見積もり。",
+            basis="各APIの仕様レイテンシ合計（受注取得45ms+明細取得35ms+単位換算25ms+取引先25ms+SKU25ms+出庫登録70ms）に基づく見積もり。",
             low=Decimal("150"),
-            typical=Decimal("190"),
-            high=Decimal("320"),
+            typical=Decimal("225"),
+            high=Decimal("310"),
             unit="ms/件",
         ),
         Estimate(
@@ -303,9 +315,9 @@ def build_integration_ledger(
             recorded_on=today,
             statement="キャッシュ利用型連携（案C）の1受注あたり総API遅延(ms)。",
             basis="マスターキャッシュヒット時の想定遅延。",
-            low=Decimal("90"),
-            typical=Decimal("115"),
-            high=Decimal("170"),
+            low=Decimal("95"),
+            typical=Decimal("131"),
+            high=Decimal("180"),
             unit="ms/件",
         ),
     ]
@@ -413,11 +425,7 @@ def build_integration_ledger(
             kind="decision",
             author="連携設計エンジン",
             recorded_on=today,
-            statement=(
-                "必須項目・単位換算・タイムゾーン・ID照合を含むIF連携案を採用候補とする（未確認事項の解消を条件とする）。"
-                if question_map or fit_gap.counts["Gap"] > 0
-                else "全制約と形式検証を満たすためIF連携設計を確定採用する。"
-            ),
+            statement="試作の基準案。必須項目の確認、反例の解消、同じ設計での再検証が完了するまで採用保留。",
             depends_on=dec_deps or ("O-001",),
         )
     )
@@ -435,48 +443,13 @@ def incremental_reevaluate(
     weights: OptimizationWeights | None = None,
     allow_confirmations: bool = True,
 ) -> OptimizationResult:
-    """Re-solve ONLY the impacted target fields and merge with unaffected baseline mappings."""
-    unaffected_mappings = {
-        tid: cand
-        for tid, cand in baseline_result.selected_mappings.items()
-        if tid not in impacted_target_field_ids
-    }
-    impacted_targets = [tf for tf in target_fields if tf.field_id in impacted_target_field_ids]
-    impacted_cands = [c for c in candidates if c.target_field_id in impacted_target_field_ids]
-
-    sub_result = optimize_mapping_cpsat(
-        impacted_targets,
-        impacted_cands,
-        api_index,
-        weights=weights,
-        allow_confirmations=allow_confirmations,
+    """Recheck the whole constraint graph. Shared API costs can change an unaffected field."""
+    result = optimize_mapping_cpsat(
+        target_fields, candidates, api_index, weights=weights, allow_confirmations=allow_confirmations
     )
-
-    merged_mappings = {**unaffected_mappings, **sub_result.selected_mappings}
-    merged_ids = sorted(c.candidate_id for c in merged_mappings.values())
-    merged_apis = sorted({a for c in merged_mappings.values() for a in c.required_apis})
-    missing_req = sorted(tf.field_id for tf in target_fields if tf.required and tf.field_id not in merged_mappings)
-    confirm_fields = sorted(
-        c.target_field_id for c in merged_mappings.values() if c.requires_confirmation or c.dsl.op == "Require"
+    before = set(baseline_result.selected_candidate_ids)
+    changed = len(set(result.selected_candidate_ids) - before)
+    result.notes.append(
+        f"影響元 {len(impacted_target_field_ids)} 項目から全体を再検証。新たに選択した候補 {changed} 件"
     )
-
-    if missing_req:
-        status = "INFEASIBLE" if len(missing_req) == sum(1 for tf in target_fields if tf.required) else "PARTIAL"
-    elif confirm_fields:
-        status = "NEEDS_CONFIRMATION"
-    else:
-        status = "COMPLETE"
-
-    return OptimizationResult(
-        status=status,
-        solver_status="INCREMENTAL_REOPTIMIZED",
-        objective_value=sub_result.objective_value,
-        selected_candidate_ids=merged_ids,
-        selected_mappings=merged_mappings,
-        used_apis=merged_apis,
-        missing_required_fields=missing_req,
-        confirmation_required_fields=confirm_fields,
-        rejected_candidates=sub_result.rejected_candidates,
-        solve_time_ms=sub_result.solve_time_ms,
-        notes=[f"影響を受けた {len(impacted_targets)} 項目のみ部分再評価（非影響項目は維持）"],
-    )
+    return result

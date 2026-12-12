@@ -165,6 +165,7 @@ components:
           x-ja-definition: 対象ERP受注番号（重複計上防止冪等キー）
         customer_code:
           type: string
+          x-code-system: ERP_CUSTOMER_CODE
           x-key-role: fk
           x-semantic-role: partner_identifier
           x-ja-definition: 請求対象得意先コード

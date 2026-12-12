@@ -498,6 +498,19 @@ async function checkScenario(page, id) {
     await page.locator("#estimate-result").waitFor({ state: "visible" });
     assert.match(await page.locator("#estimate-chance").innerText(), /\d+%/);
   } else if (id === "semantic-integration") {
+    assert.match(await page.locator(".choice.current").innerText(), /81.14点[\s\S]*未校正/);
+    assert.match(await page.locator(".choice").nth(1).innerText(), /81.12点/);
+    assert.match(await page.locator(".choice.current").innerText(), /基礎点 65.14 .*加点 16.00/);
+    await page.locator(".choice.current summary").filter({ hasText: "取得元の値" }).click();
+    assert.match(await page.locator(".choice.current").innerText(), /pieces_per_box.*12、6/);
+    for (const [mode, threshold] of [["coverage", "90"], ["precision", "99"], ["balanced", "95"]]) {
+      await page.locator(`[data-policy="${mode}"]`).press("Enter");
+      assert.equal(await page.locator("#confidence-threshold").inputValue(), threshold);
+    }
+    await page.locator('[data-subtab="flow"]').click();
+    await page.locator("#flow-arch-select").selectOption("direct");
+    assert.match(await page.locator("#panel-flow").innerText(), /NOT_EXECUTABLE/);
+    await page.locator('[data-subtab="mapping"]').click();
     const diagram = page.locator("#panel-mapping .mapping-svg-wrap");
     await diagram.press("ArrowRight");
     await page.waitForFunction(() => document.querySelector("#panel-mapping .mapping-svg-wrap").scrollLeft > 0);
@@ -511,6 +524,12 @@ async function checkScenario(page, id) {
       for (const view of views) {
         await page.locator(`.view-tabs [data-subtab="${view}"]`).press("Enter");
         if (view === "specs") await page.locator("#panel-specs details > summary").first().press("Enter");
+        if (view === "flow" && scenario === "bidirectional") {
+          await page.locator("#hub-scenario-select").selectOption("partial_shipment_completion");
+          assert.match(await page.locator("#panel-flow").innerText(), /出荷 43個 · 未出荷 5個[\s\S]*出荷 5個 · 未出荷 0個/);
+          await page.locator('[data-flow-topo="direct_mesh"]').click();
+          assert.match(await page.locator("#panel-flow").innerText(), /この構成の実行記録はありません/);
+        }
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, `${scenario} / ${view}`);
       }
     }
@@ -2451,6 +2470,66 @@ async function checkDataPlacementInput(page) {
   return profile;
 }
 
+async function checkHostedSemanticReview(browser) {
+  const app = createApp({ origin });
+  const context = await browser.newContext({ viewport: { width: 390, height: 850 } });
+  try {
+    await context.route(origin + "/**", async route => {
+      const req = route.request();
+      const response = await app(new Request(req.url(), { method: req.method(), headers: req.headers(), body: req.postData() }));
+      await route.fulfill({ status: response.status, headers: Object.fromEntries(response.headers),
+        body: Buffer.from(await response.arrayBuffer()) });
+    });
+    const page = await context.newPage();
+    const errors = [];
+    page.on("pageerror", e => errors.push(e.message));
+    page.setDefaultTimeout(12000);
+    await page.goto(origin + "/semantic-integration/index.html");
+    const busy = async selector => {
+      await page.locator(selector).first().click();
+      await page.locator("#review-save:enabled").waitFor();
+    };
+    assert.match(await page.locator(".review-value").innerText(), /36、12/);
+    await busy("[data-try]");
+    assert.equal(await page.locator(".review-value").count(), 0);
+    assert.match(await page.locator(".choice.current").innerText(), /81.12点[\s\S]*erp_get_order_lines/);
+    await busy("#review-reset");
+    assert.match(await page.locator(".choice.current").innerText(), /81.14点/);
+    await page.locator("#field-decision input[name=reviewer]").fill("物流担当");
+    await page.locator("#field-decision input[name=answer]").fill("受注明細から取得");
+    await page.locator("#field-decision input[name=evidence]").fill("仕様書 2.3");
+    await busy("#field-decision button");
+    assert.match(await page.locator(".review-candidates h3").innerText(), /担当者確認済み/);
+    await page.reload();
+    await busy("#review-load");
+    assert.match(await page.locator(".review-candidates h3").innerText(), /担当者確認済み/);
+    await page.locator("#warehouse-assumption").fill("WH-TOKYO-01");
+    await busy("#review-execute");
+    assert.match(await page.locator("#review-status").innerText(), /仮想実行成功/);
+    assert.match(await page.locator(".review-value").innerText(), /36、12/);
+    await busy("#review-version");
+    assert.match(await page.locator("#review-status").innerText(), /v2/);
+    const [download] = await Promise.all([page.waitForEvent("download"),page.locator("[data-export=json]").click()]);
+    const data = JSON.parse(await readFile(await download.path(),"utf8"));
+    assert.equal(data.version,"v2");
+    assert.equal(data.history.length,1);
+    assert.equal(data.review.counts.confirmed,0);
+    assert.equal(data.adoption,"HOLD");
+    for (const scenario of ["bidirectional", "four_system"]) {
+      await page.locator(`#scenario-nav [data-scenario="${scenario}"]`).click();
+      await busy("#review-save");
+      assert.match(await page.locator("#review-status").innerText(), /保存 ·/);
+      await busy("#review-execute");
+      assert.match(await page.locator("#review-status").innerText(), /仮想実行成功/);
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    }
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    assert.deepEqual(errors,[]);
+  } finally {
+    await context.close();
+  }
+}
+
 async function checkHostedDataPlacement(browser) {
   const app = createApp();
   const context = await browser.newContext({ viewport: { width: 390, height: 850 } });
@@ -3021,6 +3100,7 @@ test("Chromiumでデモの閲覧・キーボード操作・復旧を検証", { t
         }
       });
     }
+    if (requestedDemos.includes("semantic-integration")) await checkHostedSemanticReview(browser);
     if (requestedDemos.includes("answer-detective")) await checkHostedAnswerDetective(browser);
     if (requestedDemos.includes("fermi-estimation")) await checkHostedFermi(browser);
     if (requestedDemos.includes("workload-analysis")) await checkHostedWorkload(browser);

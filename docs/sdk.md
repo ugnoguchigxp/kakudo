@@ -111,6 +111,27 @@ assert result[0]["label"] == "配送"
 | 表データ予測 | `kakudo.tabular_prediction.evaluate.evaluate` に表と `PredictionSettings` を渡す。予測機能には `prediction` の追加依存が必要 |
 | 問い合わせ分類 | `kakudo.classification.classify_inquiries` に教師例と問い合わせ、必要な場合は埋め込み関数を渡す |
 
+#### 異種システムの連携項目を評価する
+
+`kakudo.integration.select_review` に連携先の項目一覧、`CandidateSynthesizer` の候補、API ID別の仕様、`SelectionPolicy(mode="precision")` を順に渡すと、最適化結果と項目別のレビュー結果を返します。`preview=False` で自動選択と確認済みの項目だけを使います。校正実績を渡す場合は `calibration` と評価対象の系列名 `family` を指定します。同じ系列の実績は除外します。`review["fields"]` の候補ごとに評点、確信度、除外理由、式を確認できます。
+
+[同梱の片方向設計](../examples/semantic-integration/artifacts/integration-design.json)をリポジトリのルートから再生する例です。JSONとYAMLに対応しています。仮想実行の成功と採用判定は別に確認します。
+
+```python
+from pathlib import Path
+from kakudo.integration import VirtualSystemA, VirtualSystemB, load_and_execute_bundle
+
+run = load_and_execute_bundle(
+    Path("examples/semantic-integration/artifacts/integration-design.json"),
+    VirtualSystemA(), VirtualSystemB(), "ORD-2026-0001",
+    accepted_assumptions={"warehouse_id": "WH-TOKYO-01"},
+)
+assert run.success and run.transformed_payload["total_quantity_pcs"] == 48
+print(run.design_id, run.run_id, run.field_trace)
+```
+
+複数接続では `optimize_topology_cpsat` に `policy` と `link_policies` を渡せます。中継構成を `MultiSystemOrchestrator(catalog, design=plan)` に指定して実行します。画面で保存した双方向・4システムの中継案は `execute_network_bundle(path, systems, catalog)` で再生します。`systems` はシステムID別の仕様で、双方向では `load_middleware_catalog(path, scope="bidirectional")` を使います。参照表や仕様が変わると再評価が必要です。[操作例と対象範囲](../examples/semantic-integration/README.md)
+
 ### JavaScript から使う
 
 `kakudo/js/` 一式を `kakudo-js/` に置いた場合の例です。Node.js では CommonJS の `require` で呼べます。

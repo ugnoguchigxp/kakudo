@@ -36,6 +36,8 @@ class MappingCandidate(IntegrationModel):
     dsl: DslNode
     required_apis: list[str] = Field(default_factory=list)
     semantic_score: int  # 0..10000 scaled score (for CP-SAT integer objective)
+    # Explanation for a review, excluded from the executable mapping and its signature.
+    retrieval_points: int | None = Field(default=None, ge=0, le=10000, exclude=True)
     complexity: int = 0
     info_loss: int = 0  # 0 none, 1 minor/rounding/aggregation, 2 truncation/split
     external_master_dep: int = 0
@@ -97,6 +99,13 @@ def validate_candidate(
         sf = source_index.get(sid)
         if sf is None:
             return cand.model_copy(update={"hard_valid": False, "rejection_reason": f"未定義の参照項目: {sid}"})
+        if tf.semantic_role == "shipping_address" and sf.granularity == "master" and tf.granularity != "master":
+            return cand.model_copy(
+                update={
+                    "hard_valid": False,
+                    "rejection_reason": "受注指定の配送先を顧客マスターの既定住所で置き換えることはできません",
+                }
+            )
         if sf.lifecycle_stage == "shipped_confirmed" and tf.lifecycle_stage == "allocated":
             return cand.model_copy(
                 update={"hard_valid": False, "rejection_reason": "業務状態不整合: 出荷確定済項目を出庫指示へ転記不可"}
@@ -122,6 +131,13 @@ def validate_candidate(
                     update={"hard_valid": False, "rejection_reason": f"意味的役割不整合: {sf.semantic_role} -> {tf.semantic_role}"}
                 )
         if cand.dsl.op in {"Copy", "Cast"}:
+            if (
+                tf.semantic_role in {"shipment_identifier", "actual_ship_timestamp"}
+                and sf.semantic_role != tf.semantic_role
+            ):
+                return cand.model_copy(
+                    update={"hard_valid": False, "rejection_reason": "出荷実績の識別子・時点の意味が一致しません"}
+                )
             if tf.code_system and sf.code_system != tf.code_system:
                 return cand.model_copy(
                     update={

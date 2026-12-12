@@ -14,7 +14,7 @@ from pydantic import Field
 from .schema import ApiSpec, FieldSpec, IntegrationModel
 from .synthesis import MappingCandidate
 
-OptimizationStatus = Literal["COMPLETE", "NEEDS_CONFIRMATION", "PARTIAL", "INFEASIBLE"]
+OptimizationStatus = Literal["COMPLETE", "NEEDS_CONFIRMATION", "PARTIAL", "INFEASIBLE", "UNKNOWN"]
 
 
 class OptimizationWeights(IntegrationModel):
@@ -145,6 +145,8 @@ def optimize_mapping_cpsat(
     previous_selection: set[str] | None = None,
     stability_bonus: int = 0,
     max_api_budget: int | None = None,
+    pinned_ids: set[str] | None = None,
+    prioritize_coverage: bool = False,
     verify_with_z3: bool = True,
     timeout_ms: int = 3000,
 ) -> OptimizationResult:
@@ -162,6 +164,10 @@ def optimize_mapping_cpsat(
 
     model = cp_model.CpModel()
     x = {c.candidate_id: model.new_bool_var(f"x_{idx}") for idx, c in enumerate(valid)}
+    for cid in pinned_ids or ():
+        if cid not in x:
+            raise ValueError(f"Unavailable candidate: {cid}")
+        model.add(x[cid] == 1)
     by_target: dict[str, list[MappingCandidate]] = defaultdict(list)
     for c in valid:
         by_target[c.target_field_id].append(c)
@@ -225,15 +231,34 @@ def optimize_mapping_cpsat(
         api_penalty = w.api_call + w.latency_ms * lat + w.operational_cost * op_cost
         obj_terms.append(-api_penalty * avar)
 
-    model.maximize(sum(obj_terms))
     solver = cp_model.CpSolver()
     solver.parameters.num_search_workers = 1
     solver.parameters.max_time_in_seconds = max(0.1, timeout_ms / 1000.0)
+    if prioritize_coverage:
+        # Fix each optimum before moving on. A large utility must never buy one missing required field.
+        for required in (True, False):
+            terms = [
+                x[c.candidate_id]
+                for f in target_fields
+                if f.required == required
+                for c in by_target.get(f.field_id, [])
+            ]
+            if terms:
+                model.maximize(sum(terms))
+                code = solver.solve(model)
+                if code != cp_model.OPTIMAL:
+                    return OptimizationResult(
+                        status="INFEASIBLE" if code == cp_model.INFEASIBLE else "UNKNOWN",
+                        solver_status=solver.status_name(code),
+                        missing_required_fields=[f.field_id for f in target_fields if f.required],
+                    )
+                model.add(sum(terms) == round(solver.objective_value))
+    model.maximize(sum(obj_terms))
     status_code = solver.solve(model)
 
     if status_code not in (cp_model.OPTIMAL, cp_model.FEASIBLE):
         return OptimizationResult(
-            status="INFEASIBLE",
+            status="INFEASIBLE" if status_code == cp_model.INFEASIBLE else "UNKNOWN",
             solver_status=solver.status_name(status_code),
             missing_required_fields=[tf.field_id for tf in target_fields if tf.required],
             rejected_candidates=rejected,
@@ -275,6 +300,8 @@ def optimize_mapping_cpsat(
         rejected_candidates=rejected,
         solve_time_ms=round((time.perf_counter() - t0) * 1000.0, 3),
     )
+    # A proof against the relaxed set remains valid when pins or coverage constraints
+    # attain that same upper bound. Otherwise the independent verifier reports UNKNOWN.
     if verify_with_z3 and status_code == cp_model.OPTIMAL:
         from .verifier import FormalVerifier
 

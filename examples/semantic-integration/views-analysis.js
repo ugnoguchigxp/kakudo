@@ -75,6 +75,7 @@
         </div>
 
         <div class="panel-card">
+          ${sc.verification.negative_controls?.length ? `<p>故意に制約を外した検出試験は別集計です。反例の検出 ${sc.verification.negative_controls.filter(p=>p.status==="COUNTEREXAMPLE").length}/${sc.verification.negative_controls.length}件</p>` : ""}
           <h2>Z3 SMT 形式検証結果 (${z3Proofs.length}性質)</h2>
           <p>PROVEN（定義モデル内で証明済）/ COUNTEREXAMPLE（具体的反例を検出）/ UNKNOWN / NOT_MODELED を厳密に区別します。</p>
           <table class="data-table">
@@ -217,7 +218,7 @@
                       <td><strong>${r.f1.toFixed(3)}</strong></td>
                       <td>${(r.constraint_satisfaction_rate * 100).toFixed(0)}%</td>
                       <td>${(r.z3_proof_rate * 100).toFixed(0)}%</td>
-                      <td>${(r.execution_success_rate * 100).toFixed(0)}%</td>
+                      <td>${r.executed_orders ? Math.round(r.execution_success_rate*r.executed_orders)+"/"+r.executed_orders+"件":"未実行"}</td>
                       <td>${r.embedding_ms.toFixed(1)} / ${r.reranker_ms.toFixed(1)} ms</td>
                     </tr>`)
                     .join("")}
@@ -252,7 +253,7 @@
         <div class="panel-card">
           <h2>トポロジ比較最適化 (${escapeHtml(sc.title)})</h2>
           <p>Point-to-Point (<code>direct_mesh</code>) と 中間DB＋共有変換テーブル＋Outbox (<code>canonical_hub_outbox</code> / <code>hybrid_hub</code>) を CP-SAT + Z3 最適性証明で比較しています。</p>
-          <p><strong>Strict ガバナンス比較（未承認・新設テーブル禁止時）:</strong> <code>${escapeHtml(strictHub?.status || "-")}</code> (必須充足 ${strictHub?.metrics?.required_coverage_pct ?? 0}% vs 新設テーブル承認時 ${topologies.find((t) => t.topology === "canonical_hub_outbox")?.metrics?.required_coverage_pct ?? 0}%)</p>
+          <p><strong>Strict ガバナンス比較（未承認・新設テーブル禁止時）:</strong> <code>${escapeHtml(strictHub?.status || "-")}</code> (必須充足 ${strictHub?.metrics?.required_coverage_pct ?? 0}% vs 新設テーブルを仮定した試算 ${topologies.find((t) => t.topology === "canonical_hub_outbox")?.metrics?.required_coverage_pct ?? 0}%)</p>
           <table class="data-table">
             <thead><tr><th>トポロジ</th><th>Z3最適性証明</th><th>必須充足率</th><th>外部接続数</th><th>API数</th><th>変換表</th><th>構築(h)</th><th>変更耐性</th><th>障害隔離</th><th>Pareto</th></tr></thead>
             <tbody>
@@ -302,7 +303,7 @@
     // 3. Evolution + Assumption Ledger + Export panel
     const evoPanel = document.getElementById("panel-evolution");
     const evo = sc.evolution || data.evolution;
-    let qConfirmed = false;
+    globalThis.SemanticReview.costs(plansPanel,sc.comparison?.report);
 
     function renderEvo() {
       const qs = ledger ? ledger.questions : [];
@@ -335,8 +336,8 @@
         <div class="panel-card" id="tab-ledger">
           <h2>仮定台帳 (ledger.yaml) と未承認変換表・仮定解決時の部分再評価</h2>
           <div class="control-row">
-            <label><input type="checkbox" id="toggle-q001" ${qConfirmed ? "checked" : ""}> <strong>未確認事項・新設変換テーブル (${pendingCount}件) を承認済みとして扱う</strong></label>
-            <span class="badge ${qConfirmed ? "badge-proven" : "badge-confirm"}">設計確定状態: ${qConfirmed ? `ADOPTABLE (部分再評価により ${pendingCount}件確定)` : `NEEDS_CONFIRMATION (確認待ち ${pendingCount}件)`}</span>
+            <span class="badge badge-confirm">基準案の採用保留 · 台帳・変換表の確認 ${pendingCount}件</span>
+            <p>個別承認と変更後の設計出力は「マッピング・類似度」で行えます。</p>
           </div>
           ${tableQuestions.length ? `
             <h3>本シナリオで選出された新設変換テーブルの確認事項 (${tableQuestions.length}件)</h3>
@@ -369,7 +370,7 @@
         </div>
 
         <div class="panel-card">
-          <h2>成果物エクスポート (LLM不要で再実行可能)</h2>
+          <h2>事前計算した基準案の出力</h2>
           <p>選択中シナリオ (<code>${escapeHtml(sc.scenario_id)}</code>) または全体成果物をダウンロードできます（CLI実行時は <code>examples/semantic-integration/artifacts/</code> にも出力済み）。</p>
           <div class="control-row">
             <button type="button" class="demo-btn primary" id="dl-scenario-json">${escapeHtml(sc.scenario_id)}-design.json を保存</button>
@@ -378,11 +379,6 @@
           </div>
         </div>
       `);
-
-      document.getElementById("toggle-q001").addEventListener("change", (ev) => {
-        qConfirmed = ev.target.checked;
-        renderEvo();
-      });
 
       function triggerDownload(filename, content, mime) {
         globalThis.KakudoDom.download(filename, content, { type: mime });

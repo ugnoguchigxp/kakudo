@@ -8,6 +8,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from kakudo.integration.contracts import fingerprint
+from kakudo.integration.review import select_review, SelectionPolicy
 from kakudo.integration import (
     CandidateSynthesizer,
     DEFAULT_EMBEDDING_MODEL,
@@ -98,7 +100,17 @@ def _capture_ruri_snapshot(
         rer_map.setdefault(tid, {})[sid] = round(float(score), 6)
 
     payload = {
-        "schema_version": 1,
+        "schema_version": 2,
+        "input_hashes": {
+            "embedding": {
+                f.field_id: fingerprint(doc)
+                for f, doc in zip(source_fields + target_fields, src_docs + tgt_docs, strict=True)
+            },
+            "reranker": {
+                f.field_id: fingerprint(doc)
+                for f, doc in zip(source_fields + target_fields, src_rer_docs + tgt_rer_docs, strict=True)
+            },
+        },
         "recorded_on": datetime.now(timezone.utc).date().isoformat(),
         "embedding_model": ruri.model_name,
         "embedding_revision": ruri.model_revision,
@@ -120,6 +132,7 @@ def run_all(
     use_snapshot: bool = False,
     skip_benchmark: bool = False,
 ) -> dict[str, Any]:
+    ARTIFACTS.mkdir(parents=True, exist_ok=True)
     sys_a = load_openapi_system(SPECS / "system-a-erp-v1.openapi.yaml", SPECS / "system-a-erp-v1.semantics.yaml")
     sys_b = load_openapi_system(SPECS / "system-b-wms-v1.openapi.yaml", SPECS / "system-b-wms-v1.semantics.yaml")
     sys_b_v2 = load_openapi_system(SPECS / "system-b-wms-v2.openapi.yaml", SPECS / "system-b-wms-v2.semantics.yaml")
@@ -219,6 +232,27 @@ def run_all(
         )
         fault_results.append(res.model_dump(mode="json"))
 
+    plan_executions = {}
+    for plan in plans:
+        key = plan.flow.architecture
+        plan_executions[key] = [
+            IntegrationExecutor(VirtualSystemA(), VirtualSystemB())
+            .execute_order_to_outbound(
+                plan.flow,
+                plan.selected_mappings,
+                "ORD-2026-0001",
+                accepted_assumptions={"warehouse_id": "WH-TOKYO-01"},
+                fault=FaultInjector(scenario=case, stale_cache_pieces_per_box=99),
+            )
+            .model_dump(mode="json")
+            for case in ["none", *(item["scenario"] for item in fault_results)]
+        ]
+    policies = {}
+    for mode in ("coverage", "balanced", "precision"):
+        trial, review = select_review(target_fields, synthesis.candidates, api_index, SelectionPolicy(mode=mode))
+        policies[mode] = review
+        if mode == "balanced" and trial.selected_mappings != opt_proto.selected_mappings:
+            raise ValueError("Static preview and saved mapping differ")
     # Ledger
     z3_msg = f"PROVEN={verification.counts['PROVEN']}, COUNTEREXAMPLE={verification.counts['COUNTEREXAMPLE']}, NOT_MODELED={verification.counts['NOT_MODELED']}"
     exec_msg = f"ORD-2026-0001 -> {exec_ok.outbound_id} ({'成功' if exec_ok.success else '失敗'})"
@@ -271,7 +305,7 @@ def run_all(
     ms_z3_proofs = [
         *[p for tbl in mw_catalog.conversion_tables for p in ms_verifier.verify_conversion_table(tbl)],
         ms_verifier.verify_multi_system_causal_safety(allow_bill_on_cancelled=False, idempotent_billing=True),
-        ms_verifier.verify_multi_system_causal_safety(allow_bill_on_cancelled=True, idempotent_billing=False),
+
     ]
     ms_scenarios: list[dict[str, Any]] = []
     for dist_scen in (
@@ -281,7 +315,7 @@ def run_all(
         "stale_conversion_table",
         "out_of_order_events",
     ):
-        orch = MultiSystemOrchestrator(mw_catalog)
+        orch = MultiSystemOrchestrator(mw_catalog, design=multi_report.topologies[1])
         ms_res = orch.execute_end_to_end("ORD-2026-0001", scenario=dist_scen)  # type: ignore[arg-type]
         ms_scenarios.append(ms_res.model_dump(mode="json"))
 
@@ -294,35 +328,12 @@ def run_all(
         "executions": ms_scenarios,
     }
     (ARTIFACTS / "multi-system-topology.json").write_text(
-        json.dumps(multi_payload, ensure_ascii=False, indent=2) + "\n",
+        json.dumps(multi_payload, ensure_ascii=False, separators=(",", ":")) + "\n",
         encoding="utf-8",
     )
 
     # Bidirectional 2-System Scenario (A⇄B + Canonical Hub DB & Middleware Tables)
-    bidi_table_ids = {
-        "mw_tbl_partner_crosswalk",
-        "mw_tbl_sku_crosswalk",
-        "mw_tbl_uom_pack_cache",
-        "mw_tbl_warehouse_routing",
-    }
-    bidi_cd_only_cols = {"carrier_service_code", "gl_account_code", "tax_category_code"}
-    bidi_catalog = mw_catalog.model_copy(
-        update={
-            "conversion_tables": [t for t in mw_catalog.conversion_tables if t.table_id in bidi_table_ids],
-            "staging_tables": [
-                st.model_copy(
-                    update={"columns": [c for c in st.columns if c.name not in bidi_cd_only_cols]}
-                )
-                if st.table_id == "canonical_orders"
-                else st
-                for st in mw_catalog.staging_tables
-            ],
-            "outbox_topics": [
-                t.model_copy(update={"subscribers": [s for s in t.subscribers if s in {"system_a_erp", "system_b_wms"}]})
-                for t in mw_catalog.outbox_topics
-            ],
-        }
-    )
+    bidi_catalog = load_middleware_catalog(SPECS / "middleware-hub-v1.yaml", scope="bidirectional")
     bidi_systems = {sys_a.system_id: sys_a, sys_b.system_id: sys_b}
     bidi_links = default_bidirectional_links()
     bidi_hub_links = default_bidirectional_hub_links()
@@ -335,9 +346,7 @@ def run_all(
     )
     bidi_z3_proofs = [
         *[p for tbl in bidi_catalog.conversion_tables for p in ms_verifier.verify_conversion_table(tbl)],
-        ms_verifier.verify_roundtrip_conservation(allow_pcs_return=False),
         ms_verifier.verify_roundtrip_conservation(allow_pcs_return=True),
-        ms_verifier.verify_no_echo_loop(with_origin_guard=False),
         ms_verifier.verify_no_echo_loop(with_origin_guard=True),
         ms_verifier.verify_state_transition_safety(allow_ship_after_cancel=False),
     ]
@@ -345,22 +354,26 @@ def run_all(
     for bi_scen in (
         "none",
         "partial_shipment_roundtrip",
+        "partial_shipment_completion",
         "echo_loop_attempt",
         "conversion_key_missing",
         "stale_conversion_table",
         "out_of_order_events",
     ):
-        orch_bi = MultiSystemOrchestrator(bidi_catalog)
+        orch_bi = MultiSystemOrchestrator(bidi_catalog, design=bidi_report.topologies[1])
         bi_res = orch_bi.execute_bidirectional("ORD-2026-0001", scenario=bi_scen)  # type: ignore[arg-type]
         bidi_execs.append(bi_res.model_dump(mode="json"))
 
     uni_link_summary = {
+        "review": policies["balanced"],
         "link_id": "L1_a_to_b",
         "label": "A→B: 受注→出庫指示 (ApexOrder ERP → NovaWMS)",
         "direction_kind": "forward",
         "target_system_id": sys_b.system_id,
         "target_api_id": target_api.api_id,
-        "covered_required": sum(1 for tf in target_fields if tf.required and tf.field_id in opt_proto.selected_mappings),
+        "covered_required": sum(
+            1 for tf in target_fields if tf.required and tf.field_id in opt_proto.selected_mappings
+        ),
         "total_required": sum(1 for tf in target_fields if tf.required),
         "covered_total": len(opt_proto.selected_mappings),
         "total_fields": len(target_fields),
@@ -371,8 +384,7 @@ def run_all(
         "missing_required_fields": list(opt_proto.missing_required_fields),
         "confirmation_required_fields": list(opt_proto.confirmation_required_fields),
         "retrieval_candidates": {
-            k: [c.model_dump(mode="json") for c in v]
-            for k, v in retrieval.candidates_by_target.items()
+            k: [c.model_dump(mode="json") for c in v] for k, v in retrieval.candidates_by_target.items()
         },
         "rejected_candidates": list(opt_proto.rejected_candidates),
         "fit_gap_items": [i.model_dump(mode="json") for i in fit_gap.items],
@@ -415,6 +427,8 @@ def run_all(
                 "direct_mesh": [uni_link_summary],
             },
             "flow_mode": "single_if_plans",
+            "plan_executions": plan_executions,
+            "policies": policies,
             "status_summary": {
                 "prototype_status": opt_proto.status,
                 "strict_status": opt_strict.status,
@@ -423,7 +437,9 @@ def run_all(
                 "strict_missing": len(opt_strict.missing_required_fields),
                 "required_coverage_pct": round(
                     sum(1 for tf in target_fields if tf.required and tf.field_id in opt_proto.selected_mappings)
-                    / max(1, sum(1 for tf in target_fields if tf.required)) * 100.0, 1
+                    / max(1, sum(1 for tf in target_fields if tf.required))
+                    * 100.0,
+                    1,
                 ),
             },
             "verification": verification.model_dump(mode="json"),
@@ -446,8 +462,7 @@ def run_all(
             "middleware_catalog": bidi_catalog.model_dump(mode="json"),
             "links": [l.model_dump(mode="json") for l in bidi_hub_topo.links],
             "topology_links": {
-                t.topology: [l.model_dump(mode="json") for l in t.links]
-                for t in bidi_report.topologies
+                t.topology: [l.model_dump(mode="json") for l in t.links] for t in bidi_report.topologies
             },
             "flow_mode": "hub_outbox",
             "status_summary": {
@@ -460,6 +475,10 @@ def run_all(
             },
             "verification": {
                 "proofs": [p.model_dump(mode="json") for p in bidi_z3_proofs],
+                "negative_controls": [
+                    ms_verifier.verify_roundtrip_conservation(allow_pcs_return=False).model_dump(mode="json"),
+                    ms_verifier.verify_no_echo_loop(with_origin_guard=False).model_dump(mode="json"),
+                ],
                 "counts": _build_topo_z3_counts(bidi_z3_proofs),
                 "all_modeled_proven": all(
                     (p.status if hasattr(p, "status") else p.get("status")) == "PROVEN"
@@ -486,8 +505,7 @@ def run_all(
             "middleware_catalog": mw_catalog.model_dump(mode="json"),
             "links": [l.model_dump(mode="json") for l in four_hub_topo.links],
             "topology_links": {
-                t.topology: [l.model_dump(mode="json") for l in t.links]
-                for t in multi_report.topologies
+                t.topology: [l.model_dump(mode="json") for l in t.links] for t in multi_report.topologies
             },
             "flow_mode": "hub_outbox",
             "status_summary": {
@@ -500,6 +518,11 @@ def run_all(
             },
             "verification": {
                 "proofs": [p.model_dump(mode="json") for p in ms_z3_proofs],
+                "negative_controls": [
+                    ms_verifier.verify_multi_system_causal_safety(
+                        allow_bill_on_cancelled=True, idempotent_billing=False
+                    ).model_dump(mode="json")
+                ],
                 "counts": _build_topo_z3_counts(ms_z3_proofs),
                 "all_modeled_proven": all(
                     (p.status if hasattr(p, "status") else p.get("status")) == "PROVEN"
@@ -520,7 +543,12 @@ def run_all(
         },
     }
     (ARTIFACTS / "scenarios-summary.json").write_text(
-        json.dumps({"scenario_order": ["unidirectional", "bidirectional", "four_system"], "scenarios": scenarios_bundle}, ensure_ascii=False, indent=2) + "\n",
+        json.dumps(
+            {"scenario_order": ["unidirectional", "bidirectional", "four_system"], "scenarios": scenarios_bundle},
+            ensure_ascii=False,
+            separators=(",", ":"),
+        )
+        + "\n",
         encoding="utf-8",
     )
 
@@ -533,6 +561,8 @@ def run_all(
     ]
 
     bundle = DesignBundle(
+        review=policies["balanced"],
+        assumptions={"warehouse_id": "WH-TOKYO-01"},
         title="ApexOrder ERP (System A) -> NovaWMS (System B) IF連携設計レポート",
         source_system_id=sys_a.system_id,
         target_system_id=sys_b.system_id,
@@ -603,11 +633,13 @@ def run_all(
         "benchmark": benchmark_res.model_dump(mode="json") if benchmark_res else None,
         "exported_files": {k: str(v.relative_to(DEMO)) for k, v in exported.items()},
     }
+    # Compact machine-consumed records while keeping the human-readable SDK export indented.
+    browser_json = json.dumps(ui_payload, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
     js_text = (
         "// Generated by run_simulation.py for browser visualization.\n"
-        f"const semanticIntegrationData = {json.dumps(ui_payload, ensure_ascii=False, indent=2)};\n"
+        f"const semanticIntegrationData = {browser_json};\n"
         'if (typeof module === "object" && module.exports) module.exports = semanticIntegrationData;\n'
-        'else globalThis.semanticIntegrationData = semanticIntegrationData;\n'
+        "else globalThis.semanticIntegrationData = semanticIntegrationData;\n"
     )
     (DEMO / "simulation-data.js").write_text(js_text, encoding="utf-8")
     return ui_payload

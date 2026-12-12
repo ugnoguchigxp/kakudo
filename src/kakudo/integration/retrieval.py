@@ -514,6 +514,10 @@ class RuriSnapshotProvider:
         self.embedding_cosines: dict[str, dict[str, float]] = data["embedding_cosines"]
         self.reranker_scores: dict[str, dict[str, float]] = data["reranker_scores"]
         self.recorded_on: str = data.get("recorded_on", "")
+        self.input_hashes: dict[str, dict[str, str]] = data.get("input_hashes", {})
+
+    def matches(self, fid: str, text: str, kind: str) -> bool:
+        return self.input_hashes.get(kind, {}).get(fid) == _stable_digest(text)
 
     def metadata(self) -> dict[str, Any]:
         return {
@@ -691,19 +695,39 @@ class HybridRetriever:
         emb_matrix: np.ndarray | None = None
         ruri_status: dict[str, Any] = {"mode": "unavailable", "reason": "Ruri provider not supplied"}
 
+        snapshot_matches = {}
         if self.ruri is not None:
             ruri_status = self.ruri.metadata()
+            if isinstance(self.ruri, RuriSnapshotProvider):
+                for spec, doc, rer in zip(
+                    source_fields + target_fields,
+                    source_docs + target_docs,
+                    source_rerank_docs + target_rerank_docs,
+                    strict=True,
+                ):
+                    fid = spec.field_id
+                    snapshot_matches[fid] = (
+                        self.prefix_mode == self.ruri.prefix_mode and self.ruri.matches(fid, doc, "embedding"),
+                        self.ruri.matches(fid, rer, "reranker"),
+                    )
+                ruri_status["unmatched_embedding_inputs"] = sum(not m[0] for m in snapshot_matches.values())
+                ruri_status["unmatched_rerank_inputs"] = sum(not m[1] for m in snapshot_matches.values())
             if use_embedding:
                 if isinstance(self.ruri, RuriProvider):
                     src_vecs = self.ruri.encode(source_docs, role="document", prefix_mode=self.prefix_mode)
                     tgt_vecs = self.ruri.encode(target_docs, role="query", prefix_mode=self.prefix_mode)
                     emb_matrix = tgt_vecs @ src_vecs.T if len(source_fields) and len(target_fields) else np.zeros((len(target_fields), len(source_fields)))
                 elif isinstance(self.ruri, RuriSnapshotProvider):
-                    emb_matrix = np.zeros((len(target_fields), len(source_fields)), dtype=np.float32)
+                    emb_matrix = np.full((len(target_fields), len(source_fields)), np.nan, dtype=np.float32)
                     for i, tf in enumerate(target_fields):
                         row_map = self.ruri.embedding_cosines.get(tf.field_id, {})
                         for j, sf in enumerate(source_fields):
-                            emb_matrix[i, j] = float(row_map.get(sf.field_id, -1.0))
+                            if (
+                                snapshot_matches[tf.field_id][0]
+                                and snapshot_matches[sf.field_id][0]
+                                and sf.field_id in row_map
+                            ):
+                                emb_matrix[i, j] = float(row_map[sf.field_id])
         embedding_ms = round((time.perf_counter() - emb_t0) * 1000.0, 3)
 
         source_norm_tokens = [set(expand_tokens(normalize_identifier(sf.name))) for sf in source_fields]
@@ -724,7 +748,10 @@ class HybridRetriever:
 
             emb_ranks: dict[str, int] = {}
             if emb_matrix is not None and len(source_fields):
-                emb_ordered = sorted(range(len(source_fields)), key=lambda j: (-float(emb_matrix[t_idx, j]), source_fields[j].field_id))
+                emb_ordered = sorted(
+                    np.flatnonzero(np.isfinite(emb_matrix[t_idx])).tolist(),
+                    key=lambda j: (-float(emb_matrix[t_idx, j]), source_fields[j].field_id),
+                )
                 emb_ranks = {source_fields[j].field_id: r for r, j in enumerate(emb_ordered, 1)}
 
             lex_scores: list[tuple[int, float]] = []
@@ -756,7 +783,9 @@ class HybridRetriever:
                     len(t_tokens & source_norm_tokens[s_idx]) / max(1, len(t_tokens | source_norm_tokens[s_idx])),
                     4,
                 )
-                emb_sc = round(float(emb_matrix[t_idx, s_idx]), 6) if emb_matrix is not None else None
+                emb_sc = (
+                    round(float(emb_matrix[t_idx, s_idx]), 6) if emb_matrix is not None and fid in emb_ranks else None
+                )
                 rows.append(
                     {
                         "s_idx": s_idx,
@@ -797,7 +826,12 @@ class HybridRetriever:
                 sf = row["sf"]
                 if use_reranker and isinstance(self.ruri, RuriProvider):
                     row["reranker_score"] = live_rerank_map.get((t_idx, row["s_idx"]))
-                elif use_reranker and isinstance(self.ruri, RuriSnapshotProvider):
+                elif (
+                    use_reranker
+                    and isinstance(self.ruri, RuriSnapshotProvider)
+                    and snapshot_matches[tf.field_id][1]
+                    and snapshot_matches[sf.field_id][1]
+                ):
                     row["reranker_score"] = self.ruri.reranker_scores.get(tf.field_id, {}).get(sf.field_id)
                 else:
                     row["reranker_score"] = None
@@ -805,12 +839,22 @@ class HybridRetriever:
             if use_reranker and any(r["reranker_score"] is not None for r in shortlist):
                 max_rrf = max((r["rrf_score"] for r in shortlist), default=1e-9) or 1e-9
                 if use_bm25 or use_lexical:
-                    # Calibrated hybrid fusion: blend Cross-Encoder reranker with normalized RRF
+                    # Give declared roles a separate vote even if a changed input has no cached score.
+                    # Preserve the raw model scores for inspection and calibration.
+                    for row in shortlist:
+                        source = row["sf"]
+                        row["role_match"] = bool(
+                            tf.semantic_role
+                            and source.semantic_role == tf.semantic_role
+                            and bool(tf.parent_array_path) == bool(source.parent_array_path)
+                            and (tf.key_role == "none" or source.key_role != "none")
+                        )
                     shortlist.sort(
                         key=lambda r: (
                             -(
                                 0.55 * (r["reranker_score"] if r["reranker_score"] is not None else 0.0)
                                 + 0.45 * (r["rrf_score"] / max_rrf)
+                                + 0.25 * r["role_match"]
                             ),
                             -r["rrf_score"],
                             r["sf"].field_id,

@@ -3,21 +3,21 @@ const semanticIntegrationLedger = {
   "estimates": {
     "E-001": {
       "low": 150.0,
-      "typical": 190.0,
+      "typical": 225.0,
       "high": 310.0,
       "unit": "ms/件",
       "statement": "オンデマンドマスター参照型（案B）の1受注あたり総API処理時間。",
-      "basis": "受注取得(45ms)+単位換算(25ms)+取引先照合(25ms)+SKU照合(25ms)+出庫指示登録(70ms)の仕様見積もり。",
+      "basis": "受注取得(45ms)+明細取得(35ms)+単位換算(25ms)+取引先照合(25ms)+SKU照合(25ms)+出庫指示登録(70ms)の仕様見積もり。",
       "sourceId": "E-001",
       "sourceKind": "estimate"
     },
     "E-002": {
       "low": 95.0,
-      "typical": 127.0,
+      "typical": 131.0,
       "high": 180.0,
       "unit": "ms/件",
       "statement": "キャッシュ利用型（案C）の1受注あたり総API処理時間。",
-      "basis": "取引先・SKU・単位換算のキャッシュヒット時の仕様見積もり。",
+      "basis": "受注取得45ms、明細・取引先・SKU・単位換算のキャッシュヒット各4ms、登録70msの仕様見積もり。",
       "sourceId": "E-002",
       "sourceKind": "estimate"
     }
@@ -212,7 +212,7 @@ const semanticIntegrationLedger = {
       "id": "D-001",
       "kind": "decision",
       "status": "active",
-      "statement": "案B（オンデマンドマスター参照型）を基準連携設計として試作し、Q-001（warehouse_id決定ルール）の確認後に確定する。",
+      "statement": "案B（オンデマンドマスター参照型）を基準連携設計として試作し、Q-001、数量上限と文字切り詰めの扱い、未校正項目の確認と再検証が完了するまで採用保留とする。",
       "dependsOn": [
         "M-001",
         "M-002",

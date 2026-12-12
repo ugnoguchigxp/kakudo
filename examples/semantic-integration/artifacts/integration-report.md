@@ -1,9 +1,10 @@
 # ApexOrder ERP (System A) -> NovaWMS (System B) IF連携設計レポート
+設計ID `51b21a98eaf813b860e782343464e82d6242b3d68a36317176d6f2337dbc5686` · 試作結果（採用保留）
 
 - 連携元: `system_a_erp` / `erp_get_order`
 - 連携先: `system_b_wms` / `wms_create_outbound_order`
 - 最適化状態: `NEEDS_CONFIRMATION` (ソルバー: `OPTIMAL`)
-- Z3形式検証: `PROVEN=25` / `COUNTEREXAMPLE=1` / `NOT_MODELED=1`
+- Z3形式検証: `PROVEN=25` / `COUNTEREXAMPLE=2` / `NOT_MODELED=1`
 - 仮想API実行検証: `成功` (対象受注: `ORD-2026-0001`)
 
 ## 1. API対応表
@@ -21,7 +22,7 @@
 | 連携先項目 | 必須 | Fit & Gap | DSL演算 | 連携元項目 | 根拠・確認事項 |
 | --- | --- | --- | --- | --- | --- |
 | `source_order_ref` | 必須 | Direct Fit | `Copy` | `$.order_no` | 直接対応 (order_no -> source_order_ref) |
-| `partner_id` | 必須 | Lookup Fit | `Lookup` | `$.cust_no` | 異なるID体系間の照合: cust_no を wms_lookup_partner 経由で partner_id に変換 |
+| `partner_id` | 必須 | Lookup Fit | `Lookup` | `$.cust_no` | 仕様の識別子の役割と照合APIのキーが一致（検索外の固定評点50点） |
 | `warehouse_id` | 必須 | Assumption Required | `Lookup` | `$.cust_no` | wms_lookup_partner の default_warehouse_id を warehouse_id の決定ルールとして常に使用してよいか。 |
 | `requested_ship_at` | 必須 | Transform Fit | `ConvertTimezone` | `$.requested_ship_dt` | タイムゾーン変換 (Asia/Tokyo -> UTC) |
 | `order_status` | 必須 | Transform Fit | `EnumMap` | `$.status_cd` | コード体系変換 (ERP_ORDER_STATUS -> WMS_ORDER_STATUS) |
@@ -63,3 +64,24 @@
 | 案C：キャッシュ利用型 | 88.9 | 2 | 131 | 39.6 | 14.1 | Yes |
 | 案D：事前マスター同期型 | 88.9 | 6 | 225 | 47.6 | 19.1 | Yes |
 | 案E：中間データモデル型（共通セマンティックモデル） | 88.9 | 6 | 233 | 50.8 | 43.1 | Yes |
+
+## 6. 選択した候補の評価
+
+- `system_b_wms:wms_create_outbound_order:request:$.source_order_ref` · 69.50点 · 確信度 未校正 · 未校正
+- `system_b_wms:wms_create_outbound_order:request:$.partner_id` · 50.00点 · 確信度 未校正 · 未校正
+- `system_b_wms:wms_create_outbound_order:request:$.warehouse_id` · 42.00点 · 確信度 未校正 · 業務ルールの承認待ち
+- `system_b_wms:wms_create_outbound_order:request:$.requested_ship_at` · 92.44点 · 確信度 未校正 · 未校正
+- `system_b_wms:wms_create_outbound_order:request:$.order_status` · 74.21点 · 確信度 未校正 · 未校正
+- `system_b_wms:wms_create_outbound_order:request:$.priority_level` · 61.38点 · 確信度 未校正 · 未校正
+- `system_b_wms:wms_create_outbound_order:request:$.ship_to_postal_code` · 100.00点 · 確信度 未校正 · 未校正
+- `system_b_wms:wms_create_outbound_order:request:$.ship_to_address` · 94.00点 · 確信度 未校正 · 未校正
+- `system_b_wms:wms_create_outbound_order:request:$.recipient.contact.full_name` · 76.41点 · 確信度 未校正 · 未校正
+- `system_b_wms:wms_create_outbound_order:request:$.picking_note` · 60.16点 · 確信度 未校正 · 未校正
+- `system_b_wms:wms_create_outbound_order:request:$.declared_value_jpy` · 57.84点 · 確信度 未校正 · 未校正
+- `system_b_wms:wms_create_outbound_order:request:$.total_quantity_pcs` · 93.00点 · 確信度 未校正 · 未校正
+- `system_b_wms:wms_create_outbound_order:request:$.cold_chain_logger_serial` · 未選択
+- `system_b_wms:wms_create_outbound_order:request:$.aux_tag_code` · 未選択
+- `system_b_wms:wms_create_outbound_order:request:$.lines[*].line_seq` · 47.91点 · 確信度 未校正 · 未校正
+- `system_b_wms:wms_create_outbound_order:request:$.lines[*].sku_id` · 70.14点 · 確信度 未校正 · 未校正
+- `system_b_wms:wms_create_outbound_order:request:$.lines[*].quantity_pcs` · 81.14点 · 確信度 未校正 · 未校正
+- `system_b_wms:wms_create_outbound_order:request:$.lines[*].line_value_jpy` · 90.39点 · 確信度 未校正 · 未校正

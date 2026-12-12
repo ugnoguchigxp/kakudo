@@ -241,9 +241,13 @@ def local_check(prepared: PreparedCheck, check: Check, fetch_document) -> dict:
             accepted_assumptions=engine.accepted_assumptions, fault=engine.fault,
         )
         data = result.model_dump(mode="json")
-        passed = (result.success == engine.expect_success
-                  and (engine.expect_output is None or _equal(result.transformed_payload, engine.expect_output))
-                  and (engine.expect_error is None or engine.expect_error in (result.error or "")))
+        passed = (
+            bool(engine.flow.design_id)
+            and engine.flow.design_id == engine.flow.signature(engine.mappings)
+            and result.success == engine.expect_success
+            and (engine.expect_output is None or _equal(result.transformed_payload, engine.expect_output))
+            and (engine.expect_error is None or engine.expect_error in (result.error or ""))
+        )
         verdict = "verified" if passed else "failed"
     elif isinstance(engine, ObservationCheck):
         data, verdict, missing = _observation_check(engine, fetch_document)

@@ -98,7 +98,7 @@ RESULT_FIELDS = {
     "slo": ("status", "p95Ms", "sloLimitRps"),
     "effort": ("completionCalendarDays", "acceptedPersonDays"),
     "design": ("adoption", "business_checks"),
-    "virtual_if": ("success", "error", "state_assertions"),
+    "virtual_if": ("design_id", "run_id", "scenario", "success", "error", "state_assertions"),
     "observation": ("observed", "expected", "passed", "observed_at"),
     "test_plan": ("projectName", "plannedTime"),
 }

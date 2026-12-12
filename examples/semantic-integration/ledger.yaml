@@ -59,24 +59,24 @@ entries:
   - id: E-001
     kind: estimate
     author: IF設計チーム
-    recorded_on: 2026-12-05
+    recorded_on: 2026-12-13
     statement: オンデマンドマスター参照型（案B）の1受注あたり総API処理時間。
-    basis: 受注取得(45ms)+単位換算(25ms)+取引先照合(25ms)+SKU照合(25ms)+出庫指示登録(70ms)の仕様見積もり。
+    basis: 受注取得(45ms)+明細取得(35ms)+単位換算(25ms)+取引先照合(25ms)+SKU照合(25ms)+出庫指示登録(70ms)の仕様見積もり。
     depends_on: [F-001, F-003]
     low: 150
-    typical: 190
+    typical: 225
     high: 310
     unit: ms/件
 
   - id: E-002
     kind: estimate
     author: IF設計チーム
-    recorded_on: 2026-12-05
+    recorded_on: 2026-12-13
     statement: キャッシュ利用型（案C）の1受注あたり総API処理時間。
-    basis: 取引先・SKU・単位換算のキャッシュヒット時の仕様見積もり。
+    basis: 受注取得45ms、明細・取引先・SKU・単位換算のキャッシュヒット各4ms、登録70msの仕様見積もり。
     depends_on: [F-001, F-003]
     low: 95
-    typical: 127
+    typical: 131
     high: 180
     unit: ms/件
 
@@ -141,15 +141,15 @@ entries:
   - id: T-001
     kind: trial
     author: Z3形式検証器
-    recorded_on: 2026-12-05
+    recorded_on: 2026-12-13
     statement: BOX->PCS 単位変換・Enum閉包性・数値境界・状態遷移安全性を Z3 で検証した。
     method: Z3 SMT solver formal verification
-    result: 単位保存・Enum閉包性・状態遷移安全性は PROVEN、picking_note 切り詰めは COUNTEREXAMPLE（情報欠落を検出）。
+    result: 数量上限の検査を外すと100万個を超える反例がある。書き込み時の数量上限検査を条件に数量保存を確認。picking_note は121文字の入力で情報欠落を検出。
     supports: [F-001, F-002]
 
   - id: D-001
     kind: decision
     author: IF設計チーム
-    recorded_on: 2026-12-05
-    statement: 案B（オンデマンドマスター参照型）を基準連携設計として試作し、Q-001（warehouse_id決定ルール）の確認後に確定する。
+    recorded_on: 2026-12-13
+    statement: 案B（オンデマンドマスター参照型）を基準連携設計として試作し、Q-001、数量上限と文字切り詰めの扱い、未校正項目の確認と再検証が完了するまで採用保留とする。
     depends_on: [M-001, M-002, E-001, Q-001, C-001, C-002]

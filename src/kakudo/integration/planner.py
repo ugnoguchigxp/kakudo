@@ -10,6 +10,7 @@ from typing import Literal
 
 from pydantic import Field
 
+from .contracts import fingerprint
 from .optimizer import OptimizationResult, optimize_mapping_cpsat
 from .schema import ApiSpec, FieldSpec, IntegrationModel
 from .synthesis import MappingCandidate
@@ -75,6 +76,20 @@ class IntegrationFlow(IntegrationModel):
     missing_permissions: list[str] = Field(default_factory=list)
     unmet_preconditions: list[str] = Field(default_factory=list)
     executable: bool = True
+    source_contract: list[FieldSpec] = Field(default_factory=list)
+    target_contract: list[FieldSpec] = Field(default_factory=list)
+    response_contracts: dict[str, list[FieldSpec]] = Field(default_factory=dict)
+    design_id: str = ""
+    basis_id: str = ""
+
+    def signature(self, mappings: dict[str, MappingCandidate]) -> str:
+        return fingerprint(
+            {
+                "flow": self.model_dump(mode="json", exclude={"design_id"}),
+                "selection": {k: c.model_dump(mode="json") for k, c in mappings.items()},
+            }
+        )
+
     planner_algorithm: str = "A*+TopologicalSort"
 
 
@@ -98,6 +113,7 @@ class ArchitectureMetrics(IntegrationModel):
 class ArchitecturePlan(IntegrationModel):
     flow: IntegrationFlow
     metrics: ArchitectureMetrics
+    selected_mappings: dict[str, MappingCandidate] = Field(default_factory=dict)
     optimization_summary: dict[str, int | str] = Field(default_factory=dict)
 
 
@@ -391,20 +407,41 @@ def compile_integration_flow(
             edges.append((d, s.step_id))
 
     missing_perms = (
-        sorted(set(target_api.required_permissions) - available_permissions)
+        sorted(
+            {p for s in ordered_steps if s.api_id in api_index for p in api_index[s.api_id].required_permissions}
+            - available_permissions
+        )
         if available_permissions is not None
         else []
     )
-    executable = not missing_perms and not optimization.missing_required_fields
-    return IntegrationFlow(
+    mapped = optimization.selected_mappings
+    missing = {
+        f.field_id
+        for f in target_api.request_fields
+        if f.required
+        and (f.field_id not in mapped or not mapped[f.field_id].hard_valid or mapped[f.field_id].dsl.op == "Reject")
+    }
+    missing.update(optimization.missing_required_fields)
+    missing.update(set(optimization.used_apis) - {s.api_id for s in steps})
+    flow = IntegrationFlow(
+        unmet_preconditions=sorted(missing),
+        source_contract=source_api.response_fields,
+        response_contracts={
+            s.api_id: api_index[s.api_id].response_fields
+            for s in ordered_steps
+            if s.api_id in api_index and s.api_id != source_api.api_id and s.step_kind != "pre_sync"
+        },
+        target_contract=target_api.request_fields,
         flow_id=f"flow_{architecture}",
         architecture=architecture,
         title=title,
         steps=ordered_steps,
         edges=edges,
         missing_permissions=missing_perms,
-        executable=executable,
+        executable=not missing_perms and not missing,
     )
+    flow.design_id = flow.signature(mapped)
+    return flow
 
 
 def compute_pareto_front(plans: list[ArchitecturePlan]) -> list[ArchitectureKind]:
@@ -478,6 +515,12 @@ def generate_architecture_candidates(
             c for c in base_mapped
             if set(c.required_apis) <= {source_api.api_id, target_api.api_id}
         ]
+        direct_opt = base_optimization.model_copy(
+            update={
+                "selected_mappings": {c.target_field_id: c for c in direct_mapped},
+                "used_apis": [source_api.api_id],
+            }
+        )
     direct_comp = round(100.0 * len(direct_mapped) / total_target, 1)
     base_comp = round(100.0 * len(base_mapped) / total_target, 1)
     direct_req_cov = sum(
@@ -578,8 +621,14 @@ def generate_architecture_candidates(
 
     plans: list[ArchitecturePlan] = []
     for arch, title, cfg in configs:
+        chosen = direct_opt if arch == "direct" else base_optimization
         flow = compile_integration_flow(
-            arch, title, source_api, target_api, base_optimization, api_index,
+            arch,
+            title,
+            source_api,
+            target_api,
+            chosen,
+            api_index,
             available_permissions=available_permissions,
         )
         # Runtime API calls exclude async pre-sync batch steps during order event
@@ -605,6 +654,7 @@ def generate_architecture_candidates(
         plans.append(
             ArchitecturePlan(
                 flow=flow,
+                selected_mappings=chosen.selected_mappings,
                 metrics=metrics,
                 optimization_summary={
                     "required_fields_total": total_required,

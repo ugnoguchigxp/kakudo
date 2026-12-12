@@ -398,7 +398,7 @@ def _check_summary(operation: str, data: dict | None) -> dict | None:
     fields = {
         "constraint": ("status", "proof", "conflicts", "repair", "confirmations"),
         "design": ("adoption", "solve", "candidate_shortages", "confirmations", "business_checks"),
-        "virtual_if": ("scenario", "success", "error", "state_assertions"),
+        "virtual_if": ("design_id", "run_id", "scenario", "success", "error", "state_assertions"),
         "effort": ("acceptedPersonDays", "completionCalendarDays", "acceptanceRate"),
         "test_plan": ("projectId", "projectName", "plannedTime"),
     }.get(operation)

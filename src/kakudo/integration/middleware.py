@@ -184,7 +184,13 @@ class MiddlewareCatalog(IntegrationModel):
         return apis
 
 
-def load_middleware_catalog(path: Path) -> MiddlewareCatalog:
+class _CatalogScope(IntegrationModel):
+    conversion_tables: set[str]
+    exclude_columns: dict[str, set[str]] = Field(default_factory=dict)
+    subscribers: set[str]
+
+
+def load_middleware_catalog(path: Path, *, scope: str | None = None) -> MiddlewareCatalog:
     """Load middleware hub YAML containing conversion tables, staging DB tables, and outbox topics."""
     raw = yaml.safe_load(path.read_text(encoding="utf-8"))
     hub_id = str(raw.get("hub_id", "middleware_hub"))
@@ -243,6 +249,25 @@ def load_middleware_catalog(path: Path) -> MiddlewareCatalog:
             )
         )
     topics = [OutboxTopicSpec.model_validate(item) for item in raw.get("outbox_topics", [])]
+    if scope is not None:
+        scopes = raw.get("scopes", {})
+        if scope not in scopes:
+            raise ValueError(f"Unknown middleware scope {scope!r}")
+        selection = _CatalogScope.model_validate(scopes[scope])
+        if selection.conversion_tables - {table.table_id for table in tables}:
+            raise ValueError("Unknown conversion table in scope")
+        if selection.subscribers - {s for topic in topics for s in topic.subscribers}:
+            raise ValueError("Unknown subscriber in scope")
+        if selection.exclude_columns.keys() - {st.table_id for st in stagings}:
+            raise ValueError("Unknown staging table in scope")
+        tables = [table for table in tables if table.table_id in selection.conversion_tables]
+        for staging in stagings:
+            excluded = selection.exclude_columns.get(staging.table_id, set())
+            if excluded - {col.name for col in staging.columns}:
+                raise ValueError(f"Unknown column in scope for {staging.table_id}")
+            staging.columns = [col for col in staging.columns if col.name not in excluded]
+        for topic in topics:
+            topic.subscribers = [s for s in topic.subscribers if s in selection.subscribers]
     return MiddlewareCatalog(
         hub_id=hub_id,
         name=raw.get("name", hub_id),
@@ -264,10 +289,17 @@ def _pick_key_field_for_role(
     target_field: FieldSpec,
     available_sources: list[FieldSpec],
     preferred_api_ids: set[str],
+    key_name: str | None = None,
 ) -> FieldSpec | None:
     matches = [sf for sf in available_sources if sf.semantic_role == role]
     if not matches:
         return None
+    if key_name:
+        exact = [sf for sf in matches if sf.name == key_name]
+        if exact:
+            matches = exact
+        elif len({sf.name for sf in matches}) > 1:
+            return None
     matches.sort(
         key=lambda sf: (
             0 if sf.api_id in preferred_api_ids else 1,
@@ -373,7 +405,16 @@ def synthesize_conversion_table_candidates(
             for req_key_roles, req_key_names, out_role, out_fname, is_rev in variants:
                 role_match = bool(tf.semantic_role and out_role == tf.semantic_role)
                 code_match = bool((not is_rev) and tf.code_system and tbl.output_code_system == tf.code_system)
+                if (
+                    not is_rev
+                    and tf.code_system
+                    and tbl.output_code_system
+                    and tbl.output_code_system != tf.code_system
+                ):
+                    continue
                 if not (role_match or code_match):
+                    continue
+                if tbl.bidirectional and out_role in req_key_roles and tf.name != out_fname:
                     continue
                 if not is_rev:
                     if tbl.output_data_type != tf.data_type and not (
@@ -384,13 +425,15 @@ def synthesize_conversion_table_candidates(
                         continue
 
                 key_fields: list[FieldSpec] = []
-                for k_role in req_key_roles:
-                    kf = _pick_key_field_for_role(k_role, tf, available_sources, pref)
+                for k_role, k_name in zip(req_key_roles, req_key_names, strict=True):
+                    kf = _pick_key_field_for_role(k_role, tf, available_sources, pref, k_name)
                     if kf is None:
                         key_fields = []
                         break
                     key_fields.append(kf)
-                if not key_fields:
+                if not key_fields or (
+                    tbl.bidirectional and out_role in req_key_roles and [k.name for k in key_fields] != req_key_names
+                ):
                     continue
 
                 dsl = DslNode(
@@ -470,6 +513,15 @@ def synthesize_staging_db_candidates(
         )
         for col in matches:
             if bool(col.parent_array_path) != bool(tf.parent_array_path):
+                continue
+            if any(
+                t.bidirectional
+                and t.output_semantic_role == tf.semantic_role
+                and tf.name in [t.output_field_name, *t.key_names]
+                and tf.name != col.name
+                and col.name in [t.output_field_name, *t.key_names]
+                for t in catalog.conversion_tables
+            ):
                 continue
             if col.currency and tf.currency and col.currency != tf.currency:
                 continue

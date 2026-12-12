@@ -443,6 +443,7 @@ components:
       properties:
         cust_no:
           type: string
+          x-code-system: ERP_CUSTOMER_CODE
           x-ja-definition: 顧客番号（ERP採番ID）
           x-en-definition: Customer Number
           x-key-role: pk
@@ -609,6 +610,7 @@ components:
           x-key-role: pk
         cust_no:
           type: string
+          x-code-system: ERP_CUSTOMER_CODE
           x-semantic-role: partner_identifier
           x-ja-definition: 顧客番号
           x-en-definition: Customer Number
@@ -716,6 +718,16 @@ components:
       type: object
       required: [shipment_ref_no, order_no, shipped_at, tracking_no, lines]
       properties:
+        shipment_version:
+          type: integer
+          enum: [2]
+          x-ja-definition: 分納時の残数を照合する実績仕様版
+        remaining_pcs:
+          type: integer
+          minimum: 0
+          x-unit: PCS
+          x-semantic-role: remaining_quantity
+          x-ja-definition: 出荷後の未出荷残数
         shipment_ref_no:
           type: string
           x-ja-definition: 倉庫出荷実績参照番号（冪等性キー）

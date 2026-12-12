@@ -3,6 +3,13 @@
 from __future__ import annotations
 
 import copy
+from collections import Counter
+from datetime import datetime
+from decimal import Decimal
+from threading import RLock
+from uuid import uuid4
+
+from .contracts import dependencies, fingerprint, validate_wire
 from typing import Any, Literal
 
 from pydantic import Field
@@ -58,6 +65,9 @@ class StateAssertion(IntegrationModel):
 
 
 class ExecutionResult(IntegrationModel):
+    run_id: str = Field(default_factory=lambda: uuid4().hex)
+    design_id: str = ""
+    field_trace: dict[str, str] = Field(default_factory=dict)
     scenario: str
     success: bool
     order_no: str
@@ -103,21 +113,21 @@ class VirtualSystemA:
             "ITM-1001": {
                 "item_cd": "ITM-1001",
                 "item_name": "高密度光学センサーユニット",
-                "net_weight_kg": "0.250",
+                "net_weight_kg": 0.250,
                 "temp_zone": "AMBIENT",
                 "base_unit_cd": "PCS",
             },
             "ITM-1002": {
                 "item_cd": "ITM-1002",
                 "item_name": "産業用冷却モジュール",
-                "net_weight_kg": "1.200",
+                "net_weight_kg": 1.200,
                 "temp_zone": "CHILLED",
                 "base_unit_cd": "PCS",
             },
             "ITM-NO-UOM": {
                 "item_cd": "ITM-NO-UOM",
                 "item_name": "特注試作モジュール（入数未登録）",
-                "net_weight_kg": "0.800",
+                "net_weight_kg": 0.800,
                 "temp_zone": "AMBIENT",
                 "base_unit_cd": "PCS",
             },
@@ -128,14 +138,14 @@ class VirtualSystemA:
                 "from_unit": "BOX",
                 "to_unit": "PCS",
                 "pieces_per_box": 12,
-                "box_gross_weight_kg": "3.200",
+                "box_gross_weight_kg": 3.200,
             },
             "ITM-1002": {
                 "item_cd": "ITM-1002",
                 "from_unit": "BOX",
                 "to_unit": "PCS",
                 "pieces_per_box": 6,
-                "box_gross_weight_kg": "7.600",
+                "box_gross_weight_kg": 7.600,
             },
         }
         self.orders: dict[str, dict[str, Any]] = {
@@ -152,7 +162,7 @@ class VirtualSystemA:
                 "ship_to_postal_cd": "135-0063",
                 "ship_to_contact_name": "佐藤 健太",
                 "order_memo": "午前中納品希望・精密機器につき天地無用取扱",
-                "total_amount": "84000.00",
+                "total_amount": 84000.00,
                 "currency_cd": "JPY",
                 "lines": [
                     {
@@ -160,16 +170,16 @@ class VirtualSystemA:
                         "item_cd": "ITM-1001",
                         "order_qty": 3,
                         "qty_unit": "BOX",
-                        "unit_price": "18000.00",
-                        "line_amount": "54000.00",
+                        "unit_price": 18000.00,
+                        "line_amount": 54000.00,
                     },
                     {
                         "line_no": "0020",
                         "item_cd": "ITM-1002",
                         "order_qty": 2,
                         "qty_unit": "BOX",
-                        "unit_price": "15000.00",
-                        "line_amount": "30000.00",
+                        "unit_price": 15000.00,
+                        "line_amount": 30000.00,
                     },
                 ],
                 "revision_no": 1,
@@ -187,7 +197,7 @@ class VirtualSystemA:
                 "ship_to_postal_cd": "590-0901",
                 "ship_to_contact_name": "高橋 美咲",
                 "order_memo": "受領サイン必須",
-                "total_amount": "30000.00",
+                "total_amount": 30000.00,
                 "currency_cd": "JPY",
                 "lines": [
                     {
@@ -195,8 +205,8 @@ class VirtualSystemA:
                         "item_cd": "ITM-NO-UOM",
                         "order_qty": 4,
                         "qty_unit": "BOX",
-                        "unit_price": "7500.00",
-                        "line_amount": "30000.00",
+                        "unit_price": 7500.00,
+                        "line_amount": 30000.00,
                     }
                 ],
                 "revision_no": 1,
@@ -206,6 +216,9 @@ class VirtualSystemA:
             "ITM-1001": {"available_qty": 120, "reserved_qty": 36},
             "ITM-1002": {"available_qty": 60, "reserved_qty": 12},
         }
+        self._lock = RLock()
+        self._shipment_inputs: dict[str, str] = {}
+        self._shipped: Counter[tuple[str, str]] = Counter()
         self.shipments_by_ref: dict[str, dict[str, Any]] = {}
         self.created_orders_log: list[str] = []
 
@@ -229,20 +242,69 @@ class VirtualSystemA:
             raise VirtualApiError(404, "ORDER_NOT_FOUND", f"Unknown order {order_no}")
         return copy.deepcopy(self.orders[order_no])
 
+    def get_order_lines(self, order_no: str) -> dict[str, Any]:
+        return {"order_no": order_no, "items": self.get_order(order_no)["lines"]}
+
     def post_shipment_result(self, payload: dict[str, Any]) -> dict[str, Any]:
+        with self._lock:
+            return self._post_shipment_result(payload)
+
+    def _post_shipment_result(self, payload: dict[str, Any]) -> dict[str, Any]:
         ref = payload.get("shipment_ref_no")
         order_no = payload.get("order_no")
         if not ref or not order_no:
             raise VirtualApiError(400, "MISSING_REQUIRED", "shipment_ref_no and order_no are required")
+        digest = fingerprint(payload)
         if ref in self.shipments_by_ref:
+            if digest != self._shipment_inputs[ref]:
+                raise VirtualApiError(409, "REPLAY_CONFLICT", str(ref))
             return copy.deepcopy(self.shipments_by_ref[ref])
         order = self.orders.get(order_no)
         if not order:
             raise VirtualApiError(404, "ORDER_NOT_FOUND", f"Order {order_no} not found")
         if order["status_cd"] == "90":
             raise VirtualApiError(409, "INVALID_STATE_TRANSITION", "Cannot record shipment for cancelled order")
-        order["status_cd"] = "30"
-        resp = {"accepted": True, "order_no": order_no, "status_cd": "30", "tracking_no": payload.get("tracking_no")}
+        if order["status_cd"] == "30":
+            raise VirtualApiError(409, "ALREADY_SHIPPED", str(order_no))
+        if "lines" not in payload and (
+            payload.get("shipment_version") == 2 or any(key[0] == order_no for key in self._shipped)
+        ):
+            raise VirtualApiError(400, "MISSING_REQUIRED", "Missing shipment lines")
+        left = 0
+        if "lines" in payload:
+            planned = {row["line_no"]: row for row in order["lines"]}
+            quantities: Counter[tuple[str, str]] = Counter()
+            for row in payload["lines"]:
+                no = row["line_no"]
+                if (
+                    no not in planned
+                    or row["item_cd"] != planned[no]["item_cd"]
+                    or type(row["shipped_qty"]) is not int
+                    or row["shipped_qty"] <= 0
+                ):
+                    raise VirtualApiError(400, "INVALID_SHIPMENT_LINE", str(no))
+                quantities[(order_no, no)] += row["shipped_qty"]
+            for no, row in planned.items():
+                expected = row["order_qty"] * self.get_uom_conversion(row["item_cd"])["pieces_per_box"]
+                rest = expected - self._shipped[(order_no, no)] - quantities[(order_no, no)]
+                if rest < 0:
+                    raise VirtualApiError(409, "EXCESS_SHIPMENT", str(no))
+                left += rest
+            if not quantities or (left and payload.get("shipment_version") != 2):
+                raise VirtualApiError(409, "PARTIAL_REQUIRES_V2", str(ref))
+            if "remaining_pcs" in payload and payload["remaining_pcs"] != left:
+                raise VirtualApiError(409, "SHIPMENT_MISMATCH", str(ref))
+            self._shipped.update(quantities)
+        if not left:
+            order["status_cd"] = "30"
+        self._shipment_inputs[ref] = digest
+        resp = {
+            "accepted": True,
+            "order_no": order_no,
+            "status_cd": order["status_cd"],
+            "remaining_pcs": left,
+            "tracking_no": payload.get("tracking_no"),
+        }
         self.shipments_by_ref[ref] = resp
         return copy.deepcopy(resp)
 
@@ -259,6 +321,10 @@ class VirtualSystemA:
         return {"order_no": order_no, "revision_no": order["revision_no"]}
 
     def cancel_order(self, order_no: str, reason_cd: str) -> dict[str, Any]:
+        with self._lock:
+            return self._cancel_order(order_no, reason_cd)
+
+    def _cancel_order(self, order_no: str, reason_cd: str) -> dict[str, Any]:
         order = self.orders.get(order_no)
         if not order:
             raise VirtualApiError(404, "ORDER_NOT_FOUND", order_no)
@@ -320,6 +386,9 @@ class VirtualSystemB:
         }
         self.outbound_orders: dict[str, dict[str, Any]] = {}
         self.outbound_by_ref: dict[str, str] = {}
+        self._lock = RLock()
+        self._received: dict[str, str] = {}
+        self._shipments: dict[str, tuple[str, dict[str, Any]]] = {}
         self.allocations: list[dict[str, Any]] = []
 
     def lookup_partner(self, external_code: str) -> dict[str, Any]:
@@ -355,6 +424,10 @@ class VirtualSystemB:
         return copy.deepcopy(self.skus[code])
 
     def create_outbound_order(self, payload: dict[str, Any]) -> dict[str, Any]:
+        with self._lock:
+            return self._create_outbound(payload)
+
+    def _create_outbound(self, payload: dict[str, Any]) -> dict[str, Any]:
         if self.spec_version != "2.0.0" and "erp_order_reference" not in payload:
             raise VirtualApiError(400, "SPEC_VERSION_MISMATCH", "v2.1 requires erp_order_reference and carrier_service_code")
 
@@ -378,8 +451,17 @@ class VirtualSystemB:
         if "." in val_str and len(val_str.split(".", 1)[1]) > 2:
             raise VirtualApiError(400, "PRECISION_OVERFLOW", f"declared_value_jpy exceeds scale 2: {val_str}")
 
+        if payload["order_status"] in {"CANCELLED", "SHIPPED"}:
+            raise VirtualApiError(409, "INVALID_STATE_TRANSITION", "Order cannot be allocated")
+        if not isinstance(payload["lines"], list) or not payload["lines"]:
+            raise VirtualApiError(400, "INVALID_LINES", "Empty lines")
+        if type(payload["total_quantity_pcs"]) is not int or type(payload["declared_value_jpy"]) not in (float, int):
+            raise VirtualApiError(400, "INVALID_TYPE", "Expected JSON numbers")
         ref = payload["source_order_ref"]
+        digest = fingerprint(payload)
         if ref in self.outbound_by_ref:
+            if self._received[ref] != digest:
+                raise VirtualApiError(409, "REPLAY_CONFLICT", "Same reference with different business content")
             existing = self.outbound_orders[self.outbound_by_ref[ref]]
             return {
                 "outbound_id": existing["outbound_id"],
@@ -391,7 +473,23 @@ class VirtualSystemB:
 
         # Validate SKU existence and reserve stock
         total_pcs = 0
+        requested: Counter[str] = Counter()
+        seen: set[int] = set()
         for line in payload["lines"]:
+            if not isinstance(line, dict) or not all(
+                k in line for k in ("line_seq", "sku_id", "quantity_pcs", "line_value_jpy")
+            ):
+                raise VirtualApiError(400, "MISSING_REQUIRED", "Invalid detail")
+            seq = line["line_seq"]
+            if type(seq) is not int or not 1 <= seq <= 9999 or seq in seen:
+                raise VirtualApiError(400, "INVALID_LINE_KEY", "Invalid or duplicate sequence")
+            seen.add(seq)
+            if (
+                type(line["quantity_pcs"]) is not int
+                or line["quantity_pcs"] > 1000000
+                or type(line["line_value_jpy"]) not in (int, float)
+            ):
+                raise VirtualApiError(400, "INVALID_DETAIL", "Invalid quantity or amount")
             sku_id = line["sku_id"]
             if sku_id not in self.balances:
                 raise VirtualApiError(404, "SKU_NOT_FOUND", f"Unknown SKU {sku_id}")
@@ -399,7 +497,8 @@ class VirtualSystemB:
             if qty <= 0:
                 raise VirtualApiError(400, "INVALID_QTY", "quantity_pcs must be positive")
             bal = self.balances[sku_id]
-            if bal["free_to_allocate_pcs"] < qty:
+            requested[sku_id] += qty
+            if bal["free_to_allocate_pcs"] < requested[sku_id]:
                 raise VirtualApiError(409, "INSUFFICIENT_STOCK", f"Insufficient free stock for {sku_id}")
             total_pcs += qty
 
@@ -419,6 +518,7 @@ class VirtualSystemB:
         }
         self.outbound_orders[outbound_id] = stored
         self.outbound_by_ref[ref] = outbound_id
+        self._received[ref] = digest
         return {
             "outbound_id": outbound_id,
             "source_order_ref": ref,
@@ -427,6 +527,12 @@ class VirtualSystemB:
         }
 
     def allocate_inventory_non_idempotent(self, outbound_id: str, sku_id: str, qty: int) -> dict[str, Any]:
+        with self._lock:
+            return self._allocate_inventory_non_idempotent(outbound_id, sku_id, qty)
+
+    def _allocate_inventory_non_idempotent(self, outbound_id: str, sku_id: str, qty: int) -> dict[str, Any]:
+        if type(qty) is not int or qty <= 0:
+            raise VirtualApiError(400, "INVALID_QTY", str(qty))
         bal = self.balances.get(sku_id)
         if bal is None or outbound_id not in self.outbound_orders:
             raise VirtualApiError(404, "NOT_FOUND", "Unknown outbound or SKU")
@@ -438,37 +544,75 @@ class VirtualSystemB:
         self.allocations.append({"allocation_id": alloc_id, "outbound_id": outbound_id, "sku_id": sku_id, "qty": qty})
         return {"allocation_id": alloc_id, "remaining_free_pcs": bal["free_to_allocate_pcs"]}
 
-    def confirm_shipment(self, outbound_id: str, waybill_no: str, confirmed_at_utc: str) -> dict[str, Any]:
-        order = self.outbound_orders.get(outbound_id)
-        if not order:
-            raise VirtualApiError(404, "OUTBOUND_NOT_FOUND", outbound_id)
-        if order["order_status"] == "CANCELLED":
-            raise VirtualApiError(409, "INVALID_STATE_TRANSITION", "Cannot ship cancelled outbound order")
-        shipped_lines = []
-        if order["order_status"] != "SHIPPED":
-            for line in order["lines"]:
-                bal = self.balances[line["sku_id"]]
-                qty = int(line["quantity_pcs"])
-                bal["on_hand_pcs"] -= qty
-                bal["allocated_pcs"] -= qty
-                shipped_lines.append({"line_seq": line["line_seq"], "sku_id": line["sku_id"], "confirmed_qty_pcs": qty})
-            order["order_status"] = "SHIPPED"
-            order["waybill_no"] = waybill_no
-            order["confirmed_at_utc"] = confirmed_at_utc
-        else:
-            shipped_lines = [
-                {"line_seq": l["line_seq"], "sku_id": l["sku_id"], "confirmed_qty_pcs": int(l["quantity_pcs"])}
-                for l in order["lines"]
-            ]
-        return {
-            "outbound_id": outbound_id,
-            "source_order_ref": order["source_order_ref"],
-            "waybill_no": waybill_no,
-            "confirmed_at_utc": confirmed_at_utc,
-            "shipped_lines": shipped_lines,
-        }
+    def confirm_shipment(
+        self,
+        outbound_id: str,
+        waybill_no: str,
+        confirmed_at_utc: str,
+        *,
+        shipment_id: str | None = None,
+        quantities: dict[int, int] | None = None,
+    ) -> dict[str, Any]:
+        """One immutable confirmation per shipment, possibly many per order."""
+        with self._lock:
+            order = self.outbound_orders.get(outbound_id)
+            if not order:
+                raise VirtualApiError(404, "OUTBOUND_NOT_FOUND", outbound_id)
+            if not waybill_no or not isinstance(confirmed_at_utc, str):
+                raise VirtualApiError(400, "MISSING_REQUIRED", "Missing shipment information")
+            try:
+                instant = datetime.fromisoformat(confirmed_at_utc.replace("Z", "+00:00"))
+                if (offset := instant.utcoffset()) is None or offset.total_seconds() != 0:
+                    raise ValueError
+            except ValueError as exc:
+                raise VirtualApiError(400, "INVALID_DATETIME", confirmed_at_utc) from exc
+            ref = shipment_id or outbound_id
+            digest = fingerprint([outbound_id, waybill_no, confirmed_at_utc, quantities])
+            if ref in self._shipments:
+                old, stored = self._shipments[ref]
+                if digest != old:
+                    raise VirtualApiError(409, "REPLAY_CONFLICT", ref)
+                return copy.deepcopy(stored)
+            if order["order_status"] in {"CANCELLED", "SHIPPED"}:
+                raise VirtualApiError(409, "INVALID_STATE_TRANSITION", outbound_id)
+            if quantities is not None and not shipment_id:
+                raise VirtualApiError(409, "PARTIAL_REQUIRES_ID", outbound_id)
+            lines = {line["line_seq"]: line for line in order["lines"]}
+            remaining = {k: v["quantity_pcs"] - v.get("shipped_pcs", 0) for k, v in lines.items()}
+            amounts = quantities if quantities is not None else {k: v for k, v in remaining.items() if v}
+            if not amounts or any(
+                k not in lines or type(q) is not int or not 0 < q <= remaining[k] for k, q in amounts.items()
+            ):
+                raise VirtualApiError(409, "INVALID_SHIPPED_QUANTITY", ref)
+            shipped = []
+            for k, q in amounts.items():
+                line = lines[k]
+                balance = self.balances[line["sku_id"]]
+                balance["on_hand_pcs"] -= q
+                balance["allocated_pcs"] -= q
+                line["shipped_pcs"] = line.get("shipped_pcs", 0) + q
+                shipped.append({"line_seq": k, "sku_id": line["sku_id"], "confirmed_qty_pcs": q})
+            left = sum(remaining.values()) - sum(amounts.values())
+            if not left:
+                order.update(order_status="SHIPPED", waybill_no=waybill_no, confirmed_at_utc=confirmed_at_utc)
+            reply = {
+                "outbound_id": outbound_id,
+                "shipment_id": ref,
+                "source_order_ref": order["source_order_ref"],
+                "waybill_no": waybill_no,
+                "confirmed_at_utc": confirmed_at_utc,
+                "shipped_lines": shipped,
+                "total_shipped_pcs": sum(amounts.values()),
+                "remaining_pcs": left,
+            }
+            self._shipments[ref] = (digest, copy.deepcopy(reply))
+            return reply
 
     def cancel_outbound(self, outbound_id: str, reason_code: str) -> dict[str, Any]:
+        with self._lock:
+            return self._cancel_outbound(outbound_id, reason_code)
+
+    def _cancel_outbound(self, outbound_id: str, reason_code: str) -> dict[str, Any]:
         order = self.outbound_orders.get(outbound_id)
         if not order:
             raise VirtualApiError(404, "OUTBOUND_NOT_FOUND", outbound_id)
@@ -477,7 +621,7 @@ class VirtualSystemB:
         if order["order_status"] != "CANCELLED":
             for line in order["lines"]:
                 bal = self.balances[line["sku_id"]]
-                qty = int(line["quantity_pcs"])
+                qty = int(line["quantity_pcs"]) - line.get("shipped_pcs", 0)
                 bal["allocated_pcs"] -= qty
                 bal["free_to_allocate_pcs"] += qty
             order["order_status"] = "CANCELLED"
@@ -511,235 +655,284 @@ class IntegrationExecutor:
         fault: FaultInjector | None = None,
     ) -> ExecutionResult:
         fault = fault or FaultInjector()
-        steps_trace: list[StepTrace] = []
+        steps: list[StepTrace] = []
         assumptions = accepted_assumptions or {}
-        cache_uoms: dict[str, int] = {}
-        transient_fired: set[str] = set()
+        trace: dict[str, str] = {}
+        api_steps = {s.api_id: s for s in flow.steps}
+
+        def record(api: str, request: dict, response: dict, *, status: int = 200, attempts: int = 1) -> None:
+            step = api_steps[api]
+            validate_wire(flow.response_contracts.get(api, []), response)
+            steps.append(
+                StepTrace(
+                    step_id=step.step_id,
+                    api_id=api,
+                    method=step.method,
+                    path=step.path,
+                    request_payload=request,
+                    response_payload=response,
+                    status_code=status,
+                    attempts=attempts,
+                    latency_ms=step.estimated_latency_ms * attempts,
+                    idempotent=step.idempotent,
+                )
+            )
+
+        def result(ok: bool, **kwargs: Any) -> ExecutionResult:
+            return ExecutionResult(
+                success=ok,
+                order_no=order_no,
+                scenario=fault.scenario,
+                steps=steps,
+                design_id=flow.design_id,
+                field_trace=trace,
+                **kwargs,
+            )
 
         try:
-            # 1. Source Read: erp_get_order
+            if not flow.executable or flow.missing_permissions or flow.unmet_preconditions:
+                raise DslError("NOT_EXECUTABLE: " + ", ".join(flow.missing_permissions + flow.unmet_preconditions))
+            if not flow.design_id or flow.design_id != flow.signature(mappings):
+                raise DslError("DESIGN_MISMATCH: flow or mappings changed")
+            if len(api_steps) != len(flow.steps):
+                raise DslError("AMBIGUOUS_API")
+            # Source and target contracts are stored separately from auxiliary responses.
+            # Check both the wire contracts and the physical adapter before any pre-sync side effect.
+            for step in flow.steps:
+                contract = flow.response_contracts.get(step.api_id, [])
+                if step.api_id == "erp_get_order":
+                    contract = flow.source_contract
+                elif step.api_id == "wms_create_outbound_order":
+                    contract = [*contract, *flow.target_contract]
+                adapter = {
+                    "erp": "system_a_erp",
+                    "wms": "system_b_wms",
+                    "canonical": "kakudo_mediator",
+                }.get(step.api_id.partition("_")[0])
+                if step.system_id != adapter or any(
+                    f.system_id != step.system_id or f.api_id != step.api_id for f in contract
+                ):
+                    raise DslError("SYSTEM_MISMATCH")
+            if (
+                not flow.steps
+                or flow.steps[-1].api_id != "wms_create_outbound_order"
+                or "erp_get_order" not in api_steps
+            ):
+                raise DslError("UNSUPPORTED_FLOW")
+            seen = set()
+            for step in flow.steps:
+                if not set(step.depends_on) <= seen or step.step_id in seen:
+                    raise DslError("INVALID_DEPENDENCY")
+                seen.add(step.step_id)
+                if step.step_kind == "pre_sync":
+                    if step.api_id == "wms_upsert_partner":
+                        for code, partner in list(self.sys_b.partners.items()):
+                            record(step.api_id, {"external_code": code}, self.sys_b.upsert_partner(partner))
+                    elif step.api_id == "wms_upsert_sku":
+                        for code, sku in list(self.sys_b.skus.items()):
+                            record(step.api_id, {"erp_item_code": code}, self.sys_b.upsert_sku(sku))
+                    else:
+                        raise DslError(f"UNSUPPORTED_STEP {step.step_id}")
+
             order = self.sys_a.get_order(order_no)
             if fault.scenario == "unknown_product":
                 order["lines"][0]["item_cd"] = "ITM-9999-UNKNOWN"
             if fault.scenario == "unknown_unit":
                 order["lines"][0]["qty_unit"] = "PALLET"
-                raise VirtualApiError(400, "UNKNOWN_UNIT", "Unsupported unit 'PALLET' on order line")
             if fault.scenario == "unknown_status":
                 order["status_cd"] = "99"
             if fault.scenario == "null_value":
                 order["requested_ship_dt"] = None
             if fault.scenario == "precision_overflow":
-                order["total_amount"] = "84000.1234"
+                order["total_amount"] = 84000.1234
             if fault.scenario == "master_mismatch":
                 order["cust_no"] = "CUST-9999-UNSYNCED"
+            record("erp_get_order", {"order_no": order_no}, order)
+            if any(row.get("qty_unit") != "BOX" for row in order["lines"]):
+                raise VirtualApiError(400, "UNKNOWN_UNIT", "Expected BOX")
+            validate_wire(flow.source_contract, order)
+            if order["status_cd"] not in {"10", "20"}:
+                raise VirtualApiError(409, "INVALID_STATE_TRANSITION", "Order is not open")
+            if order["order_no"] != order_no:
+                raise DslError("ORDER_KEY_MISMATCH")
+            header = {f"system_a_erp:erp_get_order:response:$.{k}": v for k, v in order.items() if k != "lines"}
 
-            steps_trace.append(
-                StepTrace(
-                    step_id="step_source_read",
-                    api_id="erp_get_order",
-                    method="GET",
-                    path=f"/api/v1/orders/{order_no}",
-                    status_code=200,
-                    attempts=1,
-                    latency_ms=45,
-                    idempotent=True,
-                    response_payload={"order_no": order["order_no"], "line_count": len(order["lines"])},
-                )
-            )
+            def key(row):
+                return (row["line_no"], row["item_cd"])
 
-            # Build lookup helper connected to virtual APIs (and fault injector)
-            def lookup_fn(api_id: str, key_name: str, key_val: Any, result_field: str) -> Any:
-                if fault.scenario == "api_timeout" and api_id in {"wms_lookup_partner", "wms_lookup_sku"}:
-                    raise VirtualApiError(504, "GATEWAY_TIMEOUT", f"Timeout calling {api_id}")
-
-                attempts = 1
-                if fault.scenario == "transient_503" and api_id not in transient_fired:
-                    transient_fired.add(api_id)
-                    attempts = 2  # Idempotent retry succeeds
-
-                if api_id == "erp_get_uom_conversion":
-                    if fault.scenario == "stale_cache" and fault.stale_cache_pieces_per_box is not None:
-                        return fault.stale_cache_pieces_per_box
-                    if str(key_val) in cache_uoms:
-                        return cache_uoms[str(key_val)]
-                    res = self.sys_a.get_uom_conversion(str(key_val))
-                    cache_uoms[str(key_val)] = int(res["pieces_per_box"])
-                    steps_trace.append(
-                        StepTrace(
-                            step_id=f"lookup_{api_id}_{key_val}",
-                            api_id=api_id,
-                            method="GET",
-                            path=f"/api/v1/products/{key_val}/uom-conversions",
-                            status_code=200,
-                            attempts=attempts,
-                            latency_ms=25 * attempts,
-                            idempotent=True,
-                            request_payload={key_name: key_val},
-                            response_payload=res,
-                        )
+            rows = {
+                key(row): {f"system_a_erp:erp_get_order:response:$.lines[*].{k}": v for k, v in row.items()}
+                for row in order["lines"]
+            }
+            if not rows or len(rows) != len(order["lines"]):
+                raise DslError("DUPLICATE_OR_EMPTY_LINES")
+            if "erp_get_order_lines" in api_steps:
+                details = self.sys_a.get_order_lines(order_no)
+                record("erp_get_order_lines", {"order_no": order_no}, details)
+                extra = {key(row): row for row in details["items"]}
+                if (
+                    details["order_no"] != order_no
+                    or len(extra) != len(details["items"])
+                    or extra.keys() != rows.keys()
+                ):
+                    raise DslError("LINE_KEY_MISMATCH")
+                for k, row in extra.items():
+                    rows[k].update(
+                        {f"system_a_erp:erp_get_order_lines:response:$.items[*].{n}": v for n, v in row.items()}
                     )
-                    return res.get(result_field)
+            header["$.lines[*]"] = list(rows.values())
+            header["$.items[*]"] = list(rows.values())
+            cache: dict[tuple[str, str], dict] = {}
+            retried = set()
+            lookups = {
+                "erp_get_uom_conversion": self.sys_a.get_uom_conversion,
+                "wms_lookup_partner": self.sys_b.lookup_partner,
+                "wms_lookup_sku": self.sys_b.lookup_sku,
+                "erp_get_customer": self.sys_a.get_customer,
+                "erp_get_product": self.sys_a.get_product,
+            }
 
-                if api_id == "wms_lookup_partner":
-                    res = self.sys_b.lookup_partner(str(key_val))
-                    steps_trace.append(
-                        StepTrace(
-                            step_id=f"lookup_{api_id}_{key_val}",
-                            api_id=api_id,
-                            method="GET",
-                            path=f"/wms/v2/partners?external_code={key_val}",
-                            status_code=200,
-                            attempts=attempts,
-                            latency_ms=25 * attempts,
-                            idempotent=True,
-                            request_payload={key_name: key_val},
-                            response_payload=res,
-                        )
-                    )
-                    return res.get(result_field)
+            def lookup(api: str, name: str, value: Any, field: str) -> Any:
+                if api not in lookups or api not in api_steps:
+                    raise DslError(f"UNPLANNED_LOOKUP {api}")
+                if fault.scenario == "api_timeout" and api.startswith("wms_"):
+                    raise VirtualApiError(504, "GATEWAY_TIMEOUT", api)
+                cache_key = (api, str(value))
+                if cache_key not in cache:
+                    attempts = 1
+                    if fault.scenario == "transient_503" and api not in retried:
+                        attempts = 2
+                        retried.add(api)
+                    answer = lookups[api](str(value))
+                    if api == "erp_get_uom_conversion" and fault.scenario == "stale_cache":
+                        answer["pieces_per_box"] = fault.stale_cache_pieces_per_box or 99
+                    cache[cache_key] = answer
+                    record(api, {name: value}, answer, attempts=attempts)
+                return cache[cache_key].get(field)
 
-                if api_id == "wms_lookup_sku":
-                    res = self.sys_b.lookup_sku(str(key_val))
-                    steps_trace.append(
-                        StepTrace(
-                            step_id=f"lookup_{api_id}_{key_val}",
-                            api_id=api_id,
-                            method="GET",
-                            path=f"/wms/v2/skus?erp_item_code={key_val}",
-                            status_code=200,
-                            attempts=attempts,
-                            latency_ms=25 * attempts,
-                            idempotent=True,
-                            request_payload={key_name: key_val},
-                            response_payload=res,
-                        )
-                    )
-                    return res.get(result_field)
-                return None
+            def evaluate(fid: str, candidate: MappingCandidate, ctx: dict) -> Any:
+                if fid != candidate.target_field_id or not candidate.hard_valid:
+                    raise DslError(f"INVALID_MAPPING {fid}")
+                trace[fid] = candidate.candidate_id
+                short = fid.rsplit(":$.", 1)[-1]
+                if candidate.requires_confirmation or candidate.dsl.op == "Require":
+                    if fid not in assumptions and short not in assumptions:
+                        raise DslError(f"CONFIRMATION_REQUIRED {fid}")
+                    approved = assumptions.get(fid, assumptions.get(short))
+                    if candidate.dsl.op == "Require":
+                        return approved
+                    value = execute_dsl(candidate.dsl, ctx, lookup)
+                    if approved != value:
+                        raise DslError(f"ASSUMPTION_MISMATCH {fid}")
+                    return value
+                return execute_dsl(candidate.dsl, ctx, lookup)
 
-            # 2. Evaluate header & line DSL transformations deterministically
-            payload: dict[str, Any] = {}
-            header_ctx = {**order, **assumptions}
-            line_mappings: list[tuple[str, MappingCandidate]] = []
-
-            for target_fid, cand in sorted(mappings.items()):
-                json_path = target_fid.rsplit(":", 1)[-1]
-                if cand.dsl.op == "Reject":
+            payload: dict[str, Any] = {"lines": [{} for _ in rows]}
+            for fid, candidate in sorted(mappings.items()):
+                if candidate.dsl.op == "Reject":
                     continue
-                if "[*]." in json_path:
-                    line_mappings.append((json_path, cand))
-                    continue
-                if cand.dsl.op == "Require" and json_path.lstrip("$.") in assumptions:
-                    _set_nested(payload, json_path, assumptions[json_path.lstrip("$.")])
-                    continue
-                if cand.dsl.op == "Require":
-                    # Check if a conditional assumption was supplied
-                    short = json_path.lstrip("$.")
-                    if short in assumptions:
-                        _set_nested(payload, json_path, assumptions[short])
-                        continue
-                    raise DslError(f"Unconfirmed required field {short}: confirmation required")
-                val = execute_dsl(cand.dsl, header_ctx, lookup_fn)
-                _set_nested(payload, json_path, val)
-
-            lines_out: list[dict[str, Any]] = []
-            for line_row in order.get("lines", []):
-                line_ctx = {**header_ctx, **line_row}
-                out_line: dict[str, Any] = {}
-                for json_path, cand in line_mappings:
-                    leaf = json_path.split("[*].", 1)[1]
-                    out_line[leaf] = execute_dsl(cand.dsl, line_ctx, lookup_fn)
-                lines_out.append(out_line)
-            payload["lines"] = lines_out
+                if not fid.startswith("system_b_wms:wms_create_outbound_order:request:$."):
+                    raise DslError(f"UNBOUND_TARGET {fid}")
+                path = fid.rsplit(":", 1)[-1]
+                # Resolve nested inputs through the selected API, never by a leaf name.
+                for dep in dependencies(candidate.dsl):
+                    if dep.startswith("system_a_erp:erp_get_customer:response:$."):
+                        header[dep] = lookup("erp_get_customer", "cust_no", order["cust_no"], dep.rsplit(".", 1)[-1])
+                if "[*]." in path:
+                    if not path.startswith("$.lines[*]."):
+                        raise DslError(f"UNBOUND_ARRAY {path}")
+                    for row, out in zip(rows.values(), payload["lines"], strict=True):
+                        _set_nested(out, path.split("[*].", 1)[1], evaluate(fid, candidate, {**header, **row}))
+                else:
+                    _set_nested(payload, path, evaluate(fid, candidate, header))
 
             if fault.scenario == "missing_required":
                 payload.pop("warehouse_id", None)
             if fault.scenario == "spec_mismatch":
                 self.sys_b.spec_version = "2.1.0"
-
-            # 3. Target write (and duplicate retry / 503 test)
-            attempts = 1
-            if fault.scenario == "transient_503":
-                attempts = 2
+            if "canonical_semantic_model" in api_steps:
+                canonical = copy.deepcopy(payload)
+                record("canonical_semantic_model", {"order_no": order_no}, canonical)
+                payload = canonical
+            validate_wire(flow.target_contract, payload)
+            expected = []
+            for line, out in zip(order["lines"], payload["lines"], strict=True):
+                qty = line["order_qty"] * self.sys_a.get_uom_conversion(line["item_cd"])["pieces_per_box"]
+                expected.append(qty)
+                if (
+                    out["quantity_pcs"] != qty
+                    or out["sku_id"] != self.sys_b.lookup_sku(line["item_cd"])["sku_id"]
+                    or out["line_seq"] != int(line["line_no"])
+                    or out["line_value_jpy"] != line["line_amount"]
+                ):
+                    raise DslError(f"LINE_CONSERVATION {line['line_no']}")
+            actual_date = datetime.fromisoformat(payload["requested_ship_at"].replace("Z", "+00:00"))
+            if (
+                not isinstance(order["requested_ship_dt"], str)
+                or actual_date != datetime.fromisoformat(order["requested_ship_dt"])
+                or order["currency_cd"] != "JPY"
+                or sum(Decimal(str(line["line_amount"])) for line in order["lines"])
+                != Decimal(str(order["total_amount"]))
+                or any(
+                    Decimal(str(line["unit_price"])) * line["order_qty"] != Decimal(str(line["line_amount"]))
+                    for line in order["lines"]
+                )
+                or payload["ship_to_postal_code"] != order["ship_to_postal_cd"]
+                or payload["recipient"]["contact"]["full_name"] != order["ship_to_contact_name"]
+                or sum(expected) != payload["total_quantity_pcs"]
+                or payload["source_order_ref"] != order_no
+                or payload["declared_value_jpy"] != order["total_amount"]
+                or payload["partner_id"] != self.sys_b.lookup_partner(order["cust_no"])["partner_id"]
+                or payload["ship_to_address"]
+                != "".join(order[f"ship_to_{k}"] for k in ("prefecture", "city", "street"))
+            ):
+                raise DslError("ORDER_CONSERVATION")
+            if set(api_steps) - {"wms_create_outbound_order"} != {s.api_id for s in steps}:
+                raise DslError("UNEXECUTED_STEP")
             resp = self.sys_b.create_outbound_order(payload)
+            record(
+                "wms_create_outbound_order",
+                payload,
+                resp,
+                status=201,
+                attempts=2 if fault.scenario == "transient_503" else 1,
+            )
             if fault.scenario == "duplicate_write":
-                # Re-running idempotent create_outbound_order returns same outbound_id without double allocation
-                resp2 = self.sys_b.create_outbound_order(payload)
-                steps_trace.append(
-                    StepTrace(
-                        step_id="step_target_write_retry",
-                        api_id="wms_create_outbound_order",
-                        method="POST",
-                        path="/wms/v2/outbound-orders",
-                        status_code=201,
-                        attempts=1,
-                        latency_ms=70,
-                        idempotent=True,
-                        request_payload={"source_order_ref": payload.get("source_order_ref")},
-                        response_payload=resp2,
-                    )
-                )
-
-            steps_trace.append(
-                StepTrace(
-                    step_id="step_target_write",
-                    api_id="wms_create_outbound_order",
-                    method="POST",
-                    path="/wms/v2/outbound-orders",
-                    status_code=201,
-                    attempts=attempts,
-                    latency_ms=70 * attempts,
-                    idempotent=True,
-                    request_payload=payload,
-                    response_payload=resp,
-                )
-            )
-
-            # 4. Business state assertions
-            expected_pcs = sum(
-                int(l["order_qty"]) * int(self.sys_a.uom_conversions[l["item_cd"]]["pieces_per_box"])
-                for l in order["lines"]
-            )
-            actual_pcs = int(payload["total_quantity_pcs"])
-            outbound = self.sys_b.outbound_orders[resp["outbound_id"]]
+                repeat = self.sys_b.create_outbound_order(payload)
+                record("wms_create_outbound_order", payload, repeat)
+            stored = self.sys_b.outbound_orders[resp["outbound_id"]]
             assertions = [
                 StateAssertion(
-                    name="物理数量保存 (BOX * 入数 == total_quantity_pcs)",
-                    passed=(expected_pcs == actual_pcs),
-                    expected=f"{expected_pcs} PCS",
-                    actual=f"{actual_pcs} PCS",
+                    name="物理数量保存",
+                    passed=stored["total_quantity_pcs"] == sum(expected),
+                    expected=str(sum(expected)),
+                    actual=str(stored["total_quantity_pcs"]),
                 ),
                 StateAssertion(
-                    name="明細行の正味個数合計一致",
-                    passed=(sum(int(l["quantity_pcs"]) for l in outbound["lines"]) == expected_pcs),
-                    expected=f"{expected_pcs} PCS",
-                    actual=f"{sum(int(l['quantity_pcs']) for l in outbound['lines'])} PCS",
+                    name="明細行ごとの数量",
+                    passed=[l["quantity_pcs"] for l in stored["lines"]] == expected,
+                    expected=str(expected),
+                    actual=str([l["quantity_pcs"] for l in stored["lines"]]),
                 ),
                 StateAssertion(
                     name="WMS在庫引当反映",
-                    passed=all(self.sys_b.balances[l["sku_id"]]["allocated_pcs"] >= int(l["quantity_pcs"]) for l in outbound["lines"]),
-                    expected="allocated_pcs >= outbound line qty",
-                    actual=str({l["sku_id"]: self.sys_b.balances[l["sku_id"]]["allocated_pcs"] for l in outbound["lines"]}),
+                    passed=all(
+                        bal["on_hand_pcs"] == bal["allocated_pcs"] + bal["free_to_allocate_pcs"]
+                        and bal["free_to_allocate_pcs"] >= 0
+                        for bal in self.sys_b.balances.values()
+                    ),
+                    expected="在庫＝引当済＋引当可能",
+                    actual=str(self.sys_b.balances),
                 ),
             ]
-            return ExecutionResult(
-                scenario=fault.scenario,
-                success=all(a.passed for a in assertions),
-                order_no=order_no,
+            return result(
+                all(a.passed for a in assertions),
                 outbound_id=resp["outbound_id"],
-                steps=steps_trace,
                 transformed_payload=payload,
                 state_assertions=assertions,
             )
-
-        except (VirtualApiError, DslError) as exc:
-            return ExecutionResult(
-                scenario=fault.scenario,
-                success=False,
-                order_no=order_no,
-                steps=steps_trace,
-                error=str(exc),
-            )
+        except (VirtualApiError, DslError, ValueError, KeyError, TypeError, ArithmeticError, IndexError) as exc:
+            return result(False, error=str(exc))
 
 
 def create_fastapi_app(sys_a: VirtualSystemA | None = None, sys_b: VirtualSystemB | None = None):
