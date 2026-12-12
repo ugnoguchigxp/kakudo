@@ -70,8 +70,9 @@ elif task == "Judgment":
         },
         {
             "label": "担当交代時の引き継ぎ", "criterion": "別の担当者が未処理案件を引き継げる。",
-            "score": None, "rationale": "交代時の処理実績が見つからない。",
-            "evidence": [], "concerns": ["引き継ぎ前後の記録が必要。"],
+            "score": score + 2, "rationale": "担当交代時の手順がある。",
+            "evidence": [notes_path] if notes_path in context["documents"] else ["README.md"],
+            "concerns": ["引き継ぎ前後の実績が必要。"],
             "metrics": [{"name": "引き継ぎ所要時間", "value": None, "unit": "分",
                          "basis": "交代から処理を再開するまでの時間を測る。"}],
         },
@@ -80,6 +81,10 @@ elif task == "Judgment":
         dimensions = []
     if mode == "unknown-evidence":
         dimensions[0]["evidence"] = ["missing.py"]
+    if mode == "unsubstantiated":
+        dimensions[0]["evidence"] = []
+    if mode == "unscored":
+        dimensions[1].update(score=None, evidence=[], rationale="根拠が足りません。")
     if mode == "changed-criterion":
         dimensions[1]["criterion"] = "他拠点の担当者が未処理案件を引き継げる。"
     result = {

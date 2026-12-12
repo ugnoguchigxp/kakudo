@@ -1,6 +1,7 @@
 const legacyEvaluationVersion = "kakudo.project-value-evaluation.v1";
 const legacyImprovementsVersion = "kakudo.project-value-improvements.v1";
-const evaluationVersion = "kakudo.project-value-evaluation.v2";
+const previousEvaluationVersion = "kakudo.project-value-evaluation.v2";
+const evaluationVersion = "kakudo.project-value-evaluation.v3";
 const improvementsVersion = "kakudo.project-value-improvements.v2";
 const legacyLabels: Record<string, readonly [string, string]> = {
   conceptValue: ["コンセプト価値", "Concept value"],
@@ -85,11 +86,21 @@ type LegacyEvaluation = EvaluationRecord & {
     weaknesses: string[];
   };
 };
-type CurrentEvaluation = EvaluationRecord & {
-  schema_version: typeof evaluationVersion;
+type DocumentEvaluation = EvaluationRecord & {
   report: Report & { dimensions: (DimensionResult & { label: string; criterion: string; metrics: Metric[] })[] };
 };
-export type Evaluation = LegacyEvaluation | CurrentEvaluation;
+export type UnreadReason = "not_selected" | "byte_budget" | "read_error" | "skip_binary" | "skip_link_or_special" | "encoding";
+export type Coverage = {
+  areas: {
+    directory: string; discovered: number; candidates: number; full: number; partial: number;
+    unread: Partial<Record<UnreadReason, number>>; unexplored: boolean;
+  }[];
+  requests_outside_catalog: number;
+};
+export type Evaluation = LegacyEvaluation | (DocumentEvaluation & (
+  { schema_version: typeof previousEvaluationVersion } |
+  { schema_version: typeof evaluationVersion; coverage: Coverage }
+));
 
 type Idea = {
   id: string;
@@ -132,7 +143,8 @@ type CurrentImprovements = ImprovementsRecord & {
 export type Improvements = LegacyImprovements | CurrentImprovements;
 export type Result = Evaluation | Improvements;
 export const isEvaluation = (result: Result): result is Evaluation =>
-  result.schema_version === evaluationVersion || result.schema_version === legacyEvaluationVersion;
+  result.schema_version === evaluationVersion || result.schema_version === previousEvaluationVersion ||
+  result.schema_version === legacyEvaluationVersion;
 export type Kind = "project_value_evaluation" | "project_value_improvements";
 export type ProjectRecord = { id: string; name: string; matched: "new" | "existing" };
 export type Selection = { source_token: string; path: string; name: string; project_record: ProjectRecord | null };

@@ -1,11 +1,12 @@
 """Structured results for project-specific assessments and their improvement ideas."""
 
+from collections import Counter
 from typing import Annotated, Literal
 from uuid import UUID
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
-from . import EVALUATION_KIND, EVALUATION_VERSION, IMPROVEMENTS_VERSION, KINDS
+from . import EVALUATION_KIND, EVALUATION_VERSION, IMPROVEMENTS_VERSION, KINDS, PREVIOUS_EVALUATION_VERSION
 
 
 Mode = Literal["review-only", "improvement-request", "reevaluation"]
@@ -49,6 +50,36 @@ class Evidence(Contract):
 
 class CollectedEvidence(Evidence):
     truncated: bool
+
+
+Count = Annotated[int, Field(strict=True, ge=0)]
+UnreadReason = Literal["not_selected", "byte_budget", "read_error", "skip_binary", "skip_link_or_special", "encoding"]
+
+
+class AreaCoverage(Contract):
+    directory: Text
+    discovered: Count
+    candidates: Count
+    full: Count
+    partial: Count
+    unread: dict[UnreadReason, Count]
+    unexplored: bool
+
+    @model_validator(mode="after")
+    def check_counts(self):
+        if self.candidates > self.discovered or self.candidates != self.full + self.partial + sum(self.unread.values()):
+            raise ValueError("資料の収集件数が一致しません。")
+        return self
+
+
+class Coverage(Contract):
+    areas: Annotated[list[AreaCoverage], Field(min_length=1, max_length=4097)]
+    requests_outside_catalog: Count
+
+
+def evidence_area(path: str) -> str:
+    head, separator, _ = path.partition("/")
+    return head if separator else "."
 
 
 class Activity(Contract):
@@ -123,8 +154,7 @@ class EvaluationRecord(Contract):
     activity: Annotated[list[Activity], Field(max_length=100)]
 
 
-class Evaluation(EvaluationRecord):
-    schema_version: Literal[EVALUATION_VERSION]
+class DocumentEvaluation(EvaluationRecord):
     profile: Profile
     evidence: Annotated[list[CollectedEvidence], Field(max_length=48)]
     report: Report
@@ -138,6 +168,35 @@ class Evaluation(EvaluationRecord):
         if self.comparison and (self.comparison.previous_run_id == self.run_id or
                                 not self.comparison.dimension_deltas.keys() <= keys):
             raise ValueError("比較元または評価軸が一致しません。")
+        return self
+
+
+class EvaluationV2(DocumentEvaluation):
+    schema_version: Literal[PREVIOUS_EVALUATION_VERSION]
+
+
+class Evaluation(DocumentEvaluation):
+    schema_version: Literal[EVALUATION_VERSION]
+    coverage: Coverage
+
+    @model_validator(mode="after")
+    def verify_evidence(self):
+        documents = {item.path: item.truncated for item in self.evidence if item.kind == "document"}
+        areas = {area.directory: area for area in self.coverage.areas}
+        reads = Counter((evidence_area(path), truncated) for path, truncated in documents.items())
+        if (
+            len({item.path for item in self.evidence}) != len(self.evidence)
+            or len(areas) != len(self.coverage.areas)
+            or any(directory not in areas for directory, _ in reads)
+            or any((area.full, area.partial) != (reads[directory, False], reads[directory, True])
+                   for directory, area in areas.items())
+        ):
+            raise ValueError("資料の取得件数が根拠の一覧と一致しません。")
+        for dimension in self.report.dimensions:
+            if set(dimension.evidence) - documents.keys() or (dimension.score is not None and not dimension.evidence):
+                raise ValueError("評価軸には読み取った資料の根拠が必要です。")
+        if self.report.overall_score is not None and any(item.score is None for item in self.report.dimensions):
+            raise ValueError("未評価の観点を含む総評点は記録できません。")
         return self
 
 
@@ -205,6 +264,8 @@ def read_artifact(payload, kind=None):
         raise ValueError("評価記録の種類を確認してください。")
     if version == EVALUATION_VERSION:
         return Evaluation.model_validate(payload)
+    if version == PREVIOUS_EVALUATION_VERSION:
+        return EvaluationV2.model_validate(payload)
     if version == IMPROVEMENTS_VERSION:
         return Improvements.model_validate(payload)
     from .legacy import LEGACY_CONTRACTS

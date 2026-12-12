@@ -2,7 +2,7 @@
 import { BarChart3, BrainCircuit, CheckCircle2, Copy, LoaderCircle } from "lucide-react";
 import { useState } from "react";
 import { download } from "./api";
-import { legacyAxisLabel, type Activity, type Evaluation, type Improvements } from "./contracts";
+import { legacyAxisLabel, type Activity, type Coverage, type Evaluation, type Improvements, type UnreadReason } from "./contracts";
 import { useSettings } from "./settings";
 
 const percent = (value: number) => new Intl.NumberFormat(undefined, { style: "percent" }).format(value);
@@ -33,6 +33,38 @@ export function EvidenceList({ title, items }: { title: string; items: string[] 
   return items.length > 0 && <section>
     <h3>{title}</h3>
     <ul>{items.map((item, index) => <li key={index}>{item}</li>)}</ul>
+  </section>;
+}
+
+function MaterialCoverage({ coverage }: { coverage?: Coverage }) {
+  const { t } = useSettings();
+  if (!coverage) return <p>{t("資料の収集状況は記録されていません。", "Material coverage was not recorded.")}</p>;
+  const reasons: Record<UnreadReason, string> = {
+    not_selected: t("選択外", "Not selected"),
+    byte_budget: t("読取量の上限", "Read budget"),
+    read_error: t("読取エラー", "Read error"),
+    skip_binary: t("バイナリ", "Binary"),
+    skip_link_or_special: t("対象外のファイル形式", "Unsupported file"),
+    encoding: t("UTF-8 で読み取れない資料", "Unreadable as UTF-8"),
+  };
+  return <section aria-label={t("資料の収集範囲", "Material coverage")}>
+    <h3>{t("資料の収集範囲", "Material coverage")}</h3>
+    <ul>{coverage.areas.map(area => {
+      const unread = Object.entries(area.unread).map(([reason, count]) => `${reasons[reason as UnreadReason]} ${count}`);
+      return <li key={area.directory}>
+        <b>{area.directory === "." ? t("ルート直下", "Project root") : area.directory}</b>
+        {" · "}{t("候補", "Candidates")} {area.candidates}
+        {" · "}{t("全文", "Full")} {area.full}
+        {" · "}{t("一部", "Partial")} {area.partial}
+        {" · "}{t("未取得", "Unread")} {area.candidates - area.full - area.partial}
+        {unread.length > 0 && <>（{unread.join("、")}）</>}
+        {area.discovered > area.candidates && <> · {t("探索済みで候補外", "Discovered outside catalog")} {area.discovered - area.candidates}</>}
+        {area.unexplored && <> · {t("未探索の範囲あり", "Partially explored")}</>}
+      </li>;
+    })}</ul>
+    {coverage.requests_outside_catalog > 0 && <p>
+      {t("候補外の追加読取指定", "Read requests outside the catalog")} {coverage.requests_outside_catalog}
+    </p>}
   </section>;
 }
 
@@ -130,6 +162,7 @@ export function EvaluationResult({ evaluation, stored, selected, toggle, generat
         <p>{evaluation.profile.ideal}</p>
         <p>{evaluation.profile.primary_audience} / {evaluation.profile.target_workflow}</p>
         <p>{evaluation.rubric_version} / {evaluation.prompt_version} / {judge.mode}</p>
+        <MaterialCoverage coverage={"coverage" in evaluation ? evaluation.coverage : undefined} />
         <ul>{evaluation.evidence.map(evidence => <li key={evidence.path}>
           {evidence.kind === "file_list" ? t("ファイル一覧", "File list") : evidence.path}
           {evidence.truncated && <> {t("（一部）", "(partial)")}</>}

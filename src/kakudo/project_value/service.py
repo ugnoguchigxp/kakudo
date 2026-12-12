@@ -9,15 +9,15 @@ from uuid import uuid4
 from pydantic import BaseModel
 
 from . import EVALUATION_VERSION, IMPROVEMENTS_VERSION
-from .contracts import (Activity, Comparison, Evaluation, FileSelection, IdeaReport, Improvements, Judge, Judgment,
-                        Profile, Report, SavedIdea, StoredDimension, read_profile)
+from .contracts import (Activity, Comparison, DocumentEvaluation, Evaluation, FileSelection, IdeaReport, Improvements,
+                        Judge, Judgment, Profile, Report, SavedIdea, StoredDimension, read_profile)
 from .legacy import LegacyEvaluation
 from .source import EVIDENCE_SCOPE, collect_source, read_selected
 
 
 SYSTEM_CONTEXT = "このプロジェクトを評価してください。なるべく多角的に、100点満点で評点してください。"
-RUBRIC_VERSION = "project-value-rubric/v2"
-EVALUATION_PROMPT_VERSION = "project-value-prompt/v2"
+RUBRIC_VERSION = "project-value-rubric/v3"
+EVALUATION_PROMPT_VERSION = "project-value-prompt/v3"
 IMPROVEMENTS_PROMPT_VERSION = "project-value-improvements-prompt/v2"
 UNVERIFIED_RUNTIME = "ビルド・テスト・実行時の挙動は確認していません。"
 MODE_FOCUS = {
@@ -96,13 +96,13 @@ def _materials(profile, judge, source):
         "documents": source.documents,
         "file_list": source.file_list,
         "file_list_truncated": source.file_list_truncated,
-        "omitted_documents": source.omitted_documents,
+        "coverage": source.coverage().model_dump(mode="json"),
         "partial_documents": [item.path for item in source.evidence if item.kind == "document" and item.truncated],
     }
 
 
 async def evaluate(path, profile: Profile, judge: Judge, runner: Runner, *, identity=None,
-                   previous: Evaluation | LegacyEvaluation | None = None,
+                   previous: DocumentEvaluation | LegacyEvaluation | None = None,
                    activity: Callable[[Activity], None] = lambda _event: None):
     events = []
 
@@ -116,7 +116,8 @@ async def evaluate(path, profile: Profile, judge: Judge, runner: Runner, *, iden
     if any(name not in source.documents for name in source.file_list):
         emit("source", "Codex が追加で読む資料を選んでいます。")
         selection = await runner(
-            _prompt("評価に必要な追加資料をファイル一覧から選んでください。本文がある資料は選択済みです。",
+            _prompt("目的と対象業務に沿い、評価に必要な追加資料をファイル一覧から優先順に選んでください。"
+                    "説明資料だけで判断できない観点は、実装や検証資料も選んでください。本文がある資料は選択済みです。",
                     _materials(profile, judge, source)),
             FileSelection, judge, lambda _message: None,
         )
@@ -124,11 +125,13 @@ async def evaluate(path, profile: Profile, judge: Judge, runner: Runner, *, iden
             source = read_selected(source, selection.files)
 
     materials = _materials(profile, judge, source)
-    request = "資料を根拠として示し、分からないことを明記してください。"
+    request = ("取得済みの本文から引用先を示してください。実装の品質を評価する場合は、説明と実装・テストを照合し、"
+               "裏付けが取れた範囲を述べてください。根拠不足の観点では評点を null とし、理由と次に必要な資料を"
+               "示してください。未評価の観点があれば総評点も null としてください。")
     if previous is not None:
         materials["previous"] = _baseline(previous)
         request += "前回から資料で確認できた変化を示してください。"
-    if isinstance(previous, Evaluation):
+    if isinstance(previous, DocumentEvaluation):
         request += "同じ基準で判断できる観点には前回の名前と基準を使ってください。"
     emit("judge", "Codex による評価を開始しました。")
     result = await runner(_prompt(request, materials), Judgment, judge, lambda message: emit("judge", message),
@@ -136,8 +139,11 @@ async def evaluate(path, profile: Profile, judge: Judge, runner: Runner, *, iden
     for dimension in result.dimensions:
         if set(dimension.evidence) - source.documents.keys():
             raise JudgeError("評価結果に読み取っていない資料の参照が含まれています。もう一度評価してください。")
+        if dimension.score is not None and not dimension.evidence:
+            raise JudgeError("評点の根拠になる資料が指定されていません。もう一度評価してください。")
     report = Report(
-        **result.model_dump(exclude={"dimensions", "changes", "not_verified"}),
+        summary=result.summary, next_evidence=result.next_evidence,
+        overall_score=result.overall_score if all(item.score is not None for item in result.dimensions) else None,
         dimensions=[StoredDimension(key=f"axis-{index}", **dimension.model_dump())
                     for index, dimension in enumerate(result.dimensions, start=1)],
         not_verified=result.not_verified if UNVERIFIED_RUNTIME in result.not_verified else
@@ -151,11 +157,11 @@ async def evaluate(path, profile: Profile, judge: Judge, runner: Runner, *, iden
         schema_version=EVALUATION_VERSION, name=profile.name, run_id=uuid4(), created_at=datetime.now(UTC),
         profile=profile, source_revision=source.revision, evidence=source.evidence, evidence_scope=EVIDENCE_SCOPE,
         rubric_version=RUBRIC_VERSION, prompt_version=EVALUATION_PROMPT_VERSION, judge=judge,
-        report=report, comparison=comparison, activity=events,
+        report=report, comparison=comparison, activity=events, coverage=source.coverage(),
     )
 
 
-async def improvements(evaluation: Evaluation | LegacyEvaluation, dimension_keys, judge: Judge, runner: Runner):
+async def improvements(evaluation: DocumentEvaluation | LegacyEvaluation, dimension_keys, judge: Judge, runner: Runner):
     dimensions = {dimension.key: dimension for dimension in evaluation.report.dimensions}
     selected = list(dict.fromkeys(dimension_keys))
     if not selected or any(key not in dimensions for key in selected):

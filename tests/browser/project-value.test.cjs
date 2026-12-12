@@ -26,7 +26,7 @@ async function fixture(t) {
   await cp(join(__dirname, "../../examples/workload-analysis/sample"), project, { recursive: true });
   await writeFile(join(project, "README.md"), "# 出荷受付\n受付フロー\n", "utf8");
   await mkdir(join(project, "docs", "operations"), { recursive: true });
-  await writeFile(join(project, "docs", "operations", "receiving.md"), "受付・照合の手順\n", "utf8");
+  await writeFile(join(project, "docs", "operations", "receiving.md"), "受付・照合の手順。交代時は担当者へ未処理を引き継ぐ。\n", "utf8");
   const git = (...args) => execFileSync("git", ["-C", project, "-c", "user.name=Fixture", "-c",
     "user.email=fixture@example.invalid", "-c", "commit.gpgsign=false", ...args], { stdio: "pipe" }).toString().trim();
   git("init", "-q");
@@ -101,7 +101,8 @@ test("評価の進捗を途中で受信し、切断した評価の後に再試�
   assert.equal(events.at(-1).type, "result");
   const evaluation = events.at(-1).result;
   assert.equal(evaluation.report.overall_score, 70);
-  assert.equal(evaluation.schema_version, "kakudo.project-value-evaluation.v2");
+  assert.equal(evaluation.schema_version, "kakudo.project-value-evaluation.v3");
+  assert.ok(evaluation.coverage.areas.some(area => area.directory === "docs" && area.full === 1));
   assert.deepEqual(evaluation.report.dimensions[0].evidence, ["docs/operations/receiving.md"]);
   assert.equal(evaluation.report.dimensions[0].metrics[0].value, 2);
   assert.equal(evaluation.comparison, null);
@@ -182,6 +183,10 @@ test("負荷推定と同じプロジェクトへ評価と改善案を記録し�
   await score.filter({ hasText: /^70/ }).waitFor();
   await page.getByText("受付の確認手順 · 2 手順").waitFor();
   await page.getByText("引き継ぎ所要時間 · 未測定").waitFor();
+  const materials = page.getByText("使った資料と評価条件", { exact: true });
+  await materials.click();
+  await page.getByRole("region", { name: "資料の収集範囲" }).getByText(/docs.*全文 1/).waitFor();
+  await materials.click();
   assert.equal(await page.locator(".value-score-strip > div").first()
     .evaluate(element => getComputedStyle(element).paddingInlineStart), "14px");
   assert.ok(await page.locator(".value-source-panel").evaluate(element =>
@@ -292,6 +297,8 @@ test("負荷推定と同じプロジェクトへ評価と改善案を記録し�
   await page.getByRole("checkbox", { name: "コンセプト価値を選択", exact: true }).waitFor();
   await page.getByRole("heading", { name: "照合担当を履歴に残す" }).waitFor();
   await page.getByText("64 → 69", { exact: true }).waitFor();
+  await materials.click();
+  await page.getByText("資料の収集状況は記録されていません。", { exact: true }).waitFor();
   await page.getByLabel("JSON ファイルを開く").setInputFiles({
     name: "evaluation-v1.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(legacy.evaluation)),
   });
