@@ -16,6 +16,7 @@ const PerformanceSlo = require("../performance-slo/engine.js");
 const { apiRoutes, defaults, simulate } = require("./simulation.js");
 const { parseMeasurements } = require("./measurements.js");
 const WorkloadProfileFile = require("./profile.js");
+const WorkloadSession = require("./session.js");
 
 const origin = "http://127.0.0.1:4178";
 const sample = join(__dirname, "sample");
@@ -30,6 +31,21 @@ function post(app, path, body = {}, from = origin) {
 }
 
 const app = createApp({ workload: { pickDirectory: async () => sample } });
+
+test("負荷推定の通信失敗とZIPの未確認結果には操作を続けるためのエラーを返す", async t => {
+  const reply = t.mock.method(globalThis, "fetch", async () => Response.json({}, { status: 500 }));
+  await assert.rejects(WorkloadSession.select("browse"), { message: "ローカルアプリとの通信に失敗しました。" });
+
+  reply.mock.mockImplementation(async () => Response.json({ error: "対象を選び直してください。" }, { status: 409 }));
+  await assert.rejects(WorkloadSession.select("browse"), { message: "対象を選び直してください。" });
+
+  reply.mock.mockImplementation(async () => new Response(null, { status: 204 }));
+  await assert.rejects(WorkloadSession.scan({}, new AbortController().signal, () => {}),
+    { message: "スキャン結果を受信できませんでした。" });
+
+  reply.mock.mockImplementation(async () => Response.json({}));
+  await assert.rejects(WorkloadSession.releaseZip("test-selection"), { message: "ZIP の処理結果を確認できませんでした。" });
+});
 
 async function scanSample() {
   const response = await post(app, "browse");

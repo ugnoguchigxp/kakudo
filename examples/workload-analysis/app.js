@@ -2,7 +2,7 @@
   "use strict";
 
   const { ranges, bounds, maxima, calibrationFields, basisLabels, presetKeys, defaults, metrics, apiRoutes } = WorkloadAnalysis;
-  const { MAX_CSV_BYTES, parseMeasurements } = WorkloadMeasurements;
+  const { parseMeasurements, readMeasurementCsv, measurementRecords } = WorkloadMeasurements;
   const { SLO_MAX_FILE_BYTES, directoryReasonLabel, excludedFileLabel } = WorkloadProfileEvidence;
   const { byId: $, numberFormat, showError } = globalThis.KakudoFormat;
   const { el, download: downloadBlob } = globalThis.KakudoDom;
@@ -19,17 +19,20 @@
   const trend = { grows: "件数とともに増加", bounded: "確認範囲で一定", unknown: "未確認" };
   const percent = numberFormat({ style: "percent", maximumFractionDigits: 1 }, "ja");
   const number = numberFormat({ maximumSignificantDigits: 6 }, "ja");
-  let project, scan, profile, review, pending, reviewRequest, worker, ordered, shown;
+  let project, scan, profile, review, pending, reviewRequest, ordered, shown;
   // The project records panel and the saved scan the current estimate derives from.
   let records, savedScan = null;
   const rangeInputs = new Map();
   const weightInputs = new Map();
   const settingInputs = new Map();
-  const csvMeasurements = new Map();
-  const latencyMeasurements = new Map();
-  let arrivalMeasurement = null;
+  const measurements = measurementRecords();
+  const { ranges: csvMeasurements, latency: latencyMeasurements } = measurements;
   const calibrationPlaceholder = "共通の仮定・検出値";
   let csvRequest = 0;
+  let loadingProfile = false;
+  const session = globalThis.WorkloadSession;
+  const simulation = session.createSimulation();
+  const { request } = session;
 
   const element = (tag, text) => el(tag, { text });
 
@@ -47,17 +50,10 @@
     showError(id, message, { suffix: "" });
   }
 
-  async function request(action, signal, body = {}) {
-    const response = await fetch(`/api/workload/${action}`, { method: "POST", signal,
-      headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-    if (!response.ok) throw new Error(await response.json().then(({ error }) => error).catch(() => "ローカルアプリとの通信に失敗しました。"));
-    return response;
-  }
-
-  const busyNow = () => Boolean(pending || worker || project?.finishing);
+  const busyNow = () => Boolean(pending || loadingProfile || simulation.running || project?.finishing);
 
   function busy(mode) {
-    const working = Boolean(mode || worker || project?.finishing);
+    const working = Boolean(mode || busyNow());
     const scopeDisabled = working || !project || project.finished;
     for (const id of ["browse", "browse-zip", "open-profile", "github-url", "github-kind", "github-ref", "import-github",
       "simulate", "open-measurements", "measurement-csv"]) {
@@ -71,20 +67,23 @@
     }
     $("scan").disabled = scopeDisabled;
     records?.sync();
+    const canTrash = profile && scan && project?.roots && !project.snapshot && !project.finished
+      && profile.estimate_status !== "analysis_only";
+    $("trash-source").hidden = !canTrash;
+    $("trash-source").disabled = working;
     $("cancel").hidden = !pending;
     $("scan-progress").hidden = mode !== "scan";
   }
 
   function invalidateEstimate() {
-    const changed = profile || worker;
-    if (worker) {
-      worker.terminate();
-      worker = undefined;
-      busy();
-    }
+    const running = simulation.running;
+    const changed = profile || running;
+    simulation.cancel();
     if (changed) $("model-status").textContent = "条件が変わりました。再試算してください。";
     profile = undefined;
+    $("trash-source").hidden = true;
     $("estimate").hidden = true;
+    if (running) busy();
     $("estimate-details").hidden = true;
     $("estimate-empty").hidden = false;
     alert("export-status");
@@ -141,17 +140,20 @@
   }
 
   async function selectProject(action, status, canceled, input) {
-    pending = new AbortController();
+    if (busyNow()) return;
+    const controller = new AbortController();
+    pending = controller;
     busy("browse");
     alert("scan-error");
     $("scan-status").textContent = status;
     try {
-      const response = await request(action, pending.signal, input);
-      if (response.status === 204) {
+      const selected = await session.select(action, input, controller.signal);
+      controller.signal.throwIfAborted();
+      if (!selected) {
         $("scan-status").textContent = canceled;
         return;
       }
-      project = await response.json();
+      project = selected;
       records?.clearOpened();
       records?.setResolved(project.project_record, { fromSource: true });
       showProject(project.name, project.snapshot?.commit_sha);
@@ -163,8 +165,8 @@
       $("zip-root").value = project.default_root ?? "";
       chooseScope();
     } catch (error) {
-      $("scan-status").textContent = pending.signal.aborted ? canceled : "";
-      if (!pending.signal.aborted) alert("scan-error", error.message);
+      $("scan-status").textContent = controller.signal.aborted ? canceled : "";
+      if (!controller.signal.aborted) alert("scan-error", error.message);
     } finally {
       pending = undefined;
       busy();
@@ -201,25 +203,6 @@
     }
   }
 
-  async function scanStream(response) {
-    let pendingLine = "";
-    let result;
-    const reader = response.body.pipeThrough(new TextDecoderStream());
-    for await (const chunk of reader) {
-      const lines = (pendingLine + chunk).split("\n");
-      pendingLine = lines.pop();
-      for (const line of lines) {
-        if (!line) continue;
-        const event = JSON.parse(line);
-        if (event.progress) scanProgress(event.progress);
-        if (event.error) throw new Error(event.error);
-        if (event.result) result = event.result;
-      }
-    }
-    if (!result) throw new Error("スキャン結果を受信できませんでした。");
-    return result;
-  }
-
   function showScan(result) {
     scan = { ...result, scan: { ...result.scan, id: result.scan.id || crypto.randomUUID() } };
     savedScan = null;
@@ -228,21 +211,24 @@
   }
 
   $("scan").addEventListener("click", async () => {
-    pending = new AbortController();
+    if (busyNow() || !project) return;
+    const controller = new AbortController();
+    pending = controller;
     const extra_sources = [...$("extra-sources").querySelectorAll("input:checked:enabled")].map(input => input.value);
     busy("scan");
     alert("scan-error");
     scanProgress({ phase: "inventory", found: 0 });
     try {
       const root = project.roots ? $("zip-root").value : undefined;
-      const result = await scanStream(await request("scan", pending.signal, { token: project.token, root, source: $("scope").value, extra_sources }));
+      const result = await session.scan({ token: project.token, root, source: $("scope").value, extra_sources }, controller.signal, scanProgress);
+      controller.signal.throwIfAborted();
       clearScan();
       showScan(result);
       $("scan-status").textContent = reasons[scan.coverage.status] + "。";
       $("model-title").focus();
     } catch (error) {
-      $("scan-status").textContent = pending.signal.aborted ? "スキャンをキャンセルしました。" : "";
-      if (!pending.signal.aborted) alert("scan-error", error.message);
+      $("scan-status").textContent = controller.signal.aborted ? "スキャンをキャンセルしました。" : "";
+      if (!controller.signal.aborted) alert("scan-error", error.message);
     } finally {
       pending = undefined;
       busy();
@@ -463,9 +449,7 @@
       basis.selectedIndex = 0;
       basis.disabled = !input.value;
     }
-    csvMeasurements.clear();
-    latencyMeasurements.clear();
-    arrivalMeasurement = null;
+    measurements.clear();
     $("assumption-note").value = "";
     $("database-observed").checked = $("database-observed").defaultChecked;
     $("database-observed").indeterminate = false;
@@ -650,25 +634,25 @@
           `${number.format(input_items)}件 ${displayRange(values, unit)}\n${measurementEvidence(evidence)}`)].join("\n"));
       } else items.push(`${label} ${displayRange(values, unit)}\n${measurementEvidence(evidence)}`);
     }
-    const total = items.length + latencyMeasurements.size + Number(arrivalMeasurement !== null);
+    const total = items.length + latencyMeasurements.size + Number(measurements.arrival !== null);
     $("csv-applied").hidden = !total;
     $("csv-title").textContent = `CSVから反映中の項目（${number.format(total)}件）`;
     list("csv-values", items);
     for (const [key, { label, distributions }] of latencyMeasurements) {
       appendRemovableMeasurement([label, ...distributions.map(latencySummary)].join("\n"), label, "分布を解除", () => latencyMeasurements.delete(key));
     }
-    if (arrivalMeasurement) {
-      const { label } = arrivalMeasurement;
-      appendRemovableMeasurement([label, ...arrivalNotes(arrivalMeasurement)].join("\n"), label, "到着間隔を解除",
-        () => { arrivalMeasurement = null; });
+    if (measurements.arrival) {
+      const { label } = measurements.arrival;
+      appendRemovableMeasurement([label, ...arrivalNotes(measurements.arrival)].join("\n"), label, "到着間隔を解除",
+        () => { measurements.arrival = null; });
     }
   }
 
-  function applyMeasurements(measurements, events, apiRows) {
-    for (const measurement of measurements) {
+  function applyMeasurements(imported, events, apiRows) {
+    for (const measurement of imported) {
       const { metric, process, event, values, points, distributions } = measurement;
       if (measurement.intervals_ms) {
-        arrivalMeasurement = measurement;
+        measurements.arrival = measurement;
         continue;
       }
       if (distributions) {
@@ -707,26 +691,19 @@
     currentTarget.value = "";
     const request = ++csvRequest;
     const sourceScan = scan;
-    const isCurrent = () => request === csvRequest && scan === sourceScan && !pending && !project?.finishing;
+    const isCurrent = () => request === csvRequest && scan === sourceScan && !pending && !loadingProfile && !project?.finishing;
     $("csv-status").textContent = "";
     alert("csv-error");
     try {
-      if (file.size > MAX_CSV_BYTES) throw new Error("実測値CSVは8 MiBまでです。");
-      const content = await file.arrayBuffer();
+      const text = await readMeasurementCsv(file);
       if (!isCurrent()) return;
-      let text;
-      try {
-        text = new TextDecoder("utf-8", { fatal: true }).decode(content);
-      } catch {
-        throw new Error("UTF-8のCSVを選んでください。");
-      }
       const rows = operationRows();
       const events = rows.filter(row => operationField(row, "trigger").value !== "api_calibration");
-      const measurements = parseMeasurements(text, file.name, sourceScan.processes, events.map(row => operationField(row, "name").value.trim()));
-      applyMeasurements(measurements, events, apiCalibrationRows(rows));
+      const imported = parseMeasurements(text, file.name, sourceScan.processes, events.map(row => operationField(row, "name").value.trim()));
+      applyMeasurements(imported, events, apiCalibrationRows(rows));
       renderImportedMeasurements();
       invalidateEstimate();
-      $("csv-status").textContent = `${number.format(measurements.length)}項目を反映しました。`;
+      $("csv-status").textContent = `${number.format(imported.length)}項目を反映しました。`;
     } catch (error) {
       if (isCurrent()) alert("csv-error", error.message);
     }
@@ -806,7 +783,7 @@
       if (saved.api_latency[id]) latencyMeasurements.set(csvTarget, { label: `${label}（${file}:${line}）の処理時間の分布`,
         distributions: saved.api_latency[id] });
     }
-    if (saved.arrival_intervals) arrivalMeasurement = { ...saved.arrival_intervals, label: "到着間隔" };
+    if (saved.arrival_intervals) measurements.arrival = { ...saved.arrival_intervals, label: "到着間隔" };
     updateShares();
     renderImportedMeasurements();
   }
@@ -846,6 +823,7 @@
     const [file] = currentTarget.files;
     currentTarget.value = "";
     if (!file || $("open-profile").disabled) return;
+    loadingProfile = true;
     busy("profile");
     alert("profile-error");
     alert("profile-status", "保存済みJSONを読み込んでいます…");
@@ -859,6 +837,7 @@
       alert("profile-status");
       alert("profile-error", error instanceof SyntaxError ? "選んだファイルをJSONとして読み取れませんでした。" : error.message);
     } finally {
+      loadingProfile = false;
       busy();
     }
   });
@@ -936,7 +915,7 @@
       const measurement = latencyMeasurements.get(csvTarget);
       return measurement ? [[id, measurement.distributions]] : [];
     }));
-    if (arrivalMeasurement) input.arrival_intervals = arrivalMeasurement;
+    if (measurements.arrival) input.arrival_intervals = measurements.arrival;
     for (const [key, { basis }] of rangeInputs) recordMeasurement(input.input_basis.measurements, `distributions.${key}`, basis);
     Object.assign(input.input_basis, {
       distributions: Object.fromEntries([...rangeInputs].map(([key, { basis }]) => [key, basis.value])),
@@ -951,20 +930,27 @@
     busy();
     $("model-status").textContent = "ZIPを片付けています。";
     try {
-      const response = await request("finish-zip", undefined, { token: selection.token });
-      const { status } = await response.json();
+      const status = await session.releaseZip(selection.token);
       selection.finished = true;
       $("scan-status").textContent = "解析範囲を変える場合は、プロジェクトを取り込み直してください。";
       return { trashed: "試算が完了し、ZIPをゴミ箱に移しました。", deleted: "試算が完了し、取得したZIPを削除しました。",
         missing: "試算が完了しました。選択したZIPは元の場所にありません。" }[status];
     } catch (error) {
       alert("model-error", error.message);
-      return "試算が完了しました。";
+      return null;
     } finally {
       selection.finishing = false;
       busy();
     }
   }
+
+  $("trash-source").addEventListener("click", async () => {
+    if ($("trash-source").disabled || $("trash-source").hidden) return;
+    alert("model-error");
+    const output = profile;
+    const message = await finishZip(project);
+    if (profile === output) $("model-status").textContent = message ?? "試算が完了しました。";
+  });
 
   $("model").addEventListener("submit", (event) => {
     event.preventDefault();
@@ -974,8 +960,6 @@
     $("simulate").disabled = true;
     $("model-status").textContent = "試算中…";
     const completed = async ({ error, profile: output }) => {
-      worker?.terminate();
-      worker = undefined;
       if (error) {
         $("model-status").textContent = "";
         alert("model-error", error);
@@ -985,7 +969,9 @@
       profile = output;
       records?.sync();
       let message = "試算が完了しました。";
-      if (project?.roots && !project.finished && output.estimate_status !== "analysis_only") message = await finishZip(project);
+      if (project?.snapshot && project.roots && !project.finished && output.estimate_status !== "analysis_only") {
+        message = await finishZip(project) ?? message;
+      }
       else busy();
       if (profile !== output) return;
       $("model-status").textContent = message;
@@ -993,12 +979,8 @@
     };
     try {
       const input = readInput();
-      const active = new Worker("simulation-worker.js");
-      worker = active;
+      simulation.start({ scan, input }, completed);
       busy();
-      active.onmessage = ({ data }) => { if (worker === active) completed(data); };
-      active.onerror = () => { if (worker === active) completed({ error: "負荷の試算を開始できませんでした。" }); };
-      active.postMessage({ scan, input });
     } catch (error) {
       completed({ error: error instanceof RangeError ? error.message : "負荷の試算を開始できませんでした。" });
     }

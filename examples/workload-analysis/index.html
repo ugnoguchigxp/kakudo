@@ -21,6 +21,7 @@
   <script defer src="simulation.js"></script>
   <script defer src="profile.js"></script>
   <script defer src="measurements.js"></script>
+  <script defer src="session.js"></script>
   <script defer src="app.js"></script>
 </head>
 <body>
@@ -86,7 +87,7 @@
             <button class="demo-button" id="browse-zip" type="button" disabled>ZIPを開く</button>
             <span id="project-name">未選択</span>
           </div>
-          <p class="muted archive-note">試算が完了すると、手元から開いたZIPをゴミ箱に移します。</p>
+          <p class="muted archive-note">手元から開いたZIPは元の場所に残ります。試算後にゴミ箱へ移すこともできます。</p>
           <p id="project-revision" class="muted" hidden></p>
         </div>
         <div>
@@ -220,6 +221,7 @@
             <p id="histogram-p90" class="muted"></p>
           </div>
           <button class="demo-button" id="export" type="button">Workload Profile（JSON）を保存</button>
+          <button class="demo-button" id="trash-source" type="button" hidden>元のZIPをゴミ箱へ移す</button>
           <p id="export-status" class="muted" role="status" hidden></p>
           <p class="muted export-uses">保存したJSONを <a href="../performance-slo/index.html">性能の事前推定・SLO評価</a> と <a href="../cloud-architecture/index.html">確率的クラウド構成サイジング</a> で開けます。</p>
         </div>

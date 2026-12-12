@@ -215,7 +215,30 @@
     });
   }
 
-  const api = { MAX_CSV_BYTES, parseMeasurements };
+  async function readMeasurementCsv(file) {
+    if (file.size > MAX_CSV_BYTES) throw new Error("実測値CSVは8 MiBまでです。");
+    const content = await file.arrayBuffer();
+    try {
+      return new TextDecoder("utf-8", { fatal: true }).decode(content);
+    } catch {
+      throw new Error("UTF-8のCSVを選んでください。");
+    }
+  }
+
+  function measurementRecords() {
+    const ranges = new Map();
+    const latency = new Map();
+    return {
+      ranges, latency, arrival: null,
+      clear() {
+        ranges.clear();
+        latency.clear();
+        this.arrival = null;
+      },
+    };
+  }
+
+  const api = { MAX_CSV_BYTES, parseMeasurements, readMeasurementCsv, measurementRecords };
   if (node) module.exports = api;
   else globalThis.WorkloadMeasurements = api;
 })();
