@@ -50,11 +50,12 @@
    * Adds the project-records panel to `root`. It stays hidden unless the local demo server answers,
    * so pages opened from file:// keep only their file operations.
    */
-  function mount(root, { producer, open, save = [], merge = false, onProjectChange } = {}) {
+  function mount(root, { producer, open, save = [], merge = false, onProjectChange, onAvailabilityChange } = {}) {
     const projects = new Map();
     let resolved = null;
     let opened = null;
     let available = false;
+    let listRequest = 0;
     let artifactRequest = 0;
     let disposed = false;
 
@@ -136,20 +137,24 @@
     }
 
     async function refresh() {
+      const request = ++listRequest;
       try {
         const { projects: list } = await api.list();
-        if (disposed) return;
+        if (disposed || request !== listRequest) return;
         projects.clear();
         for (const project of list) projects.set(project.id, project);
         if (resolved && !projects.has(resolved.id)) projects.set(resolved.id, resolved);
         available = true;
         root.hidden = false;
       } catch {
+        if (disposed || request !== listRequest) return;
         available = false;
         root.hidden = true;
+        onAvailabilityChange?.(false);
         return;
       }
       renderProjects();
+      onAvailabilityChange?.(true);
       await loadArtifacts();
     }
 

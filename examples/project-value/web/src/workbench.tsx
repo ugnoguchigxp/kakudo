@@ -66,6 +66,7 @@ export function Workbench() {
   const [events, setEvents] = useState<Activity[]>([]);
   const [tab, setTab] = useState<"result" | "activity">("result");
   const [projectId, setProjectId] = useState<string | null>(null);
+  const [recordsUnavailable, setRecordsUnavailable] = useState(false);
   const container = useRef<HTMLDivElement>(null);
   const filePicker = useRef<HTMLInputElement>(null);
   const records = useRef<Panel | null>(null);
@@ -129,6 +130,7 @@ export function Workbench() {
     if (!container.current) return;
     const panel = window.ProjectRecords.mount(container.current, {
       producer: "project-value", merge: true,
+      onAvailabilityChange: available => setRecordsUnavailable(!available),
       open: { kinds: ["project_value_evaluation", "project_value_improvements"],
         label: t("記録から開く", "Open from records"),
         revisionMessage: t("評価時から登録フォルダのコミットが変わっています。",
@@ -308,6 +310,15 @@ export function Workbench() {
             aria-label={t("JSON ファイルを開く", "Open JSON file")} onChange={loadFile} />
         </section>
         <div ref={container} />
+        {recordsUnavailable && <section className="panel value-source-panel">
+          <p className="status error" role="alert">
+            {t("プロジェクトの記録を読み込めませんでした。", "Could not load project records.")}
+          </p>
+          <button type="button" className="demo-button" onClick={() => {
+            setRecordsUnavailable(false);
+            void records.current?.refresh();
+          }}>{t("プロジェクト一覧を再取得", "Retry loading projects")}</button>
+        </section>}
       </aside>
       <section className="value-results" aria-label={t("評価結果", "Evaluation results")}>
         {!ready && <p className="evaluator-note blocked" role="status">{checking ?

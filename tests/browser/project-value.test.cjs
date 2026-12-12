@@ -129,6 +129,7 @@ test("負荷推定と同じプロジェクトへ評価と改善案を記録し�
   const { dir, project, git, makeApp } = await fixture(t);
   let app = makeApp();
   let failSave = false;
+  let failList = false;
   const browser = await chromium.launch({ executablePath: process.env.KAKUDO_CHROMIUM_PATH });
   t.after(() => browser.close());
   const context = await browser.newContext({ viewport: { width: 1440, height: 950 } });
@@ -137,6 +138,10 @@ test("負荷推定と同じプロジェクトへ評価と改善案を記録し�
     const incoming = route.request();
     if (failSave && incoming.method() === "POST" && incoming.url() === origin + "/api/projects/artifacts") {
       return route.fulfill({ status: 503, json: { error: "プロジェクトの記録を読み書きできませんでした。" } });
+    }
+    if (failList && incoming.method() === "GET" && incoming.url() === origin + "/api/projects") {
+      failList = false;
+      return route.fulfill({ status: 503, json: { error: "プロジェクト一覧が一時的に取得できません。" } });
     }
     const response = await app(new Request(incoming.url(), {
       method: incoming.method(), headers: await incoming.allHeaders(), body: incoming.postDataBuffer() ?? undefined,
@@ -239,7 +244,10 @@ test("負荷推定と同じプロジェクトへ評価と改善案を記録し�
   git("add", "README.md");
   git("commit", "-qm", "second revision");
   app = makeApp();
+  failList = true;
   await page.reload();
+  await page.getByRole("alert").filter({ hasText: "プロジェクトの記録を読み込めませんでした。" }).waitFor();
+  await click("プロジェクト一覧を再取得");
   await panel().getByLabel("プロジェクト", { exact: true }).selectOption(known.id);
   await panel().getByLabel("保存済み").selectOption(evaluationMeta.id);
   await click("記録から開く");

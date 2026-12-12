@@ -160,6 +160,7 @@ type SaveAction = {
 };
 export type Panel = {
   setResolved: (record: ProjectRecord | null, options?: {fromSource: boolean}) => void;
+  refresh: () => Promise<void>;
   sync: () => void;
   clearOpened: () => void;
   projectId: () => string | null;
@@ -176,6 +177,7 @@ declare global {
           onOpen: (artifact: Stored) => Promise<void> };
         save: SaveAction[];
         onProjectChange: (projectId: string | null, options?: { merged: boolean }) => void;
+        onAvailabilityChange?: (available: boolean) => void;
       }) => Panel;
       api: {
         artifacts: (projectId: string, kind: Kind) => Promise<{ artifacts: Meta[] }>;
