@@ -14,7 +14,6 @@ from typing import Annotated, Literal
 from pydantic import Field, TypeAdapter
 
 from kakudo.ledger import load_ledger
-from kakudo.mapping.jsonio import load_json
 from kakudo.mapping.models import Contract
 
 EXAMPLE = Path(__file__).resolve().parents[1] / "examples/order-shipping"

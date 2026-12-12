@@ -6,6 +6,9 @@ from functools import partial
 import sqlite3
 from threading import Lock
 from time import perf_counter
+from typing import cast
+
+from pydantic import JsonValue
 
 from kakudo.integration.retrieval import ModelUnavailableError, RuriProvider
 from kakudo.project_store import data_directory
@@ -42,6 +45,7 @@ class PocService:
         started = perf_counter()
         rows = list(filter_verifications(cases, request.filters))
         mode = "lexical"
+        ranked = None
         if request.mode == "hybrid" and rows:
             try:
                 ranked, model = self._hybrid_search(rows, request)
@@ -49,7 +53,7 @@ class PocService:
                 mode = "hybrid"
             except (ModelUnavailableError, OSError, RuntimeError, ValueError, sqlite3.Error):
                 provenance["fallback"] = "semantic_search_unavailable"
-        if mode == "lexical":
+        if ranked is None:
             ranked = rank(rows, request.query, request.limit, compare=request.compare_conditions)
         hits = search_results(rows, ranked, at, request.compare_conditions)
         return PocResult(data={
@@ -73,7 +77,7 @@ class PocService:
             "filters": request.filters.model_dump(mode="json"), "data_kind": request.filters.data_kind or "actual",
             "from_at": stamp(request.from_at) if request.from_at else None,
             "until_at": stamp(request.until_at) if request.until_at else None,
-            "groups": groups, "excluded": excluded,
+            "groups": groups, "excluded": cast(JsonValue, excluded),
         }, provenance={
             **provenance, "cases_considered": len(cases),
             "stats_ms": round((perf_counter() - started) * 1000, 3),

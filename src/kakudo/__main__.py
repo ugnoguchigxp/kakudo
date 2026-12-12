@@ -40,10 +40,22 @@ def _init_operation(args: argparse.Namespace, side: str):
     return OperationSelector(method, path, message, status, media_type or "application/json")
 
 
+COMMAND_GROUPS = """\
+command groups:
+  decision core      init, ledger, design, constraint-repair
+  domain workflows   test-optimization, project-value, poc, reconcile, manufacturing-logistics
+  shared records     projects
+  access             serve (browser demos), mcp (agents over MCP stdio)
+"""
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(
         prog="kakudo",
-        description="Design and compare interface mappings with traceable assumptions.",
+        description="Record the assumptions behind a decision, compare options, "
+                    "and recheck decisions when estimates change.",
+        epilog=COMMAND_GROUPS,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     parser.add_argument("--version", action="version", version=f"%(prog)s {version('kakudo')}")
     commands = parser.add_subparsers(dest="command")
@@ -96,10 +108,6 @@ def main() -> int:
 
     manufacturing_logistics_cli.configure(commands.add_parser(
         "manufacturing-logistics", help="Plan and verify factory transfers and empty container returns"))
-    from kakudo.development_planning import cli as development_planning_cli
-
-    development_planning_cli.configure(commands.add_parser(
-        "development-planning", help="Compare development plans and verify acceptance"))
     args = parser.parse_args()
 
     if args.command is None:
@@ -135,8 +143,6 @@ def main() -> int:
         return run_stdio(args.config)
 
     try:
-        if args.command == "development-planning":
-            return development_planning_cli.run(args)
         if args.command == "constraint-repair":
             return constraint_repair_cli.run(args)
         if args.command == "test-optimization":

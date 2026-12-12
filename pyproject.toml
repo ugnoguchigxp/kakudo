@@ -5,7 +5,7 @@ build-backend = "uv_build"
 [project]
 name = "kakudo"
 version = "0.1.0"
-description = "Design and compare interface mappings with traceable assumptions"
+description = "Record the assumptions behind a decision, compare options, and recheck decisions when estimates change"
 readme = "README.md"
 requires-python = ">=3.11"
 license = "MIT"
@@ -29,13 +29,52 @@ mcp = [
     "mcp>=1.26,<2",
 ]
 prediction = [
+    "fastapi>=0.121,<1",
+    "httpx>=0.28,<1",
     "openpyxl>=3.1,<4",
     "pandas>=2.2,<4",
+    "python-multipart>=0.0.26,<1",
     "scikit-learn>=1.6,<2",
 ]
 
 [dependency-groups]
-dev = ["pytest>=8,<10"]
+dev = [
+    "pyright==1.1.414",
+    "pytest>=8,<10",
+    "ruff==0.14.10",
+]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+
+[tool.ruff]
+target-version = "py311"
+# The sample project is deliberately incomplete source that the workload demo scans.
+extend-exclude = ["examples/workload-analysis/sample"]
+
+[tool.ruff.lint]
+# Start with rules that catch likely bugs; style rules can follow.
+select = ["F", "B"]
+# zip() without strict= is left out until each call is checked for intentional truncation.
+ignore = ["B905"]
+
+[tool.ruff.lint.flake8-bugbear]
+extend-immutable-calls = ["fastapi.File", "fastapi.Form", "fastapi.Query", "fastapi.Depends"]
+
+[tool.pyright]
+pythonVersion = "3.11"
+include = ["src/kakudo"]
+# These packages still report type errors and are checked once they are fixed.
+exclude = [
+    "**/__pycache__",
+    "src/kakudo/constraint_repair",
+    "src/kakudo/integration",
+    "src/kakudo/manufacturing_logistics",
+    "src/kakudo/mapping",
+    "src/kakudo/mcp",
+    "src/kakudo/project_value",
+    "src/kakudo/rfp",
+    "src/kakudo/tabular_prediction",
+    "src/kakudo/tabulens",
+    "src/kakudo/test_optimization",
+]

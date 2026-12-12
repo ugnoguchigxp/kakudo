@@ -5,6 +5,10 @@
   const { dateNumber } = scheduling;
 
   function availableBefore(records, asOf) {
+    if (typeof asOf === "string" && asOf.includes("T")) {
+      const cutoff = Date.parse(asOf);
+      return records.filter(record => Date.parse(record.availableAt) <= cutoff);
+    }
     const cutoff = dateNumber(asOf);
     return records.filter(record => dateNumber(record.availableAt) < cutoff);
   }

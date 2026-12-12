@@ -45,7 +45,8 @@ def prepare_constraints(spec: SpecPair, rules: tuple[Constraint, ...], search_ms
                     requirements.append(required)
                 intended[entry.id] = ModelConstraint("dependency", (candidate, required))
             case CandidateExclusion(candidate_ids=(left, right)) if {left, right} <= templates.keys():
-                pair = tuple(sorted((templates[left], templates[right])))
+                first, second = sorted((templates[left], templates[right]))
+                pair = (first, second)
                 if pair not in excludes:
                     excludes.append(pair)
                 intended[entry.id] = ModelConstraint("exclusion", pair)
@@ -80,6 +81,7 @@ def audit_constraints(plan: ConstraintPlan, spec: SpecPair, encoded: tuple[Model
         status = "not_applied"
         detail = "この仕様または候補に対応する制約が、選択モデルにありません。"
         rule = entry.rule
+        assert rule is not None, "prepare_constraints receives only constraints with a rule"
         if plan.intended.get(entry.id) in encoded:
             status, detail = "applied", "選択モデルに反映済み。"
             if isinstance(rule, CandidateDependency) and rule.required_candidate_id not in checked_ids:

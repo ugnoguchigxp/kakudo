@@ -10,7 +10,7 @@ import sys
 
 import pytest
 
-from test_rfp_cases import START, check, cite, id_, pasted, requirement, tools
+from test_rfp_cases import START, check, cite, id_, pasted, requirement
 
 from kakudo.integration.retrieval import ModelUnavailableError, check_ruri_availability
 from kakudo.poc.contracts import PocStats

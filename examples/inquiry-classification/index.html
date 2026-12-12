@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>問い合わせ一覧 | Kakudo</title>
+  <link rel="stylesheet" href="../shared/demo-layout.css">
+  <link rel="stylesheet" href="../shared/demo-components.css">
+  <link rel="stylesheet" href="styles.css">
+  <script defer src="../shared/demo-navigation.js"></script>
+  <script defer src="../shared/api.js"></script>
+  <script defer src="../shared/dom.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body data-demo="inquiry-classification">
+  <header class="demo-header">
+    <div class="demo-shell demo-header-inner">
+      <span class="demo-brand">Kakudo</span>
+      <a class="demo-button" href="README.md">使い方</a>
+      <details class="demo-nav" data-demo="inquiry-classification">
+        <summary>デモ一覧</summary>
+        <nav aria-label="デモ一覧"></nav>
+      </details>
+    </div>
+  </header>
+
+  <main class="demo-shell inquiry-demo">
+    <section aria-labelledby="source-title">
+      <div class="demo-intro">
+        <h1 class="demo-title" id="source-title">問い合わせ一覧</h1>
+        <p class="demo-description">意味ベクトルの分類</p>
+      </div>
+
+      <form id="classification-form" class="run-controls" aria-label="分類の実行">
+        <fieldset id="methods" class="method-picker" disabled>
+          <legend class="visually-hidden">分類方式</legend>
+          <label><input type="radio" name="method" value="lexical"><span>文字列のみ</span></label>
+          <label><input type="radio" name="method" value="ruri" checked><span>Ruriのみ</span></label>
+          <label><input type="radio" name="method" value="hybrid"><span>Ruri＋教師あり学習</span></label>
+        </fieldset>
+        <button type="submit" class="demo-button primary" id="start-classification" disabled>分類開始</button>
+      </form>
+      <p class="kakudo-alert" id="dataset-error" role="alert" hidden></p>
+
+      <div class="panel source-list">
+        <div class="source-table" role="region" aria-label="問い合わせ原文一覧">
+          <table>
+            <caption id="source-count">問い合わせ原文を読み込み中…</caption>
+            <thead><tr><th scope="col">ID</th><th scope="col">問い合わせ原文</th></tr></thead>
+            <tbody id="inquiry-rows"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section class="result-section" id="classification" aria-labelledby="result-title" hidden>
+      <header class="section-heading">
+        <h2 id="result-title" tabindex="-1">分類結果</h2>
+        <div class="result-heading-actions">
+          <p id="result-method" class="muted"></p>
+          <a class="demo-button" href="#source-title">一覧へ戻る</a>
+        </div>
+      </header>
+      <p id="run-status" role="status"></p>
+      <p class="kakudo-alert" id="run-error" role="alert" hidden></p>
+
+      <dl id="result-summary" class="kakudo-kpi-strip" hidden></dl>
+      <details id="timing-details" class="panel timing-panel" hidden>
+        <summary>計測の内訳</summary>
+        <dl id="timing-rows" class="timing-grid"></dl>
+        <p id="model-info" class="muted"></p>
+      </details>
+
+      <div class="result-workbench" id="result-workbench" hidden>
+        <div class="panel classified-list">
+          <h3>分類別の一覧</h3>
+          <div id="group-list"></div>
+        </div>
+        <aside class="panel inspection" id="inspection" aria-labelledby="inspection-title" hidden>
+          <div class="section-heading">
+            <h3 id="inspection-title">判定の根拠</h3>
+            <button type="button" class="demo-button" id="close-inspection">閉じる</button>
+          </div>
+          <div id="inspection-content"></div>
+          <p id="pair-status" class="muted pair-status" role="status"></p>
+          <button type="button" id="retry-pair" class="demo-button" hidden>類似度を再計測</button>
+        </aside>
+      </div>
+
+      <section class="panel comparison-panel" id="comparison" aria-labelledby="comparison-title" hidden>
+        <h3 id="comparison-title">方式ごとの直近の結果</h3>
+        <div class="table-scroll" tabindex="0" role="region" aria-label="方式ごとの計測結果">
+          <table>
+            <thead>
+              <tr><th scope="col">方式</th><th scope="col">正答率</th><th scope="col">準備込み</th><th scope="col">50件の分類</th></tr>
+            </thead>
+            <tbody id="comparison-rows"></tbody>
+          </table>
+        </div>
+      </section>
+    </section>
+  </main>
+</body>
+</html>

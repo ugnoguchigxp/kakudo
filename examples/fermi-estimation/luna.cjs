@@ -41,10 +41,10 @@ async function runLuna({ instructions, input, outputSchema, search, signal, reas
       webSearchMode: search ? "live" : "disabled",
       networkAccessEnabled: false, sandboxMode: "read-only", approvalPolicy: "never",
     });
-    const { finalResponse, items } = await thread.run(JSON.stringify(input), { outputSchema, signal });
+    const { finalResponse, items, usage } = await thread.run(JSON.stringify(input), { outputSchema, signal });
     const queries = [...new Set(items.filter(({ type }) => type === "web_search")
       .map(({ query }) => query).filter((query) => typeof query === "string" && query.trim()))];
-    return { finalResponse, queries };
+    return { finalResponse, queries, usage };
   } finally {
     await rm(workingDirectory, { recursive: true, force: true });
   }

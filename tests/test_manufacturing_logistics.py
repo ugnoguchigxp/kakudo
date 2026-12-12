@@ -11,7 +11,7 @@ from kakudo.ledger import load_ledger
 from kakudo.manufacturing_logistics.inputs import Inputs, put_boxes
 from kakudo.manufacturing_logistics.models import Assignment, Scenario
 from kakudo.manufacturing_logistics.planner import plan
-from kakudo.manufacturing_logistics.samples import sample, stamp, window
+from kakudo.manufacturing_logistics.samples import sample, stamp
 from kakudo.manufacturing_logistics.verification import assess, verify_result
 
 

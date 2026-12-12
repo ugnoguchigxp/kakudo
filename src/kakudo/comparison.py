@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 from fractions import Fraction
 from itertools import combinations
+from typing import cast
 
 from .comparison_cost import CATEGORIES, SCENARIOS, PlanCosts, collect_costs, decimal_text
 from .design import DesignRun, dependencies, typed_entry
@@ -154,8 +155,10 @@ def compare(run: DesignRun, base: dict) -> dict:
         return {"status": "base_not_optimal", "disputes": disputes, "plans": [], "fixed_trials": [],
                 "rankings": {}, "next_measurements": []}
 
+    base_selection = run.solution.selection
+    assert base_selection is not None, "an optimal solution always has a selection"
     plans = [ComparedPlan("optimum", base, collect_costs(run, base))]
-    selections = {tuple(run.solution.selection): plans[0].id}
+    selections = {tuple(base_selection): plans[0].id}
     trials = []
     candidate_keys = {candidate.ledger_id: candidate.id for candidate in run.problem.candidates}
     for id_ in alternatives:
@@ -174,7 +177,7 @@ def compare(run: DesignRun, base: dict) -> dict:
         trials.append({"fixed_candidate_id": id_, "plan_id": plan_id, "status": alternative.solution.status,
                        "proof": alternative.solution.proof.model_dump(mode="json")})
 
-    scale = max((max(0, -value.as_tuple().exponent) for plan in plans for line in plan.costs.lines for value in line.values),
+    scale = max((max(0, -cast(int, value.as_tuple().exponent)) for plan in plans for line in plan.costs.lines for value in line.values),
                 default=0)
     comparable = [plan for plan in plans if plan.costs.unit is not None]
     units = {plan.costs.unit for plan in comparable}

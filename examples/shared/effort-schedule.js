@@ -71,7 +71,14 @@
       return { calendarDays: Math.max(0, instant - origin), date: new Date(day * DAY).toISOString().slice(0, 10) };
     }
 
-    return { wait, completedAt, finishInstant };
+    function window(date, from, to) {
+      const day = dateNumber(date);
+      if (day < origin || !isWeekday(day) || closed.has(day)) return null;
+      const work = countBefore(day);
+      return [work + from, work + to];
+    }
+
+    return { wait, completedAt, finishInstant, window };
   }
 
   function priorityOrder(tasks) {
@@ -118,16 +125,22 @@
     return available.length >= count ? { lanes: available.slice(0, count) } : { next, blockedBy };
   }
 
-  function schedule(ordered, phasesByTask, limits, working, detail = false) {
+  function schedule(ordered, phasesByTask, limits, working, detail = false, stops = new Map()) {
     const resources = new Map([...limits].map(([id, count]) => [id, Array.from({ length: count }, () => [])]));
     const finish = new Map();
     const trace = [];
+    const blocked = new Map();
     let workEnd = 0;
     let last = null;
     let lastInstant = working.finishInstant(0);
     let reviewWait = 0;
     let agentWait = 0;
     for (const task of ordered) {
+      const stoppedBy = task.dependencies.find(id => blocked.has(id));
+      if (stoppedBy || stops.has(task.id)) {
+        blocked.set(task.id, stoppedBy ? blocked.get(stoppedBy) : stops.get(task.id));
+        continue;
+      }
       let start = 0;
       let instant = working.finishInstant(0);
       let predecessor = null;
@@ -143,7 +156,10 @@
       let firstStart;
       const tracePhases = [];
       for (const phase of phasesByTask.get(task.id)) {
-        if (phase.duration <= 0) continue;
+        if (phase.duration <= 0) {
+          if (detail && phase.key) tracePhases.push({ ...phase, start, end: start });
+          continue;
+        }
         const ready = start;
         if (phase.name === "vendor") {
           firstStart ??= start;
@@ -155,6 +171,14 @@
         }
         const needs = Object.entries(phase.resources);
         for (;;) {
+          if (phase.windows) {
+            const slot = phase.windows.find(([from, to]) => Math.max(start, from) + phase.duration <= to + EPSILON);
+            if (!slot) {
+              blocked.set(task.id, phase.windowReason);
+              break;
+            }
+            start = Math.max(start, slot[0]);
+          }
           const allocated = [];
           let next = start;
           let blocker;
@@ -189,6 +213,7 @@
           instant = Math.max(instant, working.finishInstant(end));
           break;
         }
+        if (blocked.has(task.id)) break;
       }
       finish.set(task.id, { work: start, instant });
       if (detail) trace.push({ id: task.id, ready: taskStart, start: firstStart ?? taskStart, end: start, predecessor, phases: tracePhases });
@@ -208,7 +233,8 @@
         last = byId.get(last).predecessor;
       }
     }
-    return { ...working.completedAt(workEnd, lastInstant), workDays: workEnd, reviewWait, agentWait, trace, criticalPath };
+    return { ...working.completedAt(workEnd, lastInstant), workDays: workEnd, reviewWait, agentWait, trace, criticalPath,
+      ...(blocked.size ? { blocked: [...blocked].map(([id, reason]) => ({ id, reason })) } : {}) };
   }
 
   function compareValue(result, objective) {

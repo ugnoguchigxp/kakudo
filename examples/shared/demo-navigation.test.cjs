@@ -10,7 +10,7 @@ test("demoGroupsとdemosは重複なく妥当な構造を持つ", () => {
 
   const ids = new Set();
   for (const group of nav.demoGroups) {
-    assert.ok(group.id && group.label);
+    assert.ok(group.id && group.label && group.description);
     assert.ok(Array.isArray(group.demos) && group.demos.length > 0);
     for (const demo of group.demos) {
       assert.ok(demo.id && demo.label && demo.description);

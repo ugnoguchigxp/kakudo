@@ -65,7 +65,6 @@ def _render_markdown(bundle: DesignBundle) -> str:
         "| 連携先項目 | 必須 | Fit & Gap | DSL演算 | 連携元項目 | 根拠・確認事項 |",
         "| --- | --- | --- | --- | --- | --- |",
     ])
-    fg_by_id = {item.target_field_id: item for item in bundle.fit_gap.items}
     for item in bundle.fit_gap.items:
         cand = bundle.optimization.selected_mappings.get(item.target_field_id)
         op = cand.dsl.op if cand else "-"

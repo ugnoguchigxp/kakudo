@@ -5,7 +5,7 @@ from __future__ import annotations
 import ast
 from collections import Counter
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import yaml
 
@@ -33,9 +33,8 @@ def _yaml_requirements(path: Path, data: Any) -> list[dict]:
     if not isinstance(rows, list):
         raise ValueError(f"{path.name}: requirements must be a list")
     result = []
-    for index, item in enumerate(rows):
-        if isinstance(item, str):
-            item = {"label": item}
+    for index, row in enumerate(rows):
+        item: object = {"label": row} if isinstance(row, str) else row
         if not isinstance(item, dict) or not isinstance(item.get("label"), str) or not item["label"].strip():
             raise ValueError(f"{path.name}: requirements/{index}/label is required")
         metrics = item.get("metrics", {})
@@ -45,7 +44,7 @@ def _yaml_requirements(path: Path, data: Any) -> list[dict]:
             raise ValueError(f"{path.name}: requirements/{index}/metrics must be nonnegative counts or null")
         result.append({
             **_requirement(item["label"], path, f"/requirements/{index}", "structured-requirements",
-                           metrics, item.get("stages")),
+                           metrics, cast("list[str] | None", item.get("stages"))),
             **({"subject": item["subject"]} if "subject" in item else {}),
         })
     return result

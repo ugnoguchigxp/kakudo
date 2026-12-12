@@ -15,27 +15,53 @@ test("CommonJSエントリのないSDKを導入済みとして扱い、未導入
   assert.equal(sdkState(resolverFailingWith("MODULE_NOT_FOUND")), "missing");
 });
 
-test("READMEのデモの参照先と表示順がデモ一覧と一致する", () => {
+test("READMEとデモ一覧の文書が、画面のデモ一覧と同じ分類・名前・順番で並ぶ", () => {
   const readme = readFileSync(resolve(__dirname, "../../README.md"), "utf8");
-  const [, browserDemos] = readme.split(/^## ブラウザデモ$/m);
-  assert.ok(browserDemos, "READMEにブラウザデモの節が必要です");
-  assert.doesNotMatch(readme, /\]\((?:examples\/[a-z0-9-]+\/index\.html|https?:\/\/(?:127\.0\.0\.1|localhost)(?=[:/)]))/);
-  const titles = { development: "ソフトウェア開発", production: "工場と物流", applications: "暮らしと身近な題材" };
+  const catalog = readFileSync(resolve(__dirname, "../../docs/demos.md"), "utf8");
+  const localLink = /\]\((?:(?:\.\.\/)?examples\/[a-z0-9-]+\/index\.html|https?:\/\/(?:127\.0\.0\.1|localhost)(?=[:/)]))/;
+  assert.doesNotMatch(readme, localLink);
+  assert.doesNotMatch(catalog, localLink);
   const guideSections = {
     "ごみ収集ルートのデモ": "waste-collection", "山岳捜索計画のデモ": "mountain-search",
     "フェルミ推定のデモ": "fermi-estimation", "魔法瓶の魔人のデモ": "answer-detective", "閲覧数の見積もりデモ": "hyperloglog",
   };
-  const [, ...sections] = browserDemos.split(/^## /m, 1)[0].split(/^### /m);
-  const tableRow = /^\| \[[^\]\n]+\]\(([^)]+)\) \| /gm;
+  const tableRow = /^\| \[([^\]\n]+)\]\(([^)]+)\) \| /gm;
+  const [, ...sections] = catalog.split(/^## /m);
   const documented = sections.map((section) => ({
-    title: section.split("\n", 1)[0].trimEnd(),
-    ids: Array.from(section.matchAll(tableRow), ([, target]) => {
+    label: section.split("\n", 1)[0].trimEnd(),
+    demos: Array.from(section.matchAll(tableRow), ([, label, target]) => {
       const [file, anchor] = target.split("#");
-      if (file === "docs/guide.md") return guideSections[anchor];
-      return /^examples\/([a-z0-9-]+)\/README\.md$/.exec(file)?.[1];
+      const id = file === "guide.md" ? guideSections[anchor] : /^\.\.\/examples\/([a-z0-9-]+)\/README\.md$/.exec(file)?.[1];
+      return { id, label };
     }),
-  })).filter(({ ids }) => ids.length);
-  assert.deepEqual(documented, demoGroups.map(({ id, demos: entries }) => ({ title: titles[id], ids: entries.map(({ id }) => id) })));
+  }));
+  assert.deepEqual(documented, demoGroups.map(({ label, demos: entries }) => ({
+    label, demos: entries.map(({ id, label }) => ({ id, label })),
+  })));
+  const summary = (text) => Array.from(text.matchAll(/^\| \[([^\]\n]+)\]\([^)]*#[^)]+\) \| (\d+) \| ([^|\n]+) \|$/gm),
+    ([, label, count, description]) => ({ label, count: Number(count), description: description.trim() }));
+  const expected = demoGroups.map(({ label, description, demos: entries }) => ({ label, count: entries.length, description }));
+  assert.deepEqual(summary(catalog), expected);
+  assert.deepEqual(summary(readme), expected);
+  assert.match(readme, new RegExp(`${demos.length} 件のデモ`));
+});
+
+test("ローカル版のサーバーは、画面以外から送られた更新や実行の依頼をどのAPIでも入口で断る", async () => {
+  const base = "http://127.0.0.1:4178";
+  const apps = { fermi: fermi(), detective: detective({ origin: base }) };
+  const paths = ["/api/plan", "/api/reoptimize", "/api/workload/browse", "/api/test-optimization/browse", "/api/projects/artifacts",
+    "/api/disaster-response/intake", "/api/knowledge/search", "/api/unknown-route", "/fermi-estimation/index.html"];
+  for (const [name, app] of Object.entries(apps)) {
+    for (const path of paths) {
+      for (const method of ["POST", "PUT", "PATCH", "DELETE"]) {
+        for (const headers of [{}, { Origin: "https://example.org" }, { Origin: "null" }]) {
+          const response = await app(new Request(base + path, { method, headers }));
+          assert.equal(response.status, 403, `${name} ${method} ${path} ${JSON.stringify(headers)}`);
+          assert.equal(response.headers.get("cache-control"), "no-store");
+        }
+      }
+    }
+  }
 });
 
 test("共通ローカル版のルートからデモ一覧と全プレビューを取得できる", async () => {
@@ -56,7 +82,8 @@ test("共通ローカル版のルートからデモ一覧と全プレビュー�
   assert.equal(head.status, 200);
   assert.deepEqual(Object.fromEntries(head.headers), Object.fromEntries(home.headers));
   assert.equal(await head.text(), "");
-  assert.equal((await app(new Request(base + "/", { method: "POST" }))).status, 404);
+  assert.equal((await app(new Request(base + "/", { method: "POST" }))).status, 403);
+  assert.equal((await app(new Request(base + "/", { method: "POST", headers: { Origin: base } }))).status, 404);
 
   const css = await app(new Request(base + "/shared/demo-catalog.css", { method: "HEAD" }));
   assert.equal(css.status, 200);

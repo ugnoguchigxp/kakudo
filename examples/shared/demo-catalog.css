@@ -84,6 +84,7 @@ body { margin: 0; }
 }
 .catalog-group-heading h2 { margin: 0; font-size: clamp(1.5rem, 2.45vw, 2.1rem); line-height: 1.25; }
 .catalog-group-heading span { flex: none; color: var(--muted); font-size: .875rem; }
+.catalog-group-summary { margin: 10px 0 0; color: var(--muted); line-height: 1.6; }
 .catalog-grid { margin: 18px 0 0; padding: 0; list-style: none; }
 .catalog-card {
   display: flex;

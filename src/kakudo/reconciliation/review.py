@@ -20,7 +20,7 @@ class Scope:
 
     @property
     def total(self) -> tuple[int, int]:
-        return tuple(sum(row.ticks for row in records) for records in (self.erp, self.mes))
+        return sum(row.ticks for row in self.erp), sum(row.ticks for row in self.mes)
 
 
 @dataclass(frozen=True)

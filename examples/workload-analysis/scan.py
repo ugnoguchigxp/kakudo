@@ -11,7 +11,7 @@ import subprocess
 import sys
 import time
 
-from analysis import analyze_python, complexity, formula, inspect_python, sql_statements
+from analysis import analyze_python, complexity, formula, inspect_python, sql_statements  # noqa: F401  (tests use scan.analyze_python)
 
 if __name__ == "__main__":
     sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))

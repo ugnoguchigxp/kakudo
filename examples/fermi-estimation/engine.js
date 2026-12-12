@@ -340,7 +340,7 @@ const fermiEngine = ((probability) => {
     return unitKey(parseUnit(left)) === unitKey(parseUnit(right));
   }
 
-  return { evaluate, researchTargets, withInputRange, withObservedValue, comparisonInputs, withComparison, productUnit, sameUnit,
+  return { compile, compute, evaluate, researchTargets, withInputRange, withObservedValue, comparisonInputs, withComparison, productUnit, sameUnit,
     simulation, limits, operatorNames: Object.keys(operators) };
 })(typeof module === "object" && module.exports ? require("../shared/probability.js") : globalThis.KakudoProbability);
 

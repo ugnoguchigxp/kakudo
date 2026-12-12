@@ -4,6 +4,7 @@ const { createServer } = require("node:http");
 const { Readable } = require("node:stream");
 const { createDemoFiles } = require("../shared/serve-demo.cjs");
 const { logModelFailure, sdkState } = require("../shared/codex-status.cjs");
+const { rejectCrossOrigin } = require("../shared/request-guard.cjs");
 const { DEFAULT_MODEL, SEARCH_TIMEOUT_MS, KnowledgeError, parseRequest, searchKnowledge } = require("./knowledge.cjs");
 
 const defaultOrigin = "http://127.0.0.1:4179";
@@ -75,6 +76,8 @@ function createApp({
   return async function handle(request) {
     const url = new URL(request.url);
     if (url.origin !== origin) return json({ error: "魔法瓶の魔人のローカルURLを開いてください。" }, 403);
+    const crossOrigin = rejectCrossOrigin(request, origin);
+    if (crossOrigin) return crossOrigin;
     try {
       if (url.pathname === "/api/knowledge/status" && request.method === "GET") {
         return json({ model, extendedClues: true, adaptiveQuestions: true, sdk: sdk() });

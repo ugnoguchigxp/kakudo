@@ -70,6 +70,81 @@ def test_changed_test_values_do_not_change_model_selection():
     assert revised["class_counts"]["test"]["positive_rows"] == 5
 
 
+@pytest.fixture
+def workbook_comparison(tmp_path, monkeypatch):
+    openpyxl = pytest.importorskip("openpyxl")
+    from kakudo.tabulens.services import workbook_loader
+
+    monkeypatch.setattr(workbook_loader, "UPLOAD_DIR", tmp_path)
+    workbook_id = "8e181517-9afe-4c55-9892-65fc8907a9e3"
+    reader = csv.DictReader(StringIO(sample_table()))
+    full = list(reader.fieldnames)
+    evaluation_columns = [name for name in full if name not in {"missed_deadline", "outcome_recorded_at"}]
+    workbook = openpyxl.Workbook()
+    training = workbook.active
+    training.title = "教師データ"
+    evaluation = workbook.create_sheet("評価対象")
+    complete = workbook.create_sheet("最終評価と実績")
+    answers = workbook.create_sheet("答え合わせ")
+    training.append(full)
+    evaluation.append(evaluation_columns)
+    complete.append(full)
+    answers.append(["注文番号", "実績", "確定日時"])
+    answer_rows = []
+    for row in reader:
+        if row["review_date"].startswith("2026-11"):
+            evaluation.append([row[name] for name in evaluation_columns])
+            complete.append([row[name] for name in full])
+            answer_rows.append({"注文番号": row["order_id"], "実績": row["missed_deadline"], "確定日時": row["outcome_recorded_at"]})
+        else:
+            training.append([row[name] for name in full])
+    answer_rows.reverse()
+    for answer in answer_rows:
+        answers.append(list(answer.values()))
+    workbook.save(tmp_path / f"{workbook_id}.xlsx")
+    source = {
+        "kind": "workbook", "workbook_id": workbook_id,
+        "training_sheet": {"name": "教師データ"}, "evaluation_sheet": {"name": "評価対象"},
+        "answer_sheet": {"name": "答え合わせ", "id_column": "注文番号", "label_column": "実績", "label_time_column": "確定日時"},
+    }
+    return source, answer_rows
+
+
+@pytest.mark.parametrize("separate_answers", [True, False])
+def test_workbook_comparison_matches_the_reserved_orders(workbook_comparison, separate_answers):
+    from kakudo.tabulens.comparison import WorkbookComparisonSource, prepare_comparison
+
+    source, _ = workbook_comparison
+    if not separate_answers:
+        source["evaluation_sheet"] = {"name": "最終評価と実績"}
+        del source["answer_sheet"]
+    settings = assessment_settings()
+    field_limit = csv.field_size_limit()
+    document, test_ids = prepare_comparison(WorkbookComparisonSource.model_validate(source), settings)
+    assert csv.field_size_limit() == field_limit
+    result = evaluate(document.text, settings, expected_test_ids=test_ids)
+    assert result == evaluate(sample_table(), settings)
+    assert len(test_ids) == 8
+
+    changed = settings.model_copy(update={"split": settings.split.model_copy(update={
+        "test_from": settings.split.test_from.replace(day=3),
+    })})
+    issue, = evaluate(document.text, changed, expected_test_ids=test_ids)["missingInputs"]
+    assert issue["reason"] == "evaluation_sheet_mismatch"
+
+
+@pytest.mark.parametrize(("invalid", "message"), [("missing", "にありません"), ("duplicate", "重複しています")])
+def test_workbook_comparison_requires_unambiguous_answer_rows(workbook_comparison, invalid, message):
+    from kakudo.tabulens.comparison import WorkbookComparisonSource, prepare_comparison
+    from kakudo.tabulens.errors import AnalysisInputError
+
+    source, answer_rows = workbook_comparison
+    rows = answer_rows[:-1] if invalid == "missing" else [*answer_rows, answer_rows[-1]]
+    source["answer_sheet"]["edits"] = {"columns": list(answer_rows[0]), "rows": rows}
+    with pytest.raises(AnalysisInputError, match=message):
+        prepare_comparison(WorkbookComparisonSource.model_validate(source), assessment_settings())
+
+
 def test_csv_diagnostic_uses_the_line_in_the_saved_document():
     text = sample_table().replace(",standard,0,", ',"first\rsecond",0,', 1)
     bad_time = "2026-10-13T14:00:00"

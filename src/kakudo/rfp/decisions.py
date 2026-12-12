@@ -261,7 +261,8 @@ def compare(state, options, when: datetime, documents, receipts, evaluate_option
                "expected_loss_range": None, "branches": [], "decision_deadline": decision_deadline}
         by_ready_time = {}
 
-        def evaluate_branches(ready_at, preparation):
+        # Bind this iteration's path state: the function is memoized per path and passed to the timing check.
+        def evaluate_branches(ready_at, preparation, path=path, attempts=attempts, by_ready_time=by_ready_time):
             if ready_at in by_ready_time:
                 return by_ready_time[ready_at]
             branches = []

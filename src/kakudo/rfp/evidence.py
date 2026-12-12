@@ -142,9 +142,8 @@ def scope_coverage(state: CaseState, fetch_document) -> dict:
                 previous = part["line"]
                 lines.append(previous)
         for _, group in groupby(enumerate(lines), key=lambda pair: pair[1] - pair[0]):
-            first = last = next(group)[1]
-            for _, last in group:
-                pass
+            run = [line for _, line in group]
+            first, last = run[0], run[-1]
             missing_lines += last - first + 1
             if len(gaps) < 32:
                 gaps.append({"document_version_id": document_id, "start_line": first, "end_line": last})

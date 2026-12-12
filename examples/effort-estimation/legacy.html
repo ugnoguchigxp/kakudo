@@ -1,0 +1,375 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="ソフトウェアの工数、納期、費用とAI活用能力のばらつきを試算するKakudoデモ">
+  <title>ソフトウェア工数見積 第1版 | Kakudo</title>
+  <link rel="stylesheet" href="../shared/demo-layout.css">
+  <link rel="stylesheet" href="../shared/demo-components.css">
+  <link rel="stylesheet" href="legacy.css">
+  <script defer src="../shared/demo-navigation.js"></script>
+  <script defer src="../shared/calculation-help.js"></script>
+<script defer src="../shared/dom.js"></script>
+<script defer src="../shared/format.js"></script>
+<script defer src="../shared/table.js"></script>
+  <script defer src="../shared/local-connection.js"></script>
+  <script defer src="../shared/probability.js"></script>
+  <script defer src="../shared/effort-model.js"></script>
+  <script defer src="../shared/effort-schedule.js"></script>
+  <script defer src="../shared/information-value.js"></script>
+  <script defer src="../shared/effort-evidence.js"></script>
+  <script defer src="../shared/effort-engine.js"></script>
+  <script defer src="scenarios.js"></script>
+  <script defer src="intake.js"></script>
+  <script defer src="ledger-data.js"></script>
+  <script defer src="history.js"></script>
+  <script defer src="retrieval-data.js"></script>
+  <script defer src="wbs.js"></script>
+  <script defer src="workspace.js"></script>
+  <script defer src="report.js"></script>
+  <script defer src="charts.js"></script>
+  <script defer src="intake-form.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <header class="demo-header">
+    <div class="demo-shell demo-header-inner">
+      <span class="demo-brand">Kakudo</span>
+      <a href="index.html">開発見積もりに戻る</a>
+      <calculation-help>
+        <template>
+          <p id="help-summary">要求と成果物をWBSに分け、工数・担当者・外部依存の不確実性を同じ試行内で評価します。</p>
+          <div class="method-grid">
+            <section class="method"><h3>工数</h3><p>AI対象外の工数、対象工数を各試行の倍率で割った人日、レビューや再作業を合計します。作業待ちとエージェントの実行時間はスケジュールに反映します。</p></section>
+            <section class="method"><h3>納期</h3><p>作業依存と人員・環境の容量を守って配置します。期限までに品質ゲートを通過した試行を納期内とします。</p></section>
+          </div>
+          <p class="scope"><a href="README.md">数理モデルと再現手順</a> · <a href="ledger.yaml">仮定台帳</a></p>
+        </template>
+      </calculation-help>
+      <details class="demo-nav" data-demo="effort-estimation">
+        <summary>デモ一覧</summary>
+        <nav aria-label="デモ一覧"></nav>
+      </details>
+    </div>
+  </header>
+
+  <main class="demo-shell">
+    <div class="intro">
+      <div>
+        <p class="context"><span aria-hidden="true"></span> <b id="context-label">合成データによる試算</b></p>
+        <h1>ソフトウェア工数見積</h1>
+        <p class="description">人材とAIの活用条件を変えて、工数・納期・開発原価の分布を比較します。</p>
+      </div>
+      <details class="export-menu">
+        <summary class="demo-button">見積を出力 <span aria-hidden="true">↓</span></summary>
+        <div class="export-options">
+          <p class="small export-target" id="export-target" role="status">試算結果を読み込み中</p>
+          <button type="button" data-export="md">見積根拠書（Markdown）</button>
+          <button type="button" data-export="json">見積・全試行（JSON）</button>
+          <button type="button" data-export="yaml">見積・全試行（YAML）</button>
+          <button type="button" data-export="csv">WBS（CSV）</button>
+        </div>
+      </details>
+    </div>
+
+    <section class="surface card intake" aria-labelledby="intake-title">
+      <div class="card-head">
+        <div><h2 id="intake-title">課題から見積もる</h2><p>対象範囲と条件を確認して、作業一覧と3点見積を作ります。</p></div>
+        <a class="intake-skip" href="#estimate-workspace">試算条件を見る ↓</a>
+      </div>
+      <ol class="intake-steps" aria-label="見積の準備">
+        <li id="intake-step-context" aria-current="step">課題</li>
+        <li id="intake-step-scope">対象範囲</li>
+        <li id="intake-step-conditions">見積条件</li>
+        <li id="intake-step-preview">WBSと3点見積</li>
+      </ol>
+
+      <form id="intake-context">
+        <label for="intake-problem">何を解決したいですか？</label>
+        <textarea id="intake-problem" rows="3" maxlength="1200" required></textarea>
+        <div class="intake-actions">
+          <button class="demo-button" id="intake-ai-start" type="button" disabled aria-describedby="intake-ai-connection">AIで課題を分解</button>
+          <button class="demo-button intake-primary" id="intake-manual-start" type="submit">範囲の確認に進む</button>
+          <button class="demo-button intake-example" id="intake-new" type="button" hidden>別の課題を始める</button>
+          <button class="demo-button intake-example" id="intake-example" type="button">架空の入力例に戻す</button>
+        </div>
+        <p class="small intake-hint"><span id="intake-ai-connection" role="status"></span>
+          <a id="intake-local" href="http://127.0.0.1:4178/effort-estimation/legacy.html" target="_blank" rel="noopener" hidden>ローカル版を開く</a>
+        </p>
+      </form>
+
+      <form id="intake-scope" hidden>
+        <h3 id="intake-scope-title" tabindex="-1" aria-describedby="intake-scope-note">初回リリースに何を含めますか？</h3>
+        <p id="intake-scope-note" class="small intake-hint" hidden></p>
+        <p id="intake-scope-refine" class="small intake-hint" hidden>成果を下に入力できます。課題文に回答を追記して、AIで分解し直すこともできます。</p>
+        <div id="intake-items"></div>
+        <button class="demo-button" id="intake-add" type="button">成果・機能を追加</button>
+        <label id="intake-outside-label" for="intake-outside">今回の対象外にすることはありますか？</label>
+        <textarea id="intake-outside" rows="2" maxlength="600" placeholder="例　旧データの移行は次回にする" aria-describedby="intake-outside-note"></textarea>
+        <p id="intake-outside-note" class="small intake-hint" hidden></p>
+        <div class="intake-actions">
+          <button class="demo-button" type="button" data-intake-back="context">課題に戻る</button>
+          <button class="demo-button" id="intake-scope-manual" type="button" hidden>見積条件を手動で入力</button>
+          <button class="demo-button intake-primary" id="intake-scope-next" type="submit">見積条件を確認する</button>
+        </div>
+      </form>
+
+      <form id="intake-conditions" hidden>
+        <h3 id="intake-conditions-title" tabindex="-1">件数・複雑さ・受入条件を確認</h3>
+        <div class="intake-quantities" id="intake-counts"></div>
+        <label class="check"><input id="intake-allow-assumptions" type="checkbox"> 空欄の件数は少なめ1・標準3・多め8件で仮置きする</label>
+        <label id="intake-acceptance-label" for="intake-acceptance">どんな状態なら受け入れられますか？</label>
+        <textarea id="intake-acceptance" rows="2" required maxlength="600" placeholder="例　入出庫を登録すると、倉庫別の在庫数が確認できる" aria-describedby="intake-acceptance-note"></textarea>
+        <p id="intake-acceptance-note" class="small intake-hint" hidden></p>
+        <div class="intake-conditions-grid">
+          <div>
+            <label id="intake-acceptance-count-label" for="intake-acceptance-count">受入テストは何件ですか？</label>
+            <input id="intake-acceptance-count" type="number" min="1" max="400" step="1" placeholder="空欄なら成果ごとに1〜3件" aria-describedby="intake-acceptance-count-note">
+            <p id="intake-acceptance-count-note" class="small intake-hint" hidden></p>
+          </div>
+          <div>
+            <label id="intake-dependency-label" for="intake-dependency">外部からの回答・承認待ちはありますか？</label>
+            <select id="intake-dependency" aria-describedby="intake-dependency-note">
+              <option value="unknown">分からない</option>
+              <option value="none">ない</option>
+              <option value="required">ある</option>
+            </select>
+            <p id="intake-dependency-note" class="small intake-hint" hidden></p>
+          </div>
+        </div>
+        <div id="intake-dependency-question" hidden>
+          <label id="intake-dependency-detail-label" for="intake-dependency-detail">誰から何の回答・承認を待ちますか？</label>
+          <input id="intake-dependency-detail" type="text" maxlength="160" placeholder="例　倉庫システムの提供元からAPI仕様の回答を待つ" aria-describedby="intake-dependency-detail-note">
+          <p id="intake-dependency-detail-note" class="small intake-hint" hidden></p>
+          <fieldset id="intake-wait-fields" class="intake-fieldset" aria-describedby="intake-dependency-wait-hint intake-dependency-wait-note">
+            <legend id="intake-dependency-wait-label">問い合わせから回答・承認まで何暦日かかりますか？</legend>
+            <div class="intake-three-fields">
+              <div><label for="intake-wait-low">少なめ（暦日）</label><input id="intake-wait-low" type="number" min="0" max="365" step="any"></div>
+              <div><label for="intake-wait-base">標準（暦日）</label><input id="intake-wait-base" type="number" min="0" max="365" step="any"></div>
+              <div><label for="intake-wait-high">多め（暦日）</label><input id="intake-wait-high" type="number" min="0" max="365" step="any"></div>
+            </div>
+            <p id="intake-dependency-wait-hint" class="small intake-hint">標準だけ入力すると固定日数になります。空欄のままなら台帳の仮定を使います。</p>
+            <p id="intake-dependency-wait-note" class="small intake-hint" hidden></p>
+          </fieldset>
+          <fieldset id="intake-gate-fields" class="intake-fieldset" aria-describedby="intake-dependency-stages-hint intake-dependency-stages-note">
+            <legend id="intake-dependency-stages-label">回答・承認まで着手できない工程はどれですか？</legend>
+            <div id="intake-gates"></div>
+            <button class="demo-button intake-example" id="intake-gate-add" type="button">ほかの工程を追加</button>
+            <p id="intake-dependency-stages-hint" class="small intake-hint">選んだ工程と、その工程を前提とする作業が待ちます。未選択なら工程テンプレートを使います。</p>
+            <p id="intake-dependency-stages-note" class="small intake-hint" hidden></p>
+          </fieldset>
+        </div>
+        <div class="intake-actions">
+          <button class="demo-button" type="button" data-intake-back="scope">対象範囲に戻る</button>
+          <button class="demo-button" id="intake-ai-refresh" type="button" hidden>AIで未回答の質問を見直す</button>
+          <button class="demo-button intake-primary" id="intake-conditions-next" type="submit">WBSと3点見積を作る</button>
+        </div>
+      </form>
+
+      <section id="intake-preview" hidden aria-labelledby="intake-preview-title">
+        <h3 id="intake-preview-title" tabindex="-1">WBSと3点見積</h3>
+        <p id="intake-preview-summary" class="small"></p>
+        <p id="intake-current-estimate" class="small" role="status"></p>
+        <dl id="intake-totals" class="intake-totals"></dl>
+        <div class="table-wrap intake-wbs-scroll" tabindex="0" aria-label="作業別の3点見積">
+          <table id="intake-wbs">
+            <thead><tr><th scope="col">作業ID</th><th scope="col">作業と成果物</th><th scope="col">規模の根拠</th><th scope="col" class="numeric">少なめ</th><th scope="col" class="numeric">標準</th><th scope="col" class="numeric">多め</th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+        <details class="inline-detail"><summary>仮置きした条件</summary><ul id="intake-assumptions"></ul></details>
+        <details class="inline-detail" id="intake-interview-record" hidden><summary>AIの確認質問と回答</summary><dl id="intake-exchange" class="intake-exchange"></dl></details>
+        <section class="intake-trial-conditions" aria-labelledby="intake-trial-title">
+          <h4 id="intake-trial-title">引き継ぐ試算条件</h4>
+          <dl class="intake-trial-grid">
+            <div><dt>起算日</dt><dd id="intake-trial-start"></dd></div>
+            <div><dt>目標納期</dt><dd id="intake-trial-deadline"></dd></div>
+            <div><dt>工数予算</dt><dd id="intake-trial-budget"></dd></div>
+            <div><dt>人数</dt><dd id="intake-trial-people"></dd></div>
+          </dl>
+          <a class="intake-skip" href="#estimate-workspace">試算条件を変更する ↓</a>
+        </section>
+        <div class="intake-actions">
+          <button class="demo-button" type="button" data-intake-back="conditions">見積条件に戻る</button>
+          <button class="demo-button intake-primary" id="intake-use" type="button">このWBSで試算する</button>
+        </div>
+      </section>
+      <p id="intake-message" class="status intake-message" role="status" hidden></p>
+      <button class="demo-button intake-example" id="intake-ai-cancel" type="button" hidden>AIへの問い合わせを取り消す</button>
+    </section>
+
+    <div class="workspace" id="estimate-workspace">
+      <aside class="control-card surface" aria-labelledby="control-title">
+        <h2 id="control-title">試算条件</h2>
+        <form id="settings">
+          <label for="project">案件</label>
+          <select id="project"></select>
+          <label for="preset">検証プリセット</label>
+          <select id="preset"><option value="">カスタム</option></select>
+          <label for="team">人員構成</label>
+          <select id="team"></select>
+          <div class="fields-two">
+            <div><label for="headcount">人数</label><input id="headcount" type="number" required min="1" max="8" step="1"></div>
+            <div><label for="agents">エージェント枠</label><input id="agents" type="number" required min="1" max="32" step="1" list="agent-choices"></div>
+          </div>
+          <datalist id="agent-choices"><option value="1"><option value="2"><option value="4"><option value="8"><option value="16"><option value="32"></datalist>
+          <div class="fields-two">
+            <div><label for="effort-budget">工数予算 <small>人日</small></label><input id="effort-budget" type="number" required min="0" max="10000000" step="any"></div>
+            <div><label for="trials">試行数</label><input id="trials" type="number" required min="1" max="50000" step="1"></div>
+          </div>
+          <label for="deadline">目標納期</label>
+          <input id="deadline" type="date" required>
+          <button id="run" class="demo-button primary" type="submit">試算を実行 <span aria-hidden="true">→</span></button>
+          <p id="run-status" class="status" role="status">初期条件を試算しています。</p>
+
+          <details class="control-group">
+            <summary>基準工数と人員配置</summary>
+            <label for="baseline-mode">基準工数の見積方式</label>
+            <select id="baseline-mode">
+              <option value="wbs">WBSの3点見積</option><option value="analogy">類似作業からの類推</option>
+              <option value="parametric">規模比例モデル</option><option value="bayes">WBSと実績の部分プーリング</option>
+            </select>
+            <label for="objective">優先する目標</label>
+            <select id="objective">
+              <option value="balanced">工数・費用・納期のバランス</option><option value="effort">総工数</option>
+              <option value="cost">開発原価</option><option value="duration">開発期間</option>
+              <option value="deadline">納期遵守確率</option><option value="dependency">キーパーソン依存の低減</option>
+            </select>
+            <label for="start">見積起算日</label><input id="start" type="date" required>
+            <label for="seed">乱数シード</label><input id="seed" type="number" required min="0" max="4294967295" step="1">
+          </details>
+          <details class="control-group">
+            <summary>AI倍率・実行環境</summary>
+            <label for="distribution">分布の形</label>
+            <select id="distribution"><option value="discrete">離散分布</option><option value="lognormal">切断対数正規分布</option>
+              <option value="beta">スケーリングしたBeta分布</option><option value="imported" hidden>取り込んだ分布</option></select>
+            <div id="distribution-inputs"></div>
+            <label for="threshold">高度な人材とみなす倍率</label><input id="threshold" type="number" required min="0.5" max="20" step="any">
+            <label class="check"><input id="use-calibration" type="checkbox"> 対照作業の記録で校正</label>
+            <div class="fields-two">
+              <div><label for="review-cap">レビュー枠</label><input id="review-cap" type="number" min="1" max="32" required step="1"></div>
+              <div><label for="model-cap">モデル同時枠</label><input id="model-cap" type="number" min="1" max="32" required step="1"></div>
+            </div>
+            <label for="rework">再作業係数</label><input id="rework" type="number" min="0" max="8" required step="any">
+          </details>
+          <details class="control-group">
+            <summary>費用と外部待ち</summary>
+            <label for="model-cost">モデル従量単価 円/100万トークン</label><input id="model-cost" type="number" required min="0" max="1000000000" step="any">
+            <label for="reserve">判断用リスク予備費 円</label><input id="reserve" type="number" required min="0" max="10000000000" step="any">
+            <label for="vendor-delay">台帳を使う外部回答の追加待ち 暦日</label><input id="vendor-delay" type="number" required min="0" max="120" step="any">
+          </details>
+        </form>
+      </aside>
+
+      <div class="results" aria-busy="true">
+        <div class="result-head">
+          <div><h2 id="project-title" tabindex="-1">異種システム間のIF開発</h2><p id="project-summary">試算結果を読み込んでいます。</p></div>
+          <span class="result-meta" id="run-meta"></span>
+        </div>
+        <div class="tabs" role="tablist" aria-label="試算結果">
+          <button role="tab" id="tab-summary" aria-controls="panel-summary" aria-selected="true" type="button">概要</button>
+          <button role="tab" id="tab-ai" aria-controls="panel-ai" aria-selected="false" tabindex="-1" type="button">AI活用能力</button>
+          <button role="tab" id="tab-schedule" aria-controls="panel-schedule" aria-selected="false" tabindex="-1" type="button">人員と工程</button>
+          <button role="tab" id="tab-decisions" aria-controls="panel-decisions" aria-selected="false" tabindex="-1" type="button">体制と調査</button>
+          <button role="tab" id="tab-evidence" aria-controls="panel-evidence" aria-selected="false" tabindex="-1" type="button">根拠と履歴</button>
+        </div>
+
+        <section class="tab-content" role="tabpanel" id="panel-summary" aria-labelledby="tab-summary">
+          <div class="metrics" id="metrics"></div>
+          <div class="summary-grid">
+            <section class="surface card graph-card" aria-labelledby="distribution-title">
+              <div class="card-head">
+                <div><h3 id="distribution-title">消化工数の確率分布</h3><p>未受入の試行を含む人間の作業工数</p></div>
+                <div class="segmented" role="group" aria-label="確率分布の表示">
+                  <button id="histogram" type="button" aria-pressed="true">分布</button>
+                  <button id="cdf" type="button" aria-pressed="false">累積</button>
+                </div>
+              </div>
+              <canvas class="chart" id="effort-chart" role="img" aria-label="試行ごとの総工数分布"></canvas>
+              <div class="chart-legend"><span><i class="legend-samples"></i>試行の工数</span><span><i class="legend-p80"></i>P80</span><span><i class="legend-budget"></i>工数予算</span></div>
+              <dl class="quantiles" id="effort-quantiles"></dl>
+            </section>
+            <section class="surface card breakdown-card" aria-labelledby="breakdown-title">
+              <div class="card-head"><div><h3 id="breakdown-title">工数の内訳</h3><p>試行の平均値</p></div></div>
+              <div id="breakdown"></div>
+              <dl class="summary-lines" id="summary-lines"></dl>
+            </section>
+          </div>
+          <section class="surface card" aria-labelledby="forecast-title">
+            <div class="card-head"><div><h3 id="forecast-title">期間・費用の予測</h3><p>P80は試算上の80%分位です。根拠の強さは「根拠と履歴」で確認できます。</p></div></div>
+            <div id="forecast-table"></div>
+            <details class="inline-detail"><summary>費目と判断用の予備費</summary><div id="cost-table"></div></details>
+          </section>
+        </section>
+
+        <section class="tab-content" role="tabpanel" id="panel-ai" aria-labelledby="tab-ai" hidden>
+          <div class="summary-grid">
+            <section class="surface card"><div class="card-head"><div><h3>AI活用能力の分布</h3><p id="calibration-status"></p></div></div>
+              <canvas class="chart" id="ability-chart" role="img" aria-label="AI活用倍率と出現確率"></canvas><div id="ability-table"></div>
+            </section>
+            <section class="surface card"><div class="card-head"><div><h3>平均倍率と期待工数</h3><p>100人日のうち60人日がAI活用の対象</p></div></div>
+              <div id="inverse"></div>
+            </section>
+          </div>
+          <section class="surface card"><div class="card-head"><div><h3>人材と作業のAI適合性</h3><p>タスク別の計画時点の倍率。濃い色ほど期待倍率が大きく、空欄は割当対象外です。</p></div></div>
+            <div id="heat-table"></div>
+          </section>
+        </section>
+
+        <section class="tab-content" role="tabpanel" id="panel-schedule" aria-labelledby="tab-schedule" hidden>
+          <div class="metrics" id="resource-metrics"></div>
+          <section class="surface card"><div class="card-head"><div><h3>代表試行のガントチャート</h3><p id="schedule-description"></p></div></div>
+            <div class="chart-legend"><span><i class="legend-work"></i>人の作業</span><span><i class="legend-agent"></i>エージェント</span><span><i class="legend-vendor"></i>外部回答待ち</span><span><i class="legend-review"></i>レビュー</span></div>
+            <div id="schedule"></div>
+          </section>
+          <section class="surface card"><div class="card-head"><div><h3>人員別の割当と稼働率</h3><p>人日と稼働率は全試行の平均です。</p></div></div><div id="people-table"></div></section>
+          <section class="surface card"><div class="card-head"><div><h3>WBSと依存関係</h3><p>作業名を開くと、要求・成果物・完了条件と見積根拠を確認できます。</p></div></div>
+            <details class="inline-detail" id="dependencies"><summary>タスク依存グラフ</summary>
+              <div class="table-wrap" tabindex="0"><canvas id="dependency-chart" class="dependency-chart" role="img" aria-label="作業IDで示したタスク依存グラフ"></canvas></div>
+            </details><div id="wbs-table"></div>
+          </section>
+        </section>
+
+        <section class="tab-content" role="tabpanel" id="panel-decisions" aria-labelledby="tab-decisions" hidden>
+          <section class="surface card"><div class="card-head"><div><h3>人員構成・エージェント数を比較</h3><p id="comparison-status">同じ要求・品質基準に各体制を適用します。</p></div><button class="demo-button action" type="button" id="compare">比較を実行</button></div>
+            <div id="comparison-table"></div><div id="tradeoff" hidden>
+              <h4>費用と期間の関係</h4><canvas class="chart" id="pareto-chart" role="img" aria-label="体制ごとの費用と開発期間"></canvas>
+              <h4>人数と開発期間</h4><canvas class="chart compact-chart" id="headcount-chart" role="img" aria-label="人数とP80開発期間の関係"></canvas>
+              <h4>エージェント枠・工数・レビュー負荷</h4><canvas class="chart compact-chart" id="agent-chart" role="img" aria-label="エージェント枠ごとの工数とレビュー負荷"></canvas>
+              <div id="scaling-table"></div>
+            </div>
+          </section>
+          <section class="surface card"><div class="card-head"><div><h3>追加調査の情報価値</h3><p id="voi-description"></p></div></div><div id="voi-table"></div>
+            <details class="inline-detail"><summary>損失関数と調査結果の仮定</summary><p id="loss-model" class="small"></p><div id="voi-signals"></div></details>
+          </section>
+          <section class="surface card"><div class="card-head"><div><h3>感度分析</h3><p>リスク発生と工数・期間のSpearman順位相関です。</p></div></div><div id="sensitivity-table"></div></section>
+          <section class="surface card"><div class="card-head"><div><h3>共通SDK・検証基盤への投資</h3><p id="investment-status">同じ条件の将来案件で発生する原価差を試算します。</p></div>
+            <button class="demo-button" type="button" id="invest">回収を試算</button></div><canvas hidden class="chart compact-chart" id="investment-chart" role="img" aria-label="共通基盤投資の案件数別の正味現在価値"></canvas></section>
+        </section>
+
+        <section class="tab-content" role="tabpanel" id="panel-evidence" aria-labelledby="tab-evidence" hidden>
+          <section class="surface card"><div class="card-head"><div><h3>要求・成果物・規模の根拠</h3><p id="confidence"></p></div></div>
+            <p id="scope"></p><div id="requirements-table"></div>
+            <details class="inline-detail"><summary>計測した規模と未確認項目</summary><div id="size-table"></div></details>
+            <details class="inline-detail"><summary>要求・IF設計を取り込む</summary>
+              <div class="import-row"><label for="source-file">要求テキスト・取込JSON</label>
+                <input id="source-file" type="file" accept=".txt,.md,.json">
+                <button class="demo-button" type="button" id="example-design">受注・出荷IF設計を使用</button>
+              </div><p id="import-status" class="small" role="status"></p>
+              <p class="small">OpenAPI・Kakudo設計・ソースコードは、CLIで作った取込JSONを読み込みます。</p>
+              <div class="import-row"><label for="records-file">対照作業の記録 または 進捗（JSON）</label><input id="records-file" type="file" accept=".json"></div>
+            </details>
+          </section>
+          <section class="surface card"><div class="card-head"><div><h3>類似案件と作業実績</h3><p id="retrieval-status"></p></div><div><label class="small" for="retrieval-query">検索対象</label><select id="retrieval-query"></select></div></div><div id="retrieval-table"></div></section>
+          <section class="surface card"><div class="card-head"><div><h3>仮定台帳・未確認事項</h3><p>変更が影響する作業IDを確認できます。</p></div><a class="demo-button" href="ledger.yaml">台帳を開く</a></div><div id="ledger-table"></div></section>
+          <section class="surface card"><div class="card-head"><div><h3>見積の版を保存</h3><p>このブラウザで保存した見積の差分と変更理由を確認できます。</p></div></div>
+            <form id="save-version" class="version-form"><div><label for="reason">変更理由</label><input id="reason" type="text" placeholder="例　外部APIの回答日が確定" maxlength="200" required></div><button class="demo-button" type="submit">この版を保存</button></form>
+            <p id="version-status" role="status" class="small"></p><div id="history-table"></div>
+          </section>
+        </section>
+      </div>
+    </div>
+  </main>
+</body>
+</html>

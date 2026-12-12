@@ -214,7 +214,7 @@ def optimize_mapping_cpsat(
             util += stability_bonus
         obj_terms.append(util * x[c.candidate_id])
 
-    for tf_id, u_var in uncovered_vars.items():
+    for u_var in uncovered_vars.values():
         # Strong penalty so CP-SAT covers all feasible required fields first
         obj_terms.append(-1_000_000 * u_var)
 

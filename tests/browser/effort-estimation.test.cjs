@@ -8,10 +8,12 @@ const test = require("node:test");
 const playwright = require("playwright");
 const { createApp } = require("../../examples/fermi-estimation/serve.cjs");
 const { INTERVIEW_PATH } = require("../../examples/effort-estimation/interview.cjs");
+const samples = require("../../examples/effort-estimation/system-examples.js");
+const { modelFixture } = require("../../examples/effort-estimation/system-test-fixture.cjs");
 
-const url = pathToFileURL(resolve(__dirname, "../../examples/effort-estimation/index.html")).href;
+const url = pathToFileURL(resolve(__dirname, "../../examples/effort-estimation/legacy.html")).href;
 const origin = "http://127.0.0.1:4178";
-const localUrl = origin + "/effort-estimation/index.html";
+const localUrl = origin + "/effort-estimation/legacy.html";
 const browserNames = (process.env.KAKUDO_EFFORT_BROWSERS ?? "chromium").split(",");
 
 async function ready(page) {
@@ -42,6 +44,98 @@ function modelOutput(output) {
 function question(target, text, reason) {
   return { target, question: text, reason };
 }
+
+test("the new workspace compares test environments, records the answer, and reopens the saved result", async () => {
+  const browser = await playwright.chromium.launch({ headless: true });
+  try {
+    const page = await browser.newPage({ viewport: { width: 1440, height: 960 }, acceptDownloads: true, locale: "ja-JP" });
+    const errors = [];
+    page.on("pageerror", error => errors.push(error.message));
+    const fileUrl = pathToFileURL(resolve(__dirname, "../../examples/effort-estimation/index.html")).href;
+    await page.goto(fileUrl);
+    assert.equal(await page.locator("#rfp-text").inputValue(), "");
+    await page.getByRole("button", { name: /社内申請・承認システム/ }).click();
+    assert.equal(await page.locator("#cost").innerText(), "¥287,690");
+    assert.match(await page.locator("#key-metrics").innerText(), /47人時[\s\S]*入力 105万 ／ 出力 16万/);
+    await page.getByRole("button", { name: /個別実行・直接照合/ }).click();
+    assert.equal(await page.locator("#cost").innerText(), "¥239,690");
+    assert.match(await page.locator("#tests").innerText(), /固有ケース[\s\S]*4件/);
+    await page.getByRole("button", { name: "回答する", exact: true }).click();
+    await page.getByRole("dialog").getByRole("button", { name: /個別実行・直接照合/ }).click();
+    assert.match(await page.getByRole("status").innerText(), /−¥48,000、-8人時/);
+    await page.getByRole("button", { name: /見積書を出力/ }).click();
+    const downloaded = page.waitForEvent("download");
+    await page.getByRole("button", { name: "JSON", exact: true }).click();
+    const report = JSON.parse(await readFile(await (await downloaded).path(), "utf8"));
+    assert.equal(report.result.scenarios[0].point.cost, 239690);
+    assert.equal(report.config.bundle.answers.execution, "direct");
+    assert.ok(report.parent);
+    await page.getByRole("button", { name: "新しい見積もり", exact: true }).click();
+    await page.locator("#version-file").setInputFiles({ name: "system.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(report)) });
+    await page.getByRole("heading", { name: "社内申請・承認システム", exact: true }).waitFor();
+    assert.equal(await page.locator("#cost").innerText(), "¥239,690");
+    await page.setViewportSize({ width: 360, height: 810 });
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    assert.deepEqual(errors, []);
+  } finally {
+    await browser.close();
+  }
+});
+
+test("a second RFP reaches the fresh workspace through the application API and verified coverage changes its estimate", async () => {
+  const browser = await playwright.chromium.launch({ headless: true });
+  const source = samples.knowledge();
+  try {
+    const page = await browser.newPage({ viewport: { width: 1380, height: 900 }, locale: "ja-JP" });
+    await routeLocalApp(page, async ({ input, search }) => {
+      assert.equal(search, false);
+      assert.equal(input.document.text, source.project.source.text);
+      return modelFixture(source);
+    });
+    await page.goto(origin + "/effort-estimation/index.html");
+    await page.locator("#rfp-text").fill(source.project.source.text);
+    await page.getByRole("button", { name: /RFPから見積もる/ }).click();
+    await page.getByRole("heading", { name: source.project.title, exact: true }).waitFor();
+    assert.equal(await page.locator("#cost").innerText(), "¥542,060");
+    await page.getByRole("button", { name: "組み合わせの網羅性を検証", exact: true }).click();
+    await page.getByText("網羅性を検証済み　12／12条件").waitFor();
+    assert.equal(await page.locator("#cost").innerText(), "¥524,030");
+    await page.getByRole("button", { name: "RFPを編集", exact: true }).click();
+    assert.equal(await page.locator("#rfp-text").inputValue(), source.project.source.text);
+  } finally {
+    await browser.close();
+  }
+});
+
+test("opening an earlier estimate prevents an outstanding RFP response from replacing it", async () => {
+  const browser = await playwright.chromium.launch({ headless: true });
+  const started = Promise.withResolvers();
+  const release = Promise.withResolvers();
+  try {
+    const page = await browser.newPage({ locale: "ja-JP" });
+    const source = samples.knowledge();
+    await routeLocalApp(page, async () => {
+      started.resolve();
+      await release.promise;
+      return modelFixture(source);
+    });
+    await page.goto(origin + "/effort-estimation/index.html");
+    await page.getByRole("button", { name: /社内申請・承認システム/ }).click();
+    await page.getByRole("button", { name: "新しい見積もり", exact: true }).click();
+    await page.locator("#rfp-text").fill(source.project.source.text);
+    await page.getByRole("button", { name: /RFPから見積もる/ }).click();
+    await started.promise;
+    await page.getByRole("button", { name: "見積版を開く", exact: true }).click();
+    await page.getByRole("dialog").getByRole("button", { name: /社内申請・承認システム/ }).click();
+    release.resolve();
+    await page.getByRole("heading", { name: "社内申請・承認システム", exact: true }).waitFor();
+    assert.equal(await page.locator("#cost").innerText(), "¥287,690");
+    assert.equal(await page.locator("#decompose").isEnabled(), true);
+  } finally {
+    release.resolve();
+    await browser.close();
+  }
+});
 
 for (const name of browserNames) {
   test(`effort estimator works from a local HTML file in ${name}`, async () => {

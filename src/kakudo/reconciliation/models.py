@@ -116,7 +116,7 @@ class Profile(Contract):
         return extract.coverage_start <= self.period_start and extract.coverage_through >= self.as_of
 
 
-def parse_time(value: str | datetime) -> datetime:
+def parse_time(value: object) -> datetime:
     if isinstance(value, str):
         value = datetime.fromisoformat(value.strip())
     if not isinstance(value, datetime) or value.utcoffset() is None:

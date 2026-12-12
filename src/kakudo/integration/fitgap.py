@@ -315,7 +315,7 @@ def build_integration_ledger(
     m_counter = 1
     candidate_ids_for_decision: list[str] = []
 
-    for idx, tf in enumerate(target_fields, 1):
+    for tf in target_fields:
         cand = optimization.selected_mappings.get(tf.field_id)
         if tf.required:
             entries.append(

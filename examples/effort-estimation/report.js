@@ -180,7 +180,7 @@
     };
   }
 
-  const api = { encode, versionEntry, number, percent, yen };
+  const api = { encode, versionEntry, number, percent, yen, yaml };
   if (typeof module === "object" && module.exports) module.exports = api;
   else globalThis.EffortReport = api;
 })();

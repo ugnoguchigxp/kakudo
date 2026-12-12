@@ -148,9 +148,11 @@ def _prepare_npm(npm: list[str], directory: Path, env: dict[str, str]) -> None:
     stamp.write_text(fingerprint, encoding="ascii")
 
 
-def _prepare_project_value(npm: list[str], directory: Path, env: dict[str, str]) -> None:
+def _prepare_browser_demo(npm: list[str], directory: Path, env: dict[str, str]) -> None:
     inputs = [directory / name for name in ("package.json", "package-lock.json", "vite.config.mjs", "tsconfig.json")]
-    inputs.extend(sorted(file for file in (directory / "web").rglob("*") if file.is_file()))
+    web = directory / "web"
+    inputs.append(web / "index.html")
+    inputs.extend(sorted(file for name in ("src", "public") for file in (web / name).rglob("*") if file.is_file()))
     fingerprint = sha256()
     for file in inputs:
         fingerprint.update(file.relative_to(directory).as_posix().encode() + b"\0")
@@ -187,13 +189,14 @@ def run(args: Namespace) -> int:
             if node.is_relative_to(state):
                 env["PATH"] = os.pathsep.join((str(node.parent), env.get("PATH") or os.defpath))
             _prepare_npm(npm, script.parent, env)
-            value_demo = root / "examples" / "project-value"
-            if (value_demo / "package.json").is_file():
-                try:
-                    _prepare_project_value(npm, value_demo, env)
-                except (OSError, subprocess.CalledProcessError, ValueError):
-                    print("プロジェクト価値評価の画面を準備できませんでした。デモの入口で準備手順を確認してください。",
-                          file=sys.stderr)
+            for demo, label in (("project-value", "プロジェクト価値評価"), ("tabular-prediction", "TabuLens")):
+                directory = root / "examples" / demo
+                if (directory / "package.json").is_file():
+                    try:
+                        _prepare_browser_demo(npm, directory, env)
+                    except (OSError, subprocess.CalledProcessError, ValueError):
+                        print(f"{label}の画面を準備できませんでした。デモの入口で準備手順を確認してください。",
+                              file=sys.stderr)
 
         command = [str(node), str(script)]
         if os.name != "nt":

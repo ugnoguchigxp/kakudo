@@ -1,7 +1,7 @@
 """Build evidence-backed proposals and compare paths using only eligible options."""
 
 from dataclasses import replace
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime
 from time import monotonic
 
 from .calibration import corrected

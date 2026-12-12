@@ -146,6 +146,7 @@ def evaluate_comparison(state, goal, options, workflow_check, executions) -> dic
         missing.append(entry)
     if missing:
         return {"status": "needs_input", "data": {"options": [], "boundaries": []}, "missingInputs": missing}
+    assert goal is not None and workflow is not None and workflow_execution is not None, "checked by missing"
 
     group = cohort(workflow, goal.metric)
     summary = workflow["summary"]

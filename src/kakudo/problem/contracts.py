@@ -6,7 +6,7 @@ from pydantic import Field, StringConstraints, model_validator
 
 from kakudo.mcp.contracts import SHORT_TEXT, Contract
 from kakudo.rfp.contracts import (
-    CaseRequest, CaseResult, Citation, DocumentInput, DocumentRef, FileDocument, LocalId, RecordId,
+    CaseRequest, CaseResult, Citation, Digest, DocumentInput, DocumentRef, FileDocument, LocalId, RecordId,
     ReadDocument, RegisteredFile, Request, Statement, TextDocument,
 )
 from kakudo.tabular_prediction.contracts import PredictionSettings
@@ -220,6 +220,11 @@ class CheckProblem(CaseRequest):
     check_id: LocalId
 
 
+class CheckEditedPrediction(CheckProblem):
+    document_version_id: RecordId
+    snapshot_sha256: Digest
+
+
 class CompareProblem(CaseRequest):
     case_version_id: RecordId
     workflow_check_id: LocalId
@@ -228,4 +233,4 @@ class CompareProblem(CaseRequest):
 
 
 class ProblemResult(CaseResult):
-    schemaVersion: Literal["kakudo.mcp.problem.v1"] = "kakudo.mcp.problem.v1"
+    schemaVersion: Literal["kakudo.mcp.problem.v1"] = "kakudo.mcp.problem.v1"  # pyright: ignore[reportIncompatibleVariableOverride]

@@ -4,7 +4,7 @@ from collections import defaultdict
 from datetime import datetime
 import json
 import os
-from pathlib import Path, PurePosixPath
+from pathlib import PurePosixPath
 from xml.etree import ElementTree
 
 from kakudo.project_files import directory, fingerprint, read_file

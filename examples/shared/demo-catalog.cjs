@@ -25,12 +25,13 @@ function card({ id, label, description }) {
   </li>`;
 }
 
-function section({ id, label, demos }) {
-  return `<section class="catalog-group" id="${id}" aria-labelledby="${id}-heading">
+function section({ id, label, description, demos }) {
+  return `<section class="catalog-group" id="${id}" aria-labelledby="${id}-heading" aria-describedby="${id}-summary">
     <div class="catalog-group-heading">
       <h2 id="${id}-heading">${escapeHtml(label)}</h2>
       <span>${demos.length}件</span>
     </div>
+    <p class="catalog-group-summary" id="${id}-summary">${escapeHtml(description)}</p>
     <ul class="catalog-grid">
       ${demos.map(card).join("\n      ")}
     </ul>
@@ -45,7 +46,7 @@ const demoCatalog = `<!doctype html>
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Kakudoの見積もり・シミュレーションを、開発、生産工程、応用の3ジャンルから選べます。">
+  <meta name="description" content="Kakudoの見積もり・シミュレーションを、ソフトウェア開発、製造・物流、公共・暮らし、データ分析と推定の手法の4分類から選べます。">
   <title>デモ一覧 | Kakudo</title>
   <link rel="stylesheet" href="/shared/demo-layout.css">
   <link rel="stylesheet" href="/shared/demo-catalog.css">
@@ -59,7 +60,7 @@ const demoCatalog = `<!doctype html>
       <div class="demo-shell catalog-hero-inner">
         <div>
           <h1>デモ一覧</h1>
-          <p>条件を変えて、見積もりやシミュレーションの結果を比べられます。</p>
+          <p>条件を変えて結果を比べ、どの前提が判断を左右するかを確かめられます。付属のデータは架空のものです。</p>
         </div>
         <div class="catalog-mosaic" aria-hidden="true">
           ${preview("cloud-architecture", "catalog-mosaic-cloud")}
@@ -69,7 +70,7 @@ const demoCatalog = `<!doctype html>
       </div>
     </div>
     <div class="demo-shell">
-      <nav class="catalog-shortcuts" aria-label="ジャンル">${shortcuts.join("\n        ")}</nav>
+      <nav class="catalog-shortcuts" aria-label="分類">${shortcuts.join("\n        ")}</nav>
       ${demoGroups.map(section).join("\n      ")}
     </div>
   </main>

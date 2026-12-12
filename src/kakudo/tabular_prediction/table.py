@@ -18,7 +18,7 @@ class InputRequired(ValueError):
         self.issue = {"field": field, "reason": reason, **details}
 
 
-def read_table(text: str, columns: set[str]) -> pd.DataFrame:
+def _csv_records(text: str):
     next_line = 1
 
     def source_lines():
@@ -28,29 +28,45 @@ def read_table(text: str, columns: set[str]) -> pd.DataFrame:
             next_line += physical_line.count("\n")
             yield physical_line
 
-    reader = csv.reader(source_lines(), strict=True)
-    rows = []
-    lines = []
     record_line = 1
     try:
-        headings = [heading.strip() for heading in next(reader, [])]
-        if not headings or "" in headings or len(set(headings)) != len(headings):
-            raise InputRequired("document_id", "invalid_csv_header", line=1)
-        missing = sorted(columns - set(headings))
-        if missing:
-            raise InputRequired("document_id", "missing_csv_columns", columns=missing)
-        positions = [index for index, name in enumerate(headings) if name in columns]
-        record_line = next_line
-        for row in reader:
-            if row:
-                if len(row) != len(headings):
-                    raise InputRequired("document_id", "invalid_csv_row_width", line=record_line,
-                                        expected=len(headings), actual=len(row))
-                rows.append([row[index].strip() or None for index in positions])
-                lines.append(record_line)
+        for row in csv.reader(source_lines(), strict=True):
+            yield record_line, row
             record_line = next_line
     except csv.Error as error:
         raise InputRequired("document_id", "invalid_csv", line=record_line) from error
+
+
+def table_records(text: str):
+    records = _csv_records(text)
+    _, header = next(records, (1, []))
+    headings = [heading.strip() for heading in header]
+    if not headings or "" in headings or len(set(headings)) != len(headings):
+        raise InputRequired("document_id", "invalid_csv_header", line=1)
+
+    def data_rows():
+        for line, row in records:
+            if not row:
+                continue
+            if len(row) != len(headings):
+                raise InputRequired("document_id", "invalid_csv_row_width", line=line,
+                                    expected=len(headings), actual=len(row))
+            yield line, row
+
+    return headings, data_rows()
+
+
+def read_table(text: str, columns: set[str]) -> pd.DataFrame:
+    headings, records = table_records(text)
+    missing = sorted(columns - set(headings))
+    if missing:
+        raise InputRequired("document_id", "missing_csv_columns", columns=missing)
+    positions = [index for index, name in enumerate(headings) if name in columns]
+    rows = []
+    lines = []
+    for line, row in records:
+        rows.append([row[index].strip() or None for index in positions])
+        lines.append(line)
     index = pd.MultiIndex.from_arrays([lines, range(len(lines))], names=["source_line", "record"])
     return pd.DataFrame(rows, index=index, columns=[headings[position] for position in positions], dtype=object)
 
@@ -120,7 +136,7 @@ class Partitions:
     counts: dict
 
 
-def partition(frame: pd.DataFrame, settings: PredictionSettings) -> Partitions:
+def partition(frame: pd.DataFrame, settings: PredictionSettings, *, expected_test_ids: set[str] | None = None) -> Partitions:
     ids = frame[settings.row_id_column]
     require_values(ids, "missing_row_ids")
     duplicates = ids.duplicated(keep=False)
@@ -154,6 +170,9 @@ def partition(frame: pd.DataFrame, settings: PredictionSettings) -> Partitions:
         test = groups.isin(split.test_groups)
         training = ~(selection | test)
         training_available = selection_available = outcome_available
+
+    if expected_test_ids is not None and set(ids[test]) != expected_test_ids:
+        raise InputRequired("split", "evaluation_sheet_mismatch")
 
     included = training | selection | test
     evaluation = settings.evaluation

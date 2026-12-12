@@ -34,7 +34,7 @@ class PlanCosts:
 
 
 def decimal_text(value: Fraction, scale: int) -> str:
-    rendered = render_number(value, "decimal", scale, "exact")
+    rendered = str(render_number(value, "decimal", scale, "exact"))
     return rendered.rstrip("0").rstrip(".") if scale else rendered
 
 
@@ -46,7 +46,8 @@ def _resolve_cost(run: DesignRun, successors: dict[str, LedgerEntry], category: 
     if isinstance(entry, Estimate):
         values, unit = (entry.low, entry.typical, entry.high), entry.unit
     elif isinstance(entry, Fact) and entry.measurement is not None:
-        values, unit = (entry.measurement.value,) * 3, entry.measurement.unit
+        measured = entry.measurement.value
+        values, unit = (measured, measured, measured), entry.measurement.unit
     else:
         return None
     if unit != original.unit or min(values) < 0:

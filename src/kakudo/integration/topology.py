@@ -357,7 +357,7 @@ def _verify_topology_optimality_z3(
         elif c_vars:
             s.add(z3.Sum(c_vars) <= 1)
 
-    for aid, v in y_api.items():
+    for v in y_api.values():
         obj_terms.append(-api_penalty * z3.ToReal(v))
     for tid, pen in conv_tables.items():
         obj_terms.append(-pen * z3.ToReal(z_tbl[tid]))
@@ -478,7 +478,7 @@ def optimize_topology_cpsat(
         elif c_vars:
             model.add(sum(c_vars) <= 1)
 
-    for aid, var in y_api.items():
+    for var in y_api.values():
         obj_terms.append(-api_penalty * var)
     for tid, pen in conv_penalties.items():
         obj_terms.append(-pen * z_tbl[tid])

@@ -737,5 +737,24 @@
     cancelAnimationFrame(frame);
     frame = requestAnimationFrame(draw);
   });
-  run();
+  let transferred;
+  try {
+    transferred = JSON.parse(sessionStorage.getItem("kakudo-effort-legacy-import") ?? "null");
+    sessionStorage.removeItem("kakudo-effort-legacy-import");
+  } catch {
+    // Some browsers do not share session storage between local files.
+  }
+  if (transferred?.modelVersion && transferred.config) {
+    try {
+      restoreEstimate(transferred.config);
+      alertStatus("import-status", "第1版の開発見積もりを読み込みました。");
+    } catch (error) {
+      alertStatus("import-status", error.message, true);
+      run();
+    }
+  } else if (transferred?.schemaVersion === 1) {
+    try { useBundle(transferred); } catch (error) { alertStatus("import-status", error.message, true); run(); }
+  } else {
+    run();
+  }
 })();

@@ -4,13 +4,14 @@ import asyncio
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from functools import partial
+from typing import cast
 import json
 import sqlite3
 
 from pydantic import ValidationError
 
 from kakudo.project_store import StoreError, open_store
-from kakudo.rfp.documents import DocumentError, import_document, quote, utf8_page
+from kakudo.rfp.documents import DocumentError, ImportedDocument, import_document, quote, utf8_page
 from kakudo.rfp.store import CaseError, CaseStore, Claim, stamp
 
 from .case import (
@@ -20,7 +21,7 @@ from .case import (
 from .checks import run_check
 from .comparison import evaluate_comparison
 from .contracts import (
-    Check, CheckProblem, CompareProblem, CreateProblem, PredictionCheck, ProblemResult, ProblemState,
+    Check, CheckEditedPrediction, CheckProblem, CreateProblem, PredictionCheck, ProblemResult, ProblemState,
     ReadProblem, ReadProblemSource, UpdateProblem, WorkflowCheck,
 )
 from .prediction import PredictionUnavailable, PredictionWorker
@@ -39,6 +40,17 @@ class ProblemStore(CaseStore):
         if state.previous_comparison_id:
             references.append(state.previous_comparison_id)
         return references
+
+    def prediction_history(self, case_id: str, check_id: str) -> list[dict]:
+        rows = self.db.execute("""SELECT id, created_at, json_extract(payload, '$.result.verdict'),
+                                          json_extract(payload, '$.case_version_id')
+                                   FROM artifacts WHERE project_id = ? AND kind = ?
+                                   AND json_extract(payload, '$.check_id') = ?
+                                   AND json_extract(payload, '$.input.operation') = 'prediction'
+                                   ORDER BY created_at DESC, rowid DESC LIMIT 30""",
+                               (case_id, self.kind("execution"), check_id))
+        return [{"execution_id": id_, "recorded_at": when, "verdict": verdict, "case_version_id": version_id}
+                for id_, when, verdict, version_id in rows]
 
 
 def _error(error):
@@ -75,7 +87,7 @@ class ProblemService:
         self.clock = clock or partial(datetime.now, UTC)
         self.prediction = PredictionWorker(run_worker)
 
-    async def call(self, operation, request) -> ProblemResult:
+    async def call(self, operation, request, *, edited_table: ImportedDocument | None = None) -> ProblemResult:
         try:
             if isinstance(request, (ReadProblem, ReadProblemSource)):
                 return await asyncio.to_thread(_with_store, self._read, request, snapshot=True)
@@ -84,9 +96,9 @@ class ProblemService:
         except (CaseError, DocumentError, StoreError, ValidationError) as error:
             return _error(error)
         if not isinstance(claim, Claim):
-            return claim
+            return cast(ProblemResult, claim)  # ProblemStore.result_model is ProblemResult
         try:
-            return await self._mutate(request, claim)
+            return cast(ProblemResult, await self._mutate(request, claim, edited_table))
         except PredictionUnavailable as error:
             data = {"case_id": request.case_id, **error.details}
             if isinstance(request, CheckProblem):
@@ -103,13 +115,15 @@ class ProblemService:
             except (OSError, sqlite3.Error, StoreError):
                 pass  # An unfinished request also becomes reclaimable at lease expiry.
 
-    async def _mutate(self, request, claim):
+    async def _mutate(self, request, claim, edited_table):
         if isinstance(request, CreateProblem):
             document = await asyncio.to_thread(import_document, request.concern, self.roots)
             return await asyncio.to_thread(self._finish, claim, self._create, request, document)
         if isinstance(request, UpdateProblem):
             documents = await self.prediction.import_sources([change.document for change in request.documents], self.roots)
             return await asyncio.to_thread(self._finish, claim, self._update, request, documents)
+        if isinstance(request, CheckEditedPrediction):
+            return await self._check_edited_prediction(request, claim, edited_table)
         if isinstance(request, CheckProblem):
             return await self._check(request, claim)
         return await asyncio.to_thread(_with_store, self._compare, request, claim)
@@ -245,6 +259,54 @@ class ProblemService:
                 return await self._reuse_check(request, claim, existing)
             result = await self.prediction.evaluate(context.check, table)
             return await asyncio.to_thread(self._finish, claim, self._save_check, request, context, result)
+
+    def _editable_prediction(self, store, request):
+        case_id = request.case_id
+        head = store.head(case_id)
+        if head.case_version_id != request.case_version_id:
+            raise CaseError("case_version_conflict", status="conflict", case_id=case_id, case_version_id=head.case_version_id)
+        version, state = store.version(case_id, request.case_version_id)
+        check = state.checks.get(request.check_id)
+        if not isinstance(check, PredictionCheck):
+            raise CaseError("check_not_found", check_id=request.check_id)
+        original = state.documents[check.document_id]
+        if original.document_version_id != request.document_version_id:
+            raise CaseError("prediction_document_changed", status="conflict", document_version_id=original.document_version_id)
+        _, _, stale = check_basis(state, check, self.engine_version)
+        if stale:
+            raise CaseError("prediction_source_replaced", status="conflict")
+        return head, version, state, check, original
+
+    async def _check_edited_prediction(self, request, claim, table):
+        if table is None or table.sha256 != request.snapshot_sha256:
+            raise CaseError("prediction_snapshot_mismatch")
+        async with self.prediction.reserve_prediction():
+            _, _, _, check, _ = await asyncio.to_thread(_with_store, self._editable_prediction, request, snapshot=True)
+            result = await self.prediction.evaluate(check, {"text": table.text, "source": table.source})
+            return await asyncio.to_thread(self._finish, claim, self._save_edited_prediction, request, table, result)
+
+    def _save_edited_prediction(self, store, request, table, result, when):
+        case_id = request.case_id
+        head, version, state, check, original = self._editable_prediction(store, request)
+        if result["status"] != "complete":
+            return ProblemResult(status=result["status"], missingInputs=result["missingInputs"], data={
+                "case_id": case_id, "case_version_id": request.case_version_id, "check_id": request.check_id,
+                "preview": result,
+            })
+
+        # Keep the registered document and its citations available to the rest of the case.
+        saved = store.save_document(case_id, table, None, original.document_version_id, request.request_id, when, when)
+        state.documents[saved.document_id] = saved
+        check = check.model_copy(update={"document_id": saved.document_id})
+        state.checks[check.id] = check
+        state.previous_comparison_id = head.proposal_id or state.previous_comparison_id
+        executions = self._executions(store, case_id, head.case_version_id, version, state, when)
+        inherited = [item[0] for item in executions.values()]
+        new_version_id = store.save_version(case_id, head.case_version_id, state, request.request_id, when, inherited)
+        new_version = store.record(case_id, new_version_id, store.kind("case_version"))
+        basis, documents, stale = check_basis(state, check, self.engine_version)
+        context = CheckContext(new_version, state, check, basis, documents, stale)
+        return self._save_check(store, request.model_copy(update={"case_version_id": new_version_id}), context, result, when)
 
     def _save_check(self, store, request, context, result, when):
         case_id, version_id = request.case_id, request.case_version_id

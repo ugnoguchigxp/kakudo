@@ -118,7 +118,7 @@ def collection_settings(root, device, folder):
                     continue
                 options = dict(document[section]) if section in document else {}
             defaults = Collection()
-            def patterns(key, default):
+            def patterns(key, default, options=options):
                 raw = options.get(key, default)
                 result = shlex.split(raw) if isinstance(raw, str) else tuple(raw)
                 if not all(isinstance(value, str) and value for value in result):

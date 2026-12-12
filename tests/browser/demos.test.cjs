@@ -2728,7 +2728,7 @@ test("取引照合で候補比較、修正案の記録、再照合を通しで�
   }
 });
 
-test("ChromiumでHTTPルートのデモ一覧からジャンルとデモを開ける", { timeout: 30_000 }, async () => {
+test("ChromiumでHTTPルートのデモ一覧から分類とデモを開ける", { timeout: 30_000 }, async () => {
   const browser = await chromium.launch({ executablePath: process.env.KAKUDO_CHROMIUM_PATH });
   try {
     const context = await browser.newContext({ javaScriptEnabled: false, viewport: { width: 1440, height: 950 } });
@@ -2744,13 +2744,14 @@ test("ChromiumでHTTPルートのデモ一覧からジャンルとデモを開�
     assert.equal(response.status(), 200);
     assert.equal(page.url(), origin + "/");
     await page.getByRole("heading", { level: 1, name: "デモ一覧" }).waitFor();
-    const genres = page.getByRole("navigation", { name: "ジャンル" });
+    const genres = page.getByRole("navigation", { name: "分類" });
     assert.equal(await genres.getByRole("link").count(), demoGroups.length);
     assert.equal(await page.getByRole("button").count(), 0);
-    for (const { id, label, demos: entries } of demoGroups) {
+    for (const { id, label, description, demos: entries } of demoGroups) {
       const genre = genres.getByRole("link", { name: label, exact: true });
       assert.equal(await genre.getAttribute("href"), `#${id}`);
       const group = page.getByRole("region", { name: label, exact: true });
+      assert.equal(await group.locator(".catalog-group-summary").textContent(), description);
       assert.equal(await group.getByRole("link").count(), entries.length);
       for (const demo of entries) {
         const link = group.getByRole("link", { name: demo.label, exact: true });
@@ -2762,15 +2763,15 @@ test("ChromiumでHTTPルートのデモ一覧からジャンルとデモを開�
       await page.setViewportSize({ width, height: 850 });
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, `${width}px`);
     }
-    await genres.getByRole("link", { name: "応用デモ" }).press("Enter");
-    await page.waitForURL(origin + "/#applications");
+    await genres.getByRole("link", { name: "公共・暮らし", exact: true }).press("Enter");
+    await page.waitForURL(origin + "/#community");
     await page.getByRole("link", { name: "山岳捜索", exact: true }).press("Enter");
     await page.waitForURL(origin + "/mountain-search/index.html");
     await page.getByRole("heading", { name: "青継山の捜索地図" }).waitFor();
     await page.goBack();
-    await page.waitForURL(origin + "/#applications");
+    await page.waitForURL(origin + "/#community");
     if (requestedDemos.includes("warehouse-picking")) {
-      await genres.getByRole("link", { name: "生産工程スイート", exact: true }).press("Enter");
+      await genres.getByRole("link", { name: "製造・物流", exact: true }).press("Enter");
       await page.waitForURL(origin + "/#production");
       await page.getByRole("link", { name: "倉庫ピッキング・補充シミュレーター", exact: true }).press("Enter");
       await page.waitForURL(origin + "/warehouse-picking/index.html");

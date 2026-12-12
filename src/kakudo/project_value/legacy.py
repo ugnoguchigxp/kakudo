@@ -5,7 +5,7 @@ from typing import Annotated, Literal
 from pydantic import Field, model_validator
 
 from . import LEGACY_EVALUATION_VERSION, LEGACY_IMPROVEMENTS_VERSION
-from .contracts import (ComparisonBase, Contract, EvaluationRecord, Evidence, Idea, ImprovementsRecord,
+from .contracts import (ComparisonBase, Contract, EvaluationRecord, Evidence, ImprovementsRecord,
                         Notes, Profile, ReportContent, SavedIdea, Score, ScoreDelta, Text)
 
 

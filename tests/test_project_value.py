@@ -6,7 +6,6 @@ from shutil import copyfile
 import pytest
 
 from kakudo.project_files import inspect_root
-from kakudo.development_planning.models import Check
 from kakudo.project_store import StoreError, open_store
 from kakudo.project_value import EVALUATION_KIND, EVALUATION_VERSION, IMPROVEMENTS_KIND, IMPROVEMENTS_VERSION
 from kakudo.project_value.codex import CodexRunner, select_judge
@@ -69,7 +68,7 @@ def test_shared_store_reopens_evaluation_comparison_and_improvements(source, tmp
     assert ideas.schema_version == IMPROVEMENTS_VERSION
     assert ideas.dimension_labels == {traceability.key: traceability.label}
     assert ideas.evaluation_run_id == second.run_id
-    assert ideas.ideas[0].acceptance_criteria
+    assert ideas.ideas[0].acceptance_criteria[0] == "一件の試験で受付と確認の時刻が表示される。"
 
     database = tmp_path / "store" / "projects.sqlite3"
     with open_store(database) as store:
@@ -80,12 +79,6 @@ def test_shared_store_reopens_evaluation_comparison_and_improvements(source, tmp
         original = save(store, project, EVALUATION_KIND, first)
         reevaluation = save(store, project, EVALUATION_KIND, second, [original["id"]])
         saved = save(store, project, IMPROVEMENTS_KIND, ideas, [reevaluation["id"]])
-        idea = ideas.ideas[0]
-        check = Check(id="value-acceptance", layer="internal", expected=idea.acceptance_criteria[0],
-                      assertions={"result"}, environment="app-test", required=True,
-                      source=f"評価 {reevaluation['id']} の改善案 {idea.id}")
-        assert check.expected == "一件の試験で受付と確認の時刻が表示される。"
-        assert str(idea.id) in check.source
         duplicate = save(store, project, IMPROVEMENTS_KIND, ideas, [reevaluation["id"]])
         assert duplicate["duplicate"] and duplicate["id"] == saved["id"]
         with pytest.raises(StoreError, match="元の評価"):

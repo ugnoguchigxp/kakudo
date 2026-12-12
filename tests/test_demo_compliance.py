@@ -2,8 +2,13 @@
 
 from __future__ import annotations
 
+import json
 import re
+import shutil
+import subprocess
 from pathlib import Path
+
+import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
 EXAMPLES = ROOT / "examples"
@@ -28,13 +33,13 @@ ALLOWED_OBJECT_URL_FILES = {
 
 
 def _registered_demo_ids() -> list[str]:
-    text = NAV_JS.read_text(encoding="utf-8")
-    # Group objects declare `demos: [`, whereas individual demo entries declare `description:`.
-    return [
-        m.group(1)
-        for m in re.finditer(r'id:\s*"([a-z0-9-]+)",\s*label:[^}]*?(?:description|demos):', text, re.S)
-        if not m.group(0).rstrip().endswith("demos:")
-    ]
+    # Load the module itself so the list matches what the browser renders.
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("Node.js is needed to read the demo list")
+    script = "process.stdout.write(JSON.stringify(require(process.argv[1]).demos.map(({ id }) => id)))"
+    output = subprocess.run([node, "-e", script, str(NAV_JS)], capture_output=True, text=True, check=True).stdout
+    return json.loads(output)
 
 
 def _clean_demo_dirs() -> list[Path]:

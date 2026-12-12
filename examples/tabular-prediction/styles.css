@@ -1,0 +1,8 @@
+.tabulens {
+  max-inline-size: 1240px;
+  padding-block-end: 48px;
+}
+
+.tabulens .demo-intro {
+  padding-block-end: 18px;
+}

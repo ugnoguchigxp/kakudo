@@ -93,10 +93,10 @@ def _select(settings, frame, features, labels, folds):
     return best["algorithm"], scores
 
 
-def _evaluate(frame, settings, summary):
+def _evaluate(frame, settings, summary, expected_test_ids):
     evaluation = settings.evaluation
     classification = isinstance(evaluation, ClassificationEvaluation)
-    folds = partition(frame, settings)
+    folds = partition(frame, settings, expected_test_ids=expected_test_ids)
     summary["split"] = {**settings.split.model_dump(mode="json"), **folds.counts}
     fit_rows = folds.training.append(folds.selection)
     frame = frame.loc[fit_rows.append(folds.test)]
@@ -126,7 +126,8 @@ def _evaluate(frame, settings, summary):
             "data": {"summary": summary, "traces": details}}
 
 
-def evaluate(text: str, settings: PredictionSettings, source_issues: dict | None = None) -> dict:
+def evaluate(text: str, settings: PredictionSettings, source_issues: dict | None = None, *,
+             expected_test_ids: set[str] | None = None) -> dict:
     summary = None
     try:
         columns = settings.required_columns()
@@ -136,7 +137,7 @@ def evaluate(text: str, settings: PredictionSettings, source_issues: dict | None
                 raise InputRequired("document_id", reason, columns=affected)
         frame = read_table(text, columns)
         summary = {"rows": len(frame), "columns": diagnose_columns(frame), "random_state": RANDOM_STATE}
-        return _evaluate(frame, settings, summary)
+        return _evaluate(frame, settings, summary, expected_test_ids)
     except InputRequired as error:
         return {"status": "needs_input", "verdict": "needs_input", "missingInputs": [error.issue],
                 "data": {"summary": summary} if summary is not None else None}

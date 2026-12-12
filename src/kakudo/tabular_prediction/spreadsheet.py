@@ -1,7 +1,7 @@
 """Take a UTF-8 snapshot of one worksheet using only its stored values."""
 
 from collections import Counter
-from contextlib import closing
+from contextlib import closing, contextmanager
 import csv
 from datetime import date, datetime, time
 from io import StringIO
@@ -81,11 +81,26 @@ def _snapshot(formulas, values, target, remaining, utc_offset):
     return {"conversion_version": 1, "uncached_formulas": dict(uncached), "cell_errors": dict(errors)}
 
 
-def snapshot_sheet(source: Path, target: Path, sheet: str, remaining: int, utc_offset: str | None):
+@contextmanager
+def _validated_package(source: Path):
     try:
         with ZipFile(source) as package:
             if sum(entry.file_size for entry in package.infolist()) > MAX_PAYLOAD_BYTES:
                 raise DocumentError("spreadsheet_expansion_too_large")
+        yield
+    except DocumentError:
+        raise
+    except (BadZipFile, InvalidFileException, KeyError, ParseError, TypeError, ValueError) as error:
+        raise DocumentError("invalid_spreadsheet") from error
+
+
+def worksheet_names(source: Path) -> list[str]:
+    with _validated_package(source), closing(load_workbook(source, read_only=True, data_only=True, keep_links=False)) as book:
+        return [sheet.title for sheet in book.worksheets]
+
+
+def snapshot_sheet(source: Path, target: Path, sheet: str, remaining: int, utc_offset: str | None):
+    with _validated_package(source):
         with (
             closing(load_workbook(source, read_only=True, data_only=False, keep_links=False)) as formulas,
             closing(load_workbook(source, read_only=True, data_only=True, keep_links=False)) as values,
@@ -96,7 +111,3 @@ def snapshot_sheet(source: Path, target: Path, sheet: str, remaining: int, utc_o
             if worksheet not in values.worksheets:
                 raise DocumentError("spreadsheet_sheet_is_not_table", sheet_name=sheet)
             return _snapshot(formulas[sheet], worksheet, target, remaining, utc_offset)
-    except DocumentError:
-        raise
-    except (BadZipFile, InvalidFileException, KeyError, ParseError, TypeError, ValueError) as error:
-        raise DocumentError("invalid_spreadsheet") from error

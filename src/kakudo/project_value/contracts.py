@@ -5,7 +5,7 @@ from uuid import UUID
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
-from . import EVALUATION_KIND, EVALUATION_VERSION, IMPROVEMENTS_KIND, IMPROVEMENTS_VERSION, KINDS
+from . import EVALUATION_KIND, EVALUATION_VERSION, IMPROVEMENTS_VERSION, KINDS
 
 
 Mode = Literal["review-only", "improvement-request", "reevaluation"]

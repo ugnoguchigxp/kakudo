@@ -304,8 +304,9 @@ def read_trace(file: InputFile, profile: Profile) -> tuple[list[Trace], list[Iss
 def prepare(profile_file: InputFile, erp: InputFile, mes: InputFile, trace: InputFile | None = None) -> Prepared:
     profile = load_profile(profile_file)
     traces, trace_issues = read_trace(trace, profile) if trace else ([], [])
-    return Prepared(profile, profile_file, tuple(prepare_source(file, side, profile)
-                    for file, side in zip((erp, mes), Sides, strict=True)), trace, traces, trace_issues)
+    erp_side, mes_side = Sides
+    sources = (prepare_source(erp, erp_side, profile), prepare_source(mes, mes_side, profile))
+    return Prepared(profile, profile_file, sources, trace, traces, trace_issues)
 
 
 def prepare_api(settings: dict, exports: dict) -> Prepared:

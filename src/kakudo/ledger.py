@@ -8,7 +8,7 @@ from datetime import date
 from decimal import Decimal
 from graphlib import CycleError, TopologicalSorter
 from pathlib import Path
-from typing import Annotated, Literal, Self
+from typing import TYPE_CHECKING, Annotated, Literal, Self
 
 import yaml
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, field_validator, model_validator
@@ -336,8 +336,16 @@ class Ledger(LedgerModel):
         )
 
 
-class _LedgerLoader(getattr(yaml, "CSafeLoader", yaml.SafeLoader)):
-    def construct_mapping(self, node: MappingNode, deep: bool = False) -> dict[str, object]:
+if TYPE_CHECKING:
+    _SafeLoader = yaml.SafeLoader
+else:
+    _SafeLoader = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
+
+
+class _LedgerLoader(_SafeLoader):
+    def construct_mapping(  # pyright: ignore[reportIncompatibleMethodOverride]
+        self, node: MappingNode, deep: bool = False,
+    ) -> dict[str, object]:
         self.flatten_mapping(node)
         mapping = {}
         for key_node, value_node in node.value:

@@ -127,7 +127,6 @@ def analyze_spec_evolution(
     old_by_path = {f.json_path: f for f in old_tgt.request_fields}
     new_by_path = {f.json_path: f for f in new_tgt.request_fields}
     old_by_name = {f.name: f for f in old_tgt.request_fields}
-    new_by_name = {f.name: f for f in new_tgt.request_fields}
 
     matched_new_paths: set[str] = set()
     unmatched_old: list[FieldSpec] = []

@@ -5,7 +5,6 @@ from collections import Counter
 from fnmatch import fnmatchcase
 from hashlib import sha256
 from itertools import chain
-from pathlib import PurePosixPath
 import re
 
 

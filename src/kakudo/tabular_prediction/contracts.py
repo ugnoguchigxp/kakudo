@@ -88,7 +88,7 @@ class PredictionSettings(Contract):
             raise ValueError("the row identifier cannot be a feature")
         return self
 
-    def required_columns(self) -> set[str]:
+    def required_columns(self, *, include_baseline: bool = True) -> set[str]:
         columns = {*self.features, self.row_id_column, self.label_column}
         if isinstance(self.split, TimeSplit):
             columns.update((self.split.time_column, self.split.label_time_column))
@@ -96,6 +96,6 @@ class PredictionSettings(Contract):
             columns.add(self.split.group_column)
         if isinstance(self.evaluation, ClassificationEvaluation):
             columns.add(self.evaluation.batch_column)
-        if self.evaluation.baseline_column is not None:
+        if include_baseline and self.evaluation.baseline_column is not None:
             columns.add(self.evaluation.baseline_column)
         return columns

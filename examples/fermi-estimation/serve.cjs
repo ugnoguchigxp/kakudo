@@ -7,6 +7,7 @@ const { Readable } = require("node:stream");
 const { pipeline } = require("node:stream/promises");
 const { createDemoFiles } = require("../shared/serve-demo.cjs");
 const { logModelFailure, sdkState } = require("../shared/codex-status.cjs");
+const { rejectCrossOrigin } = require("../shared/request-guard.cjs");
 const { demoPython, runWorker } = require("../shared/python-worker.cjs");
 const { WorkflowError } = require("./luna.cjs");
 const { createPlanner } = require("./planner.cjs");
@@ -17,12 +18,17 @@ const { limits, researchTargets } = require("./engine.js");
 const { comparisonAdjustment } = require("./estimate-state.js");
 const { createIntake } = require("../disaster-response/intake.cjs");
 const { INTERVIEW_PATH, createEffortInterview } = require("../effort-estimation/interview.cjs");
+const { SYSTEM_ESTIMATE_PATH, createSystemIntake } = require("../effort-estimation/system-intake.cjs");
+const { verifyCoverage } = require("../effort-estimation/system-cover.cjs");
 const { createApp: createAnswerDetectiveApp } = require("../answer-detective/serve.cjs");
 const { createWorkloadRoutes } = require("../workload-analysis/routes.cjs");
 const { createTestOptimizationRoutes } = require("../test-optimization/routes.cjs");
-const { createDevelopmentPlanningRoute, path: DEVELOPMENT_PLANNING_PATH } = require("../development-planning/routes.cjs");
 const { createWorkflowPeriodicityRoute, path: WORKFLOW_PERIODICITY_PATH } = require("../workflow-periodicity/routes.cjs");
+const { createTabularPredictionRoutes, prefix: TABULAR_PREDICTION_PREFIX } = require("../tabular-prediction/routes.cjs");
+const { createTabuLensRoutes, prefix: TABULENS_PREFIX } = require("../tabular-prediction/grid-routes.cjs");
+const { gridFile } = require("../tabular-prediction/grid-files.cjs");
 const { createReconciliationRoutes, prefix: RECONCILIATION_PREFIX } = require("../transaction-reconciliation/routes.cjs");
+const { createInquiryClassificationRoutes, prefix: INQUIRY_CLASSIFICATION_PREFIX } = require("../inquiry-classification/routes.cjs");
 const { createLogisticsRoute, path: LOGISTICS_PATH } = require("../manufacturing-logistics-optimization/routes.cjs");
 const { createProjectRoutes } = require("../shared/project-routes.cjs");
 const { createProjectValueRoutes, prefix: PROJECT_VALUE_PREFIX } = require("../project-value/routes.cjs");
@@ -37,11 +43,7 @@ function json(value, status = 200) {
   return Response.json(value, { status, headers: { "Cache-Control": "no-store" } });
 }
 
-async function readJson(request, maxBytes) {
-  const type = request.headers.get("content-type")?.split(";")[0].trim().toLowerCase();
-  if (type !== "application/json" || !request.body) {
-    throw new WorkflowError(415, "入力をJSONで送信してください。");
-  }
+async function readBytes(request, maxBytes) {
   const reader = request.body.getReader();
   const chunks = [];
   let size = 0;
@@ -56,8 +58,17 @@ async function readJson(request, maxBytes) {
   } finally {
     reader.releaseLock();
   }
+  return Buffer.concat(chunks);
+}
+
+async function readJson(request, maxBytes) {
+  const type = request.headers.get("content-type")?.split(";")[0].trim().toLowerCase();
+  if (type !== "application/json" || !request.body) {
+    throw new WorkflowError(415, "入力をJSONで送信してください。");
+  }
+  const bytes = await readBytes(request, maxBytes);
   try {
-    return JSON.parse(Buffer.concat(chunks).toString("utf8"));
+    return JSON.parse(bytes.toString("utf8"));
   } catch {
     throw new WorkflowError(400, "入力のJSONを読み取れませんでした。");
   }
@@ -100,6 +111,7 @@ function createApp({
   projects,
   projectValue,
   effortInterview,
+  systemEstimate,
   answerDetective,
 } = {}) {
   const planQuestion = createPlanner(run);
@@ -108,6 +120,7 @@ function createApp({
   const checkAnswer = createAnswerChecker(run);
   const askAboutAssumptions = createIntake(run);
   const interviewEffort = createEffortInterview(run, effortInterview);
+  const prepareSystemEstimate = createSystemIntake(run, systemEstimate);
   const handleAnswerDetective = createAnswerDetectiveApp({
     origin, sdk, loadSdk: () => import("@openai/codex-sdk"), ...answerDetective,
   });
@@ -118,11 +131,13 @@ function createApp({
   });
   const handleWorkload = createWorkloadRoutes({ origin, readJson, run, resolveProject, ...workload });
   const handleTestOptimization = createTestOptimizationRoutes({ origin, readJson, resolveProject, ...testOptimization });
-  const handleDevelopmentPlanning = createDevelopmentPlanningRoute({ origin, readJson });
   const handleWorkflowPeriodicity = createWorkflowPeriodicityRoute({ origin, readJson });
+  const handleTabularPrediction = createTabularPredictionRoutes({ origin, readJson, dataDir: projects?.dataDir });
+  const handleTabuLens = createTabuLensRoutes({ origin, readBytes, dataDir: projects?.dataDir });
   const handleReconciliation = createReconciliationRoutes({ origin, readJson });
   const handleLogistics = createLogisticsRoute({ origin, readJson });
   const python = demoPython();
+  const handleInquiryClassification = createInquiryClassificationRoutes({ origin, python, readJson });
   const reviewKey = randomBytes(32);
   const sign = (purpose, ...values) => createHmac("sha256", reviewKey).update(JSON.stringify([purpose, ...values])).digest();
   const matches = (token, digest) => typeof token === "string" && /^[a-f0-9]{64}$/.test(token)
@@ -131,12 +146,16 @@ function createApp({
   return async function handle(request) {
     const url = new URL(request.url);
     if (url.origin !== origin) return json({ error: "ローカルのアプリURLを開いてください。" }, 403);
+    const crossOrigin = rejectCrossOrigin(request, origin);
+    if (crossOrigin) return crossOrigin;
     try {
       if (url.pathname.startsWith("/api/workload/")) return await handleWorkload(request, url.pathname);
       if (url.pathname.startsWith("/api/test-optimization/")) return await handleTestOptimization(request, url.pathname);
-      if (url.pathname === DEVELOPMENT_PLANNING_PATH) return await handleDevelopmentPlanning(request);
       if (url.pathname === WORKFLOW_PERIODICITY_PATH) return await handleWorkflowPeriodicity(request);
+      if (url.pathname.startsWith(TABULAR_PREDICTION_PREFIX)) return await handleTabularPrediction(request, url.pathname);
+      if (url.pathname.startsWith(TABULENS_PREFIX)) return await handleTabuLens(request, url);
       if (url.pathname.startsWith(RECONCILIATION_PREFIX)) return await handleReconciliation(request, url.pathname);
+      if (url.pathname.startsWith(INQUIRY_CLASSIFICATION_PREFIX)) return await handleInquiryClassification(request, url.pathname);
       if (url.pathname === LOGISTICS_PATH) return await handleLogistics(request);
       if (url.pathname.startsWith(PROJECT_VALUE_PREFIX)) return await handleProjectValue(request, url.pathname);
       if (url.pathname === "/api/projects" || url.pathname.startsWith("/api/projects/")) {
@@ -156,7 +175,14 @@ function createApp({
         return json(await runWorker(python, SEMANTIC_WORKER, semanticAction, body, signal));
       }
       if (url.pathname === "/api/status" && request.method === "GET") {
-        return json({ connected: true, sdk: sdk(), capabilities: { disasterIntake: true, effortInterview: true, effortInterviewDetails: true } });
+        return json({ connected: true, sdk: sdk(), capabilities: { disasterIntake: true, effortInterview: true,
+          effortInterviewDetails: true, systemEstimate: true } });
+      }
+      if (request.method === "POST" && [SYSTEM_ESTIMATE_PATH, SYSTEM_ESTIMATE_PATH + "/coverage"].includes(url.pathname)) {
+        if (request.headers.get("origin") !== origin) return json({ error: "開発見積もりの画面から実行してください。" }, 403);
+        const covering = url.pathname.endsWith("/coverage");
+        const body = await readJson(request, covering ? 128000 : 70000);
+        return json(covering ? await verifyCoverage(body, request.signal) : await prepareSystemEstimate(body, request.signal));
       }
       if (url.pathname === INTERVIEW_PATH && request.method === "POST") {
         if (request.headers.get("origin") !== origin) return json({ error: "工数見積のデモ画面から実行してください。" }, 403);
@@ -219,10 +245,14 @@ function createApp({
         const response = await projectValueFile(url.pathname, request.method);
         if (response) return response;
       }
+      if (url.pathname.startsWith("/tabular-prediction/")) {
+        const response = await gridFile(url, request.method);
+        if (response) return response;
+      }
       return await staticFile(url.pathname, request.method);
     } catch (error) {
       if (error instanceof WorkflowError) {
-        if (error.code) reportFailure(url.pathname === INTERVIEW_PATH ? "effort-estimation" : "fermi-estimation",
+        if (error.code) reportFailure(url.pathname.startsWith("/api/effort-estimation/") ? "effort-estimation" : "fermi-estimation",
           url.pathname.split("/").at(-1), error.code);
         return json({ error: error.message, ...(error.code ? { code: error.code } : {}) }, error.status);
       }

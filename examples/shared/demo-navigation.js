@@ -1,147 +1,163 @@
 (() => {
   "use strict";
 
+  // 分類は「どの分野の判断か」で分け、分野を問わず使う推定の技法は最後の分類にまとめる。
+  // 各デモの説明は「何を変えて、何を比べるか」の順に書く。
   const demoGroups = [
     {
       id: "development",
-      label: "開発スイート",
+      label: "ソフトウェア開発",
+      description: "見積もり、設計、テスト、運用の判断を、前提と根拠を残して比べます。",
       demos: [
         {
           id: "project-value", label: "プロジェクト価値評価", hint: "ローカルアプリが必要", documents: ["README.md"],
-          description: "評価の根拠と未確認事項から改善案を考え、前回の評価と比べます。",
+          description: "対象のフォルダーと評価軸を選び、評点と根拠、前回との差、次に取り組む改善案を確認します。",
         },
         {
-          id: "effort-estimation", label: "ソフトウェア工数見積", documents: ["ledger.yaml", "README.md"],
-          description: "人員配置やAIの活用が、開発工数と納期にどう影響するかを比べます。",
-        },
-        {
-          id: "development-planning", label: "開発計画見積", hint: "ローカルアプリが必要", documents: ["README.md"],
-          description: "品質・納期・予算を満たす実行案を比べ、予約、調査結果、試験の証拠を反映します。",
+          id: "effort-estimation", label: "ソフトウェア開発見積もり", documents: ["ledger.yaml", "README.md"],
+          description: "RFPと受入条件から、受入までの人時・AIトークン・開発原価・日程を見積もり、前提を変えたときの差額を確かめます。",
         },
         {
           id: "semantic-integration", label: "異種システムIF連携設計", documents: ["ledger.yaml", "README.md"],
-          description: "受注システムと倉庫システムの項目対応を選び、変換ルールや連携結果を確認します。",
+          description: "受注システムと倉庫システムの項目の対応と単位の換え方を選び、渡される値と連携の結果を確かめます。",
         },
         {
           id: "information-value-optimization", label: "調査計画", documents: ["README.md"],
-          description: "ヒアリングやPoCを行う価値を、今決める場合と比べ、調査結果を反映して次の判断を見直します。",
+          description: "ヒアリングや試作（PoC）の費用と日数から、今決める場合と調べてから決める場合の費用を比べます。",
         },
         {
           id: "workload-analysis", label: "プロジェクトの負荷推定", hint: "ローカルアプリが必要", documents: ["README.md"],
-          description: "ソースコードを解析し、想定利用者数とデータ量からCPU・メモリ・DBの需要を見積もります。",
+          description: "ソースコードを解析し、利用者数とデータ量からCPU・メモリ・DBの必要量を見積もります。",
         },
         {
           id: "performance-slo", label: "性能の事前推定・SLO評価", documents: ["README.md", "ledger.yaml"],
-          description: "負荷に対するp95応答時間を試算し、性能目標を満たせるリクエスト数を求めます。",
+          description: "アクセス量を変えて、100件中95件が応答する時間（p95）と、目標を守れるアクセス量を求めます。",
         },
         {
           id: "data-architecture", label: "データ配置・処理分担最適化", documents: ["ledger.yaml", "README.md"],
-          description: "テーブルの配置先や同期方法を変えて、処理負荷と運用費用を比較します。",
+          description: "テーブルの置き場所と更新の伝え方を変えて、処理の負荷と運用費用を比べます。",
         },
         {
           id: "cloud-architecture", label: "確率的クラウド構成サイジング", documents: ["ledger.yaml", "README.md"],
-          description: "負荷のばらつきを織り込み、AWS・Azureの構成候補を需要充足率と月額費用で比べます。",
+          description: "負荷のばらつきを織り込み、AWS・Azureの構成案を、負荷をまかなえる割合と月額費用で比べます。",
         },
         {
           id: "test-optimization", label: "テスト集合の最適化", hint: "ローカルアプリが必要", documents: ["README.md", "ledger.yaml"],
-          description: "コード差分の影響をもとに、時間予算に収まるテスト計画と検証範囲を確認します。",
+          description: "コードの変更範囲とテストに使える時間から、時間内に実行するテストと確かめられる範囲を決めます。",
         },
         {
           id: "global-batch-scheduling", label: "グローバルバッチ計画", documents: ["ledger.yaml", "README.md"],
-          description: "24拠点のバッチ開始時刻をずらし、処理の混雑、完了期限、稼働費用を比較します。",
+          description: "24拠点の処理開始時刻をずらし、混雑する時間、完了予定、稼働費用を比べます。",
         },
         {
           id: "incident-recovery", label: "障害診断・復旧計画", documents: ["ledger.yaml", "README.md"],
-          description: "拠点ごとの観測から障害原因を絞り、停止時間や再処理件数をもとに復旧案を選びます。",
+          description: "拠点ごとの記録から障害の原因を絞り、停止時間とやり直す処理の件数で復旧手順を選びます。",
         },
       ],
     },
     {
       id: "production",
-      label: "生産工程スイート",
+      label: "製造・物流",
+      description: "工程、品質、在庫、輸送、人員の計画を、納期・費用・品質で比べます。",
       demos: [
         {
           id: "production-line", label: "生産ラインシミュレーター", documents: ["README.md"],
-          description: "切断から検査までの5工程を再生し、生産方式による納期と仕掛品の違いを比べます。",
+          description: "材料を入れる順番と休憩の取り方を変え、5工程の再生で、納期までの完成数と途中で待つ数を比べます。",
         },
         {
           id: "workflow-periodicity", label: "工程の渋滞周期", documents: ["README.md"],
-          description: "模擬ログの待ち件数とFFTを比べ、渋滞の周期と原因候補を調べます。",
+          description: "模擬ログの待ち件数を周波数で分析（FFT）し、渋滞の周期と、処理停止や一括投入などの原因候補を調べます。",
         },
         {
           id: "warehouse-picking", label: "倉庫ピッキング・補充シミュレーター", documents: ["README.md"],
-          description: "棚の搬送を再生し、ピッキングと補充の順番や補充先による締切内完了率の違いを比べます。",
+          description: "棚から取る順番と、補充する場所・順番を変え、締切までに処理できる注文の割合を比べます。",
         },
         {
           id: "quality-decomposition", label: "製造品質のKPI分析", documents: ["ledger.yaml", "README.md"],
-          description: "不良率の変化を、品目ごとの品質と生産構成の変化に分けて読み解きます。",
+          description: "不良率の変化を、製品ごとの品質の変化と、作る製品の割合の変化に分けて読み解きます。",
         },
         {
           id: "tolerance-analysis", label: "公差解析と選択組立", documents: ["ledger.yaml"],
-          description: "部品寸法のばらつきを変え、組み合わせ方による適合率と製造原価の違いを比較します。",
+          description: "許す寸法の差と部品の組み合わせ方を変え、完成品の合格率と製造原価を比べます。",
         },
         {
           id: "group-testing", label: "少ない検査で不良品を見つける", documents: ["ledger.yaml", "README.md"],
-          description: "個別検査と混合検査について、検査回数・費用・見逃しの確率を比較します。",
+          description: "1個ずつ調べるか、まとめて調べるかで、検査回数・費用・見逃しの確率を比べます。",
         },
         {
           id: "experiment-design", label: "少ない実験で品質を満たす条件", documents: ["ledger.yaml", "README.md"],
-          description: "実験回数が限られる中で、3D造形の品質条件を満たす設定を探します。",
+          description: "限られた実験の予算で、3Dプリンターの品質条件を満たす設定を探します。",
         },
         {
           id: "polymer-yield", label: "樹脂製造の歩留まり最適化", documents: ["ledger.yaml", "README.md"],
-          description: "バッチの組み方や端材の再利用を変え、新品樹脂の使用量と歩留まりを試算します。",
+          description: "製造の順番と、余った材料の使い方を変え、新しく使う樹脂の量と歩留まりを比べます。",
         },
         {
-          id: "container-shipping", label: "コンテナ最適化", documents: ["README.md"],
-          description: "工場から港への輸送、コンテナの積付け、仕向地での在庫と補充期限を試算します。",
+          id: "container-shipping", label: "輸出コンテナ積付け", documents: ["README.md"],
+          description: "工場から港への運び方とコンテナの積み方を変え、届け先の在庫が補充の期限に間に合うかを確かめます。",
         },
         {
           id: "manufacturing-logistics-optimization", label: "工場間輸送・空容器回収", hint: "再計算にはローカルアプリが必要",
           documents: ["ledger.yaml", "README.md"],
-          description: "本州・四国・九州の19拠点・19便の計画を試算し、地図上で部品供給と空箱回収を再生します。",
+          description: "本州・四国・九州の19拠点・19便で時刻と受け入れ時間帯を変え、部品の配送と空箱の回収が間に合うかを地図で確かめます。",
         },
         {
           id: "factory-staffing", label: "工場人員・シフト・予備人員計画", documents: ["ledger.yaml", "README.md"],
-          description: "6ヶ月実績CSVから必要人時と突発欠勤を予測し、固定配置と共有予備人員を比較します。",
+          description: "6か月分の勤務記録から必要な作業時間と欠勤を予測し、固定配置と共有の予備人員で、不足と残業を比べます。",
         },
       ],
     },
     {
-      id: "applications",
-      label: "応用デモ",
+      id: "community",
+      label: "公共・暮らし",
+      description: "収集、冷房、捜索、救急、人の流れなど、地域や施設の計画を、時間・電力・安全で比べます。",
       demos: [
         {
           id: "waste-collection", label: "ごみ収集", documents: ["ledger.yaml"],
-          description: "地形や収集量に応じて、収集車の巡回順、往復数、積みきれないリスクを比べます。",
+          description: "地形、ごみの量、車に積める量を変え、収集車の道順と往復数、積みきれないおそれを比べます。",
         },
         {
           id: "classroom-cooling", label: "教室の冷房", documents: ["README.md"],
-          description: "授業前から冷房を入れると、室温や最大電力、1日の消費電力量がどう変わるかを比べます。",
+          description: "授業前から冷房を入れると、室温、午後の最大電力、1日の電力量がどう変わるかを比べます。",
         },
         {
           id: "mountain-search", label: "山岳捜索", documents: ["ledger.yaml"],
-          description: "架空の山で手がかりや人員を変え、捜索経路と発見までの時間を比べます。",
+          description: "架空の山で、人数・捜索犬・目撃情報を変え、捜索の道順と発見までの時間を比べます。",
         },
         {
-          id: "fermi-estimation", label: "フェルミ推定", hint: "ローカルアプリが必要",
-          description: "答えがすぐにわからない問いを分解し、統計や仮定から中心値と推定幅を求めます。",
-        },
-        {
-          id: "answer-detective", label: "魔法瓶の魔人", hint: "検索にはローカルアプリが必要",
-          description: "3択の質問に答えると、魔人が候補を絞り、あなたが思い浮かべたものを推理します。",
-        },
-        {
-          id: "disaster-response", label: "救急トリアージ", hint: "AIへの相談にはローカルアプリが必要", documents: ["ledger.yaml"],
-          description: "200人の合成症例を受け入れる訓練で、人員配置や処置の配分を比較します。",
-        },
-        {
-          id: "hyperloglog", label: "閲覧数の推定演算",
-          description: "疑似閲覧を再生し、ユニーク閲覧数の推定誤差と集計データ量を比べます。",
+          id: "disaster-response", label: "災害時の救急トリアージ", hint: "AIへの相談にはローカルアプリが必要", documents: ["ledger.yaml"],
+          description: "200人の合成症例を受け入れる訓練で、処置の順番とスタッフの配分を変え、処置を受ける人数と待つ人数を比べます。",
         },
         {
           id: "crowd-flow", label: "花火大会の群集流動", documents: ["ledger.yaml", "README.md"],
-          description: "花火大会後の人の流れを地図で再生し、自由帰宅や時差退場の効果を比べます。",
+          description: "出口や帰り始める時間を変え、花火大会のあとに人が集まる場所と、会場が空くまでの時間を地図で比べます。",
+        },
+      ],
+    },
+    {
+      id: "methods",
+      label: "データ分析と推定の手法",
+      description: "表データの学習、文章の分類、フェルミ推定など、分野を問わず使う推定の手法を単独で試します。",
+      demos: [
+        {
+          id: "tabular-prediction", label: "TabuLens（表データ分析）", hint: "ローカルアプリが必要", documents: ["README.md"],
+          description: "ExcelやCSVを表で編集し、目的の列を選んでモデルを探索・学習します。案件では予測と現行のルールも比べます。",
+        },
+        {
+          id: "inquiry-classification", label: "EC問い合わせの分類比較", hint: "ローカルアプリが必要", documents: ["README.md"],
+          description: "問い合わせ50件を、文字列一致・Ruri・Ruriと学習モデルの併用で分類し、正答率と処理時間を比べます。",
+        },
+        {
+          id: "fermi-estimation", label: "フェルミ推定", hint: "ローカルアプリが必要",
+          description: "すぐには答えられない問いを分解し、統計と仮定から中心値と推定の幅を求めます。",
+        },
+        {
+          id: "answer-detective", label: "魔法瓶の魔人", hint: "検索にはローカルアプリが必要",
+          description: "3択の質問に答えると、魔人が候補を絞り込み、あなたが思い浮かべたものを推理します。",
+        },
+        {
+          id: "hyperloglog", label: "閲覧数の推定演算",
+          description: "疑似的な閲覧を再生し、異なる閲覧者の数の見積もり誤差と、集計に使うデータ量を比べます。",
         },
       ],
     },

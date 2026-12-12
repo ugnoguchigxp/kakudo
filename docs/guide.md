@@ -164,7 +164,7 @@ uv run --locked python benchmarks/review_order_shipping.py
 
 ## デモの操作
 
-[デモ一覧と起動方法](../README.md#ブラウザデモ)
+[デモ一覧](demos.md) · [起動方法](../README.md#デモを開く)
 
 ### ごみ収集ルートのデモ
 
@@ -250,6 +250,8 @@ args = ["mcp", "--config", "/path/to/kakudo-host.json"]
 
 ### 表データで予測を確かめる
 
+Kakudo のデモ一覧の「データ分析と推定の手法」から **TabuLens（表データ分析）** を開きます。CSV・Excel を表で編集し、「現行ルールと比較」で結果を確認できます。Excel では教師データや答え合わせを別シートに指定できます。案件のリンクを開くか、「案件で予測を検証」から案件 ID を入力すると、登録資料が表に開きます。その場で実行して案件に記録し、「保存した検証結果」から実行時の表と結果を見返せます。 [起動後の画面](http://127.0.0.1:4178/tabular-prediction/index.html) · [ブラウザでの操作](../examples/tabular-prediction/README.md)
+
 予測できれば確認する対象や試す案が変わる場合は、同じ案件から予測検証を依頼できます。MCP が動く Python 環境に追加依存を入れます。 [設定済みの MCP から使う](#codex-から-rfp-を検証する)
 
 ```sh
@@ -293,6 +295,14 @@ uv run --locked kakudo --help
 node --test examples/*/*.test.cjs
 ```
 
+lint（ruff）と型チェック（pyright）も CI と同じ設定で実行できます。ruff はバグにつながりやすい規則（F・B）を全体に、pyright は `pyproject.toml` の `[tool.pyright]` に書いた範囲に適用します。型エラーが残るパッケージは `exclude` に並べてあり、直したものから対象に加えます。
+
+```sh
+uv sync --locked --extra mcp --extra prediction
+uv run --locked ruff check .
+uv run --locked pyright
+```
+
 テストには架空のデータを使います。利用許可を得た実案件の資料は `local/` に置いて評価します。ごみ収集や山岳捜索で台帳を更新したら、各フォルダーの `sync_ledger.py` を実行して画面の初期値をそろえます。`--check` を付けると値が一致しているかだけを確認できます。 [自動テストの設定](../.github/workflows/ci.yml)
 
 ### ブラウザで操作を確かめる
@@ -300,8 +310,10 @@ node --test examples/*/*.test.cjs
 Chromium で、デモの切り替え、キーボード操作、計算結果、エラーからの復旧を確認します。
 
 ```sh
-uv sync --locked
+uv sync --locked --extra mcp --extra prediction
 npm ci --ignore-scripts --prefix examples/fermi-estimation
+npm ci --ignore-scripts --prefix examples/tabular-prediction
+npm run build --prefix examples/tabular-prediction
 npm ci --prefix tests/browser
 npm exec --prefix tests/browser -- playwright install chromium
 npm test --prefix tests/browser

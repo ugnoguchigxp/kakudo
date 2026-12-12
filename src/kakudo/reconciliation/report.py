@@ -13,7 +13,7 @@ from kakudo.mapping.jsonio import decode_json
 from .evidence import index_traces
 from .intake import Prepared, digest
 from .matching import Group
-from .models import InputFile, Issue, Key, QuantityRule, Row, Sides, parse_time
+from .models import InputFile, Issue, QuantityRule, Row, Sides, parse_time
 from .review import Scope, analyze, eligible_operations, plans
 
 
