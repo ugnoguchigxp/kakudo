@@ -220,6 +220,7 @@ class Encoding:
             activities = {row.id: tuple(event.activity(clock) for event in row.schedule.events) for row in rows}
             span = None
             for rule in rules:
+                assert rule.metric is not None and rule.maximum_minutes is not None  # Rule.check_limit guarantees both for implemented rules
                 start = period_start(scenario, rule)
                 if rule.metric == "duty":
                     if span is None:

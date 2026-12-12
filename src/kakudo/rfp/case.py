@@ -9,7 +9,7 @@ from kakudo.project_store import canonical
 
 from .contracts import (
     CaseState, Check, Citation, ConstraintCheck, Deadline, DesignCheck, DocumentRef, LedgerItem,
-    ObservationCheck, Receipt, RecordedProgress, Step, UpdateCase, VirtualCheck,
+    ObservationCheck, QuestionPlan, Receipt, RecordedProgress, Step, Study, UpdateCase, VirtualCheck,
 )
 from .evidence import clause_key, clause_spans, contains, overlaps, scope_basis, scope_sources
 from .store import CaseError, CaseStore
@@ -216,15 +216,15 @@ def validate_state(store: CaseStore, case_id: str, state: CaseState, when: datet
                 raise CaseError("observation_expectation_outside_acceptance_criterion", check_id=check.id)
             _claim_observation_clauses(state, check, observed_clauses)
     if state.study:
-        _validate_study(state)
+        _validate_study(state, state.study)
 
 
-def _validate_study(state: CaseState):
-    study = state.study
+def _validate_study(state: CaseState, study: Study):
     outcomes = _unique(study.outcomes, lambda item: item.id)
     _unique(study.paths, lambda item: item.id)
     probabilities = [item.probability for item in outcomes.values()]
-    if all(value is not None for value in probabilities) and not isclose(sum(probabilities), 1, abs_tol=1e-9):
+    known = [value for value in probabilities if value is not None]
+    if len(known) == len(probabilities) and not isclose(sum(known), 1, abs_tol=1e-9):
         raise CaseError("scenario_probabilities_must_sum_to_one")
     axis = study.probability_axis
     if axis:
@@ -257,7 +257,7 @@ def _validate_study(state: CaseState):
             raise CaseError("outcome_must_resolve_questions", outcome_id=outcome.id)
         _validate_effects(state, outcome)
     if study.question_plan:
-        _validate_questions(state, outcomes)
+        _validate_questions(state, study.question_plan, outcomes)
 
 
 def _validate_effects(state, outcome):
@@ -269,8 +269,7 @@ def _validate_effects(state, outcome):
                 raise CaseError("conflicting_outcome", outcome_id=outcome.id)
 
 
-def _validate_questions(state, outcomes):
-    plan = state.study.question_plan
+def _validate_questions(state, plan: QuestionPlan, outcomes):
     questions = _unique(plan.questions, lambda question: question.id)
     for question in questions.values():
         ids = [question.id, *question.resolves]
@@ -331,6 +330,7 @@ def apply_changes(state: CaseState, request: UpdateCase, documents: list[Documen
             updated.scope_review_basis = scope_basis(updated)
     if answer:
         supplied = request.answer
+        assert supplied is not None  # an imported answer document exists only when the request carries an answer
         if supplied.observed_at > when:
             raise CaseError("answer_in_future")
         if supplied.fact.id in updated.ledger:
@@ -357,7 +357,7 @@ def ledger_value(state: CaseState, id_: str) -> LedgerItem:
 
 def fact_available(entry: LedgerItem, when: datetime, documents: set[str] | None = None) -> bool:
     return (entry.kind == "fact" and (entry.observed_at is None or entry.observed_at <= when)
-            and (documents is None or entry.citation.document_version_id in documents))
+            and (documents is None or entry.citation is not None and entry.citation.document_version_id in documents))
 
 
 def unconfirmed_dependencies(state: CaseState, ids: list[str], when: datetime, documents: set[str] | None = None) -> list[str]:

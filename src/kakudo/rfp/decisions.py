@@ -230,7 +230,9 @@ def _robust_path(paths, axis):
         losses[row["id"]] = ([_axis_losses(axis, row, p) for p in (axis.low, axis.high)] if axis
                               else [row["cost"] + branch["loss"] for branch in row["branches"]])
     for id_, values in losses.items():
-        comparisons = [(left, right) for other, scores in losses.items() if id_ != other for left, right in zip(values, scores)]
+        # strict=False keeps the existing truncating comparison; branch counts are not validated to match here.
+        comparisons = [(left, right) for other, scores in losses.items() if id_ != other
+                       for left, right in zip(values, scores, strict=False)]
         if comparisons and all(left <= right for left, right in comparisons) and any(left < right for left, right in comparisons):
             return id_
     return None

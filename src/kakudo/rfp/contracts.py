@@ -876,9 +876,12 @@ class ProposeCase(CaseRequest):
     summary: bool = False
 
 
+CaseStatus = Literal["complete", "partial", "conditional", "needs_input", "running", "conflict", "failed"]
+
+
 class CaseResult(RfpContract):
     schemaVersion: Literal["kakudo.mcp.rfp.v1"] = "kakudo.mcp.rfp.v1"
-    status: Literal["complete", "partial", "conditional", "needs_input", "running", "conflict", "failed"]
+    status: CaseStatus
     data: dict[str, JsonValue] | None = None
     assumptions: list[str] = Field(default_factory=list)
     missingInputs: list[dict[str, JsonValue]] = Field(default_factory=list)

@@ -5,9 +5,10 @@ from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from math import fsum, inf, isclose
 from time import monotonic
+from typing import cast
 
 from .case import fact_available, ledger_value, unconfirmed_dependencies
-from .contracts import Deadline, Outcome
+from .contracts import Citation, Deadline, Outcome
 from .decisions import UNRESOLVED_TIMING, _booking_attempts, _mixed, _probabilities, _reply_window, _reservation_results
 from .schedule import Boundary, calculate_timeline, receipts_for_decision
 from .store import stamp
@@ -118,7 +119,7 @@ class _Search:
                 return (), groups, known
             ids = tuple(key for key in ids if (response := self.plan.responses[key][id_]) is not None
                         and _value(response) in observed)
-            known[id_] = {"fact_ids": sorted(facts), "sources": [fact.citation.model_dump(mode="json") for fact in facts.values()]}
+            known[id_] = {"fact_ids": sorted(facts), "sources": [cast(Citation, fact.citation).model_dump(mode="json") for fact in facts.values()]}
         ids = tuple(key for key in ids if all(self.outcomes[key].reservations.get(id_) is None
                     or self.outcomes[key].reservations[id_].status != "failed" for id_ in self.receipts))
         if not any(self.probabilities.get(key, 0) for key in ids):
@@ -223,7 +224,7 @@ class _Search:
                 reason = "question_reply_time" if in_time else "question_reply_enters_wait_window"
                 deadline = Deadline(at=change_at, inclusive=in_time, citation=question.citation)
                 self.boundaries.append(Boundary(change_at, in_time, reason, id_, deadline).shifted(at - self.when))
-            group = (received, reply.id) if in_time else (stop_at, None)
+            group = (received, reply.id) if reply is not None and in_time else (stop_at, None)
             grouped[group].append(key)
         branches = []
         deadlines = []

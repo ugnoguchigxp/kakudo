@@ -49,9 +49,9 @@ def inventory(data: Inputs, movements: dict, issues: list[Issue]) -> list[dict]:
 
 def trip_loads(data: Inputs, assignment: Assignment, schedule: Schedule, issues: list[Issue]) -> dict:
     pattern = data.patterns[schedule.option.pattern]
-    outbound = [(lot.id, lot.container, lot.gross_g_per_box, lot.boxes)
+    outbound: list[tuple[str | None, str, int, int]] = [(lot.id, lot.container, lot.gross_g_per_box, lot.boxes)
                 for key in assignment.lots if (lot := data.lots.get(key)) is not None]
-    inbound = [(None, item.container, container.empty_g, item.boxes) for item in assignment.empties
+    inbound: list[tuple[str | None, str, int, int]] = [(None, item.container, container.empty_g, item.boxes) for item in assignment.empties
                if (container := data.containers.get(item.container)) is not None]
     if len(inbound) != len(assignment.empties):
         issues.append(Issue("EMPTY_ID", (assignment.trip,), "未登録の空容器が割り当てられています。"))

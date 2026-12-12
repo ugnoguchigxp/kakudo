@@ -5,6 +5,7 @@ from datetime import datetime
 import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from typing import Any, overload
 
 from pydantic import TypeAdapter, ValidationError
 
@@ -36,6 +37,10 @@ class PreparedCheck:
     missing: list[dict]
 
 
+@overload
+def _index(container: list[Any] | tuple[Any, ...], segment: str) -> int: ...
+@overload
+def _index(container: object, segment: str) -> int | str: ...
 def _index(container, segment: str):
     if isinstance(container, (list, tuple)):
         index = int(segment)
@@ -78,9 +83,10 @@ def _valid_engine_unit(check: Check, field: str, unit: str | None) -> bool:
     problem = check.engine.problem
     index = _bound_index(field)
     if index is not None:
-        if index >= len(problem.requirements) or problem.requirements[index].bound is None:
+        bound = problem.requirements[index].bound if index < len(problem.requirements) else None
+        if bound is None:
             raise CaseError("invalid_input_binding", field=field)
-        return unit == problem.variable(problem.requirements[index].bound.variable).unit
+        return unit == problem.variable(bound.variable).unit
     parts = field.split(".")
     if len(parts) == 4 and parts[:2] == ["problem", "variables"] and parts[3] in ("min", "max"):
         try:
@@ -184,7 +190,7 @@ def _equal(actual, expected) -> bool:
     if isinstance(actual, dict) and isinstance(expected, dict):
         return actual.keys() == expected.keys() and all(_equal(value, expected[key]) for key, value in actual.items())
     if isinstance(actual, list) and isinstance(expected, list):
-        return len(actual) == len(expected) and all(_equal(a, b) for a, b in zip(actual, expected))
+        return len(actual) == len(expected) and all(_equal(a, b) for a, b in zip(actual, expected, strict=True))
     return actual == expected
 
 
@@ -269,7 +275,7 @@ def _design_check(engine: DesignCheck, requirement_ids: list[str], fetch_documen
         actual_outcome = None
         if result is not None:
             actual_outcome = "error" if "error" in result else "output"
-        actual = result["output"] if actual_outcome == "output" else result
+        actual = result["output"] if result is not None and actual_outcome == "output" else result
         passed = expected_outcome == actual_outcome and _equal(actual, item.expected)
         comparisons.append({"sample_index": item.sample_index, "expected": item.expected, "actual": actual,
                             "expected_outcome": expected_outcome, "actual_outcome": actual_outcome,

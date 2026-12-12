@@ -116,10 +116,11 @@ def scope_coverage(state: CaseState, fetch_document) -> dict:
         for cite in requirement.citations:
             ranges[cite.document_version_id].append((cite.start_line, cite.end_line))
     review = state.scope_review
-    review_current = (review is not None and state.scope_review_basis == scope_basis(state)
-                      and review.citation.document_version_id in {doc.document_version_id for doc in state.documents.values()})
-    if review_current:
-        for exclusion in review.exclusions:
+    current_review = (review if review is not None and state.scope_review_basis == scope_basis(state)
+                      and review.citation.document_version_id in {doc.document_version_id for doc in state.documents.values()}
+                      else None)
+    if current_review is not None:
+        for exclusion in current_review.exclusions:
             if exclusion.source_clauses:
                 assigned.update(clause_key(item) for item in exclusion.source_clauses)
             else:
@@ -149,7 +150,7 @@ def scope_coverage(state: CaseState, fetch_document) -> dict:
                 gaps.append({"document_version_id": document_id, "start_line": first, "end_line": last})
     return {"status": "covered" if not missing_count else "pending", "missing_line_count": missing_lines, "gaps": gaps,
             "missing_clause_count": missing_count, "unresolved_clauses": missing_clauses,
-            "review": review.citation.model_dump(mode="json") if review_current else None}
+            "review": current_review.citation.model_dump(mode="json") if current_review is not None else None}
 
 
 def _finite_float(value: str) -> float:

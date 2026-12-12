@@ -3,6 +3,9 @@
 from dataclasses import replace
 from datetime import UTC, date, datetime
 from time import monotonic
+from typing import cast
+
+from pydantic import JsonValue
 
 from .calibration import corrected
 from .case import ledger_value, unconfirmed_dependencies, within
@@ -100,7 +103,8 @@ def _quote(state: CaseState, option: Option, status: str, executions: dict, when
             estimate.update(
                 baseline_calendar_days=calendar_days, calendar_days=corrected(calendar_days, profile["offsets"]),
                 calibration={"profile_sha256": profile["profile_sha256"], "cohort": profile["cohort"],
-                             "training_cases": len(profile["training"]), "evaluation_cases": len(profile["evaluation"])},
+                             "training_cases": len(cast("list[JsonValue]", profile["training"])),
+                             "evaluation_cases": len(cast("list[JsonValue]", profile["evaluation"]))},
             )
         basis = option.cost_basis
         if basis and basis.citation.document_version_id in documents:

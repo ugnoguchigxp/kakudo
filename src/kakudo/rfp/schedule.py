@@ -291,6 +291,7 @@ def _place(state, order, when, receipts, hypothetical, completed, actual, in_pro
             if issue:
                 blockers.append(issue)
             elif booking:
+                assert window is not None  # reservation_closed limits are only yielded for a step window
                 blockers.append({"id": window.id, "kind": "pending", "reason": "reservation_receipt_required"})
 
         if blockers:

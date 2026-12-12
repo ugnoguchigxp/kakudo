@@ -1,12 +1,13 @@
 from __future__ import annotations
 
 from datetime import date, datetime, time, timedelta, timezone
-from typing import Annotated, Literal, TypeVar
+from typing import Annotated, Literal, Protocol, TypeVar
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, model_validator
 
 
-INPUT_SCHEMA = "kakudo.manufacturing-logistics-input.v1"
+InputSchema = Literal["kakudo.manufacturing-logistics-input.v1"]
+INPUT_SCHEMA: InputSchema = "kakudo.manufacturing-logistics-input.v1"
 RESULT_SCHEMA = "kakudo.manufacturing-logistics-result.v1"
 JST = timezone(timedelta(hours=9))
 Id = Annotated[str, Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$")]
@@ -259,7 +260,12 @@ class RuleBook(Model):
     scope_review: Evidence | None = None
 
 
-V = TypeVar("V")
+class HasId(Protocol):
+    @property
+    def id(self) -> str: ...
+
+
+V = TypeVar("V", bound=HasId)
 
 
 def indexed(items: tuple[V, ...], label: str) -> dict[str, V]:
@@ -281,7 +287,7 @@ def check_distinct(keys, label: str) -> None:
 
 
 class Scenario(Model):
-    schema_version: Literal[INPUT_SCHEMA] = INPUT_SCHEMA
+    schema_version: InputSchema = INPUT_SCHEMA
     title: Text
     data_kind: Literal["synthetic", "field"]
     day: date
@@ -338,7 +344,8 @@ class Scenario(Model):
             require_keys(rule.driver_ids, maps["drivers"], rule.id)
         for driver in self.drivers:
             ordered = sorted(driver.activities, key=lambda activity: activity.start)
-            if any(previous.end > following.start for previous, following in zip(ordered, ordered[1:])):
+            # Adjacent pairs: the shifted list is one shorter by design.
+            if any(previous.end > following.start for previous, following in zip(ordered, ordered[1:], strict=False)):
                 raise ValueError(f"{driver.id}: 確定した勤務区間が重複しています。")
         self.check_dates()
         return self

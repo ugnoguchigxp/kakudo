@@ -73,6 +73,7 @@ def rule_issues(scenario: Scenario, driver: Driver, activities: tuple[Activity, 
                 operations.append(item)
         if rule.implementation != "implemented":
             continue
+        assert rule.metric is not None and rule.maximum_minutes is not None  # Rule.check_limit guarantees both for implemented rules
         used = consumption(activities, start, scenario.end, rule.metric)
         if used > rule.maximum_minutes * MINUTE_US:
             value = used / MINUTE_US

@@ -179,6 +179,7 @@ def validate_calibration(store, case_id, spec, when, engine_version):
         if reason:
             excluded[reason] += 1
             continue
+        assert sample is not None  # _sample returns a sample whenever it returns no exclusion reason
         if datetime.fromisoformat(sample["decided_at"]) < spec.split_at:
             if available_at >= spec.split_at or datetime.fromisoformat(sample["observed_at"]) >= spec.split_at:
                 excluded["outcome_unavailable_before_split"] += 1

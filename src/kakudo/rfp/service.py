@@ -6,7 +6,9 @@ from functools import partial
 from json import JSONDecodeError
 import sqlite3
 
-from pydantic import ValidationError
+from typing import cast
+
+from pydantic import JsonValue, ValidationError
 
 from kakudo.mcp.contracts import TestPlanInput, ToolFailure
 from kakudo.project_store import ArtifactPayloadError, StoreError, open_store
@@ -123,7 +125,7 @@ class RfpService:
                             case_version_id=head.case_version_id)
         parent, state = store.version(case_id, parent_id)
         added = []
-        for change, document in zip(request.documents, documents):
+        for change, document in zip(request.documents, documents, strict=True):  # one imported document per change
             previous = state.documents.get(change.document_id) if change.document_id else None
             if change.document_id and previous is None:
                 raise CaseError("document_not_in_case", document_id=change.document_id)
@@ -134,7 +136,7 @@ class RfpService:
                 saved = saved.model_copy(update={"requirements_source": True})
             added.append(saved)
         answer_ref = (store.save_document(case_id, answer, None, None, request.request_id, request.answer.observed_at, when)
-                      if answer else None)
+                      if answer and request.answer else None)
         state = apply_changes(state, request, added, answer_ref, when)
         record_delivery(store, case_id, state, request, when)
         record_poc(store, case_id, state, request, when)
@@ -218,6 +220,7 @@ class RfpService:
 
     def _prepare(self, store: CaseStore, request: CheckCase):
         _, state = store.version(request.case_id, request.case_version_id)
+        assert request.check_id is not None  # CheckCase requires exactly one of check_id and check_ids
         check = state.checks.get(request.check_id)
         if check is None:
             raise CaseError("check_not_found", check_id=request.check_id)
@@ -225,6 +228,7 @@ class RfpService:
 
     def _prepare_batch(self, store: CaseStore, request: CheckCase):
         record, state = store.version(request.case_id, request.case_version_id)
+        assert request.check_ids is not None  # _mutate takes the batch path only when check_ids is set
         wanted = set(request.check_ids)
         missing = sorted(wanted - state.checks.keys())
         if missing:
@@ -240,6 +244,7 @@ class RfpService:
             try:
                 pending.append((check, prepare(state, check, when, self.engine_version)))
             except CaseError as error:
+                assert error.result.data is not None  # CaseError always builds its result with data
                 rejected[id_] = {**error.result.data, "check_id": id_, "status": "failed", "reused": False}
         return pending, reusable, rejected
 
@@ -253,11 +258,12 @@ class RfpService:
             return None, "check_timed_out" if isinstance(error, TimeoutError) else "check_execution_failed"
 
     def _save_batch(self, store, when, request, pending, results, reused, rejected):
-        rows = {key: {"check_id": key, "execution_id": execution_id, "reused": True,
+        rows: dict[str, dict[str, JsonValue]] = {key: {"check_id": key, "execution_id": execution_id, "reused": True,
                       "status": row["status"], "verdict": row["verdict"], "missing_inputs": row["missingInputs"][:8]}
                 for key, (execution_id, row) in reused.items()}
         rows.update(rejected)
-        for (check, prepared), (raw, reason) in zip(pending, results):
+        for (check, prepared), (raw, reason) in zip(pending, results, strict=True):  # one result per pending check
+            result: CaseResult | None = None
             if reason is None:
                 try:
                     result = self._save_check(store, when, request, check, prepared, raw)
@@ -267,13 +273,14 @@ class RfpService:
             if reason is not None:
                 rows[check.id] = {"check_id": check.id, "status": "failed", "reason": reason, "reused": False}
                 continue
+            assert result is not None and result.data is not None  # no failure reason means _save_check returned its data
             rows[check.id] = {"check_id": check.id, "execution_id": result.data["execution_id"], "reused": False,
                               "status": result.status, "verdict": result.data["verdict"],
-                              "missing_inputs": result.missingInputs[:8]}
+                              "missing_inputs": cast("list[JsonValue]", result.missingInputs[:8])}
         checks = [rows[id_] for id_ in request.check_ids]
         status = "complete" if all(row["status"] == "complete" for row in checks) else "partial"
         return CaseResult(status=status, data={"case_id": request.case_id, "case_version_id": request.case_version_id,
-                                              "checks": checks})
+                                              "checks": cast("list[JsonValue]", checks)})
 
     async def _check(self, case_id, check, prepared):
         engine = prepared.engine

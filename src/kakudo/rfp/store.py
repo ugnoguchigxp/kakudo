@@ -8,7 +8,7 @@ from uuid import uuid4
 
 from kakudo.project_store import ProjectStore, canonical
 
-from .contracts import CaseResult, CaseState, DocumentRef, Request
+from .contracts import CaseResult, CaseState, CaseStatus, DocumentRef, Request
 from .documents import ImportedDocument
 
 
@@ -17,7 +17,7 @@ def stamp(when: datetime) -> str:
 
 
 class CaseError(ValueError):
-    def __init__(self, code: str, *, status="failed", **details):
+    def __init__(self, code: str, *, status: CaseStatus = "failed", **details):
         super().__init__(code)
         self.result = CaseResult(status=status, data={"reason": code, **details})
 

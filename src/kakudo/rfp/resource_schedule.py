@@ -112,6 +112,7 @@ def plan(jobs: list[Job], when: datetime, ready: set[str], solve_until: float):
             latest_status, at_limit, anchor = _solve(jobs, when, latest=True, ready=ready, solve_until=solve_until)
             if latest_status != "feasible":
                 return "unknown_cutoff", starts, None
+            assert anchor is not None  # a feasible solve returns the anchor value
         for job in jobs:
             if job.fixed:
                 continue

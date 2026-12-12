@@ -4,7 +4,7 @@ from dataclasses import asdict, dataclass
 from datetime import datetime, timedelta
 from math import ceil, floor
 
-from .models import Activity, Driver, Evidence, Lot, Route, Scenario, Site, TripOption, Vehicle, Window
+from .models import Activity, ActivityKind, Driver, Evidence, Lot, Route, Scenario, Site, TripOption, Vehicle, Window
 
 
 DAY = 24 * 60
@@ -44,7 +44,7 @@ class Clock:
 
 @dataclass(frozen=True)
 class Event:
-    kind: str
+    kind: ActivityKind
     site: str
     start: int
     end: int

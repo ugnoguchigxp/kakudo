@@ -74,11 +74,14 @@ async def run_worker(config: HostConfiguration, command: list[str], request: dic
     if len(payload) > INPUT_LIMIT:
         raise ToolFailure("invalid_input")
     # Shield the launch so every spawned process is either adopted here or stopped here.
+    process: asyncio.subprocess.Process | None = None
     with CancelScope(shield=True):
         process = await asyncio.create_subprocess_exec(
             *command, cwd=config.checkout, env=config.worker_environment(), start_new_session=True,
             stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL,
         )
+    assert process is not None  # the shielded scope cannot swallow the launch
+    assert process.stdin is not None and process.stdout is not None  # both streams were requested as PIPE
     completed = False
     try:
         async with asyncio.timeout(deadline):
@@ -136,7 +139,7 @@ class Calculations:
         project_id = inputs.projectId
         if project_id is None and len(projects) == 1:
             project_id = next(iter(projects))
-        return project_id, projects.get(project_id)
+        return project_id, projects.get(project_id) if project_id is not None else None
 
     def test_plan_basis(self, inputs: TestPlanInput) -> dict | None:
         project_id, project = self._project(inputs)
@@ -333,6 +336,7 @@ def create_server(config: HostConfiguration, *, clock=None) -> Server:
 async def serve(config: HostConfiguration) -> None:
     server = create_server(config)
     task = asyncio.current_task()
+    assert task is not None  # serve() always runs inside an asyncio task
     loop = asyncio.get_running_loop()
     loop.add_signal_handler(signal.SIGTERM, task.cancel)
     try:
