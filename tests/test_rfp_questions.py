@@ -9,7 +9,7 @@ import json
 import pytest
 
 from kakudo.rfp import questions
-from test_rfp_cases import START, check, cite, hypothesis, id_, observed, pasted, requirement
+from test_rfp_cases import START, check, cite, hypothesis, id_, observed, pasted, requirement, tools
 
 
 HOLDOUT = Path(__file__).resolve().parents[1] / "benchmarks/rfp/question-priority.json"

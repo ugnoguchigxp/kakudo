@@ -58,6 +58,12 @@ select = ["F", "B"]
 # zip() without strict= is left out until each call is checked for intentional truncation.
 ignore = ["B905"]
 
+[tool.ruff.lint.per-file-ignores]
+# These modules import the `tools` fixture from test_rfp_cases, which skips itself when the mcp extra
+# is missing; sharing it through conftest.py would turn that skip into a collection error.
+"tests/test_poc.py" = ["F401", "F811"]
+"tests/test_rfp_questions.py" = ["F401", "F811"]
+
 [tool.ruff.lint.flake8-bugbear]
 extend-immutable-calls = ["fastapi.File", "fastapi.Form", "fastapi.Query", "fastapi.Depends"]
 
