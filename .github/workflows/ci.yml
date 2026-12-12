@@ -43,11 +43,17 @@ jobs:
           node-version: '24'
       - run: uv sync --locked
       - run: npm ci --ignore-scripts --prefix examples/fermi-estimation
-      - run: uv run --locked pytest
+      - name: Run the tests (coverage is reported once, on Python 3.11)
+        run: |
+          if [ "${{ matrix.python }}" = "3.11" ]; then
+            uv run --locked pytest -n auto --cov=kakudo --cov-report=term-missing:skip-covered --cov-fail-under=60
+          else
+            uv run --locked pytest -n auto
+          fi
       - run: uv run --locked kakudo --help
       - name: Verify case-based prediction and spreadsheet intake
         if: matrix.python == '3.11'
-        run: uv run --locked --extra mcp --extra prediction pytest tests/test_tabular_prediction.py tests/test_problem_mcp.py tests/test_mcp.py
+        run: uv run --locked --extra mcp --extra prediction pytest -n auto tests/test_tabular_prediction.py tests/test_problem_mcp.py tests/test_mcp.py
 
   demos-and-distribution:
     runs-on: ubuntu-latest

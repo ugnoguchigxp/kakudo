@@ -41,6 +41,8 @@ prediction = [
 dev = [
     "pyright==1.1.414",
     "pytest>=8,<10",
+    "pytest-cov>=6,<8",
+    "pytest-xdist>=3.6,<4",
     "ruff==0.14.10",
 ]
 

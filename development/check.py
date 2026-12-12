@@ -35,14 +35,14 @@ def main() -> int:
         "ruff": run("Lint", "uv", "run", "--locked", *EXTRAS, "ruff", "check", "."),
         "pyright": run("Type check", "uv", "run", "--locked", *EXTRAS, "pyright"),
         "pytest (all extras)": run("Tests with the mcp and prediction extras",
-                                   "uv", "run", "--locked", *EXTRAS, "pytest", "-q", *args.pytest_args),
+                                   "uv", "run", "--locked", *EXTRAS, "pytest", "-q", "-n", "auto", *args.pytest_args),
     }
     if not args.quick:
         # A separate environment, so the development .venv keeps its extras.
         minimal = {**os.environ, "UV_PROJECT_ENVIRONMENT": str(MINIMAL_ENV)}
         results["pytest (no extras)"] = (
             run("Prepare an environment without extras", "uv", "sync", "--locked", env=minimal)
-            and run("Tests without extras", "uv", "run", "--locked", "pytest", "-q", *args.pytest_args, env=minimal)
+            and run("Tests without extras", "uv", "run", "--locked", "pytest", "-q", "-n", "auto", *args.pytest_args, env=minimal)
         )
 
     print("\n== Summary")
