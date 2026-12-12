@@ -3,7 +3,7 @@ import { Badge } from '@/components/ui/badge'
 import { Sparkles, AlertTriangle } from 'lucide-react'
 import { algorithmLabel, explorationLabel, metricLabel, taskLabel } from '@/lib/analysis-labels'
 
-type ExplorationResult = {
+export type ExplorationResult = {
   data_profile: {
     row_count: number
     column_count: number

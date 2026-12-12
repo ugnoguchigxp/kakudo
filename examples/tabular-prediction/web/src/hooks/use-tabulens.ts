@@ -28,7 +28,7 @@ export function useRunExploration() {
 export function useJobResults(jobId: string | null) {
   return useQuery({
     queryKey: ['job-results', jobId],
-    queryFn: () => apiClient.getJobRows(jobId!),
+    queryFn: ({ signal }) => apiClient.getJobRows(jobId!, signal),
     enabled: !!jobId,
   });
 }

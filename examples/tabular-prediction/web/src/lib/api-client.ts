@@ -1,5 +1,6 @@
 import type { GridRow } from '@/calc-engine/types';
 import type { BoundarySnapshot } from '@/components/boundary-explorer';
+import type { ExplorationResult } from '@/components/exploration-panel';
 import type { ComparisonReport, PredictionSettings, SheetEdits, WorkbookComparison } from './prediction-comparison';
 import type { CasePredictionView, CaseLocation } from './prediction-case';
 import type { WorkbookSheet } from './workbook-utils';
@@ -44,7 +45,7 @@ export const apiClient = {
     return post<{ job_id: string; metadata: Record<string, unknown> }>('/jobs/run', payload);
   },
   runExploration(payload: unknown) {
-    return post('/explorations/run', payload);
+    return post<ExplorationResult>('/explorations/run', payload);
   },
   async compareWorkbook(payload: WorkbookComparison, signal: AbortSignal) {
     const report = await post<ComparisonReport>('/evaluate', payload, { signal, apiBase: predictionBase });
@@ -65,8 +66,8 @@ export const apiClient = {
   runModelWorkflow(payload: unknown) {
     return post<{ workflow_id: string; use_case: string; rows: GridRow[] }>('/model-workflows/run', payload);
   },
-  getJobRows(id: string) {
-    return request<GridRow[]>(`/jobs/${id}/rows`);
+  getJobRows(id: string, signal?: AbortSignal) {
+    return request<GridRow[]>(`/jobs/${id}/rows`, { signal });
   },
   getJobBoundary(id: string) {
     return request<BoundarySnapshot>(`/jobs/${id}/boundary`);

@@ -1,39 +1,24 @@
-import { useState, useMemo, useRef, useEffect, useCallback } from 'react'
-import { AgGridReact } from 'ag-grid-react'
-import 'ag-grid-community/styles/ag-grid.css'
-import 'ag-grid-community/styles/ag-theme-quartz.css'
-import { AG_GRID_LOCALE_JP } from '@ag-grid-community/locale'
+import { useState, useMemo, useRef, useEffect, useCallback, lazy, Suspense } from 'react'
 import { BarChart3, Settings2, Upload, Table as TableIcon, Plus, Trash2, Eraser, Columns, Rows, X, Sparkles, Database, Gauge, ArrowDownNarrowWide, Maximize2, Play, Search, LineChart, Scale } from 'lucide-react'
-import { ModuleRegistry, AllCommunityModule } from 'ag-grid-community'
-
-ModuleRegistry.registerModules([AllCommunityModule])
 
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Label } from '@/components/ui/label'
 import { cn } from '@/lib/utils'
-import { apiClient } from '@/lib/api-client'
 import type { Workbook } from '@/lib/api-client'
 import { outputCellLabel, outputColumnLabel } from '@/lib/analysis-labels'
 import { BoundaryExplorer } from '@/components/boundary-explorer'
 import { WorkflowDrawer } from '@/components/workflow-drawer'
 import { WorkflowPanel } from '@/components/workflow-panel'
 import { ExplorationPanel } from '@/components/exploration-panel'
-import { ComputedChartPanel } from '@/components/computed-chart-panel'
 import { PredictionComparisonPanel } from '@/components/prediction-comparison-panel'
 import { CaseComparisonPanel } from '@/components/case-comparison-panel'
 import { useCaseComparison } from '@/hooks/use-case-comparison'
 import { caseLink } from '@/lib/prediction-case'
 import type { PredictionSettings } from '@/lib/prediction-comparison'
-import {
-  useUploadWorkbook,
-  useRunAnalysis,
-  useRunModelWorkflow,
-  useRunExploration,
-  useJobResults,
-  useJobBoundary,
-  useWorkflowBoundary,
-} from '@/hooks/use-tabulens'
+import { useUploadWorkbook } from '@/hooks/use-tabulens'
+import { useTabularAnalysis } from '@/hooks/use-tabular-analysis'
+import { useWorkbookRows } from '@/hooks/use-workbook-rows'
 import { useGridEditor } from '@/hooks/use-grid-editor'
 import { PrepareDrawer } from '@/components/prepare-drawer'
 import { toColumnLabel } from '@/calc-engine/address'
@@ -41,18 +26,22 @@ import { toColumnLabel } from '@/calc-engine/address'
 import {
   isNumericColumn,
   suggestMapping,
-  inferColumnsFromRows,
-  createDefaultWorkflowSettings
+  inferColumnsFromRows
 } from '@/lib/workbook-utils'
 import type {
   WorkbookColumn,
   WorkbookSheet,
-  ColumnMapping,
-  WorkflowSettings
+  ColumnMapping
 } from '@/lib/workbook-utils'
-type GridRow = Record<string, unknown>
 const LOW_IMPORTANCE_THRESHOLD = 0.2
-const READ_PAGE_SIZE = 10_000
+const WorkbookGrid = lazy(() => import('@/components/workbook-grid').catch(() => ({
+  default: () => <p className="p-4 text-sm" role="alert">表の表示に必要なファイルを読み込めませんでした。ページを再読み込みしてください。</p>,
+})))
+const ComputedChartPanel = lazy(() => import('@/components/computed-chart-panel')
+  .then(module => ({ default: module.ComputedChartPanel }))
+  .catch(() => ({
+    default: () => <p className="text-sm" role="alert">グラフの表示に必要なファイルを読み込めませんでした。</p>,
+  })))
 
 function cellInput(value: unknown, current: unknown) {
   if (typeof value !== 'string') return value
@@ -66,11 +55,8 @@ function mappingFromSettings(settings: PredictionSettings): ColumnMapping {
 
 function App() {
   const [selectedSheet, setSelectedSheet] = useState<number>(0)
+  const [uploadedWorkbook, setUploadedWorkbook] = useState<Workbook | null>(null)
   const [mapping, setMapping] = useState<ColumnMapping>({ feature_columns: [], label_column: '', id_column: '' })
-  const [activeJobId, setActiveJobId] = useState<string | null>(null)
-  const [activeWorkflowId, setActiveWorkflowId] = useState<string | null>(null)
-  const [jobMetadata, setJobMetadata] = useState<Record<string, unknown> | null>(null)
-  const [workflowResult, setWorkflowResult] = useState<any | null>(null)
   const [showSettings, setShowSettings] = useState(true)
   const [showWorkflowPanel, setShowWorkflowPanel] = useState(true)
   const [showWorkflowDrawer, setShowWorkflowDrawer] = useState(false)
@@ -80,50 +66,26 @@ function App() {
   const [comparisonPanel, setComparisonPanel] = useState<'unopened' | 'open' | 'closed'>('unopened')
   const [activeCell, setActiveCell] = useState<{ rowIndex: number | null; colId: string | null }>({ rowIndex: null, colId: null })
   const [formulaDraft, setFormulaDraft] = useState<{ cell: string; text: string } | null>(null)
-  const [explorationResult, setExplorationResult] = useState<any | null>(null)
   const [manuallyDroppedFeatures, setManuallyDroppedFeatures] = useState<string[]>([])
-  const [sheetError, setSheetError] = useState<string | null>(null)
   const caseWorkspace = useCaseComparison()
   const caseView = caseWorkspace.view
   const historical = Boolean(caseView?.historical)
   const showComparison = comparisonPanel === 'open' || caseWorkspace.open
 
-  // Analysis Settings State
-  const [analysisSettings, setAnalysisSettings] = useState({
-    run_cleansing: true,
-    run_feature_selection: true,
-    algorithm: 'random_forest',
-    preprocessing: {
-      handle_missing: 'mean',
-      normalization: 'minmax',
-      outlier_removal: false,
-      categorical_encoding: 'label',
-      calculate_importance: true,
-      feature_selection_threshold: 0.01
-    }
-  })
-  const [workflowSettings, setWorkflowSettings] = useState<WorkflowSettings>(() => createDefaultWorkflowSettings())
-
   const fileInputRef = useRef<HTMLInputElement>(null)
   const comparisonButton = useRef<HTMLButtonElement>(null)
-  const gridRef = useRef<AgGridReact>(null)
-  const loadedSheets = useRef(new Set<string>())
   const sheetMappings = useRef(new Map<string, ColumnMapping>())
   const adoptedCase = useRef<{ bookId?: string; checkId: string | null; historical: boolean } | null>(null)
 
   const uploadMutation = useUploadWorkbook()
-  const analysisMutation = useRunAnalysis()
-  const workflowMutation = useRunModelWorkflow()
-  const explorationMutation = useRunExploration()
-  const { data: resultRows, isLoading: resultsLoading } = useJobResults(activeJobId)
-  const { data: boundary, isLoading: boundaryLoading, error: boundaryError } = useJobBoundary(activeJobId)
+  const analysis = useTabularAnalysis()
   const {
-    data: workflowBoundary,
-    isLoading: workflowBoundaryLoading,
-    error: workflowBoundaryError,
-  } = useWorkflowBoundary(activeWorkflowId, !!activeWorkflowId && ['classification', 'clustering'].includes(workflowResult?.use_case ?? ''))
+    activeJobId, activeWorkflowId, jobMetadata, workflowResult, explorationResult,
+    resultRows, boundary, boundaryLoading, boundaryError, workflowBoundary, workflowBoundaryLoading, workflowBoundaryError,
+    analysisSettings, setAnalysisSettings, workflowSettings, setWorkflowSettings,
+  } = analysis
 
-  const workbookData = caseView ? caseView.workbook : uploadMutation.data
+  const workbookData = caseView ? caseView.workbook : uploadedWorkbook
   const activeSheet = workbookData?.sheets[selectedSheet]
   const activeSheetName = activeSheet?.name ?? 'Sheet1'
   const showResult = Boolean(activeJobId || activeWorkflowId)
@@ -165,6 +127,25 @@ function App() {
     sheetRevisions,
   } = useGridEditor([], gridSheet, { workflowId: activeWorkflowId, predictResolver })
 
+  useEffect(() => {
+    if (!caseView) return
+    const bookId = caseView.workbook?.workbook_id
+    const previous = adoptedCase.current
+    const sourceChanged = !previous || previous.bookId !== bookId || previous.historical !== caseView.historical
+    if (sourceChanged) {
+      uploadMutation.reset()
+      resetWorkbookEditor()
+    }
+    if (sourceChanged || previous.checkId !== caseView.check_id) {
+      if (caseView.settings) setMapping(mappingFromSettings(caseView.settings))
+      resetAnalysis()
+      setComparisonPanel('unopened')
+    }
+    adoptedCase.current = { bookId, checkId: caseView.check_id, historical: caseView.historical }
+  }, [caseView])
+
+  const sheetReads = useWorkbookRows(workbookData, activeSheet, loadSheetRows)
+  const rowError = activeJobId ? analysis.rowsError : activeWorkflowId ? null : sheetReads.error
   const featureImportance = jobMetadata?.feature_importance as Record<string, number> | undefined
   const allDroppedFeatures = useMemo(() => manuallyDroppedFeatures, [manuallyDroppedFeatures])
   const editedColumns = useMemo(() => isEdited || activeJobId ? inferColumnsFromRows(localRowData) : undefined,
@@ -186,16 +167,16 @@ function App() {
   const boundaryFeatureCount = mapping.feature_columns.filter((feature) => feature !== mapping.label_column).length
   const boundaryReady = !!mapping.label_column && selectedLabelIsCategorical && boundaryFeatureCount >= 2
   const workflowBoundaryReady = !!activeWorkflowId && ['classification', 'clustering'].includes(workflowResult?.use_case ?? '')
-  const sheetReady = hasSheet && !sheetError
-  const isProcessing = resultsLoading || analysisMutation.isPending || workflowMutation.isPending || explorationMutation.isPending || Boolean(caseWorkspace.pending)
+  const sheetReady = hasSheet && !rowError
+  const isProcessing = analysis.busy || Boolean(caseWorkspace.pending)
+  const gridBusy = isProcessing || Boolean(workbookData && !sheetReady && !rowError) || uploadMutation.isPending
   const preparedSourceColumns = activeJobId ? editedColumns : undefined
   const preparedSourceRowCount = activeJobId ? localRowData.length : undefined
   const activeBoundary = workflowBoundaryReady ? workflowBoundary : boundary
   const activeBoundaryLoading = workflowBoundaryReady ? workflowBoundaryLoading : boundaryLoading
   const activeBoundaryError = workflowBoundaryReady ? workflowBoundaryError : boundaryError
   const rowIndices = useMemo(() => new Map(localRowData.map((row, index) => [row, index])), [localRowData])
-  const error = sheetError ?? [uploadMutation.error, analysisMutation.error, explorationMutation.error, workflowMutation.error]
-    .find(Boolean)?.message
+  const error = rowError ?? uploadMutation.error?.message ?? analysis.error
   const activeCellAddress = useMemo(() => {
     if (activeCell.rowIndex == null || !activeCell.colId) return ''
     return getCellAddress(activeCell.rowIndex, activeCell.colId) ?? ''
@@ -211,45 +192,6 @@ function App() {
       cellInput(formulaDraft.text, localRowData[activeCell.rowIndex]?.[activeCell.colId]))
     setFormulaDraft(null)
   }
-
-  useEffect(() => {
-    if (!caseView) return
-    const bookId = caseView.workbook?.workbook_id
-    const previous = adoptedCase.current
-    const sourceChanged = !previous || previous.bookId !== bookId || previous.historical !== caseView.historical
-    if (sourceChanged) resetWorkbookEditor()
-    if (sourceChanged || previous.checkId !== caseView.check_id) {
-      if (caseView.settings) setMapping(mappingFromSettings(caseView.settings))
-      resetAnalysis()
-      setComparisonPanel('unopened')
-    }
-    adoptedCase.current = { bookId, checkId: caseView.check_id, historical: caseView.historical }
-  }, [caseView])
-
-  useEffect(() => {
-    if (!workbookData || !activeSheet || loadedSheets.current.has(activeSheet.name)) return
-    const controller = new AbortController()
-    setSheetError(null)
-
-    async function readSheet(book: Workbook, sheet: WorkbookSheet) {
-      const rows: GridRow[] = []
-      const width = Math.max(1, sheet.columns.length)
-      const pageSize = Math.min(READ_PAGE_SIZE, Math.max(1, Math.floor(100_000 / width)))
-      while (rows.length < sheet.row_count) {
-        const page = await apiClient.getWorkbookRows(book.workbook_id, sheet.name, rows.length, pageSize, controller.signal)
-        if (!page.rows.length) throw new Error(`「${sheet.display_name ?? sheet.name}」の行を途中までしか読み込めませんでした。`)
-        rows.push(...page.rows)
-      }
-      if (controller.signal.aborted) return
-      loadedSheets.current.add(sheet.name)
-      loadSheetRows(sheet.name, rows)
-    }
-
-    void readSheet(workbookData, activeSheet).catch((cause) => {
-      if (!controller.signal.aborted) setSheetError(cause instanceof Error ? cause.message : 'シートを読み込めませんでした。')
-    })
-    return () => controller.abort()
-  }, [activeSheet, workbookData, loadSheetRows])
 
   useEffect(() => {
     if (activeJobId && resultRows) loadSheetRows(`prepare-${activeJobId}`, resultRows)
@@ -293,38 +235,32 @@ function App() {
         resetAnalysis()
         setComparisonPanel('unopened')
         setShowWorkflowPanel(true)
+        setUploadedWorkbook(data)
       },
     })
   }
 
   function resetWorkbookEditor() {
-    loadedSheets.current.clear()
+    sheetReads.clear()
     sheetMappings.current.clear()
     clearWorkbook()
     setSelectedSheet(0)
   }
 
   function resetAnalysis() {
-    analysisMutation.reset()
-    workflowMutation.reset()
-    explorationMutation.reset()
-    setActiveJobId(null)
-    setActiveWorkflowId(null)
-    setJobMetadata(null)
-    setWorkflowResult(null)
-    setExplorationResult(null)
+    analysis.reset()
     setManuallyDroppedFeatures([])
     setShowAnalysisDrawer(false)
     setShowWorkflowDrawer(false)
     setShowBoundaryModal(false)
     setActiveCell({ rowIndex: null, colId: null })
     setFormulaDraft(null)
-    setSheetError(null)
   }
 
   function selectSheet(index: number) {
     const target = workbookData?.sheets[index]
     if (!target) return
+    if (index !== selectedSheet) sheetReads.cancel()
     sheetMappings.current.set(activeSheetName, mapping)
     setSelectedSheet(index)
     setMapping(sheetMappings.current.get(target.name) ?? suggestMapping(target))
@@ -368,7 +304,7 @@ function App() {
 
   const submitAnalysis = async (mappingToUse: ColumnMapping) => {
     if (!workbookData || !activeSheet || !sheetReady) return
-    analysisMutation.mutate({
+    analysis.prepare({
       workbook_id: workbookData.workbook_id,
       sheet_name: activeSheetName,
       mapping: effectiveMapping(mappingToUse),
@@ -378,17 +314,10 @@ function App() {
       run_cleansing: analysisSettings.run_cleansing,
       run_feature_selection: analysisSettings.run_feature_selection,
       run_ml: false
-    }, {
-      onSuccess: (data) => {
-        setActiveJobId(data.job_id)
-        setActiveWorkflowId(null)
-        setWorkflowResult(null)
-        setExplorationResult(null)
-        setActiveCell({ rowIndex: null, colId: null })
-        setJobMetadata(data.metadata)
-        setShowAnalysisDrawer(false)
-        setShowWorkflowPanel(false)
-      }
+    }, () => {
+      setActiveCell({ rowIndex: null, colId: null })
+      setShowAnalysisDrawer(false)
+      setShowWorkflowPanel(false)
     })
   }
 
@@ -414,7 +343,7 @@ function App() {
       feature_columns: mapping.feature_columns.filter((feature) => feature !== mapping.label_column),
     }
 
-    workflowMutation.mutate({
+    analysis.train({
       workbook_id: workbookData.workbook_id,
       sheet_name: activeSheet.name,
       source_job_id: activeJobId,
@@ -423,17 +352,10 @@ function App() {
       ...(isEdited ? { source_rows: localRowData } : {}),
       algorithm: workflowSettings.algorithm,
       params: workflowSettings.params,
-    }, {
-      onSuccess: (data) => {
-        setActiveWorkflowId(data.workflow_id)
-        setWorkflowResult(data)
-        setActiveJobId(null)
-        setJobMetadata(null)
-        setShowWorkflowDrawer(false)
-        setShowWorkflowPanel(true)
-        setExplorationResult(null)
-        setActiveCell({ rowIndex: null, colId: null })
-      },
+    }, () => {
+      setShowWorkflowDrawer(false)
+      setShowWorkflowPanel(true)
+      setActiveCell({ rowIndex: null, colId: null })
     })
   }
 
@@ -446,7 +368,7 @@ function App() {
       : isNumericColumn(selectedLabel)
         ? 'regression'
         : 'classification'
-    explorationMutation.mutate(
+    analysis.explore(
       {
         workbook_id: workbookData.workbook_id,
         sheet_name: activeSheet.name,
@@ -455,12 +377,7 @@ function App() {
         task_type: inferredTaskType,
         preprocessing: analysisSettings.preprocessing,
       },
-      {
-        onSuccess: (data) => {
-          setExplorationResult(data)
-          setShowWorkflowPanel(false)
-        },
-      }
+      () => setShowWorkflowPanel(false)
     )
   }
 
@@ -535,7 +452,7 @@ function App() {
           setSettings={setAnalysisSettings}
           onClose={() => setShowAnalysisDrawer(false)}
           onRun={handleRunAnalysis}
-          isPending={analysisMutation.isPending}
+          isPending={analysis.preparing}
           canRun={sheetReady && effectiveMapping(mapping).feature_columns.length > 0}
         />
       )}
@@ -553,7 +470,7 @@ function App() {
           setWorkflowSettings={setWorkflowSettings}
           onClose={() => setShowWorkflowDrawer(false)}
           onRun={submitWorkflow}
-          isRunning={workflowMutation.isPending}
+          isRunning={analysis.training}
         />
       )}
 
@@ -642,7 +559,7 @@ function App() {
                 title={mapping.feature_columns.length === 0 ? '探索するには説明変数を選んでください' : '探索を実行'}
               >
                 <Search className="size-4" />
-                <span>{explorationMutation.isPending ? '探索中…' : '探索'}</span>
+                <span>{analysis.exploring ? '探索中…' : '探索'}</span>
               </Button>
               <Button
                 variant="secondary"
@@ -687,7 +604,12 @@ function App() {
         </div>
       </header>
 
-      {error && <p className="border-b border-red-200 bg-red-50 px-4 py-2 text-sm text-red-800" role="alert">{error}</p>}
+      {error && <div className="flex flex-wrap items-center gap-2 border-b border-red-200 bg-red-50 px-4 py-2 text-sm text-red-800">
+        <p role="alert">{error}</p>
+        {rowError && <Button variant="outline" size="sm" onClick={activeJobId ? analysis.retryRows : sheetReads.retry}>
+          {activeJobId ? "前処理の結果を再取得" : "シートを再読み込み"}
+        </Button>}
+      </div>}
 
       <main className="flex min-h-0 flex-1 flex-col overflow-hidden sm:flex-row">
         {workbookData && showSettings && !showComparison && (
@@ -896,63 +818,62 @@ function App() {
               </div>
             ) : (
               <div className="flex-1 ag-theme-quartz relative" onContextMenu={e => e.preventDefault()}>
-                {(isProcessing || (workbookData && !sheetReady && !sheetError) || uploadMutation.isPending) && (
+                {gridBusy && (
                   <div className="absolute inset-0 z-50 flex items-center justify-center bg-background/50 backdrop-blur-sm" role="status">
                     <Badge variant="secondary" className="animate-pulse gap-2 border shadow-lg"><Sparkles className="size-4" /> 処理中…</Badge>
                   </div>
                 )}
-                <AgGridReact
-                  key={gridSheet}
-                  ref={gridRef}
-                  theme="legacy"
-                  localeText={AG_GRID_LOCALE_JP}
-                  rowData={localRowData}
-                  columnDefs={columnDefs}
-                  pagination={localRowData.length > 100}
-                  paginationPageSize={100}
-                  getRowId={({ data }) => String(rowIndices.get(data))}
-                  suppressFieldDotNotation
-                  stopEditingWhenCellsLoseFocus
-                  // Virtualization & Performance
-                  rowBuffer={20}
-                  debounceVerticalScrollbar={true}
-                  suppressColumnVirtualisation={false}
-                  rowModelType="clientSide"
-                  animateRows={false} // Performance: set to false for very large datasets
-                  suppressScrollOnNewData={true}
+                <Suspense fallback={gridBusy ? null : <p className="p-4 text-sm" role="status">表を表示する準備中…</p>}>
+                  <WorkbookGrid
+                    key={gridSheet}
+                    rowData={localRowData}
+                    columnDefs={columnDefs}
+                    pagination={localRowData.length > 100}
+                    paginationPageSize={100}
+                    getRowId={({ data }) => String(rowIndices.get(data))}
+                    suppressFieldDotNotation
+                    stopEditingWhenCellsLoseFocus
+                    // Virtualization & Performance
+                    rowBuffer={20}
+                    debounceVerticalScrollbar={true}
+                    suppressColumnVirtualisation={false}
+                    rowModelType="clientSide"
+                    animateRows={false} // Performance: set to false for very large datasets
+                    suppressScrollOnNewData={true}
 
-                  onCellContextMenu={onCellContextMenu}
-                  enterNavigatesVerticallyAfterEdit={true}
-                  onCellFocused={(p) => {
-                    const focusedColId = p.column && typeof p.column !== 'string' ? p.column.getColId() : null
-                    const focusedField = focusedColId && columnKeysList.includes(focusedColId) ? focusedColId : null
-                    const row = p.rowIndex == null ? undefined : p.api.getDisplayedRowAtIndex(p.rowIndex)?.data
-                    const position = row == null ? null : rowIndices.get(row) ?? null
-                    if (position !== activeCell.rowIndex || focusedField !== activeCell.colId) setFormulaDraft(null)
-                    setActiveCell({ rowIndex: position, colId: focusedField })
-                  }}
-                  defaultColDef={{
-                    editable: !historical && sheetReady && !isProcessing,
-                    cellDataType: false,
-                    sortable: true,
-                    filter: true,
-                    resizable: true,
-                    valueSetter: (params) => {
-                      const rowIndex = rowIndices.get(params.data)
-                      const colId = params.colDef.field
-                      if (rowIndex == null || typeof colId !== 'string') {
+                    onCellContextMenu={onCellContextMenu}
+                    enterNavigatesVerticallyAfterEdit={true}
+                    onCellFocused={(p) => {
+                      const focusedColId = p.column && typeof p.column !== 'string' ? p.column.getColId() : null
+                      const focusedField = focusedColId && columnKeysList.includes(focusedColId) ? focusedColId : null
+                      const row = p.rowIndex == null ? undefined : p.api.getDisplayedRowAtIndex(p.rowIndex)?.data
+                      const position = row == null ? null : rowIndices.get(row) ?? null
+                      if (position !== activeCell.rowIndex || focusedField !== activeCell.colId) setFormulaDraft(null)
+                      setActiveCell({ rowIndex: position, colId: focusedField })
+                    }}
+                    defaultColDef={{
+                      editable: !historical && sheetReady && !isProcessing,
+                      cellDataType: false,
+                      sortable: true,
+                      filter: true,
+                      resizable: true,
+                      valueSetter: (params) => {
+                        const rowIndex = rowIndices.get(params.data)
+                        const colId = params.colDef.field
+                        if (rowIndex == null || typeof colId !== 'string') {
+                          return false
+                        }
+                        updateCellInput(rowIndex, colId, cellInput(params.newValue, params.oldValue))
                         return false
-                      }
-                      updateCellInput(rowIndex, colId, cellInput(params.newValue, params.oldValue))
-                      return false
-                    },
-                    valueFormatter: ({ value, colDef }) => {
-                      const label = showResult && colDef.field ? outputCellLabel(colDef.field, value) : value
-                      return String(label ?? '')
-                    },
-                    suppressMovable: false,
-                  }}
-                />
+                      },
+                      valueFormatter: ({ value, colDef }) => {
+                        const label = showResult && colDef.field ? outputCellLabel(colDef.field, value) : value
+                        return String(label ?? '')
+                      },
+                      suppressMovable: false,
+                    }}
+                  />
+                </Suspense>
               </div>
             )}
           </div>
@@ -986,7 +907,9 @@ function App() {
         )}
         {!showComparison && showChartPanel && (
           <aside className="w-full xl:w-[360px] shrink-0 border-t xl:border-t-0 xl:border-l bg-slate-50/40 overflow-y-auto p-4">
-            <ComputedChartPanel rows={localRowData} showResultLabels={showResult} />
+            <Suspense fallback={<p className="text-sm" role="status">グラフを表示する準備中…</p>}>
+              <ComputedChartPanel rows={localRowData} showResultLabels={showResult} />
+            </Suspense>
           </aside>
         )}
       </main>

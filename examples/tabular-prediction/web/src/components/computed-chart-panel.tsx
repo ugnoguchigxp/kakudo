@@ -24,19 +24,23 @@ interface ComputedChartPanelProps {
   showResultLabels?: boolean;
 }
 
+function isFiniteNumber(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value);
+}
+
 function numericColumns(rows: GridRow[]): string[] {
   if (rows.length === 0) return [];
-  return Object.keys(rows[0]).filter((key) => rows.some((row) => typeof row[key] === 'number' && Number.isFinite(row[key] as number)));
+  return Object.keys(rows[0]).filter((key) => rows.some((row) => isFiniteNumber(row[key])));
 }
 
 function toChartData(rows: GridRow[], xKey: string, yKey: string) {
-  return rows
-    .map((row, index) => ({
-      row: index + 1,
-      x: Number(row[xKey]),
-      y: Number(row[yKey]),
-    }))
-    .filter((item) => Number.isFinite(item.x) && Number.isFinite(item.y));
+  const points = [];
+  for (const [index, row] of rows.entries()) {
+    const x = row[xKey];
+    const y = row[yKey];
+    if (isFiniteNumber(x) && isFiniteNumber(y)) points.push({ row: index + 1, x, y });
+  }
+  return points;
 }
 
 export function ComputedChartPanel({ rows, showResultLabels }: ComputedChartPanelProps) {
@@ -49,9 +53,10 @@ export function ComputedChartPanel({ rows, showResultLabels }: ComputedChartPane
   }, [rows, xKey, yKey]);
 
   if (!xKey || !yKey || data.length === 0) {
+    const message = columns.length === 0 ? 'グラフに使える数値列がありません。' : '同じ行にグラフに使える数値がそろっていません。';
     return (
       <Card className="shadow-sm">
-        <CardContent className="p-4 text-sm text-muted-foreground">グラフに使える数値列がありません。</CardContent>
+        <CardContent className="p-4 text-sm text-muted-foreground">{message}</CardContent>
       </Card>
     );
   }

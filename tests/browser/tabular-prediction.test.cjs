@@ -37,6 +37,25 @@ async function openBrowser(t, app, { locale = "ja-JP" } = {}) {
   return page;
 }
 
+// The button stays disabled until the sheet's analysis finishes, which takes far longer than the
+// default 10 s wait when every browser test file runs at once.
+async function openComparison(page) {
+  await page.getByRole("button", { name: "現行ルールと比較", exact: true }).click({ timeout: 60_000 });
+}
+
+function postResponse(page, path) {
+  return page.waitForResponse(response => response.request().method() === "POST" && response.url().endsWith(path),
+    { timeout: 45_000 });
+}
+
+function sheetRowsResponse(page, name, timeout = 45_000) {
+  const sheetPath = `/sheets/${encodeURIComponent(name)}/rows`;
+  return page.waitForResponse(response => {
+    const path = new URL(response.url()).pathname;
+    return path.startsWith("/api/tabulens/workbooks/") && path.endsWith(sheetPath);
+  }, { timeout });
+}
+
 test("予測検証のAPIはKakudoの画面から送った表だけを受け付ける", async () => {
   const app = createApp({ origin });
   const endpoint = `${origin}/api/tabular-prediction/inspect`;
@@ -51,7 +70,7 @@ test("予測検証のAPIはKakudoの画面から送った表だけを受け付�
   assert.match((await invalid.json()).error, /3行目/);
 });
 
-test("デモ一覧から受注サンプルを開き、現行と予測を同じ確認枠で比べる", { timeout: 30_000 }, async (t) => {
+test("デモ一覧から受注サンプルを開き、現行と予測を同じ確認枠で比べる", { timeout: 90_000 }, async (t) => {
   const dataDir = mkdtempSync(join(tmpdir(), "kakudo-tabulens-comparison-"));
   t.after(() => rmSync(dataDir, { recursive: true, force: true }));
   const app = createApp({ origin, projects: { dataDir } });
@@ -59,7 +78,7 @@ test("デモ一覧から受注サンプルを開き、現行と予測を同じ�
   await page.goto(origin);
   await page.getByRole("link", { name: "TabuLens（表データ分析）", exact: true }).click();
   await page.getByRole("button", { name: "サンプルを開く" }).click();
-  await page.getByRole("button", { name: "現行ルールと比較", exact: true }).click();
+  await openComparison(page);
   const panel = page.getByRole("complementary", { name: "現行ルールとの比較" });
   const sent = page.waitForResponse((response) => response.url().endsWith("/api/tabular-prediction/evaluate"));
   await panel.getByRole("button", { name: "予測と現行を比較" }).click();
@@ -87,7 +106,80 @@ test("デモ一覧から受注サンプルを開き、現行と予測を同じ�
   await page.getByText("試行条件に届きませんでした").waitFor();
 });
 
-test("Excelのデータシートを選び、グループ分割と回帰で比較する", { timeout: 30_000 }, async (t) => {
+test("TabuLensはシートと前処理結果の読込をその場でやり直せる", { timeout: 45_000 }, async t => {
+  const page = await openBrowser(t, createApp({ origin }));
+  let sheetReadAttempts = 0;
+  let allowPreparedRows = false;
+  let jobRequests = 0;
+  const scripts = [];
+  await page.route(/\/api\/tabulens\/workbooks\/[^/]+\/sheets\/[^/]+\/rows\?/, route => {
+    sheetReadAttempts += 1;
+    return sheetReadAttempts === 1 ? route.fulfill({ status: 503, json: { error: "シートは一時的に取得できません。" } })
+      : route.fallback();
+  });
+  await page.route(/\/api\/tabulens\/jobs\/[^/]+\/rows$/, route => allowPreparedRows ? route.fallback()
+    : route.fulfill({ status: 503, json: { error: "前処理の結果は一時的に取得できません。" } }));
+  page.on("request", request => {
+    if (request.url().endsWith("/api/tabulens/jobs/run")) jobRequests += 1;
+    if (request.resourceType() === "script") scripts.push(request.url());
+  });
+
+  await page.goto(screen);
+  await page.getByRole("button", { name: "サンプルを開く" }).waitFor();
+  assert.ok(scripts.every(url => !/(workbook-grid|computed-chart-panel)-/.test(url)));
+  await page.getByRole("button", { name: "サンプルを開く" }).click();
+  await page.getByRole("alert").filter({ hasText: "シートは一時的に取得できません。" }).waitFor();
+  await page.getByRole("button", { name: "シートを再読み込み", exact: true }).click();
+  await page.getByRole("button", { name: "前処理", exact: true }).click();
+  assert.equal(sheetReadAttempts, 2);
+  await page.getByRole("button", { name: "前処理を実行", exact: true }).click();
+
+  await page.getByRole("alert").filter({ hasText: "前処理の結果は一時的に取得できません。" }).waitFor({ timeout: 20_000 });
+  allowPreparedRows = true;
+  await page.getByRole("button", { name: "前処理の結果を再取得", exact: true }).click();
+  await page.locator(".ag-center-cols-container .ag-row[row-index='0']").waitFor();
+  assert.equal(await page.getByRole("alert").count(), 0);
+  assert.equal(jobRequests, 1);
+  assert.ok(scripts.some(url => /workbook-grid-.*\.js$/.test(url)));
+  assert.ok(scripts.every(url => !/computed-chart-panel-/.test(url)));
+  await page.getByRole("button", { name: "グラフ", exact: true }).click();
+  await page.getByText("グラフに使う列", { exact: true }).waitFor();
+  assert.ok(scripts.some(url => /computed-chart-panel-.*\.js$/.test(url)));
+});
+
+test("TabuLensは表やグラフのコードを読み込めなくても画面を維持する", { timeout: 30_000 }, async (t) => {
+  const page = await openBrowser(t, createApp({ origin }));
+  const rows = [{ value: 1 }];
+  await page.route("**/api/tabulens/workbooks/sample", route => route.fulfill({ json: {
+    workbook_id: "module-test",
+    sheets: [{ name: "Sheet1", row_count: rows.length, preview_rows: rows, columns: [
+      { name: "value", inferred_type: "numeric", sample_values: [1], null_count: 0, unique_count: 1 },
+    ] }],
+  } }));
+  await page.route(/\/api\/tabulens\/workbooks\/module-test\/sheets\/Sheet1\/rows\?/, route => route.fulfill({ json: {
+    row_count: rows.length, rows,
+  } }));
+  await page.route(/computed-chart-panel-.*\.js$/, route => route.abort());
+  await page.goto(screen);
+  await page.getByRole("button", { name: "サンプルを開く" }).click();
+  const firstRow = page.locator(".ag-center-cols-container .ag-row[row-index='0']");
+  await firstRow.waitFor();
+
+  const charts = page.getByRole("button", { name: "グラフ", exact: true });
+  await charts.click();
+  await page.getByRole("alert").filter({ hasText: "グラフの表示に必要なファイルを読み込めませんでした。" }).waitFor();
+  assert.equal(await firstRow.isVisible(), true);
+  await charts.click();
+  assert.equal(await page.getByRole("alert").count(), 0);
+
+  await page.route(/workbook-grid-.*\.js$/, route => route.abort());
+  await page.reload();
+  await page.getByRole("button", { name: "サンプルを開く" }).click();
+  await page.getByRole("alert").filter({ hasText: "表の表示に必要なファイルを読み込めませんでした。" }).waitFor();
+  assert.equal(await page.getByRole("button", { name: "ファイルを開く", exact: true }).isEnabled(), true);
+});
+
+test("Excelのデータシートを選び、グループ分割と回帰で比較する", { timeout: 90_000 }, async (t) => {
   const workbook = python(`
 from io import BytesIO
 import sys
@@ -95,6 +187,8 @@ from openpyxl import Workbook
 
 book = Workbook()
 book.active.title = "表紙"
+book.active.append(["old_column"])
+book.active.append(["前のシートの値"])
 sheet = book.create_sheet("検証用")
 sheet.append(["id", "lot", "work", "hours", "current"])
 for group in "ABCD":
@@ -105,13 +199,27 @@ book.save(stream)
 sys.stdout.buffer.write(stream.getvalue())
 `);
   const page = await openBrowser(t, createApp({ origin }));
+  const started = Promise.withResolvers();
+  const releaseRows = Promise.withResolvers();
+  const answered = Promise.withResolvers();
+  await page.route(/\/api\/tabulens\/workbooks\/[^/]+\/sheets\/%E8%A1%A8%E7%B4%99\/rows\?/, async route => {
+    started.resolve();
+    await releaseRows.promise;
+    await route.fulfill({ json: { rows: [{ old_column: "前のシートの値" }], row_count: 1 } }).catch(() => {});
+    answered.resolve();
+  });
+  t.after(() => releaseRows.resolve());
   await page.goto(screen);
   await page.getByLabel("読み込むファイル").setInputFiles({ name: "staffing.xlsx", mimeType: "application/octet-stream", buffer: workbook });
   const sheets = page.getByRole("navigation", { name: "シート一覧" });
   await sheets.getByRole("button", { name: "表紙", exact: true }).waitFor();
+  await started.promise;
   await sheets.getByRole("button", { name: "検証用", exact: true }).click();
   await page.locator('.ag-row[row-index="0"] [col-id="id"]').getByText("A1", { exact: true }).waitFor();
-  await page.getByRole("button", { name: "現行ルールと比較", exact: true }).click();
+  releaseRows.resolve();
+  await answered.promise;
+  assert.equal(await page.getByText("前のシートの値", { exact: true }).count(), 0);
+  await openComparison(page);
   const panel = page.getByRole("complementary", { name: "現行ルールとの比較" });
   await panel.getByLabel("行を識別する列").selectOption("id");
   await panel.getByLabel("結果が記録された列").selectOption("hours");
@@ -269,7 +377,7 @@ test("案件の表で比較を記録し、編集後の結果と元の結果を�
   assert.equal(await record.count(), 0);
 });
 
-test("元の TabuLens 画面でシートを切り替え、編集した表で探索・学習する", { timeout: 60_000 }, async (t) => {
+test("元の TabuLens 画面でシートを切り替え、編集した表で探索・学習する", { timeout: 180_000 }, async (t) => {
   const workbook = python(`
 from io import BytesIO
 import sys
@@ -297,9 +405,20 @@ sys.stdout.buffer.write(stream.getvalue())
   await page.getByRole("heading", { name: "TabuLens", exact: true }).waitFor();
   assert.equal(await page.locator("html").getAttribute("lang"), "ja");
   const file = page.getByLabel("読み込むファイル");
-  await file.setInputFiles({ name: "unsupported.txt", mimeType: "text/plain", buffer: Buffer.from("test") });
+  const [unsupported] = await Promise.all([
+    postResponse(page, "/api/tabulens/workbooks/upload"),
+    file.setInputFiles({ name: "unsupported.txt", mimeType: "text/plain", buffer: Buffer.from("test") }),
+  ]);
+  assert.equal(unsupported.status(), 415, await unsupported.text());
   await page.getByRole("alert").filter({ hasText: "Excel（.xlsx）または UTF-8 の CSV ファイルを選んでください。" }).waitFor();
-  await file.setInputFiles({ name: "measurements.xlsx", mimeType: "application/octet-stream", buffer: workbook });
+  const [, initialRows] = await Promise.all([
+    postResponse(page, "/api/tabulens/workbooks/upload").then(async upload => {
+      assert.equal(upload.status(), 200, await upload.text());
+    }),
+    sheetRowsResponse(page, "教師データ", 60_000),
+    file.setInputFiles({ name: "measurements.xlsx", mimeType: "application/octet-stream", buffer: workbook }),
+  ]);
+  assert.equal(initialRows.status(), 200, await initialRows.text());
   const sheets = page.getByRole("navigation", { name: "シート一覧" });
   const train = sheets.getByRole("button", { name: "教師データ" });
   const answers = sheets.getByRole("button", { name: "答え合わせ" });
@@ -313,12 +432,13 @@ sys.stdout.buffer.write(stream.getvalue())
   await page.getByRole("textbox", { name: "セルの値または数式" }).fill("=100+1");
   await page.getByRole("button", { name: "適用", exact: true }).click();
   await firstDepth.getByText("101", { exact: true }).waitFor();
-  await answers.click();
+  const [answerRows] = await Promise.all([sheetRowsResponse(page, "答え合わせ"), answers.click()]);
+  assert.equal(answerRows.status(), 200, await answerRows.text());
   await firstDepth.getByText("301", { exact: true }).waitFor();
   await train.click();
   await firstDepth.getByText("101", { exact: true }).waitFor();
 
-  const post = (path) => page.waitForResponse((response) => response.url().endsWith(path) && response.request().method() === "POST");
+  const post = (path) => postResponse(page, path);
   const explore = post("/api/tabulens/explorations/run");
   await page.getByRole("button", { name: "探索", exact: true }).click();
   const explored = await explore;
@@ -330,12 +450,15 @@ sys.stdout.buffer.write(stream.getvalue())
   await page.getByText("候補モデルの比較", { exact: true }).waitFor();
 
   await page.getByRole("button", { name: "前処理", exact: true }).click();
-  const prepare = post("/api/tabulens/jobs/run");
-  await page.getByRole("button", { name: "前処理を実行" }).click();
-  const prepared = await prepare;
+  const [prepared, preparedRows] = await Promise.all([
+    post("/api/tabulens/jobs/run"),
+    page.waitForResponse(response => /\/api\/tabulens\/jobs\/[^/]+\/rows$/.test(response.url()), { timeout: 60_000 }),
+    page.getByRole("button", { name: "前処理を実行" }).click(),
+  ]);
   assert.equal(prepared.status(), 200, await prepared.text());
+  assert.equal(preparedRows.status(), 200, await preparedRows.text());
   assert.equal(prepared.request().postDataJSON().source_rows[0].depth, 101);
-  const prepareDownload = page.waitForEvent("download");
+  const prepareDownload = page.waitForEvent("download", { timeout: 45_000 });
   await page.getByRole("link", { name: "Excel に出力" }).click();
   const preparedFile = await (await prepareDownload).path();
   python(`
@@ -350,7 +473,7 @@ assert book["formulas"]["E2"].data_type == "s"
 `, { input: readFileSync(preparedFile) });
   await page.getByRole("button", { name: "モデル学習" }).click();
   const run = post("/api/tabulens/model-workflows/run");
-  const boundary = page.waitForResponse((response) => /\/model-workflows\/[^/]+\/boundary$/.test(response.url()));
+  const boundary = page.waitForResponse(response => /\/model-workflows\/[^/]+\/boundary$/.test(response.url()), { timeout: 45_000 });
   await page.getByRole("button", { name: "学習を実行", exact: true }).click();
   const learned = await run;
   assert.equal(learned.status(), 200, await learned.text());
@@ -364,12 +487,12 @@ assert book["formulas"]["E2"].data_type == "s"
   await page.getByRole("button", { name: "境界グラフ", exact: true }).click();
   await page.getByRole("dialog", { name: "境界グラフ" }).getByText(/24 点/).waitFor();
   await page.keyboard.press("Escape");
-  const download = page.waitForEvent("download");
+  const download = page.waitForEvent("download", { timeout: 45_000 });
   await page.getByRole("link", { name: "Excel に出力" }).click();
   assert.match((await download).suggestedFilename(), /-workflow\.xlsx$/);
 });
 
-test("TabuLens の教師データ、最終評価、答え合わせを指定し、シート上の編集を比較に使う", { timeout: 60_000 }, async (t) => {
+test("TabuLens の教師データ、最終評価、答え合わせを指定し、シート上の編集を比較に使う", { timeout: 180_000 }, async (t) => {
   const workbook = python(`
 from io import BytesIO
 import sys
@@ -401,7 +524,7 @@ sys.stdout.buffer.write(stream.getvalue())
   const page = await openBrowser(t, createApp({ origin, projects: { dataDir } }));
   await page.goto(screen);
   await page.getByLabel("読み込むファイル").setInputFiles({ name: "validation.xlsx", mimeType: "application/octet-stream", buffer: workbook });
-  await page.getByRole("button", { name: "現行ルールと比較", exact: true }).click();
+  await openComparison(page);
   const panel = page.getByRole("complementary", { name: "現行ルールとの比較" });
   await panel.getByLabel("シートの使い方").selectOption("multiple");
   await panel.getByLabel("教師データのシート").selectOption("教師データ");
@@ -416,21 +539,22 @@ sys.stdout.buffer.write(stream.getvalue())
   await panel.getByLabel("試行に必要な誤差の減少幅").fill("2");
   const compare = panel.getByRole("button", { name: "予測と現行を比較", exact: true });
   const result = panel.getByRole("region", { name: "比較結果", exact: true });
-  await compare.click();
+  const [baseline] = await Promise.all([postResponse(page, "/api/tabular-prediction/evaluate"), compare.click()]);
+  assert.equal(baseline.status(), 200, await baseline.text());
   await result.getByText("+3 時間", { exact: true }).waitFor();
 
   await panel.getByLabel("答え合わせのシート").selectOption("答え合わせ");
   await panel.getByLabel("答え合わせの行 ID 列").selectOption("注文番号");
   await panel.getByLabel("答え合わせの結果列").selectOption("確認済みの実績");
-  await page.getByRole("navigation", { name: "シート一覧" }).getByRole("button", { name: "答え合わせ" }).click();
+  const selectAnswer = page.getByRole("navigation", { name: "シート一覧" }).getByRole("button", { name: "答え合わせ" });
+  const [answerRows] = await Promise.all([sheetRowsResponse(page, "答え合わせ"), selectAnswer.click()]);
+  assert.equal(answerRows.status(), 200, await answerRows.text());
   const answer = page.locator('.ag-row[row-index="3"]');
   await answer.getByText("001", { exact: true }).waitFor();
   await answer.locator('[col-id="確認済みの実績"]').click();
   await page.getByRole("textbox", { name: "セルの値または数式" }).fill("=2+2");
   await page.getByRole("button", { name: "適用", exact: true }).click();
-  const sent = page.waitForResponse((response) => response.url().endsWith("/api/tabular-prediction/evaluate"));
-  await compare.click();
-  const response = await sent;
+  const [response] = await Promise.all([postResponse(page, "/api/tabular-prediction/evaluate"), compare.click()]);
   assert.equal(response.status(), 200, await response.text());
   const { source } = response.request().postDataJSON();
   assert.equal(source.training_sheet.name, "教師データ");
@@ -443,7 +567,7 @@ sys.stdout.buffer.write(stream.getvalue())
   await result.getByText("学習 8行 · 候補選定 4行 · 最終評価 4行", { exact: true }).waitFor();
   await result.getByText("表で編集した値を使用（答え合わせ）", { exact: true }).waitFor();
   await panel.getByRole("button", { name: "比較パネルを閉じる" }).click();
-  await page.getByRole("button", { name: "現行ルールと比較", exact: true }).click();
+  await openComparison(page);
   await result.getByText("+2.5 時間", { exact: true }).waitFor();
 });
 

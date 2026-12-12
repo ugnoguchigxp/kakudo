@@ -4,13 +4,28 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import App from './App';
 
 const {
+  mockOpenSample,
   mockUpdateCellInput,
   mockGetWorkbookRows,
   mockLoadSheetRows,
   mockGridEditorState,
 } = vi.hoisted(() => ({
+  mockOpenSample: vi.fn(async () => ({
+    workbook_id: 'wb-1',
+    sheets: [
+      {
+        name: 'Sheet1',
+        columns: [
+          { name: 'feature_1', inferred_type: 'numeric', null_count: 0, unique_count: 1, sample_values: [1] },
+          { name: 'feature_2', inferred_type: 'numeric', null_count: 0, unique_count: 1, sample_values: [2] },
+        ],
+        row_count: 1,
+        preview_rows: [{ feature_1: 1, feature_2: 2 }],
+      },
+    ],
+  })),
   mockUpdateCellInput: vi.fn(),
-  mockGetWorkbookRows: vi.fn(async () => ({ rows: [{ feature_1: 1, feature_2: 2 }] })),
+  mockGetWorkbookRows: vi.fn(async () => ({ rows: [{ feature_1: 1, feature_2: 2 }], row_count: 1 })),
   mockLoadSheetRows: vi.fn(),
   mockGridEditorState: {
     localRowData: [{ feature_1: 1, feature_2: 2 }],
@@ -62,65 +77,13 @@ vi.mock('ag-grid-react', () => ({
   ),
 }));
 
-vi.mock('lucide-react', () => ({
-  BarChart3: () => <div />,
-  Settings2: () => <div />,
-  Upload: () => <div />,
-  Table: () => <div />,
-  Plus: () => <div />,
-  Trash2: () => <div />,
-  Eraser: () => <div />,
-  Columns: () => <div />,
-  Rows: () => <div />,
-  X: () => <div />,
-  Wand2: () => <div />,
-  Sparkles: () => <div />,
-  Database: () => <div />,
-  Filter: () => <div />,
-  Gauge: () => <div />,
-  ArrowDownNarrowWide: () => <div />,
-  CheckSquare: () => <div />,
-  Square: () => <div />,
-  Maximize2: () => <div />,
-  Play: () => <div />,
-  Search: () => <div />,
-  Scale: () => <div />,
-  LineChart: () => <div />,
-}));
-
-vi.mock('@/hooks/use-tabulens', () => ({
-  useUploadWorkbook: () => ({
-    isPending: false,
-    mutate: vi.fn(),
-    data: {
-      workbook_id: 'wb-1',
-      sheets: [
-        {
-          name: 'Sheet1',
-          columns: [
-            { name: 'feature_1', inferred_type: 'numeric', null_count: 0, unique_count: 1, sample_values: [1] },
-            { name: 'feature_2', inferred_type: 'numeric', null_count: 0, unique_count: 1, sample_values: [2] },
-          ],
-          row_count: 1,
-          preview_rows: [{ feature_1: 1, feature_2: 2 }],
-        },
-      ],
-    },
-  }),
-  useRunAnalysis: () => ({ isPending: false, mutate: vi.fn() }),
-  useRunModelWorkflow: () => ({ isPending: false, mutate: vi.fn() }),
-  useRunExploration: () => ({ isPending: false, mutate: vi.fn() }),
-  useJobResults: () => ({ data: undefined, isLoading: false }),
-  useJobBoundary: () => ({ data: null, isLoading: false, error: null }),
-  useWorkflowBoundary: () => ({ data: null, isLoading: false, error: null }),
-}));
-
 vi.mock('@/hooks/use-grid-editor', () => ({
   useGridEditor: () => mockGridEditorState,
 }));
 
 vi.mock('@/lib/api-client', () => ({
   apiClient: {
+    openSample: mockOpenSample,
     getWorkbookRows: mockGetWorkbookRows,
   },
 }));
@@ -147,13 +110,14 @@ describe('App component', () => {
 
   it('shows formula bar, accepts edits, and has no recalc button', async () => {
     render(<App />, { wrapper: createWrapper() });
-    await waitFor(() => expect(mockGetWorkbookRows).toHaveBeenCalled());
+    fireEvent.click(screen.getByRole('button', { name: 'サンプルを開く' }));
+    await waitFor(() => expect(mockLoadSheetRows).toHaveBeenCalledWith('Sheet1', [{ feature_1: 1, feature_2: 2 }]));
 
     expect(screen.queryByRole('button', { name: /再計算/ })).not.toBeInTheDocument();
     const input = screen.getByRole('textbox', { name: 'セルの値または数式' });
     expect(input).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'focus-cell' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'focus-cell' }));
     expect(screen.getByText('A1')).toBeInTheDocument();
 
     fireEvent.change(input, { target: { value: '=A1*2' } });
@@ -162,9 +126,10 @@ describe('App component', () => {
     expect(mockUpdateCellInput).toHaveBeenCalledWith(0, 'feature_1', '=A1*2');
   });
 
-  it('renders excel-style column headers', () => {
+  it('renders excel-style column headers', async () => {
     render(<App />, { wrapper: createWrapper() });
-    const headers = screen.getByTestId('grid-headers');
+    fireEvent.click(screen.getByRole('button', { name: 'サンプルを開く' }));
+    const headers = await screen.findByTestId('grid-headers');
     expect(headers).toHaveTextContent('A (feature_1)');
     expect(headers).toHaveTextContent('B (feature_2)');
   });
