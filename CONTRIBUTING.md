@@ -20,6 +20,13 @@ node --test examples/*/*.test.cjs
 npm test --prefix tests/browser
 ```
 
+## デモのサーバー
+
+すべてのブラウザデモは 1 つのサーバー（`examples/fermi-estimation/serve.cjs`）で動きます。`kakudo dev` はこのファイルを起動します。置き場所がフェルミ推定のフォルダーなのは、AI の呼び出しに使う Codex SDK をこのフォルダーにインストールしているためです。
+
+- **API を追加するとき**は、デモのフォルダーに `routes.cjs` を作り、`serve.cjs` から呼び出します。
+- **状態を変える要求**（GET と HEAD 以外）は、`examples/shared/request-guard.cjs` が最初に Origin を確かめます。`serve.cjs` の中で同じ確認を繰り返す必要はありません。デモのフォルダーの `routes.cjs` は単独でも作ってテストするので、それぞれ自分でも確かめます。
+
 ## コミットの単位
 
 - **1 つのコミットには 1 つの目的だけを入れます。** 機能の追加、文書の書き直し、lint の修正は分けます。レビューする人が、コミットの説明と差分を突き合わせて読める大きさにします。
@@ -32,4 +39,4 @@ npm test --prefix tests/browser
 
 ## 型チェックの範囲
 
-pyright の対象は `pyproject.toml` の `[tool.pyright]` で決めています。型エラーが残るパッケージは `exclude` に並べてあり、直したものから対象に加えます。新しいパッケージは最初から対象に含めます。
+pyright は `src/kakudo` のすべてのファイルを確認します（`pyproject.toml` の `[tool.pyright]`）。型エラーを残したままコミットしないでください。任意の追加機能（`ranking-eval` など）の import のように、CI の環境に入れていないものだけ、その行に `# pyright: ignore[...]` と理由を書きます。

@@ -1,5 +1,7 @@
 # Kakudo
 
+[English](README.en.md)
+
 Kakudo は、案を比べて決めるときの前提を記録し、どの前提が変われば判断が変わるかを計算で示す道具です。
 
 見積もりや案の比較は、数字が変わると結論も変わります。Kakudo は、判断に使った事実・見積もり・未確認の質問を残し、その前提のもとで最もよい案（最適解）を探します。そのうえで「この見積もりが何時間を超えると、別の案のほうがよくなる」といった境目を出し、実際に測った値に置き換えたときに、見直すべき判断を一覧にします。
@@ -147,6 +149,9 @@ uv run --locked --extra prediction --extra mcp dev
 - [Kakudo を使った確認と、手作業での確認を比べる手順](docs/guide.md#初見の仕様で手作業と比べる)
 - [Eumenes の会話からテスト計画や見積もりを頼む手順](docs/guide.md#eumenes-の会話から使う)
 - [Codex と Kakudo MCP で業務課題を調べる](docs/guide.md#codex-から業務課題を調べる)
+- [変更するときの確認とコミットの決まり](CONTRIBUTING.md)
+- [実装計画と各計画の状態](spec/README.md)
+- [変更履歴](CHANGELOG.md)
 
 ## ライセンス
 

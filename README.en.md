@@ -89,7 +89,7 @@ uv sync --locked --extra mcp --extra prediction
 uv run --locked python development/check.py
 ```
 
-`development/check.py` runs lint (ruff), the type check (pyright) and the Python tests both with and without the optional extras, as CI does. See [CONTRIBUTING.md](CONTRIBUTING.md) and the development section of [docs/guide.md](docs/guide.md#開発環境) (Japanese).
+`development/check.py` runs lint (ruff), the type check (pyright) and the Python tests both with and without the optional extras, as CI does. See [CONTRIBUTING.md](CONTRIBUTING.md), the development section of [docs/guide.md](docs/guide.md#開発環境) and the [changelog](CHANGELOG.md) (all in Japanese).
 
 ## License
 

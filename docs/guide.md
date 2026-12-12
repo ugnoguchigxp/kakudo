@@ -318,13 +318,15 @@ uv run --locked kakudo --help
 node --test examples/*/*.test.cjs
 ```
 
-lint（ruff）と型チェック（pyright）も CI と同じ設定で実行できます。ruff はバグにつながりやすい規則（F・B）を全体に、pyright は `pyproject.toml` の `[tool.pyright]` に書いた範囲に適用します。型エラーが残るパッケージは `exclude` に並べてあり、直したものから対象に加えます。
+lint（ruff）と型チェック（pyright）も CI と同じ設定で実行できます。ruff はバグにつながりやすい規則（F・B）を全体に、pyright は `src/kakudo` のすべてのファイルに適用します。
 
 ```sh
 uv sync --locked --extra mcp --extra prediction
 uv run --locked ruff check .
 uv run --locked pyright
 ```
+
+`development/check.py` は lint、型チェック、追加機能の有無それぞれの環境でのテストを、CI と同じ組み合わせでまとめて実行します。 [変更するときの確認とコミットの決まり](../CONTRIBUTING.md)
 
 テストには架空のデータを使います。利用許可を得た実案件の資料は `local/` に置いて評価します。ごみ収集や山岳捜索で台帳を更新したら、各フォルダーの `sync_ledger.py` を実行して画面の初期値をそろえます。`--check` を付けると値が一致しているかだけを確認できます。 [自動テストの設定](../.github/workflows/ci.yml)
 
