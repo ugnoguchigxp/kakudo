@@ -4,6 +4,10 @@
 
 以下のコマンドは、Kakudo の `README.md` があるフォルダーで実行します。初めて使う場合は Python 3.11 以上と `uv` を用意し、`uv sync --locked` で必要なプログラムをそろえます。 [注文と出荷の例を実行する](../README.md#注文と出荷の例を試す)
 
+- 業務やシステムを調べる担当者は、[データの渡し方を確かめる](#データの渡し方を確かめる)から始めます。
+- 結果を見て次の判断をする方は、[比較レポート例](decision-example.md)で案の採用条件と見直し時期を確認できます。
+- Python で業務ツールに組み込む場合は、[SDK の使い方](sdk.md)を参照してください。
+
 ## データの渡し方を確かめる
 
 ### ケースを切り替える
@@ -161,6 +165,25 @@ uv run --locked python benchmarks/review_order_shipping.py
 - `depends_on` には前提として使う記録の ID を書きます。`supports` は裏付ける記録、`replaces` は置き換える記録です。測った値や新しい判断を記録したら、古い項目を `status: replaced` にして、新しい項目の `replaces` に古い ID を書きます。
 
 `kakudo ledger reassess ... --format json` では、元の事実（`fact_id`）または見積もり（`estimate_id`）、置き換えた記録（`replacement_id`）、判断までたどった記録（`dependency_path`）が分かります。 [Kakudo の開発で使う台帳](../development/ledger.yaml)
+
+## 意思決定の費用対効果
+
+比較前に予定していた案と、比較後に選んだ案を同じ範囲・期間で比べます。案の費用差から、比較のために追加した調査費と分析費を引いた値が差引効果です。基準案を後から仮定した場合は、その条件が結果に表示されます。
+
+```sh
+uv run --locked kakudo design examples/order-shipping/comparison.json --compare --format shared-json > design-report.json
+uv run --locked kakudo benefit design-report.json --assumptions examples/order-shipping/benefit-assumptions.json --format json > benefit-report.json
+```
+
+[調査計画の画面](../examples/information-value-optimization/README.md)で **JSONを読み込む** を押し、`benefit-report.json` を選びます。標準の工数は基準の出荷窓口案が8時間、選んだ注文担当案が6時間です。追加工数は0時間と仮定しているため、標準の差引効果は2時間です。注文担当側の変換に8時間かかったと記録し、同じ2案を比べ直すと、差引効果はマイナス1時間になります。
+
+自分の案件では[入力例](../examples/order-shipping/benefit-assumptions.json)にならって、次の情報を記入します。
+
+- **比較元と案**　比較レポートから設計 ID、ケース ID、形式、対象範囲（`scope`）、各案の候補 ID を指定します。比較前に基準案を記録した日付と理由がある場合は `timing` に `before_comparison` を使います。
+- **期間と追加費用**　案の費用を比べる期間を決め、追加調査費と分析費を同じ期間で記入します。すでに案の費用に含まれる明細の ID を `ledger_refs` で参照すると重複として算定を保留します。追加費用がなければ各項目に0を記入します。
+- **単位**　工数を金額に換算するときは `conversions` に換算元の単位、単価、根拠を指定します。3条件に確率を設定しておらず、結果は条件ごとの試算です。両案を実施していない場合は、実測値を反映した後も費用差は試算として読みます。
+
+導入時は同じ課題で比較までの所要時間、終了できた箇所、支援の有無を記録します。環境準備にかけた時間は別に記録します。実案件で調査や手戻りの費用を測った場合は、それぞれの作業範囲と出典を残して見込みと照らし合わせます。
 
 ## デモの操作
 

@@ -1814,8 +1814,11 @@ async function checkHostedWorkload(browser) {
     assert.deepEqual(zipped.trials, high.trials);
     assert.deepEqual(zipped.scan_coverage.outside_directories, high.scan_coverage.outside_directories);
     assert.deepEqual(zipped.scan_coverage.excluded_files, high.scan_coverage.excluded_files);
-    await assert.rejects(readFile(archive), { code: "ENOENT" });
+    assert.ok((await readFile(archive)).length > 0);
+    assert.equal(await scan.isDisabled(), false);
+    await page.getByRole("button", { name: "元のZIPをゴミ箱へ移す", exact: true }).click();
     await page.getByText("試算が完了し、ZIPをゴミ箱に移しました。", { exact: true }).waitFor();
+    await assert.rejects(readFile(archive), { code: "ENOENT" });
     assert.equal(await scan.isDisabled(), true);
     await simulate.click();
     assert.deepEqual((await exportProfile()).trials, zipped.trials);
@@ -2756,7 +2759,8 @@ test("ChromiumでHTTPルートのデモ一覧から分類とデモを開ける",
       for (const demo of entries) {
         const link = group.getByRole("link", { name: demo.label, exact: true });
         assert.equal(await link.getAttribute("href"), `/${demo.id}/index.html`);
-        assert.equal(await link.locator("p").textContent(), demo.description);
+        assert.equal(await link.locator(`#${demo.id}-description`).textContent(), demo.description);
+        assert.ok((await link.locator(".catalog-requirements").textContent()).includes(demo.hint ?? "ブラウザで直接開けます"));
       }
     }
     for (const width of [1440, 768, 390, 320]) {
@@ -2927,37 +2931,96 @@ test("Chromiumで負荷推定の記録をSLO・クラウド・データ配置で
   }
 });
 
-test("Chromiumでデモの閲覧・キーボード操作・復旧を検証", { timeout: 125000 }, async () => {
+test("費用対効果のCLI出力を調査計画で開ける", { timeout: 20_000 }, async t => {
+  const temporary = await mkdtemp(join(tmpdir(), "kakudo-benefit-browser-"));
+  t.after(() => rm(temporary, { recursive: true, force: true }));
+  const example = join(root, "order-shipping");
+  const comparison = join(temporary, "comparison.json");
+  await writeFile(comparison, execFileSync(demoPython(), ["-m", "kakudo", "design", join(example, "comparison.json"),
+    "--compare", "--format", "shared-json"]));
+  const report = execFileSync(demoPython(), ["-m", "kakudo", "benefit", comparison, "--assumptions",
+    join(example, "benefit-assumptions.json"), "--format", "json"]);
+  const browser = await chromium.launch({ executablePath: process.env.KAKUDO_CHROMIUM_PATH });
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 390, height: 850 } });
+  await page.goto(pathToFileURL(join(root, "information-value-optimization/index.html")).href);
+  await page.locator("#import-file").setInputFiles({ name: "benefit-report.json", mimeType: "application/json", buffer: report });
+  const view = page.getByRole("region", { name: "意思決定の費用対効果", exact: true });
+  await view.getByRole("listitem").filter({ hasText: "差引効果" }).getByText("2 時間", { exact: true }).waitFor();
+  assert.deepEqual(await view.getByRole("row", { name: /^標準/ }).getByRole("cell").allTextContents(),
+    ["8", "6", "2", "0", "0", "2", "算定対象外"]);
+  await view.getByText("費用の根拠と換算", { exact: true }).click();
+  await view.getByText(/選択案.*E-007/).waitFor();
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+
+  const incomplete = JSON.parse(report);
+  incomplete.assumptions.baseline = null;
+  await page.locator("#import-file").setInputFiles({ name: "incomplete.json", mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify(incomplete)) });
+  await page.getByRole("alert").filter({ hasText: "kakudo benefit で出力した費用対効果の JSON" }).waitFor();
+  assert.equal(await view.isVisible(), true);
+  await page.locator("#case-select").selectOption("infrastructure");
+  await view.waitFor({ state: "hidden" });
+});
+
+test("問い合わせ分類はRuriが未準備でも最初の50件を処理できる", { timeout: 20_000 }, async t => {
+  const browser = await chromium.launch({ executablePath: process.env.KAKUDO_CHROMIUM_PATH });
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  const app = createApp({ origin });
+  await page.route(origin + "/**", async route => {
+    const incoming = route.request();
+    const response = await app(new Request(incoming.url(), { method: incoming.method(), headers: await incoming.allHeaders() }));
+    if (incoming.url().endsWith("/api/status?environment=1")) {
+      const status = await response.json();
+      assert.equal(status.environment.core.state, "ready");
+      const notReady = { state: "needs_setup", detail: "追加依存を準備してください。" };
+      status.environment = { ...status.environment, ranking: notReady, ruri_model: notReady, ruri: notReady, hybrid: notReady };
+      return route.fulfill({ json: status });
+    }
+    await route.fulfill({ status: response.status, headers: Object.fromEntries(response.headers),
+      body: Buffer.from(await response.arrayBuffer()) });
+  });
+  await page.goto(origin + "/inquiry-classification/index.html");
+  await page.getByRole("link", { name: "環境の準備手順" }).waitFor();
+  assert.equal(await page.getByRole("radio", { name: "Ruriのみ" }).isDisabled(), true);
+  assert.equal(await page.getByRole("radio", { name: "文字列のみ" }).isChecked(), true);
+  await page.getByRole("button", { name: "分類開始" }).click();
+  await page.getByText("16 / 50件が正解", { exact: true }).waitFor();
+});
+
+test("Chromiumでデモの閲覧・キーボード操作・復旧を検証", { timeout: 240_000 }, async t => {
   await mkdir(artifacts, { recursive: true });
   const browser = await chromium.launch({ executablePath: process.env.KAKUDO_CHROMIUM_PATH });
   try {
-    const context = await browser.newContext({ viewport: { width: 1440, height: 950 } });
-    const page = await context.newPage();
-    page.setDefaultTimeout(8000);
-    const pageErrors = [];
-    page.on("pageerror", (error) => pageErrors.push(error.message));
     for (const { id } of checkedDemos) {
-      try {
-        await page.setViewportSize({ width: 1440, height: 950 });
-        await page.goto(pathToFileURL(join(root, id, "index.html")).href);
-        await page.getByRole("heading", { level: 1 }).waitFor();
-        if (id === "mountain-search") {
-          const { width, height } = await page.locator("#map").boundingBox();
-          assert.ok(Math.abs(height - width * (510 / 900)) < 1, "山岳捜索の地図は縦横比を保つ");
+      await t.test(id, { timeout: 30_000 }, async demo => {
+        const context = await browser.newContext({ viewport: { width: 1440, height: 950 } });
+        demo.after(() => context.close());
+        const page = await context.newPage();
+        page.setDefaultTimeout(8000);
+        const pageErrors = [];
+        page.on("pageerror", (error) => pageErrors.push(error.message));
+        try {
+          await page.goto(pathToFileURL(join(root, id, "index.html")).href);
+          await page.getByRole("heading", { level: 1 }).waitFor();
+          if (id === "mountain-search") {
+            const { width, height } = await page.locator("#map").boundingBox();
+            assert.ok(Math.abs(height - width * (510 / 900)) < 1, "山岳捜索の地図は縦横比を保つ");
+          }
+          await checkNavigation(page, id);
+          await page.setViewportSize({ width: 390, height: 850 });
+          assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, id);
+          await checkNavigation(page, id);
+          await checkCalculationHelp(page);
+          await checkScenario(page, id);
+          assert.deepEqual(pageErrors, [], id);
+        } catch (error) {
+          await page.screenshot({ path: join(artifacts, "chromium-" + id + ".png") }).catch(() => {});
+          throw error;
         }
-        await checkNavigation(page, id);
-        await page.setViewportSize({ width: 390, height: 850 });
-        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, id);
-        await checkNavigation(page, id);
-        await checkCalculationHelp(page);
-        await checkScenario(page, id);
-        assert.deepEqual(pageErrors, [], id);
-      } catch (error) {
-        await page.screenshot({ path: join(artifacts, "chromium-" + id + ".png") }).catch(() => {});
-        throw error;
-      }
+      });
     }
-    await context.close();
     if (requestedDemos.includes("answer-detective")) await checkHostedAnswerDetective(browser);
     if (requestedDemos.includes("fermi-estimation")) await checkHostedFermi(browser);
     if (requestedDemos.includes("workload-analysis")) await checkHostedWorkload(browser);

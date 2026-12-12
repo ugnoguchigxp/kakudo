@@ -6,8 +6,9 @@ from pathlib import Path
 
 import yaml
 
-from kakudo import demo_server
-from kakudo.ledger import Reassessment, ReassessmentReason, load_ledger
+from kakudo import demo_server, doctor
+from kakudo.ledger import Reassessment, ReassessmentReason
+from kakudo.sdk import evaluate_design, load_design, load_ledger, reassess
 
 
 def _print_markdown(reassessments: tuple[Reassessment, ...]) -> None:
@@ -42,10 +43,10 @@ def _init_operation(args: argparse.Namespace, side: str):
 
 COMMAND_GROUPS = """\
 command groups:
-  decision core      init, ledger, design, constraint-repair
+  decision core      init, ledger, design, constraint-repair, benefit
   domain workflows   test-optimization, project-value, poc, reconcile, manufacturing-logistics
   shared records     projects
-  access             serve (browser demos), mcp (agents over MCP stdio)
+  access             doctor (local checks), serve (browser demos), mcp (agents over MCP stdio)
 """
 
 
@@ -71,9 +72,9 @@ def main() -> int:
     ledger_commands = ledger_parser.add_subparsers(dest="action", required=True)
     validate = ledger_commands.add_parser("validate", help="Validate the ledger and its references")
     validate.add_argument("path", type=Path, help="Assumption ledger YAML file")
-    reassess = ledger_commands.add_parser("reassess", help="List decisions affected by replaced facts or estimates")
-    reassess.add_argument("path", type=Path, help="Assumption ledger YAML file")
-    reassess.add_argument("--format", choices=("markdown", "json"), default="markdown", help="Output format")
+    reassess_parser = ledger_commands.add_parser("reassess", help="List decisions affected by replaced facts or estimates")
+    reassess_parser.add_argument("path", type=Path, help="Assumption ledger YAML file")
+    reassess_parser.add_argument("--format", choices=("markdown", "json"), default="markdown", help="Output format")
     record_measurement = ledger_commands.add_parser("record-measurement", help="Output a ledger with a reviewed measurement")
     record_measurement.add_argument("path", type=Path, help="Assumption ledger YAML file")
     record_measurement.add_argument("measurement", type=Path, help="Measurement JSON from the investigation plan")
@@ -84,7 +85,12 @@ def main() -> int:
                         help="Output format (shared-json reports sample check counts only)")
     design.add_argument("--compare", action="store_true", help="Compare disputed mappings and estimate ranges")
     design.add_argument("--suggest", action="store_true", help="Suggest reference mappings using locally cached ruri models")
+    benefit = commands.add_parser("benefit", help="Compare alternative costs and the cost of deciding")
+    benefit.add_argument("path", type=Path, help="Design comparison report (JSON or shared JSON)")
+    benefit.add_argument("--assumptions", type=Path, required=True, help="Baseline, selected plan, period, and additional costs (JSON)")
+    benefit.add_argument("--format", choices=("markdown", "json"), default="markdown")
     demo_server.configure(commands.add_parser("serve", help="Start the local browser demos"))
+    doctor.configure(commands.add_parser("doctor", help="Check local dependencies and models"))
     mcp = commands.add_parser("mcp", help="Serve the Kakudo development tools over MCP stdio")
     mcp.add_argument("--config", type=Path, required=True, help="Host-owned Kakudo MCP configuration")
     optimization = commands.add_parser("test-optimization", help="Generate and compare test execution plans")
@@ -116,6 +122,9 @@ def main() -> int:
 
     if args.command == "serve":
         return demo_server.run(args)
+
+    if args.command == "doctor":
+        return doctor.run(args)
 
     if args.command == "projects":
         return project_cli.run(args)
@@ -155,27 +164,31 @@ def main() -> int:
             print(f"{args.path / 'design.json'} と {args.path / 'ledger.yaml'} を作成しました。")
             return 0
         if args.command == "design":
-            from kakudo.design import run_design
             from kakudo.design_markdown import render_markdown
-            from kakudo.design_report import build_report, shareable_report
 
-            run = run_design(args.path, args.case)
-            report = build_report(run)
-            if args.compare:
-                from kakudo.comparison import compare
-
-                report["comparison"] = compare(run, report)
-                report.pop("cost")
+            result = evaluate_design(load_design(args.path, args.case), compare=args.compare)
+            report = result.to_dict(shared=args.format == "shared-json")
             if args.suggest:
                 from kakudo.mapping.ranking import suggest_references
 
-                report["ranking"] = suggest_references(run.problem.spec)
-            if args.format == "shared-json":
-                report = shareable_report(report)
+                report["ranking"] = suggest_references(result.spec)
             if args.format in {"json", "shared-json"}:
                 print(json.dumps(report, ensure_ascii=False, indent=2, sort_keys=True, allow_nan=False))
             else:
                 print(render_markdown(report), end="")
+            return 0
+        if args.command == "benefit":
+            from decimal import Decimal
+            from kakudo.benefit import render_benefit
+            from kakudo.mapping.jsonio import load_json
+            from kakudo.sdk import BenefitAssumptions, calculate_benefit
+
+            assumptions = BenefitAssumptions.model_validate(load_json(args.assumptions, parse_float=Decimal))
+            result = calculate_benefit(load_json(args.path, parse_float=Decimal), assumptions)
+            if args.format == "json":
+                print(result.model_dump_json(indent=2))
+            else:
+                print(render_benefit(result), end="")
             return 0
         ledger = load_ledger(args.path)
         if args.action == "record-measurement":
@@ -192,7 +205,7 @@ def main() -> int:
         print(f"台帳を検証しました（{len(ledger.entries)} 件）。")
         return 0
 
-    reassessments = ledger.reassessments()
+    reassessments = reassess(ledger)
     if args.format == "json":
         data = {"reassessments": [item.model_dump(mode="json") for item in reassessments]}
         print(json.dumps(data, ensure_ascii=False, indent=2))

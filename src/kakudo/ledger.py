@@ -364,5 +364,8 @@ _LedgerLoader.add_constructor("tag:yaml.org,2002:timestamp", _LedgerLoader.const
 
 def load_ledger(path: str | Path) -> Ledger:
     """Load and validate a UTF-8 YAML assumption ledger."""
-    with Path(path).open(encoding="utf-8") as stream:
-        return Ledger.model_validate(yaml.load(stream, Loader=_LedgerLoader))
+    return parse_ledger(Path(path).read_text(encoding="utf-8"))
+
+
+def parse_ledger(text: str) -> Ledger:
+    return Ledger.model_validate(yaml.load(text, Loader=_LedgerLoader))

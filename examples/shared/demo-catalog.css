@@ -31,6 +31,8 @@ body { margin: 0; }
   font-size: clamp(.9rem, 1.15vw, 1rem);
   line-height: 1.55;
 }
+.catalog-hero a { color: inherit; }
+.catalog-card-body .catalog-requirements { font-size: .875rem; color: var(--muted); }
 .catalog-mosaic {
   position: relative;
   justify-self: end;

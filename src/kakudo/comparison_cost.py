@@ -5,18 +5,21 @@ from __future__ import annotations
 from dataclasses import dataclass
 from decimal import Decimal
 from fractions import Fraction
+from typing import Literal
 
 from .design import DesignRun, dependencies, typed_entry
 from .ledger import Estimate, Fact, LedgerEntry, latest_revision, replacement_index
 from .mapping.dsl import render_number
 
-SCENARIOS = ("low", "typical", "high")
-CATEGORIES = ("implementation", "confirmation", "rework")
+Scenario = Literal["low", "typical", "high"]
+Category = Literal["implementation", "confirmation", "rework"]
+SCENARIOS: tuple[Scenario, ...] = ("low", "typical", "high")
+CATEGORIES: tuple[Category, ...] = ("implementation", "confirmation", "rework")
 
 
 @dataclass(frozen=True)
 class CostLine:
-    category: str
+    category: Category
     estimate_id: str
     entry: Estimate | Fact
     unit: str
@@ -38,7 +41,7 @@ def decimal_text(value: Fraction, scale: int) -> str:
     return rendered.rstrip("0").rstrip(".") if scale else rendered
 
 
-def _resolve_cost(run: DesignRun, successors: dict[str, LedgerEntry], category: str, estimate_id: str) -> CostLine | None:
+def _resolve_cost(run: DesignRun, successors: dict[str, LedgerEntry], category: Category, estimate_id: str) -> CostLine | None:
     original = typed_entry(run.entries, estimate_id, Estimate)
     entry = latest_revision(original, successors)
     if entry.status != "active":
@@ -59,7 +62,7 @@ def collect_costs(run: DesignRun, report: dict) -> PlanCosts:
     if run.solution.selection is None:
         return PlanCosts((), (), None)
 
-    refs: dict[str, set[str]] = {category: set() for category in CATEGORIES}
+    refs: dict[Category, set[str]] = {category: set() for category in CATEGORIES}
     issues = []
     for id_ in report["selected_candidate_ids"]:
         estimates = run.design.candidates[id_].cost_estimate_ids

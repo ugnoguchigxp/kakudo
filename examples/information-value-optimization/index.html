@@ -20,6 +20,7 @@
   <script defer src="scenarios.js"></script>
   <script defer src="policy-view.js"></script>
   <script defer src="path-view.js"></script>
+  <script defer src="benefit-view.js"></script>
   <script defer src="app.js"></script>
 </head>
 <body>
@@ -260,6 +261,12 @@
         </div>
       </div>
     </dialog>
+    <section id="benefit-report" class="demo-shell iv-history iv-benefit" aria-labelledby="benefit-title" hidden>
+      <div class="panel iv-panel">
+        <h2 id="benefit-title" tabindex="-1">意思決定の費用対効果</h2>
+        <div class="iv-benefit-content"></div>
+      </div>
+    </section>
     <section id="history" class="demo-shell iv-history" aria-labelledby="history-title" hidden>
       <div class="panel iv-panel">
         <div class="iv-heading"><h3 id="history-title">調査の記録</h3></div>

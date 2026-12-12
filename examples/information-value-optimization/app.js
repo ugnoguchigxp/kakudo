@@ -13,6 +13,7 @@
   const number = numberFormat({ maximumFractionDigits: 3 });
   const caseSelect = byId("case-select");
   const fileInput = byId("import-file");
+  const benefitReport = byId("benefit-report");
   const settings = byId("plan-details");
   const measureSelect = byId("measure-select");
   const editor = byId("study-editor");
@@ -310,6 +311,10 @@
   }
 
   function openPlan(next, { preserveDetails = false } = {}) {
+    if (!benefitReport.hidden) {
+      benefitReport.hidden = true;
+      setText("file-status", "", true);
+    }
     plan = next;
     pathView.reset();
     const analysis = analyze(plan);
@@ -471,6 +476,11 @@
     try {
       const data = JSON.parse(await file.text());
       if (request !== loadRequest) return;
+      if (data?.schema_version === KakudoBenefitView.schema) {
+        KakudoBenefitView.render(data, benefitReport);
+        fileFeedback(null, `${file.name} を読み込みました。`);
+        return;
+      }
       const drafts = data?.schema_version === VERSION ? [validatePlan(data)] : draftsFromComparison(data, file.name);
       imported.splice(0, imported.length, ...drafts);
       importIndex = 0;

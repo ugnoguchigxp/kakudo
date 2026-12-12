@@ -38,6 +38,7 @@ const DEFAULT_ORIGIN = "http://127.0.0.1:4178";
 const INTAKE_PATH = "/api/disaster-response/intake";
 const SEMANTIC_ACTIONS = new Map([["/api/reoptimize", "reoptimize"], ["/api/execute", "execute"]]);
 const SEMANTIC_WORKER = join(__dirname, "../semantic-integration/worker.py");
+const ENVIRONMENT_WORKER = join(__dirname, "../shared/demo-environment.py");
 
 function json(value, status = 200) {
   return Response.json(value, { status, headers: { "Cache-Control": "no-store" } });
@@ -113,6 +114,7 @@ function createApp({
   effortInterview,
   systemEstimate,
   answerDetective,
+  inspectEnvironment,
 } = {}) {
   const planQuestion = createPlanner(run);
   const researchPlan = createResearcher(run);
@@ -137,6 +139,7 @@ function createApp({
   const handleReconciliation = createReconciliationRoutes({ origin, readJson });
   const handleLogistics = createLogisticsRoute({ origin, readJson });
   const python = demoPython();
+  const diagnose = inspectEnvironment ?? (signal => runWorker(python, ENVIRONMENT_WORKER, "diagnose", {}, signal));
   const handleInquiryClassification = createInquiryClassificationRoutes({ origin, python, readJson });
   const reviewKey = randomBytes(32);
   const sign = (purpose, ...values) => createHmac("sha256", reviewKey).update(JSON.stringify([purpose, ...values])).digest();
@@ -175,8 +178,12 @@ function createApp({
         return json(await runWorker(python, SEMANTIC_WORKER, semanticAction, body, signal));
       }
       if (url.pathname === "/api/status" && request.method === "GET") {
-        return json({ connected: true, sdk: sdk(), capabilities: { disasterIntake: true, effortInterview: true,
-          effortInterviewDetails: true, systemEstimate: true } });
+        const status = { connected: true, sdk: sdk(), capabilities: { disasterIntake: true, effortInterview: true,
+          effortInterviewDetails: true, systemEstimate: true } };
+        if (url.searchParams.get("environment") !== "1") return json(status);
+        const signal = AbortSignal.any([request.signal, AbortSignal.timeout(5_000)]);
+        const environment = await diagnose(signal).catch(() => null);
+        return json({ ...status, environment });
       }
       if (request.method === "POST" && [SYSTEM_ESTIMATE_PATH, SYSTEM_ESTIMATE_PATH + "/coverage"].includes(url.pathname)) {
         if (request.headers.get("origin") !== origin) return json({ error: "開発見積もりの画面から実行してください。" }, 403);

@@ -324,10 +324,14 @@ class Intake:
 
 
 def intake(path: Path, form: SourceFormat, selector: OperationSelector | None = None) -> Intake:
+    return parse_schema(path.read_bytes(), path, form, selector)
+
+
+def parse_schema(content: bytes, path: Path, form: SourceFormat, selector: OperationSelector | None = None) -> Intake:
+    """Parse an interface document using its logical path to label evidence."""
     if form not in {"json-schema", "openapi"}:
         raise ValueError(f"{path.name}: unsupported interface format {form}")
     try:
-        content = path.read_bytes()
         decoded = content.decode("utf-8")
         raw = (yaml.load(decoded, Loader=_YamlLoader) if path.suffix.lower() in {".yaml", ".yml"}
                else decode_json(decoded, path.name, parse_float=Decimal))

@@ -92,6 +92,17 @@ body { margin: 0; }
 .iv-policy-branches details[open] > summary::before { transform: rotate(45deg); }
 .iv-policy-branches .iv-policy-gain { margin: 0 .65rem .5rem 1.5rem; color: var(--demo-accent); }
 .iv-history { max-inline-size: 1200px; margin-block: 1.25rem 2rem; }
+.iv-benefit-content { display: grid; gap: .6rem; margin-block-start: .6rem; min-inline-size: 0; }
+.iv-benefit-chart { list-style: none; padding: 0; display: grid; gap: .35rem; }
+.iv-benefit-chart li { display: grid; grid-template-columns: minmax(6rem, 1fr) minmax(1rem, 3fr) auto; gap: .6rem; align-items: center; }
+.iv-benefit-track { background: var(--page); position: relative; min-block-size: .85rem; }
+.iv-benefit-track span { position: absolute; inset-block: 0; background: #547180; }
+.iv-benefit-track .iv-benefit-positive { background: #268565; }
+.iv-benefit-track .iv-benefit-negative { background: #b64f3e; }
+.iv-benefit-table { overflow-x: auto; }
+.iv-benefit-table table { width: 100%; text-align: end; border-collapse: collapse; white-space: nowrap; }
+.iv-benefit-table :is(th, td) { padding: .35rem .65rem; border-block-end: 1px solid var(--rule); }
+.iv-benefit-table th:first-child { text-align: start; }
 .iv-definition-fields { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
 .iv-definition-fields > :last-child { grid-column: 1 / -1; }
 .iv-dimensions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .65rem; margin-block: .7rem 0; }

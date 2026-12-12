@@ -66,23 +66,34 @@ def _setup_lock(state: Path, demo: str) -> Iterator[None]:
         yield
 
 
-def _prepare_node(state: Path) -> tuple[Path, Path]:
+def _node_target() -> str:
     machine = platform.machine().lower()
     arch = {"aarch64": "arm64", "amd64": "x64", "x86_64": "x64"}.get(machine, machine)
     system = "win" if sys.platform == "win32" else sys.platform
-    target = f"{system}-{arch}"
+    return f"{system}-{arch}"
+
+
+def _bundled_node_paths(state: Path) -> tuple[Path, Path]:
+    runtime = state / f"node-v{NODE_VERSION}-{_node_target()}"
+    windows = sys.platform == "win32"
+    node = runtime / ("node.exe" if windows else "bin/node")
+    npm = runtime / ("node_modules" if windows else "lib/node_modules") / "npm/bin/npm-cli.js"
+    return node, npm
+
+
+def _prepare_node(state: Path) -> tuple[Path, Path]:
+    target = _node_target()
     checksum = NODE_CHECKSUMS.get(target)
     if checksum is None:
         raise ValueError(f"この環境（{target}）では Node.js 22.12 以上と npm を PATH に用意してください。")
 
-    windows = system == "win"
-    release = f"node-v{NODE_VERSION}-{target}"
-    runtime = state / release
+    windows = sys.platform == "win32"
+    bundled_node, bundled_npm = _bundled_node_paths(state)
+    runtime = state / f"node-v{NODE_VERSION}-{target}"
+    release = runtime.name
     archive_name = release + (".zip" if windows else ".tar.gz")
-    node = Path("node.exe" if windows else "bin/node")
-    npm = Path("node_modules" if windows else "lib/node_modules") / "npm/bin/npm-cli.js"
-    if (runtime / node).is_file() and (runtime / npm).is_file():
-        return runtime / node, runtime / npm
+    if bundled_node.is_file() and bundled_npm.is_file():
+        return bundled_node, bundled_npm
 
     print(f"Kakudo デモ用に Node.js {NODE_VERSION} と npm を取得しています。", flush=True)
     url = f"https://nodejs.org/dist/v{NODE_VERSION}/{archive_name}"
@@ -107,25 +118,36 @@ def _prepare_node(state: Path) -> tuple[Path, Path]:
                     package.extractall(staging)
 
         extracted = staging / release
-        if not (extracted / node).is_file() or not (extracted / npm).is_file():
+        if not (extracted / bundled_node.relative_to(runtime)).is_file() or not (extracted / bundled_npm.relative_to(runtime)).is_file():
             raise ValueError(f"Node.js または npm が配布ファイルに含まれていません。{archive_name}")
         if runtime.exists():
             runtime.rename(staging / "previous")
         extracted.rename(runtime)
-    return runtime / node, runtime / npm
+    return bundled_node, bundled_npm
 
 
-def _node_commands(state: Path) -> tuple[Path, list[str]]:
+def _installed_node_commands(state: Path | None) -> tuple[Path, list[str]] | None:
     node, npm = which("node"), which("npm")
     if node and npm:
         try:
-            version = subprocess.check_output([node, "--version"], text=True).strip()
-        except (OSError, subprocess.CalledProcessError):
+            version = subprocess.check_output([node, "--version"], text=True, timeout=3).strip()
+        except (OSError, subprocess.SubprocessError):
             pass
         else:
             major, minor, *_ = (version.removeprefix("v") + ".0").split(".")
             if major.isdecimal() and minor.isdecimal() and (int(major), int(minor)) >= (22, 12):
                 return Path(node).absolute(), [npm]
+    if state is not None:
+        node_cache, npm_cache = _bundled_node_paths(state)
+        if node_cache.is_file() and npm_cache.is_file():
+            return node_cache, [str(node_cache), str(npm_cache)]
+    return None
+
+
+def _node_commands(state: Path) -> tuple[Path, list[str]]:
+    installed = _installed_node_commands(state)
+    if installed is not None:
+        return installed
     bundled_node, bundled_npm = _prepare_node(state)
     return bundled_node, [str(bundled_node), str(bundled_npm)]
 

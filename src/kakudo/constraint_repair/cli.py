@@ -6,8 +6,6 @@ import json
 from argparse import ArgumentParser, Namespace
 from pathlib import Path
 
-from .diagnose import diagnose
-from .models import check_ledger, load_problem
 from .report import render_markdown
 
 
@@ -25,11 +23,12 @@ def configure(parser: ArgumentParser) -> None:
 
 
 def run(args: Namespace) -> int:
-    problem = load_problem(args.path)
-    if args.ledger is not None:
-        check_ledger(problem, args.ledger)
-    report = diagnose(problem, time_limit_ms=args.time_limit_ms, max_conflicts=args.max_conflicts,
-                      alternatives=args.alternatives, hard=tuple(args.hard))
+    from kakudo.sdk import diagnose_constraints, load_constraint_problem, load_ledger
+
+    problem = load_constraint_problem(args.path)
+    report = diagnose_constraints(problem, ledger=load_ledger(args.ledger) if args.ledger else None,
+                                  time_limit_ms=args.time_limit_ms, max_conflicts=args.max_conflicts,
+                                  alternatives=args.alternatives, hard=args.hard)
     if args.format == "json":
         print(json.dumps(report, ensure_ascii=False, indent=2, sort_keys=True, allow_nan=False))
     else:

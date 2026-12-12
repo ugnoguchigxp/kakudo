@@ -48,6 +48,11 @@ def apply_measurement(ledger: Ledger, path: Path) -> Ledger:
         draft = MeasurementDraft.model_validate(load_json(path, parse_float=Decimal))
     except ValueError as error:
         raise ValueError(f"{path}: {error}") from error
+    return record_measurement(ledger, draft)
+
+
+def record_measurement(ledger: Ledger, draft: MeasurementDraft) -> Ledger:
+    """Apply a verified measurement without modifying the original ledger."""
     target = next((entry for entry in ledger.entries if entry.id == draft.estimate_id), None)
     if not isinstance(target, Estimate):
         raise ValueError(f"{draft.estimate_id} の見積が台帳にありません。")

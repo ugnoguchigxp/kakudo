@@ -10,9 +10,9 @@ function preview(id, className, lazy = false) {
   return `<img class="${className}" src="/demo-previews/${id}.webp" alt="" width="800" height="450"${lazy ? ' loading="lazy"' : ""} decoding="async">`;
 }
 
-function card({ id, label, description }) {
+function card({ id, label, description, hint, input }) {
   return `<li>
-    <a class="catalog-card" href="/${id}/index.html" aria-labelledby="${id}-title" aria-describedby="${id}-description">
+    <a class="catalog-card" href="/${id}/index.html" aria-labelledby="${id}-title" aria-describedby="${id}-description ${id}-requirements">
       ${preview(id, "catalog-preview", true)}
       <div class="catalog-card-body">
         <div class="catalog-card-title">
@@ -20,6 +20,7 @@ function card({ id, label, description }) {
           <span aria-hidden="true">→</span>
         </div>
         <p id="${id}-description">${escapeHtml(description)}</p>
+        <p id="${id}-requirements" class="catalog-requirements">${escapeHtml(hint || "ブラウザで直接開けます")}${input ? "。 " + escapeHtml(input) : ""}</p>
       </div>
     </a>
   </li>`;
@@ -61,6 +62,7 @@ const demoCatalog = `<!doctype html>
         <div>
           <h1>デモ一覧</h1>
           <p>条件を変えて結果を比べ、どの前提が判断を左右するかを確かめられます。付属のデータは架空のものです。</p>
+          <p>初めて試す方は <a href="/information-value-optimization/index.html">調査計画</a> で、先に調べる場合と今決める場合を比べられます。</p>
         </div>
         <div class="catalog-mosaic" aria-hidden="true">
           ${preview("cloud-architecture", "catalog-mosaic-cloud")}

@@ -3,17 +3,22 @@
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass, replace
+from collections.abc import Iterator, Mapping
+from dataclasses import dataclass, field, replace
 from decimal import Decimal
 from pathlib import Path
+from posixpath import normpath
 from typing import Annotated, TypeVar
 
 from pydantic import Field
 
 from .design_constraints import ConstraintPlan, prepare_constraints
-from .ledger import Candidate, CandidateId, Constraint, EntryId, Estimate, Fact, LedgerEntry, Question, QuestionId, Text, load_ledger
+from .ledger import (
+    Candidate, CandidateId, Constraint, EntryId, Estimate, Fact, Ledger, LedgerEntry,
+    Question, QuestionId, Text, load_ledger, parse_ledger,
+)
 from .mapping.dsl import references
-from .mapping.intake import Intake, OperationSelector, SourceFormat, intake, normalized_pair
+from .mapping.intake import Intake, OperationSelector, SourceFormat, intake, normalized_pair, parse_schema
 from .mapping.jsonio import decode_json
 from .mapping.models import Contract, Evidence, Expression, Name, Nonnegative, SpecPair, Template
 from .mapping.problem import Problem, build_problem
@@ -67,6 +72,69 @@ class DesignFile(Contract):
     default_case: Name
     cases: dict[Name, DesignCase]
     question_costs: dict[QuestionId, QuestionCosts] = Field(default_factory=dict)
+
+
+def _versioned_evidence(ledger: Ledger) -> Iterator[tuple[str, str, str]]:
+    for entry in sorted(ledger.entries, key=lambda item: item.id):
+        if isinstance(entry, Fact) and entry.status == "active":
+            for record in entry.evidence:
+                if record.version is not None and re.fullmatch(r"sha256:[0-9a-f]{64}", record.version):
+                    yield entry.id, record.document, record.version
+
+
+@dataclass(frozen=True)
+class _SchemaFiles:
+    root: Path
+    paths: tuple[tuple[Path, str], ...]
+    aliases: tuple[tuple[str, str | None], ...] = ()
+
+    def with_evidence(self, ledger: Ledger) -> _SchemaFiles:
+        paths, aliases = dict(self.paths), dict(self.aliases)
+        for _, document, _ in _versioned_evidence(ledger):
+            if document not in aliases:
+                # Record misses as well. A lexical match can resolve elsewhere across a symlink.
+                aliases[document] = paths.get((self.root / document).resolve())
+        return replace(self, aliases=tuple(aliases.items()))
+
+
+@dataclass(frozen=True)
+class DesignInput:
+    """Validated design files and ledger for evaluating a selected case."""
+
+    design: DesignFile
+    case_id: str
+    ledger: Ledger
+    source: Intake
+    target: Intake
+    _schema_files: _SchemaFiles | None = field(default=None, repr=False)
+
+    @classmethod
+    def from_bytes(
+        cls, design: bytes, files: Mapping[str, bytes], case_id: str | None = None,
+    ) -> DesignInput:
+        """Resolve design references in a mapping of logical filenames to bytes."""
+        manifest = _parse_design(design.decode("utf-8"), "design.json")
+        selected, source = _select_case(manifest, case_id)
+        documents = {normpath(name): content for name, content in files.items()}
+        if len(documents) != len(files):
+            raise ValueError("DesignInput files contain duplicate logical filenames")
+
+        def read(name: str) -> bytes:
+            key = normpath(name)
+            if key not in documents:
+                raise ValueError(f"missing design input {name!r}")
+            return documents[key]
+
+        ledger = parse_ledger(read(manifest.ledger).decode("utf-8"))
+        return cls(manifest, selected, ledger,
+                   parse_schema(read(source.file), Path(source.file), source.format, source.operation),
+                   parse_schema(read(manifest.target.file), Path(manifest.target.file),
+                                manifest.target.format, manifest.target.operation))
+
+    def with_ledger(self, ledger: Ledger) -> DesignInput:
+        """Return inputs with an updated ledger and resolve any new file references."""
+        files = self._schema_files.with_evidence(ledger) if self._schema_files is not None else None
+        return replace(self, ledger=ledger, _schema_files=files)
 
 
 @dataclass(frozen=True)
@@ -132,8 +200,7 @@ def _basis(entries: dict[str, LedgerEntry], id_: str, original: Evidence | None 
     return original.model_copy(update={"ledger_id": id_, "certainty": certainty})
 
 
-def _read_schema(root: Path, descriptor: SchemaInput, entries: dict[str, LedgerEntry]) -> Intake:
-    parsed = intake(root / descriptor.file, descriptor.format, descriptor.operation)
+def _bind_schema(parsed: Intake, descriptor: SchemaInput, entries: dict[str, LedgerEntry]) -> Intake:
     missing = descriptor.field_basis.keys() - {field.id for field in parsed.fields}
     if missing:
         raise ValueError(f"{descriptor.file}: evidence refers to unknown fields {sorted(missing)}")
@@ -171,8 +238,11 @@ def _templates(design: DesignFile, case: DesignCase, entries: dict[str, LedgerEn
 
 
 def load_design(path: Path) -> DesignFile:
-    raw = path.read_text(encoding="utf-8")
-    exact = decode_json(raw, path.name, parse_float=Decimal)
+    return _parse_design(path.read_text(encoding="utf-8"), path.name)
+
+
+def _parse_design(raw: str, name: str) -> DesignFile:
+    exact = decode_json(raw, name, parse_float=Decimal)
     design = DesignFile.model_validate_json(raw)
     # Keep the original decimal digits after validating the design's JSON structure.
     for id_, case in design.cases.items():
@@ -180,22 +250,19 @@ def load_design(path: Path) -> DesignFile:
     return design
 
 
-def _schema_versions(root: Path, entries: dict[str, LedgerEntry], versions: dict[Path, str]) -> tuple[SchemaVersion, ...]:
+def _schema_versions(inputs: DesignInput, versions: dict[str, str]) -> tuple[SchemaVersion, ...]:
     checks = []
-    for entry in sorted(entries.values(), key=lambda item: item.id):
-        if not isinstance(entry, Fact) or entry.status != "active":
-            continue
-        for record in entry.evidence:
-            if record.version is None or not re.fullmatch(r"sha256:[0-9a-f]{64}", record.version):
-                continue
-            actual = versions.get((root / record.document).resolve())
-            if actual is not None:
-                checks.append(SchemaVersion(entry.id, record.document, record.version, actual))
+    aliases = dict(inputs._schema_files.aliases) if inputs._schema_files is not None else None
+    if aliases is None:
+        versions = {normpath(name): version for name, version in versions.items()}
+    for fact_id, document, expected in _versioned_evidence(inputs.ledger):
+        name = normpath(document) if aliases is None else aliases.get(document)
+        if name is not None and (actual := versions.get(name)) is not None:
+            checks.append(SchemaVersion(fact_id, document, expected, actual))
     return tuple(checks)
 
 
-def run_design(path: Path, case_id: str | None = None) -> DesignRun:
-    design = load_design(path)
+def _select_case(design: DesignFile, case_id: str | None) -> tuple[str, SchemaInput]:
     case_id = design.default_case if case_id is None else case_id
     case = design.cases.get(case_id)
     if case is None:
@@ -203,14 +270,37 @@ def run_design(path: Path, case_id: str | None = None) -> DesignRun:
     source = design.sources.get(case.source)
     if source is None:
         raise ValueError(f"{case_id}: unknown source {case.source!r}")
+    return case_id, source
 
-    entries = {entry.id: entry for entry in load_ledger(path.parent / design.ledger).entries}
+
+def load_design_input(path: Path, case_id: str | None = None) -> DesignInput:
+    design = load_design(path)
+    selected, source = _select_case(design, case_id)
+    root = path.parent
+    ledger = load_ledger(root / design.ledger)
+    target = design.target
+    source_file = intake(root / source.file, source.format, source.operation)
+    target_file = intake(root / target.file, target.format, target.operation)
+    paths = {(root / name).resolve(): name for name in (source.file, target.file)}
+    schema_files = _SchemaFiles(root.absolute(), tuple(paths.items())).with_evidence(ledger)
+    return DesignInput(design, selected, ledger, source_file, target_file, schema_files)
+
+
+def run_design(path: Path, case_id: str | None = None) -> DesignRun:
+    return solve_design(load_design_input(path, case_id))
+
+
+def solve_design(inputs: DesignInput) -> DesignRun:
+    design, case_id = inputs.design, inputs.case_id
+    case = design.cases[case_id]
+    source = design.sources[case.source]
+    entries = {entry.id: entry for entry in inputs.ledger.entries}
     for condition in design.conditions:
         dependencies(entries, condition.ledger_ids)
-    source_schema = _read_schema(path.parent, source, entries)
-    target_schema = _read_schema(path.parent, design.target, entries)
-    schema_versions = _schema_versions(path.parent, entries, {
-        (path.parent / descriptor.file).resolve(): schema.file_version
+    source_schema = _bind_schema(inputs.source, source, entries)
+    target_schema = _bind_schema(inputs.target, design.target, entries)
+    schema_versions = _schema_versions(inputs, {
+        descriptor.file: schema.file_version
         for descriptor, schema in ((source, source_schema), (design.target, target_schema))
         if schema.file_version is not None
     })

@@ -1,0 +1,40 @@
+{
+  "schema_version": "kakudo.decision-benefit-input.v1",
+  "design_id": "order-shipping-comparison",
+  "case_id": "blank-address-options",
+  "comparison_version": 1,
+  "scope": "注文別配送先が空欄で、注文担当と出荷窓口の両方が配送先を個別に確認できる合成受注。",
+  "period": "受注・出荷連携の初回開発",
+  "unit": "時間",
+  "baseline": {
+    "plan_id": "fixed-M-005",
+    "candidate_ids": ["M-003", "M-005"],
+    "label": "出荷窓口が確認した住所",
+    "timing": "assumed",
+    "recorded_on": "2026-12-12",
+    "reason": "比較前に出荷窓口の案を選んでいたと仮定する。"
+  },
+  "selected": {
+    "plan_id": "optimum",
+    "candidate_ids": ["M-003", "M-004"],
+    "label": "注文担当が確認した住所"
+  },
+  "extra_costs": [
+    {
+      "id": "extra-research",
+      "category": "investigation",
+      "amount": "0",
+      "unit": "時間",
+      "period": "受注・出荷連携の初回開発",
+      "evidence": "例では比較に含まれる作業以外の調査を行わない。"
+    },
+    {
+      "id": "extra-analysis",
+      "category": "analysis",
+      "amount": "0",
+      "unit": "時間",
+      "period": "受注・出荷連携の初回開発",
+      "evidence": "例では別途の分析工数を見込まない。"
+    }
+  ]
+}

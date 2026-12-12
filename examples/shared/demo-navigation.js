@@ -11,6 +11,7 @@
       demos: [
         {
           id: "project-value", label: "プロジェクト価値評価", hint: "ローカルアプリが必要", documents: ["README.md"],
+          input: "評価する場合は Codex CLI、対象フォルダ、目的・利用者を用意します。",
           description: "対象のフォルダーと評価軸を選び、評点と根拠、前回との差、次に取り組む改善案を確認します。",
         },
         {
@@ -141,10 +142,12 @@
       demos: [
         {
           id: "tabular-prediction", label: "TabuLens（表データ分析）", hint: "ローカルアプリが必要", documents: ["README.md"],
+          input: "実案件では CSV または Excel の表を用意します。",
           description: "ExcelやCSVを表で編集し、目的の列を選んでモデルを探索・学習します。案件では予測と現行のルールも比べます。",
         },
         {
           id: "inquiry-classification", label: "EC問い合わせの分類比較", hint: "ローカルアプリが必要", documents: ["README.md"],
+          input: "Ruriで比較する場合は、追加ライブラリとローカルモデルを用意します。",
           description: "問い合わせ50件を、文字列一致・Ruri・Ruriと学習モデルの併用で分類し、正答率と処理時間を比べます。",
         },
         {

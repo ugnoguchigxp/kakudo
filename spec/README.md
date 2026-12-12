@@ -15,7 +15,7 @@
 
 | 計画 | 状態 | 日付 | 内容 | 残っていること |
 | --- | --- | --- | --- | --- |
-| [意思決定支援の SDK 化](decision-support-sdk-implementation-plan.md) | 一部 | 2026-12-12 | 意思決定支援の改善と、コア機能の Python SDK 化（診断・費用対効果・資料収集の範囲表示） | 作業中。計画にある `tests/test_sdk.py` と `tests/test_benefit.py` |
+| [意思決定支援の SDK 化](decision-support-sdk-implementation-plan.md) | 完了（実データは未） | 2026-12-12 | 利用者別の案内、AI 評価の資料収集、環境診断、費用対効果、Python SDK、計算と画面処理の共通化 | 初見利用者による操作時間と実案件での導入効果の計測 |
 | [生産工程デモの改修](production-suite-implementation-plan.md) | 一部 | 2026-12-07 | 製造・物流の 7 デモの改修 | 項目 8：3D プリンターの確認実験の結果を、樹脂製造の歩留まりデモへ渡す |
 | [改善計画 A〜D](implementation-plan.md) | 完了（実データは未） | 2026-12-05 | 誤採用の防止、導線、CI、配布、計測 | C：実案件での計測 |
 | [テスト集合の最適化](test-optimization-implementation-plan.md) | 完了（実データは未） | 2026-12-07 | プロジェクトの変更から、推奨するテストと実行計画を出す | 段階 5：実リポジトリでの評価 |
