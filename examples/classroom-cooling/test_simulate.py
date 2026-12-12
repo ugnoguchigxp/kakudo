@@ -105,7 +105,10 @@ class ClassroomCoolingTest(unittest.TestCase):
             self.assertEqual(mode["id"], expected["id"])
             self.assertAlmostEqual(mode["energy_kwh"], expected["energy_kwh"], places=7)
             self.assertAlmostEqual(mode["afternoon_peak_kw"], expected["afternoon_peak_kw"], places=7)
-            self.assertEqual(mode["power_kw"], expected["power_kw"])
+            # Recomputed on another platform, the last few binary digits can differ.
+            self.assertEqual(len(mode["power_kw"]), len(expected["power_kw"]))
+            for recorded, computed in zip(mode["power_kw"], expected["power_kw"], strict=True):
+                self.assertAlmostEqual(recorded, computed, places=7)
             self.assertLessEqual(mode["verification"]["flow_error"], 0.01)
             self.assertLessEqual(mode["verification"]["cooling_error"], 0.05)
             self.assertLessEqual(mode["verification"]["heat_error"], 0.05)
