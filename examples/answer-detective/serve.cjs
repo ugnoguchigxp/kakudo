@@ -85,7 +85,6 @@ function createApp({
       if (url.pathname !== "/api/knowledge/search" || request.method !== "POST") {
         return await staticFile(url.pathname, request.method);
       }
-      if (request.headers.get("origin") !== origin) return json({ error: "魔法瓶の魔人の画面から検索してください。" }, 403);
       const query = await readSearchRequest(request);
       if (activeSearch?.signal.aborted) await activeSearch.result.catch(() => {});
       if (request.signal.aborted) throw new KnowledgeError(499, "検索を中止しました。");

@@ -1,5 +1,10 @@
 "use strict";
 
+// The local server for every browser demo, not only Fermi estimation: `kakudo dev` starts this file.
+// It stays here because the Codex SDK it shares with Fermi estimation is installed in this folder.
+// Each demo adds its routes from its own folder (routes.cjs); requests that change state pass
+// rejectCrossOrigin first.
+
 const { createServer } = require("node:http");
 const { createHmac, randomBytes, timingSafeEqual } = require("node:crypto");
 const { join } = require("node:path");
@@ -169,7 +174,6 @@ function createApp({
       }
       const semanticAction = SEMANTIC_ACTIONS.get(url.pathname);
       if (request.method === "POST" && semanticAction) {
-        if (request.headers.get("origin") !== origin) return json({ error: "ローカルのアプリURLから実行してください。" }, 403);
         const body = await readJson(request, 1_048_576);
         if (!body || typeof body !== "object" || Array.isArray(body)) {
           throw new WorkflowError(400, "JSON body must be an object");
@@ -186,23 +190,17 @@ function createApp({
         return json({ ...status, environment });
       }
       if (request.method === "POST" && [SYSTEM_ESTIMATE_PATH, SYSTEM_ESTIMATE_PATH + "/coverage"].includes(url.pathname)) {
-        if (request.headers.get("origin") !== origin) return json({ error: "開発見積もりの画面から実行してください。" }, 403);
         const covering = url.pathname.endsWith("/coverage");
         const body = await readJson(request, covering ? 128000 : 70000);
         return json(covering ? await verifyCoverage(body, request.signal) : await prepareSystemEstimate(body, request.signal));
       }
       if (url.pathname === INTERVIEW_PATH && request.method === "POST") {
-        if (request.headers.get("origin") !== origin) return json({ error: "工数見積のデモ画面から実行してください。" }, 403);
         return json(await interviewEffort(await readJson(request, 96000), request.signal));
       }
       if (url.pathname === INTAKE_PATH && request.method === "POST") {
-        if (request.headers.get("origin") !== origin) return json({ error: "災害対応のデモ画面から実行してください。" }, 403);
         return json(await askAboutAssumptions(await readJson(request, 8192), request.signal));
       }
       if (request.method === "POST" && ["/api/plan", "/api/research", "/api/comparisons", "/api/estimate", "/api/actual"].includes(url.pathname)) {
-        if (request.headers.get("origin") !== origin) {
-          return json({ error: "フェルミ推定の画面から実行してください。" }, 403);
-        }
         if (url.pathname === "/api/plan") {
           const body = await readJson(request, 20000);
           const reviewed = await planQuestion(readQuestion(body), request.signal, readUnavailable(body));

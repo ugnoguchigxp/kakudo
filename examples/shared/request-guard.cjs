@@ -1,7 +1,8 @@
 "use strict";
 
 // Requests that can change state or start work must come from the local demo page itself.
-// Each route keeps its own check as well; this guard covers routes that forget one.
+// Both servers call this first, so their own handlers need no further check. Route modules in other
+// folders keep their own check because they are also created and tested on their own.
 const SAFE_METHODS = new Set(["GET", "HEAD"]);
 
 function rejectCrossOrigin(request, origin) {
