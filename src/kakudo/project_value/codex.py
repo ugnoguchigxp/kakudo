@@ -8,6 +8,7 @@ import re
 from shutil import which
 import subprocess
 from tempfile import TemporaryDirectory
+from time import monotonic
 
 from .contracts import Judge, JudgeSelection
 from .service import JudgeError
@@ -67,12 +68,13 @@ def status():
             "default_model": _default_model(executable) if authenticated else None}
 
 
-def _command(executable, judge, schema_path, result_path):
+def _command(executable, judge, schema_path, result_path, instructions):
+    context = ("-c", "developer_instructions=" + json.dumps(instructions, ensure_ascii=False)) if instructions else ()
     return (
         executable, "exec", "--json", "--output-schema", str(schema_path), "--output-last-message", str(result_path),
         "--model", judge.model, "--sandbox", "read-only", "--ignore-user-config", "--skip-git-repo-check",
         "--ephemeral", "--disable", "shell_tool", "--disable", "unified_exec", "--disable", "hooks",
-        "--disable", "plugins", "-c", 'web_search="disabled"', "-c", 'approval_policy="never"', "-",
+        "--disable", "plugins", "-c", 'web_search="disabled"', "-c", 'approval_policy="never"', *context, "-",
     )
 
 
@@ -138,9 +140,9 @@ def _error_code(event):
 
 class CodexRunner:
     def __init__(self, deadline=DEFAULT_DEADLINE):
-        self.deadline = deadline
+        self.ends_at = monotonic() + deadline
 
-    async def __call__(self, prompt, output, judge, progress):
+    async def __call__(self, prompt, output, judge, progress, *, instructions=None):
         executable = _executable()
         if not executable:
             raise JudgeError("Codex CLI が見つかりません。設定で接続を確認してください。")
@@ -148,7 +150,11 @@ class CodexRunner:
             schema_path = Path(directory) / "schema.json"
             result_path = Path(directory) / "result.json"
             schema_path.write_text(json.dumps(output.model_json_schema(), ensure_ascii=False), encoding="utf-8")
-            await _run(_command(executable, judge, schema_path, result_path), directory, prompt, self.deadline, progress)
+            remaining = self.ends_at - monotonic()
+            if remaining <= 0:
+                raise JudgeError("Codex の応答が時間内に完了しませんでした。もう一度実行してください。")
+            await _run(_command(executable, judge, schema_path, result_path, instructions),
+                       directory, prompt, remaining, progress)
             try:
                 with result_path.open("rb") as file:
                     raw = file.read(MAX_RESULT_BYTES + 1)

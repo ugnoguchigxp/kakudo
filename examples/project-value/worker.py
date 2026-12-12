@@ -15,9 +15,9 @@ from pydantic import TypeAdapter, ValidationError
 
 from kakudo.project_files import inspect_root
 from kakudo.project_store import NotFound, StoreError, open_store
-from kakudo.project_value import EVALUATION_KIND, EVALUATION_VERSION, IMPROVEMENTS_VERSION
+from kakudo.project_value import EVALUATION_KIND
 from kakudo.project_value.codex import CodexRunner, select_judge, status
-from kakudo.project_value.contracts import Axes, Evaluation, Improvements, JudgeSelection, Profile
+from kakudo.project_value.contracts import AxisKeys, JudgeSelection, read_artifact, read_profile
 from kakudo.project_value.service import JudgeError, evaluate, improvements
 from kakudo.project_value.source import SourceError
 
@@ -36,7 +36,7 @@ def comparison_base(request):
             artifact = store.get_artifact(str(UUID(request["baseline_artifact_id"])))
         if artifact["project_id"] != request["project_id"] or artifact["kind"] != EVALUATION_KIND:
             raise JudgeError("同じプロジェクトの保存済み評価を比較元に選んでください。")
-        return Evaluation.model_validate(artifact["payload"])
+        return read_artifact(artifact["payload"], EVALUATION_KIND)
     except (NotFound, ValidationError) as error:
         raise JudgeError("比較元の評価を開けませんでした。別の評価を選んでください。") from error
 
@@ -47,18 +47,18 @@ async def handle(action, request):
     if action == "inspect":
         return inspect_root(request["path"])
     if action == "read":
-        schema = {EVALUATION_VERSION: Evaluation, IMPROVEMENTS_VERSION: Improvements}[request["schema_version"]]
-        return schema.model_validate(request).model_dump(mode="json")
+        return read_artifact(request).model_dump(mode="json")
     if action == "evaluate":
         result = await evaluate(
-            request["root"]["path"], Profile.model_validate(request["profile"]),
+            request["root"]["path"], read_profile(request["profile"]),
             select_judge(JudgeSelection.model_validate(request.get("judge", {}))), CodexRunner(),
             identity=request["root"]["identity"], previous=comparison_base(request),
             activity=lambda event: send({"type": "activity", "activity": event.model_dump(mode="json")}),
         )
     elif action == "improvements":
         result = await improvements(
-            Evaluation.model_validate(request["evaluation"]), TypeAdapter(Axes).validate_python(request["dimension_keys"]),
+            read_artifact(request["evaluation"], EVALUATION_KIND),
+            TypeAdapter(AxisKeys).validate_python(request["dimension_keys"]),
             select_judge(JudgeSelection.model_validate(request.get("judge", {}))), CodexRunner(),
         )
     else:

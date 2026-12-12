@@ -128,6 +128,21 @@
   background: var(--demo-highlight);
 }
 
+.value-page .dimension-copy {
+  overflow-wrap: anywhere;
+}
+
+.dimension-criterion,
+.dimension-indicators small {
+  display: block;
+  color: var(--muted);
+}
+
+.dimension-indicators {
+  margin-block: 6px;
+  padding-inline-start: 20px;
+}
+
 .value-profile {
   font-size: .875rem;
 }
@@ -140,12 +155,6 @@
 
 .value-profile textarea {
   height: auto;
-}
-
-.value-axes {
-  margin: 0;
-  padding: 8px 0;
-  list-style: none;
 }
 
 .source-path,

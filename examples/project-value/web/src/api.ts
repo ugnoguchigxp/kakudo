@@ -1,4 +1,4 @@
-import type { Activity, Dimension, Evaluation, Improvements, JudgeSelection, Profile, Result, Selection, Status } from "./contracts";
+import type { Activity, Evaluation, Improvements, JudgeSelection, Profile, Result, Selection, Status } from "./contracts";
 
 const base = "/api/project-value/";
 
@@ -58,7 +58,7 @@ export async function evaluate(selection: Selection, profile: Profile, judge: Ju
   }
 }
 
-export async function generate(evaluation: Evaluation, dimensionKeys: Dimension[], judge: JudgeSelection,
+export async function generate(evaluation: Evaluation, dimensionKeys: string[], judge: JudgeSelection,
   signal: AbortSignal): Promise<Improvements> {
   return (await request("improvements", { evaluation, dimension_keys: dimensionKeys, judge }, signal)).json();
 }

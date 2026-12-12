@@ -25,6 +25,8 @@ async function fixture(t) {
   const project = join(dir, "shipment");
   await cp(join(__dirname, "../../examples/workload-analysis/sample"), project, { recursive: true });
   await writeFile(join(project, "README.md"), "# 出荷受付\n受付フロー\n", "utf8");
+  await mkdir(join(project, "docs", "operations"), { recursive: true });
+  await writeFile(join(project, "docs", "operations", "receiving.md"), "受付・照合の手順\n", "utf8");
   const git = (...args) => execFileSync("git", ["-C", project, "-c", "user.name=Fixture", "-c",
     "user.email=fixture@example.invalid", "-c", "commit.gpgsign=false", ...args], { stdio: "pipe" }).toString().trim();
   git("init", "-q");
@@ -99,6 +101,9 @@ test("評価の進捗を途中で受信し、切断した評価の後に再試�
   assert.equal(events.at(-1).type, "result");
   const evaluation = events.at(-1).result;
   assert.equal(evaluation.report.overall_score, 70);
+  assert.equal(evaluation.schema_version, "kakudo.project-value-evaluation.v2");
+  assert.deepEqual(evaluation.report.dimensions[0].evidence, ["docs/operations/receiving.md"]);
+  assert.equal(evaluation.report.dimensions[0].metrics[0].value, 2);
   assert.equal(evaluation.comparison, null);
   const empty = await (await app(request(`/api/projects/${selection.project_record.id}/artifacts?kind=project_value_evaluation`))).json();
   assert.deepEqual(empty.artifacts, []);
@@ -175,6 +180,8 @@ test("負荷推定と同じプロジェクトへ評価と改善案を記録し�
   await click("評価する");
   const score = page.locator(".value-score-strip dd").first();
   await score.filter({ hasText: /^70/ }).waitFor();
+  await page.getByText("受付の確認手順 · 2 手順").waitFor();
+  await page.getByText("引き継ぎ所要時間 · 未測定").waitFor();
   assert.equal(await page.locator(".value-score-strip > div").first()
     .evaluate(element => getComputedStyle(element).paddingInlineStart), "14px");
   assert.ok(await page.locator(".value-source-panel").evaluate(element =>
@@ -198,7 +205,7 @@ test("負荷推定と同じプロジェクトへ評価と改善案を記録し�
   await panel().getByRole("status").filter({ hasText: "に保存済みです。" }).waitFor();
   assert.equal((await get(path + "?kind=project_value_evaluation")).artifacts.length, 1);
 
-  await page.getByRole("checkbox", { name: "コンセプト価値を選択", exact: true }).check();
+  await page.getByRole("checkbox", { name: "受付の追跡可能性を選択", exact: true }).check();
   await click("改善案を生成");
   await page.getByRole("heading", { name: "受付履歴を確認する" }).waitFor();
   assert.deepEqual((await get(path + "?kind=project_value_improvements")).artifacts, []);
@@ -266,6 +273,32 @@ test("負荷推定と同じプロジェクトへ評価と改善案を記録し�
     buffer: Buffer.from(JSON.stringify(downloaded)) });
   await page.getByRole("heading", { name: "受付履歴を確認する" }).waitFor();
   assert.equal(await page.getByRole("button", { name: "改善案を記録", exact: true }).isEnabled(), false);
+
+  const legacy = JSON.parse(await readFile(join(__dirname, "../fixtures/project-value-v1.json"), "utf8"));
+  const saveLegacy = async (kind, payload, inputs) => {
+    const response = await app(request("/api/projects/artifacts", {
+      project_id: known.id, kind, payload, inputs, producer: "project-value",
+    }));
+    assert.equal(response.status, 200);
+    return response.json();
+  };
+  const legacyEvaluation = await saveLegacy("project_value_evaluation", legacy.evaluation, []);
+  await saveLegacy("project_value_improvements", legacy.improvements, [legacyEvaluation.id]);
+  await page.reload();
+  await panel().getByLabel("プロジェクト", { exact: true }).selectOption(known.id);
+  await panel().getByLabel("保存済み").selectOption(legacyEvaluation.id);
+  await click("記録から開く");
+  await score.filter({ hasText: /^64/ }).waitFor();
+  await page.getByRole("checkbox", { name: "コンセプト価値を選択", exact: true }).waitFor();
+  await page.getByRole("heading", { name: "照合担当を履歴に残す" }).waitFor();
+  await page.getByText("64 → 69", { exact: true }).waitFor();
+  await page.getByLabel("JSON ファイルを開く").setInputFiles({
+    name: "evaluation-v1.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(legacy.evaluation)),
+  });
+  await page.getByRole("heading", { name: "照合担当を履歴に残す" }).waitFor({ state: "detached" });
+  await score.filter({ hasText: /^64/ }).waitFor();
+  assert.equal(await page.getByRole("button", { name: "評価を記録", exact: true }).isEnabled(), false);
+
   await page.getByRole("link", { name: "設定", exact: true }).click();
   await page.reload();
   assert.equal(await page.locator("main.demo-shell").evaluate(element => getComputedStyle(element).paddingInlineStart), sharedGutter);

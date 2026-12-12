@@ -1,8 +1,8 @@
 import { AlertTriangle, BarChart3, BrainCircuit, FolderOpen, LoaderCircle, RefreshCw } from "lucide-react";
 import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import { browse, evaluate, generate, openFile } from "./api";
-import { axisLabel, defaultDimensions, evaluationVersion, improvementsVersion, labels,
-  type Activity, type Dimension, type Evaluation, type Improvements, type Language, type Meta, type Panel,
+import { isEvaluation,
+  type Activity, type Evaluation, type Improvements, type Language, type Meta, type Panel,
   type Profile, type Selection, type Stored } from "./contracts";
 import { ActivityTimeline, EvaluationResult, ImprovementResults } from "./results";
 import { useSettings } from "./settings";
@@ -24,12 +24,11 @@ function defaultProfile(name: string, language: Language): Profile {
     primary_audience: language === "ja" ? "このソフトウェアの利用者と開発者" : "Users and developers of this software",
     target_workflow: language === "ja" ? "対象業務を完了し、次の改善を判断する。" : "Complete the workflow and identify the next improvement.",
     non_goals: [],
-    dimensions: [...defaultDimensions],
   };
 }
 
 function ProfileForm({ profile, update, disabled }: { profile: Profile; update: (profile: Profile) => void; disabled: boolean }) {
-  const { t, language } = useSettings();
+  const { t } = useSettings();
   const fields = [
     ["name", t("プロジェクト名", "Project name")], ["ideal", t("目標", "Project goal")],
     ["primary_audience", t("対象利用者", "Intended users")], ["target_workflow", t("対象業務", "Target workflow")],
@@ -50,17 +49,6 @@ function ProfileForm({ profile, update, disabled }: { profile: Profile; update: 
           update({ ...profile, non_goals: event.target.value.split("\n").map(value => value.trim()).filter(Boolean) });
         }} />
       </label>
-      <details>
-        <summary>{t("評価軸", "Evaluation dimensions")} ({profile.dimensions.length})</summary>
-        <ul className="value-axes">
-          {(Object.keys(labels) as Dimension[]).map(key => <li key={key}>
-            <label><input type="checkbox" checked={profile.dimensions.includes(key)} onChange={event => {
-              const chosen = event.target.checked ? [...profile.dimensions, key] : profile.dimensions.filter(axis => axis !== key);
-              update({ ...profile, dimensions: (Object.keys(labels) as Dimension[]).filter(axis => chosen.includes(axis)) });
-            }} /> {axisLabel(key, language)}</label>
-          </li>)}
-        </ul>
-      </details>
     </fieldset>
   </details>;
 }
@@ -74,7 +62,7 @@ export function Workbench() {
   const [view, setView] = useState<View>({});
   const [work, setWork] = useState<"browse" | "evaluate" | "improve" | "file" | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [selected, setSelected] = useState<Dimension[]>([]);
+  const [selected, setSelected] = useState<string[]>([]);
   const [events, setEvents] = useState<Activity[]>([]);
   const [tab, setTab] = useState<"result" | "activity">("result");
   const [projectId, setProjectId] = useState<string | null>(null);
@@ -87,7 +75,8 @@ export function Workbench() {
   current.current = { view, work, source };
 
   function loadProfile(value: Profile) {
-    setProfile(value);
+    setProfile({ name: value.name, ideal: value.ideal, primary_audience: value.primary_audience,
+      target_workflow: value.target_workflow, non_goals: value.non_goals });
     setProfileVersion(version => version + 1);
   }
 
@@ -98,7 +87,7 @@ export function Workbench() {
     setTab("result");
     setSelected([]);
     setEvents([]);
-    if (artifact.payload.schema_version === evaluationVersion) {
+    if (isEvaluation(artifact.payload)) {
       const evaluation = artifact.payload;
       loadProfile(evaluation.profile);
       setView({ evaluation, evaluationRecord: artifact, projectId: artifact.project_id, basis: artifact.inputs[0] });
@@ -107,7 +96,7 @@ export function Workbench() {
         const linked = response.artifacts.find(item => item.inputs.includes(artifact.id));
         if (!linked || request !== opening.current) return;
         const saved = await window.ProjectRecords.api.get(linked.id);
-        if (request === opening.current && saved.payload.schema_version === improvementsVersion &&
+        if (request === opening.current && !isEvaluation(saved.payload) &&
             saved.payload.evaluation_run_id === evaluation.run_id) {
           const ideas = saved.payload;
           setView(value => value.evaluation?.run_id === evaluation.run_id ?
@@ -123,7 +112,7 @@ export function Workbench() {
       if (!artifact.inputs[0]) return;
       try {
         const parent = await window.ProjectRecords.api.get(artifact.inputs[0]);
-        if (request === opening.current && parent.payload.schema_version === evaluationVersion &&
+        if (request === opening.current && isEvaluation(parent.payload) &&
             parent.payload.run_id === ideas.evaluation_run_id) {
           loadProfile(parent.payload.profile);
           setView({ evaluation: parent.payload, evaluationRecord: parent, basis: parent.inputs[0],
@@ -233,7 +222,7 @@ export function Workbench() {
   const ready = !!status?.authenticated && (judge.model ? /^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/.test(judge.model) :
     !!status.default_model);
   const formValid = !!(profile.name.trim() && profile.ideal.trim() && profile.primary_audience.trim() &&
-    profile.target_workflow.trim() && profile.dimensions.length && profile.non_goals.length <= 24);
+    profile.target_workflow.trim() && profile.non_goals.length <= 24);
   const baseline = source?.project_record?.id && projectId === source.project_record.id &&
     view.evaluationRecord?.project_id === projectId ? view.evaluationRecord : undefined;
   function run(basis?: Meta) {
@@ -270,7 +259,7 @@ export function Workbench() {
       setEvents([]);
       setSelected([]);
       setTab("result");
-      if (result.schema_version === evaluationVersion) {
+      if (isEvaluation(result)) {
         loadProfile(result.profile);
         setView({ evaluation: result });
       } else setView({ improvements: result });

@@ -1,11 +1,12 @@
 """Produce an evaluation artifact from a local directory."""
 
 import asyncio
+import json
 from pathlib import Path
 import sys
 
 from .codex import CodexRunner, select_judge
-from .contracts import JudgeSelection, Profile
+from .contracts import JudgeSelection, Profile, read_profile
 from .service import JudgeError, evaluate
 from .source import SourceError
 
@@ -14,14 +15,14 @@ def configure(parser):
     actions = parser.add_subparsers(dest="action", required=True)
     evaluation = actions.add_parser("evaluate", help="Evaluate a local project and emit its contract JSON")
     evaluation.add_argument("--project", type=Path, required=True, help="Project directory to evaluate")
-    evaluation.add_argument("--profile", type=Path, help="Profile JSON with goals and evaluation axes")
+    evaluation.add_argument("--profile", type=Path, help="Profile JSON with goals, intended users and workflow")
     evaluation.add_argument("--model", help="Codex model (default: first available Codex model)")
     evaluation.add_argument("--format", choices=["json"], default="json")
 
 
 def run(args):
     try:
-        profile = Profile.model_validate_json(args.profile.read_bytes()) if args.profile else Profile(
+        profile = read_profile(json.loads(args.profile.read_bytes())) if args.profile else Profile(
             name=args.project.resolve().name)
         judge = select_judge(JudgeSelection(model=args.model))
         result = asyncio.run(evaluate(args.project, profile, judge, CodexRunner()))

@@ -2,7 +2,7 @@
 import { BarChart3, BrainCircuit, CheckCircle2, Copy, LoaderCircle } from "lucide-react";
 import { useState } from "react";
 import { download } from "./api";
-import { axisLabel, type Activity, type Dimension, type Evaluation, type Improvements } from "./contracts";
+import { legacyAxisLabel, type Activity, type Evaluation, type Improvements } from "./contracts";
 import { useSettings } from "./settings";
 
 const percent = (value: number) => new Intl.NumberFormat(undefined, { style: "percent" }).format(value);
@@ -39,24 +39,27 @@ export function EvidenceList({ title, items }: { title: string; items: string[] 
 export function EvaluationResult({ evaluation, stored, selected, toggle, generate, generating, disableGenerate }: {
   evaluation: Evaluation;
   stored: boolean;
-  selected: Dimension[];
-  toggle: (key: Dimension) => void;
+  selected: string[];
+  toggle: (key: string) => void;
   generate: () => void;
   generating: boolean;
   disableGenerate: boolean;
 }) {
   const { language, t } = useSettings();
   const { report, comparison, source_revision: revision, judge } = evaluation;
+  const labels = new Map(report.dimensions.map(dimension => [
+    dimension.key, "label" in dimension ? dimension.label : legacyAxisLabel(dimension.key, language),
+  ]));
   return <>
     <dl className="kakudo-kpi-strip value-score-strip">
       <div>
         <dt>{t("総合点", "Overall score")}</dt>
-        <dd>{report.overall_score}<small> / 100</small></dd>
+        <dd>{report.overall_score == null ? t("未評価", "Unscored") : <>{report.overall_score}<small> / 100</small></>}</dd>
       </div>
-      <div>
+      {"confidence" in report && <div>
         <dt>{t("確信度", "Confidence")}</dt>
         <dd>{percent(report.confidence)}</dd>
-      </div>
+      </div>}
       <div>
         <dt>{t("比較元からの差", "Change from baseline")}</dt>
         <dd>{comparison?.overall_delta == null ? "—" : signed(comparison.overall_delta)}</dd>
@@ -72,7 +75,7 @@ export function EvaluationResult({ evaluation, stored, selected, toggle, generat
       </div>
       <div className="dimension-list">
         {report.dimensions.map(dimension => {
-          const label = axisLabel(dimension.key, language);
+          const label = labels.get(dimension.key) ?? dimension.key;
           const active = selected.includes(dimension.key);
           const delta = comparison?.dimension_deltas[dimension.key];
           return <div className={"dimension-row" + (active ? " selected" : "")} key={dimension.key}>
@@ -82,7 +85,15 @@ export function EvaluationResult({ evaluation, stored, selected, toggle, generat
             </label>
             <div className="dimension-copy">
               <strong>{label}</strong>
+              {"criterion" in dimension && <small className="dimension-criterion">{dimension.criterion}</small>}
               <span>{dimension.rationale}</span>
+              {"metrics" in dimension && dimension.metrics.length > 0 && <ul className="dimension-indicators">
+                {dimension.metrics.map((metric, index) => <li key={index}>
+                  <strong>{metric.name}</strong>{" · "}{metric.value ?? t("未測定", "Unmeasured")}
+                  {metric.value != null && metric.unit ? ` ${metric.unit}` : ""}
+                  <small>{metric.basis}</small>
+                </li>)}
+              </ul>}
               {(dimension.evidence.length > 0 || dimension.concerns.length > 0) && <details className="dimension-evidence">
                 <summary>{t("根拠と留意点", "Evidence and concerns")}</summary>
                 <EvidenceList title={t("根拠", "Evidence")} items={dimension.evidence} />
@@ -90,8 +101,8 @@ export function EvaluationResult({ evaluation, stored, selected, toggle, generat
               </details>}
             </div>
             <div className="dimension-metrics">
-              <b>{dimension.score}</b>
-              <small>{percent(dimension.confidence)}</small>
+              <b>{dimension.score ?? t("未評価", "Unscored")}</b>
+              {"confidence" in dimension && <small>{percent(dimension.confidence)}</small>}
               {delta !== undefined && <small>{signed(delta)}</small>}
             </div>
           </div>;
@@ -108,10 +119,11 @@ export function EvaluationResult({ evaluation, stored, selected, toggle, generat
       <p className="evaluation-meta">{stored ? t("記録済み", "Recorded") : t("未記録", "Not recorded")}
         {" · "}{judge.model}{" · "}{revision ?? t("コミット不明", "Commit unknown")}</p>
       <div className="evidence-grid">
-        <EvidenceList title={t("強み", "Strengths")} items={report.strengths} />
-        <EvidenceList title={t("改善すべき点", "Weaknesses")} items={report.weaknesses} />
+        {"strengths" in report && <EvidenceList title={t("強み", "Strengths")} items={report.strengths} />}
+        {"weaknesses" in report && <EvidenceList title={t("改善すべき点", "Weaknesses")} items={report.weaknesses} />}
         <EvidenceList title={t("未確認事項", "Not verified")} items={report.not_verified} />
         <EvidenceList title={t("次に集める証拠", "Next evidence")} items={report.next_evidence} />
+        <EvidenceList title={t("前回から確認した変化", "Changes from baseline")} items={comparison?.observations ?? []} />
       </div>
       <details>
         <summary>{t("使った資料と評価条件", "Materials and evaluation conditions")}</summary>
@@ -120,6 +132,7 @@ export function EvaluationResult({ evaluation, stored, selected, toggle, generat
         <p>{evaluation.rubric_version} / {evaluation.prompt_version} / {judge.mode}</p>
         <ul>{evaluation.evidence.map(evidence => <li key={evidence.path}>
           {evidence.kind === "file_list" ? t("ファイル一覧", "File list") : evidence.path}
+          {evidence.truncated && <> {t("（一部）", "(partial)")}</>}
           {" · "}<code title={evidence.sha256}>{evidence.sha256.slice(0, 12)}</code>
         </li>)}</ul>
       </details>
@@ -134,7 +147,7 @@ export function EvaluationResult({ evaluation, stored, selected, toggle, generat
       </div>
       <div className="improvement-action-row">
         <div className="selected-dimension-summary">
-          {selected.length ? selected.map(key => axisLabel(key, language)).join(" / ") :
+          {selected.length ? selected.map(key => labels.get(key) ?? key).join(" / ") :
             t("評価軸を選択してください。", "Select at least one dimension.")}
         </div>
         <button type="button" className="demo-button primary" onClick={generate} disabled={disableGenerate}>
@@ -150,6 +163,10 @@ export function ImprovementResults({ improvements, stored }: { improvements: Imp
   const { language, t } = useSettings();
   const [copied, setCopied] = useState<string>();
   const [copyError, setCopyError] = useState(false);
+  function axisLabel(key: string) {
+    const label = "dimension_labels" in improvements ? improvements.dimension_labels[key] : undefined;
+    return label && label !== key ? label : legacyAxisLabel(key, language);
+  }
   async function copy(id: string, text: string) {
     setCopyError(false);
     try {
@@ -174,7 +191,7 @@ export function ImprovementResults({ improvements, stored }: { improvements: Imp
       <div className="focused-improvement-card-header">
         <div>
           <div className="focused-improvement-dimensions">{idea.target_dimensions.map(key =>
-            <span className="demo-badge variant-outline" key={key}>{axisLabel(key, language)}</span>)}</div>
+            <span className="demo-badge variant-outline" key={key}>{axisLabel(key)}</span>)}</div>
           <h3>{idea.title}</h3><p>{idea.summary}</p>
         </div>
       </div>
@@ -197,8 +214,8 @@ export function ImprovementResults({ improvements, stored }: { improvements: Imp
         <section className="focused-improvement-effect">
           <h4>{t("期待される変化", "Expected outcome")}</h4>
           <p>{idea.expected_outcome}</p>
-          {idea.score_impacts.map(impact => <div className="focused-improvement-score-impact" key={impact.dimension_key}>
-            <strong>{axisLabel(impact.dimension_key, language)}</strong>
+          {"score_impacts" in idea && idea.score_impacts.map(impact => <div className="focused-improvement-score-impact" key={impact.dimension_key}>
+            <strong>{axisLabel(impact.dimension_key)}</strong>
             <span>{impact.current_score} → {impact.expected_score_after}</span>
             <p>{impact.rationale}</p>
           </div>)}

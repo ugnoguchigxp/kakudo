@@ -1,0 +1,70 @@
+{
+  "evaluation": {
+    "schema_version": "kakudo.project-value-evaluation.v1",
+    "name": "受付管理",
+    "run_id": "f981169e-bcd5-45bd-a03d-883e023822ba",
+    "created_at": "2026-12-01T03:00:00Z",
+    "profile": {
+      "name": "受付管理",
+      "ideal": "受付から確認までの記録が追える。",
+      "primary_audience": "受付の担当者",
+      "target_workflow": "受付と品目の確認",
+      "non_goals": [],
+      "dimensions": ["conceptValue"]
+    },
+    "source_revision": null,
+    "evidence": [],
+    "evidence_scope": "repository-context/v1",
+    "rubric_version": "project-value-rubric/v1",
+    "prompt_version": "project-value-prompt/v1",
+    "judge": {"model": "fixture-model", "mode": "review-only"},
+    "report": {
+      "overall_score": 64,
+      "confidence": 0.75,
+      "summary": "受付履歴の用途を確認しました。",
+      "dimensions": [{
+        "key": "conceptValue",
+        "score": 64,
+        "confidence": 0.75,
+        "rationale": "受付した品目を後から確認できる。",
+        "evidence": ["README.md の受付フロー"],
+        "concerns": []
+      }],
+      "strengths": ["受付時の手順が分かる。"],
+      "weaknesses": [],
+      "not_verified": [],
+      "next_evidence": []
+    },
+    "comparison": null,
+    "activity": []
+  },
+  "improvements": {
+    "schema_version": "kakudo.project-value-improvements.v1",
+    "name": "受付管理",
+    "run_id": "dfe41764-1dea-41b4-b0bb-9501e484ca31",
+    "created_at": "2026-12-01T03:05:00Z",
+    "evaluation_run_id": "f981169e-bcd5-45bd-a03d-883e023822ba",
+    "source_revision": null,
+    "dimension_keys": ["conceptValue"],
+    "prompt_version": "project-value-improvements-prompt/v1",
+    "judge": {"model": "fixture-model", "mode": "review-only"},
+    "ideas": [{
+      "id": "3ec3bbc6-2ab4-49a6-89bb-4830036e2325",
+      "title": "照合担当を履歴に残す",
+      "target_dimensions": ["conceptValue"],
+      "summary": "確認した人が分かるようにする。",
+      "agent_prompt": "照合担当の履歴を追加し、確認してください。",
+      "implementation_focus": ["担当者名を記録する。"],
+      "expected_outcome": "担当交代時に照合した相手が分かる。",
+      "score_impacts": [{
+        "dimension_key": "conceptValue",
+        "current_score": 64,
+        "expected_score_gain": 5,
+        "expected_score_after": 69,
+        "rationale": "照合した相手を履歴からたどれるため。"
+      }],
+      "evidence": ["README.md の受付フロー"],
+      "acceptance_criteria": ["受付履歴に照合担当が表示される。"]
+    }]
+  }
+}
