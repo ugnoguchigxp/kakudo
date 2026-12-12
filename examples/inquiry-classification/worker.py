@@ -14,6 +14,7 @@ from kakudo.integration.retrieval import (
     _find_cached_snapshot,
     apply_ruri_prefix,
     levenshtein_similarity,
+    ruri_encoder_files_ready,
 )
 
 DATASET = Path(__file__).with_name("dataset.json")
@@ -54,8 +55,8 @@ def nearest(scores, indices_by_class):
 
 def load_encoder(sentence_transformers):
     revision, snapshot = _find_cached_snapshot(DEFAULT_EMBEDDING_MODEL)
-    if snapshot is None:
-        raise FileNotFoundError(f"{DEFAULT_EMBEDDING_MODEL} がローカルにありません。READMEのモデル取得手順を実行してください。")
+    if snapshot is None or not ruri_encoder_files_ready(snapshot):
+        raise FileNotFoundError(f"{DEFAULT_EMBEDDING_MODEL} の必要なファイルがそろっていません。READMEのモデル取得手順を実行してください。")
     encoder = sentence_transformers.SentenceTransformer(
         str(snapshot), device="cpu", local_files_only=True, trust_remote_code=False,
         model_kwargs={"use_safetensors": True},

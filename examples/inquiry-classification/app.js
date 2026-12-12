@@ -66,6 +66,21 @@
     }
   }
 
+  async function loadMethods() {
+    const status = await KakudoApi.requestJson("/api/status?environment=1", { timeoutMs: 6_000 }).catch(() => null);
+    const environment = status?.environment;
+    const ready = method => environment?.[method]?.state === "ready";
+    for (const method of ["ruri", "hybrid"]) {
+      form.querySelector(`input[value="${method}"]`).disabled = !ready(method);
+    }
+    const details = !environment ? ["Ruriの準備状況を確認できませんでした。"] :
+      ["ranking", "ruri_model", ...(ready("ruri") ? ["hybrid"] : [])]
+        .filter(key => environment[key]?.state !== "ready")
+        .map(key => environment[key]?.detail).filter(Boolean);
+    element("method-setup-detail").textContent = details.join(" ");
+    element("method-setup").hidden = !details.length;
+  }
+
   function timingRows(stages) {
     element("timing-rows").replaceChildren(...Object.entries(stages).map(([id, milliseconds]) =>
       el("div", { children: [el("dt", { text: stageNames[id] }), el("dd", { text: time(milliseconds) })] }),
@@ -396,5 +411,6 @@
     showError("dataset-error", "Kakudoのローカルデモから実行してください。");
   } else {
     void loadInquiries();
+    void loadMethods();
   }
 })();

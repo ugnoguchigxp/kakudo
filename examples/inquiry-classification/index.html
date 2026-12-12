@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="../shared/demo-components.css">
   <link rel="stylesheet" href="styles.css">
   <script defer src="../shared/demo-navigation.js"></script>
+  <script defer src="../shared/calculation-help.js"></script>
   <script defer src="../shared/api.js"></script>
   <script defer src="../shared/dom.js"></script>
   <script defer src="app.js"></script>
@@ -16,7 +17,13 @@
   <header class="demo-header">
     <div class="demo-shell demo-header-inner">
       <span class="demo-brand">Kakudo</span>
-      <a class="demo-button" href="README.md">使い方</a>
+      <calculation-help>
+        <template>
+          <p id="help-summary">問い合わせを教師例と照合し、似ている内容から分類します。</p>
+          <p>文字列の近さ、Ruriで表した意味の近さ、両方を使った学習を比較できます。</p>
+          <p><a href="README.md">実行環境と各方式の計算手順</a></p>
+        </template>
+      </calculation-help>
       <details class="demo-nav" data-demo="inquiry-classification">
         <summary>デモ一覧</summary>
         <nav aria-label="デモ一覧"></nav>
@@ -34,12 +41,15 @@
       <form id="classification-form" class="run-controls" aria-label="分類の実行">
         <fieldset id="methods" class="method-picker" disabled>
           <legend class="visually-hidden">分類方式</legend>
-          <label><input type="radio" name="method" value="lexical"><span>文字列のみ</span></label>
-          <label><input type="radio" name="method" value="ruri" checked><span>Ruriのみ</span></label>
-          <label><input type="radio" name="method" value="hybrid"><span>Ruri＋教師あり学習</span></label>
+          <label><input type="radio" name="method" value="lexical" checked><span>文字列のみ</span></label>
+          <label><input type="radio" name="method" value="ruri" disabled><span>Ruriのみ</span></label>
+          <label><input type="radio" name="method" value="hybrid" disabled><span>Ruri＋教師あり学習</span></label>
         </fieldset>
         <button type="submit" class="demo-button primary" id="start-classification" disabled>分類開始</button>
       </form>
+      <p class="muted" id="method-setup" hidden>
+        <span id="method-setup-detail"></span> <a href="README.md">環境の準備手順</a>
+      </p>
       <p class="kakudo-alert" id="dataset-error" role="alert" hidden></p>
 
       <div class="panel source-list">
