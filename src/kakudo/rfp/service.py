@@ -19,7 +19,7 @@ from .case import apply_changes, validate_state
 from .checks import local_check, prepare, reusable_executions
 from .contracts import (
     CaseResult, CaseState, CheckCase, CreateCase, EffortCheck, ProposeCase, ReadCase, ReadDocument,
-    SloCheck, TestPlanCheck, UpdateCase,
+    SloCheck, SystemEffortCheck, TestPlanCheck, UpdateCase,
 )
 from .documents import DocumentError, import_document, import_documents, quote, utf8_page
 from .evidence import scope_coverage
@@ -286,6 +286,9 @@ class RfpService:
         engine = prepared.engine
         if engine is None:
             return {"status": "needs_input", "verdict": "needs_input", "data": None}
+        if isinstance(engine, SystemEffortCheck):
+            raw = await self.calculations.compute("system", engine.input)
+            return {**raw, "verdict": "supporting" if raw["data"]["feasible"] else "conditional"}
         if isinstance(engine, EffortCheck):
             raw = await self.calculations.compute("effort", engine.input)
             return {**raw, "verdict": "needs_input" if raw["status"] == "needs_input" else "supporting"}

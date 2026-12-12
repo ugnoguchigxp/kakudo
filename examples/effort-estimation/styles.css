@@ -117,6 +117,11 @@ details.compact > summary { margin-top: 9px; cursor: pointer; font-size: .82rem;
 .key-metrics .metric-unit { margin-left: .13em; font-size: .68em; white-space: nowrap; }
 .key-metrics .meta { font-size: .66rem; font-weight: 480; margin-top: 2px; color: var(--muted); }
 .key-metrics .meta > span { display: inline-block; white-space: pre; }
+#estimate-checks { grid-column: 1 / -1; display: grid; gap: 4px; font-size: .84rem; border-top: 1px solid var(--rule); padding-top: 10px; }
+#estimate-checks p { margin: 0; }
+#estimate-checks .alert-text { color: #883b0d; font-weight: 720; }
+.dialog-body .field, .dialog-body .field > * { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
+.table-wrap thead th { position: sticky; top: 0; background-color: white; }
 .warning { grid-column: 1 / -1; color: #6c4215; background: var(--amber-pale); padding: 9px 11px; border-radius: 5px; font-size: .83rem; }
 
 .result-section, .disclosure { margin-top: 20px; }

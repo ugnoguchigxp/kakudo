@@ -13,7 +13,7 @@
   const QUALITY_COMPONENTS = ["unassisted", "accelerated", "context", "instruction", "supervision", "review", "rework", "test", "merge"];
 
   const defaults = {
-    trials: 10000, seed: 481516, effortBudget: 175, start: "2026-12-07", deadline: "2027-04-30", holidays: [],
+    budgetMode: "total", spentEffort: 0, trials: 10000, seed: 481516, effortBudget: 175, start: "2026-12-07", deadline: "2027-04-30", holidays: [],
     objective: "balanced", assignmentUsesAI: true, ai: true, agents: 4, expertThreshold: 5, useCalibration: false, reworkScale: 1, multiplierNoise: 0.1, applicabilityNoise: 0.12,
     distribution: { kind: "discrete", rows: PROFILES },
     resources: { agent: 4, model: 16, review: 1, test: 2, build: 2, external: 1, merge: 1 },
@@ -31,6 +31,10 @@
     for (const key of ["resources", "environment", "risk", "costs"]) settings[key] = { ...defaults[key], ...overrides?.[key] };
     integer(settings.trials, 1, 50000, "試行数");
     integer(settings.seed, 0, 4294967295, "シード");
+    requireValue(["total", "remaining"].includes(settings.budgetMode), "工数予算の対象を確認してください。");
+    if (settings.spentEffort != null) bounded(settings.spentEffort, 0, 1e8, "消化人日");
+    settings.remainingBudget = settings.budgetMode === "remaining" ? settings.effortBudget :
+      settings.spentEffort == null ? null : settings.effortBudget - settings.spentEffort;
     bounded(settings.effortBudget, 0, 1e7, "工数予算");
     integer(settings.agents, 1, 32, "エージェント数");
     bounded(settings.expertThreshold, 0.5, 20, "高度人材とみなす倍率");
@@ -307,11 +311,12 @@
     const internal = costs.labor + costs.subcontract + costs.testCost + vendorFixed + aiCost;
     const accepted = failures === 0;
     const onTime = accepted && dateNumber(date) <= context.dates.deadline;
-    const inBudget = effort <= settings.effortBudget;
+    const inBudget = settings.remainingBudget == null ? null : effort <= settings.remainingBudget;
     const concentration = effort ? Math.max(...workload) / effort : 0;
     const utilization = workload.map((value, i) => workDays > 0 ? value / (state.people[i].availability * workDays) : 0);
     const record = { original, baseline, effort, days, workDays, cost: internal, aiCost, accepted,
-      finishDate: accepted ? date : null, onTime, inBudget, acceptedInBudget: accepted && inBudget, concentration,
+      finishDate: accepted ? date : null, onTime, inBudget, totalEffort: settings.spentEffort == null ? null : settings.spentEffort + effort,
+      acceptedInBudget: inBudget == null ? null : accepted && inBudget, concentration,
       firstPass: ordered.length ? firstPass / ordered.length : 1,
       retries, agentDays, externalDays, reviews, reviewWait, agentWait, workload, utilization, parts: totals,
       costs: { ...costs, subscriptions, localEquipment, vendorFixed, internal,
@@ -375,6 +380,7 @@
     summary.acceptedInBudget = mean(samples.map(sample => +sample.acceptedInBudget));
     summary.onTime = mean(samples.map(sample => +sample.onTime));
     summary.joint = mean(samples.map(sample => +(sample.onTime && sample.inBudget)));
+    if (settings.remainingBudget == null) summary.inBudget = summary.acceptedInBudget = summary.joint = null;
     summary.accepted = mean(samples.map(sample => +sample.accepted));
     summary.highPeople = mean(samples.map(sample => +(sample.highPeople > 0)));
     const completion = acceptedQuantiles(samples, "days");

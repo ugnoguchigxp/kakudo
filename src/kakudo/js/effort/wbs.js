@@ -208,7 +208,8 @@
       requireValue(task.dependencies.every(id => !kept.has(id)), `${task.id} の完了より前に依存作業を完了してください。`);
     }
     const tasks = remaining.map(task => ({ ...task, dependencies: task.dependencies.filter(id => kept.has(id)) }));
-    const actual = sum(Object.values(progress).map(value => typeof value === "object" ? bounded(value.actual ?? 0, 0, 1e6, "実績工数") : 0));
+    const unknown = Object.values(progress).some(value => typeof value === "object" ? value.remaining < 1 && value.actual == null : value < 1);
+    const actual = unknown ? null : sum(Object.values(progress).map(value => typeof value === "object" ? bounded(value.actual ?? 0, 0, 1e6, "実績工数") : 0));
     const affected = {};
     for (const task of work) {
       for (const id of task.assumptions) {

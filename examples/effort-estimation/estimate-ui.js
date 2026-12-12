@@ -44,7 +44,7 @@
     revision++;
     pending?.abort();
     pending = null;
-    $("decompose").disabled = false;
+    $("decompose").disabled = $("use-draft").disabled = false;
     $("stop-request").hidden = true;
     $("rfp-form").removeAttribute("aria-busy");
   }
@@ -61,6 +61,9 @@
     const source = edit ? active.config.bundle.project.source : null;
     if (!edit) active = null;
     $("rfp-text").value = source?.text ?? "";
+    const draft = edit && active.config.bundle.intake?.draft;
+    $("fixed-draft").open = Boolean(draft);
+    $("draft-json").value = draft ? JSON.stringify(draft, null, 2) : "";
     $("rfp-name").value = source?.name ?? "";
     $("back-to-estimate").hidden = !edit;
     $("new-estimate").hidden = true;
@@ -95,8 +98,46 @@
     }
   }
 
-  function commit(bundle, reason, { parent = active, focus = true } = {}) {
-    const result = engine.estimate(bundle, { detailedComparison: Boolean(bundle.settings.detailedComparison) });
+  function backgroundCalculation(bundle) {
+    const worker = new Worker("system-worker.js");
+    const cancel = new AbortController();
+    const prior = pending;
+    pending = cancel;
+    const button = action("計算を中止", () => cancel.abort(), "small");
+    const prompt = children("dialog", [node("p", "作業量と回答別の日程を計算しています。"), button]);
+    prompt.setAttribute("aria-label", "見積もりの計算中");
+    prompt.addEventListener("cancel", () => cancel.abort());
+    document.body.append(prompt);
+    prompt.showModal();
+    return new Promise((resolve, reject) => {
+      cancel.signal.addEventListener("abort", () => resolve(null), { once: true });
+      worker.onmessage = ({ data }) => data.error ? reject(new Error(data.error)) : resolve(data.result);
+      worker.onerror = event => {
+        event.preventDefault();
+        reject(new Error("計算処理を読み込めませんでした。入力を保持しています。"));
+      };
+      worker.postMessage(bundle);
+    }).finally(() => {
+      worker.terminate();
+      prompt.close();
+      prompt.remove();
+      if (pending === cancel) pending = prior;
+    });
+  }
+
+  async function commit(bundle, reason, { parent = active, focus = true, expectedCost } = {}) {
+    const currentRevision = revision;
+    const large = asHttp && (bundle.tasks?.length > 100 || bundle.questions?.filter(q => !bundle.answers?.[q.id] && !q.unpriced).length > 4 ||
+      bundle.settings?.trials > 500 && bundle.inputs?.some(r => r.kind === "triangular" || r.kind === "empirical"));
+    const result = large ? await backgroundCalculation(bundle)
+      : engine.estimate(bundle, { detailedComparison: Boolean(bundle.settings.detailedComparison) });
+    if (!result || currentRevision !== revision) {
+      if (currentRevision === revision) notice("計算を中止しました。変更前の見積版を保持しています。");
+      return null;
+    }
+    if (expectedCost != null && Math.abs(result.scenarios[0].point.cost - expectedCost) > .00001) {
+      throw new Error("前提が変わりました。回答を確定して再検証してください。");
+    }
     const report = reports.snapshot(bundle, result, { reason, parent });
     const previous = parent?.config?.bundle?.project?.id === bundle.project.id ? parent.result.scenarios[0].point : null;
     openSaved(report, { focus });
@@ -108,9 +149,9 @@
   }
 
   function guarded(handler, onError = error => notice(error.message, "error")) {
-    return (...args) => {
+    return async (...args) => {
       try {
-        return handler(...args);
+        return await handler(...args);
       } catch (error) {
         onError(error);
       }
@@ -138,7 +179,7 @@
       const delta = question.changes.find(row => row.option === option.id);
       const difference = delta ? "　" + signed(delta.cost) + (delta.also.length ? "（他の回答も変わる場合）" : "") : "";
       const status = classifyChange(question, option, variant);
-      message.push(action(option.label + difference + (status ? "　" + status : ""), guarded(() => {
+      message.push(action(option.label + difference + (status ? "　" + status : ""), guarded(async () => {
         const prior = active.config.bundle;
         if ((prior.answers?.[question.id] ?? null) === option.id) {
           $("dialog").close();
@@ -147,7 +188,7 @@
         const next = engine.updateAnswer(prior, question.id, option.id);
         const answer = option.id ? labels.get(option.id) : "未確認";
         next.answerHistory = [...(prior.answerHistory ?? []), { question: question.id, option: option.id, at: new Date().toISOString() }];
-        commit(next, answer + "を反映", { focus: false });
+        if (!await commit(next, answer + "を反映", { focus: false })) return;
         $("dialog").close();
         const target = option.id ? $("questions").querySelector("details > summary") : document.getElementById("question-" + question.id);
         target?.focus({ preventScroll: true });
@@ -181,9 +222,17 @@
     }
     const budget = field("金額予算（円）", { type: "number", min: 0, step: 1 }, settings.budget);
     const start = field("開発の着手日", { type: "date", required: "" }, settings.start);
+    const deadline = field("希望納期（当日を含む）", { type: "date" }, settings.deadline);
+    const holidays = field("休業日（YYYY-MM-DD、改行区切り）", { tag: "textarea", rows: 2 }, settings.holidays.join("\n"));
+    const mode = el("select", { children: ["total", "remaining"].map(value => el("option", {
+      attrs: { value }, text: value === "total" ? "総予算" : "残予算",
+    })) });
+    mode.value = settings.budgetMode ?? "total";
+    const reservations = [];
     const priceDate = field("単価の適用日", { type: "date", required: "" }, pricing.date);
     const source = field("単価の根拠", { type: "text", required: "", maxlength: 800 }, pricing.source);
-    const rows = [group("見積条件", [start.label, budget.label, priceDate.label,
+    const rows = [group("見積条件", [start.label, deadline.label, budget.label,
+      children("label", [node("span", "予算の対象"), mode], "field"), holidays.label, priceDate.label,
       number("試行数", 1, 1, settings.trials, value => { settings.trials = value; }), source.label])];
     for (const item of pricing.roles) {
       rows.push(group(item.label, [number("人時単価（円）", 0, .01, item.rate, value => { item.rate = value; }),
@@ -194,8 +243,29 @@
       rows.push(group(item.label, [["入力", "inputRate"], ["キャッシュ入力", "cachedRate"], ["出力", "outputRate"]]
         .map(([label, key]) => number(label + "／100万トークン（円）", 0, .01, item[key], value => { item[key] = value; }))));
     }
+    const multipliers = new Set(pricing.models.map(model => model.tokenMultiplier));
+    for (const input of next.inputs ?? []) {
+      if (!multipliers.has(input.id) || input.kind !== "bounds") continue;
+      rows.push(group(input.label, [["下限", "low"], ["代表値", "base"], ["上限", "high"]]
+        .map(([label, key]) => number("使用量の" + label + "（倍）", 0, "any", input[key], value => { input[key] = value; }))));
+    }
     for (const item of pricing.environments) {
-      rows.push(group(item.label, [number("占有1時間（円）", 0, .01, item.rate, value => { item.rate = value; }),
+      const windows = field("設備予約（1行に日付,開始比率,終了比率,有効期限。空欄は制限なし、- は枠なし）",
+        { tag: "textarea", rows: 3 }, item.windows?.map(w => [w.date, w.from, w.to, w.expires].join(",")).join("\n") ?? "");
+      if (item.windows?.length === 0) windows.control.value = "-";
+      const original = windows.control.value;
+      reservations.push(() => {
+        const text = windows.control.value.trim();
+        if (text === original) return;
+        if (!text) delete item.windows;
+        else item.windows = text === "-" ? [] : text.split("\n").map(line => {
+          const [date, from, to, expires] = line.split(",").map(value => value.trim());
+          if (!from || !to) throw new Error("予約の開始・終了比率を入力してください。");
+          return { date, from: Number(from), to: Number(to), expires: expires || null, status: "held" };
+        });
+      });
+      rows.push(group(item.label, [number("占有1時間（円）", 0, .01, item.rate, value => { item.rate = value; item.rateBasis = "confirmed"; }),
+        windows.label,
         number("利用可能時間／日", .01, .01, item.dailyHours, value => { item.dailyHours = value; }),
         number("同時利用枠", 1, 1, item.slots, value => { item.slots = value; })]));
     }
@@ -203,16 +273,71 @@
     const form = children("form", [...rows, children("div", [save, action("見積入力を編集（JSON）", inputDialog)], "form-actions")]);
     form.addEventListener("submit", event => {
       event.preventDefault();
-      guarded(() => {
+      guarded(async () => {
         settings.start = start.control.value;
+        settings.deadline = deadline.control.value || null;
+        settings.budgetMode = mode.value;
+        settings.holidays = holidays.control.value.split(/[\s,、]+/).filter(Boolean);
+        for (const save of reservations) save();
         settings.budget = budget.control.value === "" ? null : budget.control.valueAsNumber;
         pricing.date = priceDate.control.value;
         pricing.source = source.control.value;
-        commit(next, "単価・稼働条件を更新", { focus: false });
+        if (!await commit(next, "単価・稼働条件を更新", { focus: false })) return;
         $("dialog").close();
       }, dialogError)();
     });
     showDialog("単価・稼働条件を編集", form);
+  }
+
+  function progressDialog() {
+    const next = structuredClone(active.config.bundle);
+    const edits = [];
+    const sections = next.tasks.map(task => {
+      const old = next.progress?.[task.id] ?? {};
+      const control = (label, key, fallback) => field(label, { type: "number", step: "any", min: 0 }, old[key] ?? fallback);
+      const fraction = control("残量比率（1が全量）", "remaining", 1);
+      const cost = control("既消化額（円）", "actualCost");
+      const hours = control("既消化人時", "actualHours");
+      const date = field("完了日", { type: "date" }, old.completedOn);
+      edits.push(() => {
+        const remaining = fraction.control.valueAsNumber;
+        if (remaining === 1 && !cost.control.value && !hours.control.value && !date.control.value) return;
+        next.progress[task.id] = { remaining, actualCost: cost.control.value ? cost.control.valueAsNumber : null,
+          actualHours: hours.control.value ? hours.control.valueAsNumber : null, completedOn: date.control.value || null };
+      });
+      return children("fieldset", [node("legend", task.label), children("div", [fraction.label, cost.label, hours.label, date.label], "fields")]);
+    });
+    const restart = field("残作業の起算日", { type: "date", required: "" }, next.settings.start);
+    const form = children("form", [node("p", "消化額が不明な作業は空欄にしてください。実測ゼロは0と入力します。"),
+      restart.label, ...sections, el("button", { text: "進捗を反映", className: "button primary", attrs: { type: "submit" } })]);
+    form.addEventListener("submit", event => {
+      event.preventDefault();
+      guarded(async () => {
+        next.settings.start = restart.control.value;
+        next.progress = {};
+        for (const save of edits) save();
+        if (!await commit(next, "進捗と残作業を更新", { focus: false })) return;
+        $("dialog").close();
+      }, dialogError)();
+    });
+    showDialog("進捗・実績を入力", form);
+  }
+
+  function coverageDialog(test) {
+    const next = structuredClone(active.config.bundle);
+    const group = next.tests.find(t => t.id === test.id);
+    const model = field("試験条件表（parameters・strength・forbidden）", { tag: "textarea", rows: 9 },
+      JSON.stringify(group.coverageModel ?? { parameters: {}, strength: 2, forbidden: [] }, null, 2));
+    const cases = field("必須ケース・期待結果・割当", { tag: "textarea", rows: 7 }, JSON.stringify(group.mandatory ?? [], null, 2));
+    showDialog("試験条件を確認・編集", [model.label, cases.label, action("変更して検証をやり直す", guarded(async () => {
+      const index = next.inputs.findIndex(r => r.id === group.cases);
+      if (index >= 0 && group.coverage?.original) next.inputs[index] = group.coverage.original;
+      delete group.coverage;
+      group.coverageModel = JSON.parse(model.control.value);
+      group.mandatory = JSON.parse(cases.control.value);
+      if (!await commit(next, "試験条件を更新。再検証が必要です", { focus: false })) return;
+      $("dialog").close();
+    }, dialogError), "primary")]);
   }
 
   function inputDialog() {
@@ -220,10 +345,10 @@
     editor.value = JSON.stringify(active.config.bundle, null, 2);
     const copy = node("p", "案件の要求、数量、係数、環境の予約枠を編集できます。再計算すると変更前の見積版も残ります。", "muted");
     const reason = field("変更理由", { type: "text", maxlength: 400 }, "見積入力を更新");
-    showDialog("見積入力を編集", [copy, editor, reason.label, children("div", [action("検査して再計算", guarded(() => {
+    showDialog("見積入力を編集", [copy, editor, reason.label, children("div", [action("検査して再計算", guarded(async () => {
       const next = JSON.parse(editor.value);
       if (next.project?.id !== active.config.bundle.project.id) throw new Error("既存の案件IDは維持してください。新しい案件は「新しい見積もり」で開始できます。");
-      commit(next, reason.control.value, { focus: false });
+      if (!await commit(next, reason.control.value, { focus: false })) return;
       $("dialog").close();
     }, dialogError), "primary")], "form-actions")]);
   }
@@ -242,7 +367,7 @@
       controls, reason.label, children("div", [button], "form-actions")]);
     form.addEventListener("submit", event => {
       event.preventDefault();
-      guarded(() => {
+      guarded(async () => {
         const [low, base, high] = amounts.map(item => item.control.valueAsNumber);
         if (low === high && base === low) {
           factor.coefficient = base;
@@ -257,7 +382,7 @@
         factor.reason = reason.control.value;
         factor.version = new Date().toISOString();
         if (low === 0) factor.elimination = reason.control.value;
-        commit(next, row.taskLabel + "の係数を更新", { focus: false });
+        if (!await commit(next, row.taskLabel + "の係数を更新", { focus: false })) return;
         $("dialog").close();
       }, dialogError)();
     });
@@ -265,13 +390,24 @@
   }
 
   function exportChoice() {
+    const base = active.result.scenarios[0];
+    const shown = active.result.scenarios[preview];
+    const choose = preview ? action("表示中の案を子版で確定し出力 " + money(shown.point.cost), guarded(async () => {
+      let next = active.config.bundle;
+      for (const [key, value] of Object.entries(shown.answers)) {
+        if (!next.questions.find(q => q.id === key).unpriced) next = engine.updateAnswer(next, key, value);
+      }
+      if (!await commit(next, "表示中の回答案を確定", { focus: false, expectedCost: shown.point.cost })) return;
+      exportChoice();
+    }, dialogError), "primary") : null;
     const formats = [["md", "Markdown", "text/markdown"], ["json", "JSON", "application/json"], ["yaml", "YAML", "application/yaml"], ["csv", "作業明細 CSV", "text/csv"]];
     const group = children("div", formats.map(([format, label, type]) => action(label, () => {
       download("kakudo-" + active.config.bundle.project.id + "." + format, reports.encode(format, active), { type: type + ";charset=utf-8" });
       $("dialog").close();
     })), "format-list");
-    showDialog("見積書を出力", [node("p", "確定済みの回答と基準の試算を出力します。JSONから同じ見積版を開けます。"), group,
-      action("見積版をこのブラウザに保存", guarded(() => {
+    showDialog("見積書を出力", [...(choose ? [node("p", "比較中　" + shown.label + "　" + money(shown.point.cost)), choose] : []),
+      node("p", "以下の出力対象　基準案 " + money(base.point.cost) + " ／ " + base.label + " ／ " + active.id), group,
+      action("見積版をこのブラウザに保存", guarded(async () => {
         const existing = savedVersions();
         const recent = [...new Map([...existing, ...versions.values()].map(report => [report.id, report])).values()];
         try {
@@ -299,7 +435,7 @@
     const rows = [...new Map([...savedVersions(), ...versions.values()].map(report => [report.id, report])).values()]
       .sort((a, b) => b.savedAt.localeCompare(a.savedAt));
     const upload = action("見積版のJSONを読み込む", () => $("version-file").click(), "primary");
-    const content = rows.map(row => action(row.config.bundle.project.title + "　" + date(row.savedAt) + "　" + row.reason, guarded(() => {
+    const content = rows.map(row => action(row.config.bundle.project.title + "　" + date(row.savedAt) + "　" + row.reason, guarded(async () => {
       openSaved(row);
       $("dialog").close();
       notice("保存時点の見積版を表示しています。");
@@ -331,11 +467,15 @@
     const requirements = el("details", { className: "compact", children: [node("summary", "要求と受入条件（" + bundle.requirements.length + "件）"),
       ...bundle.requirements.map(row => {
         const quote = result.quotes[row.id];
+        const links = scenario.assessment?.traceability.find(r => r.requirement === row.id);
         return children("div", [node("strong", row.label), node("p", row.acceptance),
+          ...(links ? [node("p", "関連原価 " + money(links.linkedCost) + "（うち共通 " + money(links.sharedCost) + "）"),
+            ...links.tasks.map(id => action(bundle.tasks.find(t => t.id === id).label, () => showTask(id), "small"))] : []),
           node("p", quote ? quote.startLine + "行　「" + quote.quote + "」" : input.BASIS[row.basis], "muted")], "quote-entry");
       })] });
+    const ranges = reports.assumptions(bundle, scenario);
     const assumptions = el("details", { className: "compact", children: [node("summary", "数量の仮定と参照した実績"),
-      ...reports.assumptions(bundle, scenario).map(row => children("div", [node("strong", row.label),
+      ...ranges.map(row => children("div", [node("strong", row.label),
         node("p", [row.low, row.base, row.high].map(value => fmt(value, 4)).join(" ／ ") + " " + row.unit),
         node("p", input.BASIS[row.basis] + "　" + row.source, "muted")], "quote-entry")),
       ...result.references.map(row => children("div", [node("strong", row.id), node("p", row.reason), node("p", row.source, "muted")], "quote-entry")),
@@ -346,14 +486,22 @@
       node("p", "試験環境", "brief-label"),
       node("p", [...new Set(scenario.tests.map(test => pricing.environments.find(row => row.id === test.environment)?.label))].join("・"), "brief-copy"),
       node("p", "着手日と単価", "brief-label"), node("p", settings.start + "着手 ／ " + pricing.source, "brief-copy"),
-      assumptions, node("p", "見積基準日 " + date(project.asOf), "version-meta"));
+      ...reports.tokenPricing(pricing, ranges).map(line => node("p", line, "brief-copy")),
+      ...(bundle.scopeReview?.length ? [el("details", { className: "compact", children: [node("summary", "見積範囲と判断理由"),
+        ...bundle.scopeReview.map(row => node("p", row.topic + "　" + ({ required: "必要", excluded: "対象外", unknown: "未確認" })[row.status]
+          + " ／ " + row.reason))] })] : []),
+      assumptions, node("p", reports.evaluationLine(bundle), "version-meta"),
+      ...(result.version !== input.VERSION ? [node("p", "旧計算版。保存時の未収集項目は照合不可。", "version-meta")] : []),
+      node("p", "見積基準日 " + date(project.asOf), "version-meta"));
   }
 
   function renderComparisons(result, selected) {
     const peak = Math.max(1, ...result.scenarios.map(row => row.point.cost));
     const base = result.scenarios[0];
     const questions = result.questions.filter(question => !question.selected && !question.unpriced);
-    const rows = result.scenarios.map((scenario, index) => {
+    const displayed = result.search?.display ?? [...result.scenarios.keys()];
+    const rows = displayed.map(index => {
+      const scenario = result.scenarios[index];
       const optionLabel = q => q.options.find(option => option.id === scenario.answers[q.id]).label;
       const changed = questions.filter(q => scenario.answers[q.id] !== base.answers[q.id]);
       const label = index === 0
@@ -379,7 +527,8 @@
     const [low, high] = result.comparedCosts;
     const diff = high - low;
     const unpriced = result.questions.filter(question => question.unpriced).length;
-    set("scenario-count", result.scenarios.length + "案" + (result.exhaustive ? "" : "を抽出"));
+    set("scenario-count", result.scenarios.length + "案" + (displayed.length < result.scenarios.length ? "中" + displayed.length + "案を表示" : "")
+      + (result.exhaustive ? "" : "を抽出"));
     $("comparisons").replaceChildren(...rows, node("p", low === high ? "比較した代表額 " + money(low)
       : reports.comparisonLabel(result) + " " + money(low) + "〜" + money(high) + "　差額 " + money(diff), "comparison-foot"),
     ...(unpriced ? [node("p", "金額・日程への影響が未算定の条件 " + unpriced + "件", "comparison-foot")] : []));
@@ -394,15 +543,15 @@
         node("h3", question.label), node("p", question.impact),
         action("RFPに回答を追記", () => openIntake(true), "small"),
       ], "question");
-      const related = question.changes.length ? question.changes.filter(row => row.also.length === question.changes[0].also.length) : [];
-      const delta = related.reduce((best, alternative) => Math.abs(alternative.cost) > Math.abs(best) ? alternative.cost : best, 0);
-      const time = related.reduce((best, alternative) => Math.abs(alternative.days ?? 0) > Math.abs(best) ? alternative.days : best, 0);
+      const candidate = question.changes[0];
+      const delta = candidate?.cost, time = candidate?.days;
       const latest = question.options.find(option => option.id === question.selected)?.label;
       const effect = [delta ? signed(delta) : "", time ? (time > 0 ? "+" : "") + fmt(time, 2) + "暦日" : ""].filter(Boolean).join(" ／ ");
       return children("article", [
         node("span", question.selected ? "回答済み" : question.stops.length ? "着手に影響" : "要確認", "badge" + (question.selected ? "" : " amber")),
         node("h3", question.label), node("p", latest ?? question.impact),
-        ...(effect ? [node("p", "回答による変動 " + effect, "impact")] : []),
+        ...(effect ? [node("p", (candidate.also.length ? "複合変更 " : "回答による変動 ") + effect, "impact")] : []),
+        node("p", [question.priority, question.owner, question.deadline, question.checkHours == null ? "確認工数未定" : hours(question.checkHours)].filter(Boolean).join(" ／ "), "hint"),
         ...(question.stops.length ? [node("p", "影響する作業　" + question.stops.map(row => row.label).join("・"))] : []),
         action(question.selected ? "回答を変更" : "回答する", () => questionDialog(question, scenario), "small", { id: "question-" + question.id }),
       ], "question");
@@ -445,16 +594,25 @@
         ["初回準備", hours(test.setupHours)], ["1ケースの実働", test.perCaseHours == null ? "—" : hours(test.perCaseHours)],
         ["設備占有", fmt(test.equipmentHours, 2) + "時間"]];
       const annotation = status?.status === "complete" ? "網羅性を検証済み　" + status.covered + "／" + status.required + "条件"
-        : status ? "網羅性 " + status.covered + "／" + (status.required ?? "未確定") + "条件　" + (status.status === "unsatisfiable" ? "成立する組み合わせなし" : "残る条件を要確認")
+        : status ? "網羅性 " + status.covered + "／" + (status.required ?? "未確定") + "条件　" + (status.status === "unsatisfiable" ? "成立する組み合わせなし" : status.status === "time_limit" ? "時間切れ・未検証あり" : "残る条件を要確認")
         : "網羅性　件数を仮置き";
       return children("article", [node("h3", test.label), node("p", bundle.pricing.environments.find(row => row.id === test.environment)?.label + " ／ " + test.method, "muted"),
         node("p", annotation, "hint"), children("dl", metrics(metricsList), "test-metrics"),
-        node("p", "実行・判定 " + hours(test.executionHours) + " ／ 復旧 " + hours(test.recoveryHours) + (test.sharedSetup ? " ／ 他の試験群と準備を共用" : ""), "hint"),
+        node("p", "実行・判定 " + hours(test.executionHours) + " ／ 復旧 " + hours(test.recoveryHours) + (test.sharedSetup ? " ／ 他群と準備を共用。配賦後 " + hours(test.allocatedSetupHours) : ""), "hint"),
         ...(test.mandatory?.length ? [el("details", { className: "compact", children: [node("summary", "必須ケースと期待結果"),
           children("ul", test.mandatory.map(row => node("li", row.label + "　" + row.expected)))] })] : []),
+        action("条件表と必須ケースを編集", () => coverageDialog(test), "small"),
         ...(test.coverageModel ? [action("組み合わせの網羅性を検証", event => checkCoverage(test, event.currentTarget), "small")] : []),
       ], "test-card");
     }));
+  }
+
+  function showTask(id) {
+    const detail = $("schedule-task-" + id);
+    for (let current = detail; current; current = current.parentElement) {
+      if (current.tagName === "DETAILS") current.open = true;
+    }
+    detail?.querySelector("summary")?.focus();
   }
 
   function renderSchedule(bundle, result, point) {
@@ -470,7 +628,7 @@
         entry.label, reports.resourceFormula(entry),
         [references.get(entry.countRef), references.get(entry.quantityRef), entry.source].filter(Boolean).join(" ／ "), money(entry.cost),
       ]);
-      return el("details", { className: "compact", children: [
+      return el("details", { className: "compact", attrs: { id: "schedule-task-" + task.id }, children: [
         node("summary", task.label + "　" + hours(task.hours) + " ／ " + money(task.cost)),
         node("p", task.acceptance),
         node("p", [time, task.wait ? fmt(task.wait, 2) + "暦日の外部待ち" : "",
@@ -504,6 +662,22 @@
       ["AIトークン", tokens(point.inputTokens + point.outputTokens),
         ["入力 " + tokens(point.inputTokens) + " ／ ", "出力 " + tokens(point.outputTokens)]],
     ]));
+    const checks = reports.statusLines(scenario, bundle);
+    $("estimate-checks").replaceChildren(...checks.map((text, i) => node("p", text,
+      i === 0 && point.budgetDelta < 0 || i === 1 && point.onTime === false || i >= 2 && scenario.assessment?.issues.includes(text) ? "alert-text" : "")),
+      node("p", "開発原価 ／ " + (selected ? "比較案 " + money(point.cost) + "・基準 " + money(result.scenarios[0].point.cost) : "基準案")
+        + " ／ 第" + (report.ancestors.length + 1) + "版 ／ " + result.scenarios.length + "案を評価" + (result.exhaustive ? "" : "（全体未確定）"), "hint"),
+      node("p", (point.testPlan?.sufficient === false ? "試験未算定" : "検収結果は別途確認") + " ／ " +
+        (bundle.inputs.some(row => row.basis === "provisional") ? "仮定あり" : "入力条件に基づく") +
+        (report.integrity ? "" : " ／ 旧版の整合情報は一部未収集"), "hint"),
+      ...(result.search?.reason ? [node("p", result.search.reason, "hint")] : []),
+      ...(bundle.constraints?.length ? [el("details", { children: [node("summary", "原文の条件と反映先"),
+        ...bundle.constraints.map(c => node("p", (c.citation?.startLine ?? "未確認") + "行　" + c.quote + " → " +
+          (c.destinations?.join("、") ?? "") + "　" + (c.reason || JSON.stringify(c.normalized) + " " + c.unit)
+          + (c.caveat ? "　" + c.caveat : ""))),
+        action("条件を修正", settingsDialog, "small")] })] : []),
+      ...(scenario.assessment?.assumptions?.length ? [el("details", { children: [node("summary", "金額・日程の仮定"),
+        ...scenario.assessment.assumptions.map(label => node("p", label))] })] : []));
     $("blocked").hidden = point.accepted;
     if (!point.accepted) {
       const reservations = scenario.projected?.relaxedWindows ?? [];
@@ -516,6 +690,15 @@
       numeric: [1, 2, 3, 4], foot: stageRow({ ...point, label: "合計" }), label: "工程別の工数・トークン・開発原価",
     }));
     $("risks").replaceChildren(...[...reports.budgetLines(scenario, bundle.settings), ...reports.mixtureLines(result.mixture)].map(text => node("p", text)));
+    if (scenario.sensitivity?.length) {
+      $("risks").append(el("details", { className: "compact", children: [
+        node("summary", "数量の仮定を下限から上限に変えた影響 " + scenario.sensitivity.length + "／" + scenario.sensitivityInputs + "件"),
+        ...scenario.sensitivity.map(r => children("div", [
+          node("p", r.label + "　" + signed(r.costDelta) + (r.daysDelta == null ? " ／ 期間未確定" : " ／ " + fmt(r.daysDelta, 2) + "暦日差")),
+          ...r.tasks.map(id => action(bundle.tasks.find(t => t.id === id).label, () => showTask(id), "small")),
+        ])),
+      ] }));
+    }
     renderSchedule(bundle, result, point);
     renderBrief(bundle, result, scenario);
     renderComparisons(result, selected);
@@ -529,24 +712,40 @@
     const reply = await fetch(path, { method: "POST", body: JSON.stringify(body),
       headers: { "Content-Type": "application/json" }, signal });
     const value = await reply.json().catch(() => null);
-    if (!reply.ok || !value) throw new Error(value?.error ?? "ローカルアプリから結果を取得できませんでした。");
+    if (!reply.ok || !value) {
+      const error = new Error(value?.error ?? "ローカルアプリから結果を取得できませんでした。");
+      if (value?.draft) error.draft = value.draft;
+      throw error;
+    }
     return value;
   }
 
   async function checkCoverage(test, button) {
     const report = active;
     const bundle = report.config.bundle;
+    if (pending) return;
     const current = revision;
+    const controller = new AbortController();
+    pending = controller;
+    const cancel = action("検証を中止", () => {
+      stopRequest();
+      button.disabled = false;
+      cancel.remove();
+      notice("網羅性の検証を中止しました。");
+    }, "small");
+    button.after(cancel);
     button.disabled = true;
     notice("必須ケースと生成ケースを合わせて網羅性を検証しています。");
     try {
-      const proof = await request(API + "/coverage", { model: test.coverageModel, mandatory: test.mandatory, seed: bundle.settings.seed });
+      const proof = await request(API + "/coverage", { model: test.coverageModel, mandatory: test.mandatory, seed: bundle.settings.seed }, controller.signal);
       if (revision !== current || active !== report) return;
-      commit(COVER.applyCoverage(bundle, test.id, proof), "組み合わせテストの網羅性を更新", { focus: false });
+      if (!await commit(COVER.applyCoverage(bundle, test.id, proof), "組み合わせテストの網羅性を更新", { focus: false })) return;
       $("test-heading").scrollIntoView({ block: "nearest" });
     } catch (error) {
-      if (revision === current && active === report) notice(error.message, "error");
+      if (!controller.signal.aborted && revision === current && active === report) notice(error.message, "error");
     } finally {
+      if (pending === controller) pending = null;
+      cancel.remove();
       button.disabled = false;
     }
   }
@@ -561,17 +760,38 @@
     stop();
     const current = revision;
     pending = cancellation;
-    $("decompose").disabled = true;
+    $("decompose").disabled = $("use-draft").disabled = true;
     $("stop-request").hidden = false;
     $("rfp-form").setAttribute("aria-busy", "true");
-    notice("RFPを分解し、受入までの作業を見積もっています。");
+    const manual = event.submitter === $("use-draft");
+    notice(manual ? "分解案を検査しています。" : "RFPを分解し、受入までの作業を見積もっています。");
     try {
-      const { bundle } = await request(API, { text, name: $("rfp-name").value.trim() || "入力したRFP" }, cancellation.signal);
+      const body = { text, name: $("rfp-name").value.trim() || "入力したRFP" };
+      if (manual) {
+        try { body.draft = JSON.parse($("draft-json").value); } catch { throw new Error("分解案のJSONを確認してください。"); }
+      }
+      const { bundle } = await request(API, body, cancellation.signal);
       if (current !== revision) return;
-      if (parent) bundle.project.id = parent.config.bundle.project.id;
-      commit(bundle, parent ? "RFPを更新して再見積もり" : "RFPから初回見積もり", { parent });
+      const next = parent ? reports.rebase(parent.config.bundle, bundle) : bundle;
+      if (next.reconciliation?.some(r => r.status === "review")) {
+        showDialog("再分解後の変更を確認", [
+          ...next.reconciliation.map(r => node("p", r.field + "　" + JSON.stringify(r.before) + " → " + JSON.stringify(r.after) +
+            (r.status === "review" ? "　要再確認" : r.status === "retained" ? "　前版を維持" : ""))),
+          action("条件付きの子版を作成", guarded(async () => {
+            if (!await commit(next, "RFPを更新して再見積もり", { parent })) return;
+            $("dialog").close();
+          }, dialogError), "primary")]);
+        return;
+      }
+      if (!await commit(next, parent ? "RFPを更新して再見積もり" : "RFPから初回見積もり", { parent })) return;
     } catch (error) {
-      if (current === revision) notice(error.message, "error");
+      if (current !== revision) return;
+      if (error.draft) {
+        $("fixed-draft").open = true;
+        $("draft-json").value = JSON.stringify(error.draft, null, 2);
+        $("draft-json").focus();
+      }
+      notice(error.message, "error");
     } finally {
       if (current === revision) stop();
     }
@@ -583,6 +803,7 @@
     if (interrupted) notice("RFPの編集を反映しました。現在の入力で見積もれます。");
   }
 
+  $("draft-json").addEventListener("input", invalidateRequest);
   $("rfp-text").addEventListener("input", invalidateRequest);
   $("rfp-name").addEventListener("input", invalidateRequest);
   $("stop-request").addEventListener("click", () => {
@@ -595,14 +816,15 @@
     openSaved(active);
     notice();
   });
+  $("edit-progress").addEventListener("click", progressDialog);
   $("edit-settings").addEventListener("click", settingsDialog);
   $("open-export").addEventListener("click", exportChoice);
   $("open-history").addEventListener("click", openHistory);
   $("close-dialog").addEventListener("click", () => $("dialog").close());
   for (const button of document.querySelectorAll("[data-sample]")) {
-    button.addEventListener("click", guarded(() => {
+    button.addEventListener("click", guarded(async () => {
       stop();
-      commit(samples[button.dataset.sample](), "サンプルを開く", { parent: null });
+      if (!await commit(samples[button.dataset.sample](), "サンプルを開く", { parent: null })) return;
     }));
   }
   const rfpPicker = bindFilePicker($("rfp-file"), { trigger: $("choose-rfp"), maxBytes: input.MAX_RFP * 4,
@@ -615,6 +837,8 @@
       if (text.length > input.MAX_RFP) throw new Error("RFPは16,000文字まで入力できます。");
       stop();
       $("rfp-text").value = text;
+      $("draft-json").value = "";
+      $("fixed-draft").open = false;
       $("rfp-name").value = file.name.slice(0, 240);
       notice();
     },
@@ -626,7 +850,7 @@
       stopRequest();
       rfpPicker.cancel();
     },
-    onFile(payload) {
+    async onFile(payload) {
       if (payload?.schemaVersion === 1) {
         const carry = action("第1版の画面で開く", () => {
           try { sessionStorage.setItem("kakudo-effort-legacy-import", JSON.stringify(payload)); } catch { /* The file can be selected in the legacy view. */ }
@@ -635,7 +859,7 @@
         showDialog("第1版の見積もり", [node("p", "このファイルは第1版の計算方式で保存されています。"), carry]);
       } else {
         if (reports.isSnapshot(payload)) openSaved(payload);
-        else commit(reports.unpack(payload), "取込入力から初回見積もり", { parent: null });
+        else if (!await commit(reports.unpack(payload), "取込入力から初回見積もり", { parent: null })) return;
         if ($("dialog").open) $("dialog").close();
         notice("見積版を読み込みました。");
       }

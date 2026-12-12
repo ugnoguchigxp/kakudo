@@ -1,0 +1,503 @@
+{
+  "model": "gpt-6-luna",
+  "sourceDigest": "93916318b442c50ca16328f8e8331ff00c5b546deefad3fca6d13fdfb8323aca",
+  "initialVersion": "system-rfp-7",
+  "replayVersion": "system-rfp-9",
+  "automaticRepair": false,
+  "rows": [
+    {
+      "id": "1-1",
+      "initial": "invalid_system_estimate",
+      "offline": {
+        "error": "requirement_2の引用がRFP原文にありません。"
+      },
+      "durationMs": 45468,
+      "usage": {
+        "input_tokens": 14355,
+        "cached_input_tokens": 0,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 2028,
+        "reasoning_output_tokens": 0
+      },
+      "correction": "引用の中略を原文に戻し、引渡しの自己参照を除去",
+      "corrected": {
+        "faults": [],
+        "citations": 5,
+        "citedConditions": 2,
+        "unresolved": 0
+      }
+    },
+    {
+      "id": "1-2",
+      "initial": "invalid_system_estimate",
+      "offline": {
+        "faults": [],
+        "citations": 7,
+        "citedConditions": 2,
+        "unresolved": 0
+      },
+      "durationMs": 43771,
+      "usage": {
+        "input_tokens": 14351,
+        "cached_input_tokens": 0,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 2106,
+        "reasoning_output_tokens": 0
+      }
+    },
+    {
+      "id": "1-3",
+      "initial": "invalid_system_estimate",
+      "offline": {
+        "faults": [],
+        "citations": 9,
+        "citedConditions": 2,
+        "unresolved": 0
+      },
+      "durationMs": 61624,
+      "usage": {
+        "input_tokens": 14351,
+        "cached_input_tokens": 0,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 3050,
+        "reasoning_output_tokens": 0
+      }
+    },
+    {
+      "id": "2-1",
+      "initial": "invalid_system_estimate",
+      "offline": {
+        "faults": [
+          "roleRate/engineer"
+        ],
+        "citations": 5,
+        "citedConditions": 2,
+        "unresolved": 1
+      },
+      "durationMs": 47820,
+      "usage": {
+        "input_tokens": 14353,
+        "cached_input_tokens": 0,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 2327,
+        "reasoning_output_tokens": 0
+      },
+      "correction": "設計・開発の税別単価に限定し、原文表記と行を照合",
+      "corrected": {
+        "faults": [],
+        "citations": 5,
+        "citedConditions": 2,
+        "unresolved": 0
+      }
+    },
+    {
+      "id": "2-2",
+      "initial": "invalid_system_estimate",
+      "offline": {
+        "faults": [
+          "roleRate/engineer"
+        ],
+        "citations": 6,
+        "citedConditions": 2,
+        "unresolved": 1
+      },
+      "durationMs": 57133,
+      "usage": {
+        "input_tokens": 14351,
+        "cached_input_tokens": 13056,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 2545,
+        "reasoning_output_tokens": 0
+      },
+      "correction": "設計・開発の税別単価に限定し、原文表記と行を照合",
+      "corrected": {
+        "faults": [],
+        "citations": 6,
+        "citedConditions": 2,
+        "unresolved": 0
+      }
+    },
+    {
+      "id": "2-3",
+      "initial": "invalid_system_estimate",
+      "offline": {
+        "faults": [
+          "roleRate/engineer"
+        ],
+        "citations": 6,
+        "citedConditions": 1,
+        "unresolved": 1
+      },
+      "durationMs": 45117,
+      "usage": {
+        "input_tokens": 14355,
+        "cached_input_tokens": 0,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 2178,
+        "reasoning_output_tokens": 0
+      },
+      "correction": "設計・開発の税別単価に限定し、原文表記と行を照合",
+      "corrected": {
+        "faults": [],
+        "citations": 6,
+        "citedConditions": 2,
+        "unresolved": 0
+      }
+    },
+    {
+      "id": "3-1",
+      "initial": "invalid_system_estimate",
+      "offline": {
+        "error": "WBSの依存関係に循環があります。"
+      },
+      "durationMs": 51975,
+      "usage": {
+        "input_tokens": 14358,
+        "cached_input_tokens": 0,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 2269,
+        "reasoning_output_tokens": 0
+      },
+      "correction": "引渡しの自己参照を実装・環境作業への依存に変更",
+      "corrected": {
+        "faults": [],
+        "citations": 6,
+        "citedConditions": 2,
+        "unresolved": 0
+      }
+    },
+    {
+      "id": "3-2",
+      "initial": {
+        "faults": [],
+        "citations": 7,
+        "unresolved": 0
+      },
+      "offline": {
+        "faults": [],
+        "citations": 7,
+        "citedConditions": 2,
+        "unresolved": 0
+      },
+      "durationMs": 44823,
+      "usage": {
+        "input_tokens": 14356,
+        "cached_input_tokens": 0,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 2155,
+        "reasoning_output_tokens": 0
+      }
+    },
+    {
+      "id": "3-3",
+      "initial": {
+        "faults": [],
+        "citations": 6,
+        "unresolved": 0
+      },
+      "offline": {
+        "faults": [],
+        "citations": 6,
+        "citedConditions": 2,
+        "unresolved": 0
+      },
+      "durationMs": 43417,
+      "usage": {
+        "input_tokens": 14356,
+        "cached_input_tokens": 0,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 2059,
+        "reasoning_output_tokens": 0
+      }
+    },
+    {
+      "id": "4-1",
+      "initial": "invalid_system_estimate",
+      "offline": {
+        "faults": [],
+        "citations": 5,
+        "citedConditions": 2,
+        "unresolved": 0
+      },
+      "durationMs": 43823,
+      "usage": {
+        "input_tokens": 14354,
+        "cached_input_tokens": 0,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 2126,
+        "reasoning_output_tokens": 0
+      }
+    },
+    {
+      "id": "4-2",
+      "initial": "invalid_system_estimate",
+      "offline": {
+        "faults": [],
+        "citations": 5,
+        "citedConditions": 2,
+        "unresolved": 0
+      },
+      "durationMs": 48877,
+      "usage": {
+        "input_tokens": 33091,
+        "cached_input_tokens": 14208,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 2305,
+        "reasoning_output_tokens": 0
+      }
+    },
+    {
+      "id": "4-3",
+      "initial": "invalid_system_estimate",
+      "offline": {
+        "faults": [],
+        "citations": 7,
+        "citedConditions": 3,
+        "unresolved": 1
+      },
+      "durationMs": 67986,
+      "usage": {
+        "input_tokens": 143043,
+        "cached_input_tokens": 118272,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 3150,
+        "reasoning_output_tokens": 0
+      }
+    },
+    {
+      "id": "5-1",
+      "initial": "invalid_system_estimate",
+      "offline": {
+        "faults": [],
+        "citations": 6,
+        "citedConditions": 3,
+        "unresolved": 2
+      },
+      "durationMs": 46765,
+      "usage": {
+        "input_tokens": 14366,
+        "cached_input_tokens": 9344,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 2073,
+        "reasoning_output_tokens": 0
+      }
+    },
+    {
+      "id": "5-2",
+      "initial": "invalid_system_estimate",
+      "offline": {
+        "faults": [],
+        "citations": 6,
+        "citedConditions": 3,
+        "unresolved": 2
+      },
+      "durationMs": 45033,
+      "usage": {
+        "input_tokens": 14360,
+        "cached_input_tokens": 13056,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 2183,
+        "reasoning_output_tokens": 0
+      }
+    },
+    {
+      "id": "5-3",
+      "initial": "invalid_system_estimate",
+      "offline": {
+        "faults": [],
+        "citations": 6,
+        "citedConditions": 3,
+        "unresolved": 2
+      },
+      "durationMs": 46937,
+      "usage": {
+        "input_tokens": 14356,
+        "cached_input_tokens": 0,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 2292,
+        "reasoning_output_tokens": 0
+      }
+    },
+    {
+      "id": "6-1",
+      "initial": "invalid_system_estimate",
+      "offline": {
+        "faults": [],
+        "citations": 6,
+        "citedConditions": 2,
+        "unresolved": 0
+      },
+      "durationMs": 48557,
+      "usage": {
+        "input_tokens": 14352,
+        "cached_input_tokens": 0,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 2389,
+        "reasoning_output_tokens": 0
+      }
+    },
+    {
+      "id": "6-2",
+      "initial": "invalid_system_estimate",
+      "offline": {
+        "faults": [],
+        "citations": 5,
+        "citedConditions": 2,
+        "unresolved": 0
+      },
+      "durationMs": 41504,
+      "usage": {
+        "input_tokens": 14343,
+        "cached_input_tokens": 9344,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 1994,
+        "reasoning_output_tokens": 0
+      }
+    },
+    {
+      "id": "6-3",
+      "initial": "invalid_system_estimate",
+      "offline": {
+        "faults": [],
+        "citations": 7,
+        "citedConditions": 2,
+        "unresolved": 0
+      },
+      "durationMs": 50460,
+      "usage": {
+        "input_tokens": 14352,
+        "cached_input_tokens": 9344,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 2488,
+        "reasoning_output_tokens": 0
+      }
+    },
+    {
+      "id": "7-1",
+      "initial": "invalid_system_estimate",
+      "offline": {
+        "faults": [],
+        "citations": 6,
+        "citedConditions": 2,
+        "unresolved": 0
+      },
+      "durationMs": 48036,
+      "usage": {
+        "input_tokens": 14346,
+        "cached_input_tokens": 13056,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 2346,
+        "reasoning_output_tokens": 0
+      }
+    },
+    {
+      "id": "7-2",
+      "initial": "invalid_system_estimate",
+      "offline": {
+        "faults": [],
+        "citations": 6,
+        "citedConditions": 2,
+        "unresolved": 0
+      },
+      "durationMs": 52122,
+      "usage": {
+        "input_tokens": 14348,
+        "cached_input_tokens": 0,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 2503,
+        "reasoning_output_tokens": 0
+      }
+    },
+    {
+      "id": "7-3",
+      "initial": "invalid_system_estimate",
+      "offline": {
+        "faults": [],
+        "citations": 6,
+        "citedConditions": 2,
+        "unresolved": 0
+      },
+      "durationMs": 40497,
+      "usage": {
+        "input_tokens": 14346,
+        "cached_input_tokens": 13056,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 1889,
+        "reasoning_output_tokens": 0
+      }
+    },
+    {
+      "id": "8-1",
+      "initial": "invalid_system_estimate",
+      "offline": {
+        "faults": [],
+        "citations": 7,
+        "citedConditions": 2,
+        "unresolved": 0
+      },
+      "durationMs": 60031,
+      "usage": {
+        "input_tokens": 14346,
+        "cached_input_tokens": 9344,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 2974,
+        "reasoning_output_tokens": 0
+      }
+    },
+    {
+      "id": "8-2",
+      "initial": "invalid_system_estimate",
+      "offline": {
+        "faults": [],
+        "citations": 5,
+        "citedConditions": 2,
+        "unresolved": 0
+      },
+      "durationMs": 56352,
+      "usage": {
+        "input_tokens": 14350,
+        "cached_input_tokens": 13056,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 2359,
+        "reasoning_output_tokens": 0
+      }
+    },
+    {
+      "id": "8-3",
+      "initial": {
+        "faults": [],
+        "citations": 6,
+        "unresolved": 0
+      },
+      "offline": {
+        "faults": [],
+        "citations": 6,
+        "citedConditions": 2,
+        "unresolved": 0
+      },
+      "durationMs": 52917,
+      "usage": {
+        "input_tokens": 14348,
+        "cached_input_tokens": 13056,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 2315,
+        "reasoning_output_tokens": 0
+      }
+    }
+  ],
+  "counts": {
+    "calls": 24,
+    "initial": 3,
+    "offline8": 17,
+    "offline": 19,
+    "separatelyCorrected": 5
+  },
+  "total": {
+    "input_tokens": 491887,
+    "cached_input_tokens": 248192,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 56103,
+    "reasoning_output_tokens": 0,
+    "durationMs": 1191045
+  }
+}

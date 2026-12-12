@@ -1,0 +1,33 @@
+{
+  "importMode": "new",
+  "project": {
+    "id": "input-34a715f290089349",
+    "title": "在庫一覧をCSVに出力する"
+  },
+  "schemaVersion": 1,
+  "requirements": [
+    {
+      "label": "在庫一覧をCSVに出力する",
+      "stages": [
+        "detail",
+        "implementation",
+        "review",
+        "unit",
+        "integration"
+      ],
+      "metrics": {
+        "units": 1
+      },
+      "source": {
+        "kind": "structured-requirements",
+        "document": "requirements.yaml",
+        "location": "/requirements/0",
+        "certainty": "source"
+      },
+      "id": "INPUT-01"
+    }
+  ],
+  "counts": {},
+  "external": [],
+  "designEvidence": null
+}

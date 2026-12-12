@@ -161,7 +161,9 @@ test("cost bounds include opposite endpoints in a Fermi expression", () => {
   const result = estimate(bundle);
   const scenario = result.scenarios[0];
   assert.equal(scenario.point.cost, 773540);
-  assert.equal(scenario.summary.acceptanceP80, 773540);
+  assert.equal(scenario.summary.cost.p50, 773540);
+  assert.equal(scenario.summary.acceptanceP80, null);
+  assert.equal(scenario.summary.draws, 0);
   assert.deepEqual(scenario.ends.map(row => row.cost), [773540, 773540]);
   assert.deepEqual(scenario.costBounds, [473540, 1373540]);
   assert.deepEqual(result.comparedCosts, [473540, 1373540]);
@@ -277,7 +279,7 @@ test("the RFP intake keeps activity groups and repairs conflicting answer keys b
   const grouped = confirmed.bundle.tasks.find(task => task.id === "build").items;
   assert.equal(grouped[0].activity, grouped[1].activity);
   assert.notEqual(grouped[0].activity, grouped[2].id);
-  assert.equal(first(confirmed.bundle).point.cost, 287690);
+  assert.equal(first(confirmed.bundle).point.cost, 291975.5);
 
   when.push({ question: "execution", option: "direct" });
   const requests = [];
@@ -291,8 +293,42 @@ test("the RFP intake keeps activity groups and repairs conflicting answer keys b
   const corrected = await repair(source.project.source);
   assert.equal(requests.length, 2);
   assert.match(requests[1].error, /条件 fullflow の回答の「execution」に異なる値/);
-  assert.equal(first(corrected.bundle).point.cost, 287690);
+  assert.equal(first(corrected.bundle).point.cost, 291975.5);
   assert.equal(corrected.bundle.intake.usage.output, 400);
+});
+
+test("new RFPs price development usage once, separately from intake, task factors and agent time", async () => {
+  const sample = approval();
+  const { bundle } = await createSystemIntake(async () => modelFixture(sample))(sample.project.source);
+  const [model] = bundle.pricing.models;
+  assert.match(model.label, /GPT-6\.3 Astra Standard/);
+  assert.deepEqual([model.inputRate, model.cachedRate, model.outputRate], [1292, 64.6, 6460]);
+  assert.deepEqual(bundle.intake.usage, { input: 900, cached: 50, output: 200 });
+  const scale = bundle.inputs.find(row => row.id === model.tokenMultiplier);
+  assert.deepEqual([scale.low, scale.base, scale.high, scale.kind, scale.basis], [2, 2.5, 3, "bounds", "provisional"]);
+  const result = estimate(bundle);
+  const { point, costBounds } = result.scenarios[0];
+  assert.deepEqual([point.hours, point.inputTokens, point.outputTokens, point.aiCost], [47, 2625000, 400000, 5975.5]);
+  assert.deepEqual(costBounds, [290780.4, 293170.6]);
+  const report = snapshot(bundle, result);
+  const md = encode("md", report);
+  assert.match(md, /使用量は基準の2\.5倍（2〜3倍）/);
+  assert.match(md, /300,000 トークン × 2\.5（使用量） × 1\.5 = 1,125,000 トークン/);
+  const saved = JSON.parse(encode("json", report)).config.bundle;
+  assert.deepEqual(first(saved).point, point);
+  assert.equal(first(updateAnswer(saved, "execution", "direct")).point.cost, 243975.5);
+  assert.equal(first(sample).point.cost, 287690);
+
+  const build = bundle.tasks.find(row => row.id === "build");
+  build.items.push({ id: "cache", kind: "cached", owner: "ai", quantity: 100000, source: "再利用する資料" },
+    { id: "runtime", kind: "agent", owner: "ai", quantity: 2, source: "無人実行" });
+  const cached = first(bundle).point;
+  assert.deepEqual([cached.cachedTokens, cached.inputTokens, cached.aiCost, cached.agentHours],
+    [250000, 2875000, 5991.65, 2]);
+  scale.low = 0;
+  assert.throws(() => estimate(bundle), /正の値/);
+  model.tokenMultiplier = "unknown";
+  assert.throws(() => estimate(bundle), /単位「1」/);
 });
 
 test("plain RFP estimates compile into priced quantities, test execution, and a conditional quote", async () => {
@@ -324,7 +360,7 @@ test("plain RFP estimates compile into priced quantities, test execution, and a 
     ],
   };
   const intake = createSystemIntake(async () => ({ finalResponse: JSON.stringify(draft), queries: [] }),
-    { now: () => new Date("2026-01-05T00:00:00.000Z") });
+    { now: () => new Date("2026-12-14T00:00:00.000Z") });
   const { bundle } = await intake({ text: "設備の点検を記録する。実機で手動照合する。" });
   const result = estimate(bundle);
   const [baseline, later, alternative] = result.scenarios;
@@ -332,7 +368,8 @@ test("plain RFP estimates compile into priced quantities, test execution, and a 
   assert.equal(result.questions.find(row => row.id === "question_3").unpriced, true);
   assert.ok(result.scenarios.every(row => !row.label.includes("過去記録")));
   assert.equal(baseline.point.hours, 18);
-  assert.equal(baseline.point.cost, 108060);
+  assert.deepEqual([baseline.point.inputTokens, baseline.point.outputTokens], [50000, 25000]);
+  assert.equal(baseline.point.cost, 108226.1);
   assert.equal(baseline.tests[0].cases, 2);
   assert.equal(baseline.tests[0].executionHours, 3);
   assert.equal(baseline.tests[0].recoveryHours, 1);
@@ -357,6 +394,12 @@ test("plain RFP estimates compile into priced quantities, test execution, and a 
   const partlyPriced = estimate(observed);
   assert.equal(partlyPriced.scenarios[0].point.cost, baseline.point.cost);
   assert.deepEqual(partlyPriced.mixture, { available: false, reason: "unpriced", source: observed.scenarioWeights.source });
+
+  Object.assign(draft.questions[0], { extraInputTokens: 20000, extraOutputTokens: 10000 });
+  const extra = await intake(bundle.project.source);
+  const priced = first(updateAnswer(extra.bundle, "question_1", "alternative")).point;
+  assert.deepEqual([priced.inputTokens, priced.outputTokens, priced.hours], [100000, 50000, 22]);
+  assert.equal(priced.aiCost, 452.2);
 });
 
 test("saved reports keep the original result, support a child version and evaluate only prior matching cases", () => {
@@ -384,7 +427,12 @@ test("saved reports keep the original result, support a child version and evalua
     assert.equal(evaluated.models.adjusted.metrics.cost.mae, 0);
     assert.equal(evaluated.models.neutral.metrics.cost.mae, 102150);
     assert.equal(evaluated.models.adjusted.metrics.outputTokens.missing, 1);
-    assert.equal(evaluated.models.adjusted.p80.reached, 1);
+    assert.deepEqual(evaluated.models.adjusted.p80, { count: 0, missing: 1, reached: null });
+    const sampled = structuredClone(bundle);
+    const rate = sampled.inputs.find(r => r.id === "fixed_cases");
+    Object.assign(rate, { kind: "triangular", high: 3 });
+    const forecast = snapshot(sampled, estimate(sampled), { now: new Date(report.savedAt) });
+    assert.equal(observedSystemBacktest([observed], () => forecast).models.adjusted.p80.reached, 1);
     assert.ok(evaluated.conditions.integration.neutralGroup.metrics.cost.mae > 0);
     assert.throws(() => observedSystemBacktest([observed], () => next), /初回見積もり/);
     assert.throws(() => observedSystemBacktest([observed], () => ({ ...next, parent: null })), /保存版の見積結果が欠けている/);

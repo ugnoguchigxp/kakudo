@@ -27,7 +27,7 @@
   function comparisons(config = {}, count = 350) {
     const context = getInput(config);
     const { project, input, departed } = context;
-    const base = { ...config, project: project.id, departed: false };
+    const base = { ...config, project: config.project ?? project.templateId ?? (project.imported ? defaultProject : project.id), departed: false };
     const make = (id, label, changes = {}) => ({ id, label, input: getInput({ ...base, ...changes }).input });
     const candidates = Object.entries(scenarios.teamModes).map(([id, label]) => make("team-" + id, label, {
       team: id, departed: false,

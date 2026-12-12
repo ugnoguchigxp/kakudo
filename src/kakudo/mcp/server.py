@@ -31,13 +31,14 @@ from kakudo.test_optimization.project import planning_basis
 from .config import HostConfiguration, RegisteredProject, load_config
 from .contracts import (
     EFFORT, SLO, TEST_PLAN, EffortInput, EffortResult, MissingInput, SloInput, SloResult,
-    TestPlanInput, TestPlanResult, ToolFailure,
+    SYSTEM_EFFORT, SystemEffortInput, SystemEffortResult, TestPlanInput, TestPlanResult, ToolFailure,
 )
 from .problem_tools import PROBLEM_ANNOTATIONS, PROBLEM_TOOLS, PROBLEM_UPDATE_SCHEMA_URI
 from .poc_tools import POC_ANNOTATIONS, POC_TOOLS
 from .rfp_tools import RFP_ANNOTATIONS, RFP_TOOLS, UPDATE_SCHEMA_URI, engine_revision
 
 INPUT_LIMIT = 64 * 1024
+SYSTEM_INPUT_LIMIT = 8 * 1024 * 1024
 RESULT_LIMIT = 8 * 1024 * 1024
 KAKUDO_VERSION = version("kakudo")
 NODE_WORKER = Path(__file__).with_name("calculations.cjs")
@@ -47,6 +48,8 @@ TOOLS = {
                 "The plan is also saved to Kakudo's local project records."),
     EFFORT: (EffortInput, EffortResult,
              "Estimate person-days and calendar days for a feature with explicit scope and assumptions."),
+    SYSTEM_EFFORT: (SystemEffortInput, SystemEffortResult,
+                    "Calculate a v2 development cost in JPY, person-hours and calendar days from a bundle or snapshot."),
     SLO: (SloInput, SloResult,
           "Evaluate p95 response time and load capacity from peak RPS, workers, and mean service time."),
 }
@@ -54,6 +57,7 @@ TOOLS = {
 ANNOTATIONS = {
     TEST_PLAN: types.ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False),
     EFFORT: types.ToolAnnotations(readOnlyHint=True, openWorldHint=False),
+    SYSTEM_EFFORT: types.ToolAnnotations(readOnlyHint=True, openWorldHint=False),
     SLO: types.ToolAnnotations(readOnlyHint=True, openWorldHint=False),
 }
 
@@ -69,9 +73,10 @@ def kill_group(process: asyncio.subprocess.Process, sig: signal.Signals) -> None
         pass
 
 
-async def run_worker(config: HostConfiguration, command: list[str], request: dict, deadline: float) -> dict:
+async def run_worker(config: HostConfiguration, command: list[str], request: dict, deadline: float,
+                     *, input_limit: int = INPUT_LIMIT) -> dict:
     payload = encode(request)
-    if len(payload) > INPUT_LIMIT:
+    if len(payload) > input_limit:
         raise ToolFailure("invalid_input")
     # Shield the launch so every spawned process is either adopted here or stopped here.
     process: asyncio.subprocess.Process | None = None
@@ -171,7 +176,7 @@ class Calculations:
             result["data"]["artifactId"] = await asyncio.to_thread(record_test_plan, project, result["data"]["plan"])
         return result
 
-    async def compute(self, operation: str, inputs: EffortInput | SloInput) -> dict:
+    async def compute(self, operation: str, inputs: EffortInput | SystemEffortInput | SloInput) -> dict:
         if isinstance(inputs, EffortInput):
             missing = []
             for index, item in enumerate(inputs.items):
@@ -185,7 +190,8 @@ class Calculations:
                 return {"status": "needs_input", "data": None, "missingInputs": [item.model_dump() for item in missing]}
         async with self.instant_slots:
             result = await run_worker(self.config, [str(self.config.node), str(NODE_WORKER), operation,
-                                                   str(self.config.checkout)], inputs.model_dump(), 10)
+                                                   str(self.config.checkout)], inputs.model_dump(), 10,
+                                      input_limit=SYSTEM_INPUT_LIMIT if operation == "system" else INPUT_LIMIT)
         return {"status": "conditional", **result}
 
 
@@ -296,7 +302,8 @@ def create_server(config: HostConfiguration, *, clock=None) -> Server:
         case_service = cases.get(name)
         try:
             encoded = encode(arguments)
-            if len(encoded) > INPUT_LIMIT:
+            limit = SYSTEM_INPUT_LIMIT if name == SYSTEM_EFFORT else INPUT_LIMIT
+            if len(encoded) > limit:
                 return error_result("invalid_input")
             inputs = input_type.model_validate_json(encoded) if case_service else input_type.model_validate(arguments)
             if input_type in update_types:
@@ -312,8 +319,11 @@ def create_server(config: HostConfiguration, *, clock=None) -> Server:
                 if isinstance(inputs, TestPlanInput):
                     raw = await calculations.test_plan(inputs)
                 else:
-                    raw = await calculations.compute("effort" if name == EFFORT else "slo", inputs)
+                    operation = {EFFORT: "effort", SYSTEM_EFFORT: "system", SLO: "slo"}[name]
+                    raw = await calculations.compute(operation, inputs)
                 provenance = {"kakudoVersion": KAKUDO_VERSION, "inputs": inputs.model_dump(mode="json")}
+                if isinstance(inputs, SystemEffortInput):
+                    provenance["inputs"] = {"schemaVersion": 2, "detailRef": raw["data"]["detailRef"]}
                 for key in ("observedAt", "seed", "trials"):
                     if key in raw:
                         provenance[key] = raw[key]

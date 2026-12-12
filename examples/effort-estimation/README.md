@@ -2,17 +2,36 @@
 
 ## RFPから受入までを見積もる
 
+[改善計画と検証記録](../../spec/effort-estimation-validation/README.md)に初見資料の試験成績、計算例、未確認事項をまとめています。自動分解は条件を取り違えることがあります。根拠の引用と単価の対象を提出前に照合してください。
+
 「開発見積もり」を開き、RFPや業務課題を貼り付けて「RFPから見積もる」を押します。Codexで要求・受入条件・作業を分解し、原文への引用と暫定の前提を付けます。AI分解と組み合わせ試験の網羅性検証はKakudoのローカルアプリで利用できます。サンプルの試算、回答と係数の編集、見積書の出力と再読込はHTMLからも利用できます。[ローカルアプリ](http://127.0.0.1:4178/effort-estimation/index.html)・[HTML版](index.html)
 
 - 中央に開発総額、人時、AIの入力・出力トークン、受入までの日程を表示します。条件別の比較を選ぶと、その回答での試算を確認できます。前提を確定するには右側の確認質問から回答します。
 - 係数は業務、既存資産、連携・ミドルウェア、インフラ、品質、体制、AI、自動化などの条件を、対象となる作業と資源の単位量に適用します。適用した係数を開くと、どの数量と費用が動いたかを確認し、根拠と範囲を編集できます。
 - テストは固有ケース数、のべ実行件数、初回準備、実行・判定、復旧人時、設備占有を表示します。試験群に条件表がある場合は、必須ケースと生成ケースを合わせて網羅性を再検査できます。
-- 見積版のJSONに、RFP・分解・仮定・回答・単価・シード・計算結果を保存します。比較中の回答を保存版に入れる場合は、確認質問から確定して出力します。
+- 見積版のJSONに、RFP・分解・仮定・回答・単価・シード・計算結果を保存します。「見積書を出力」で比較中の金額と基準案の金額を確認します。比較中の回答を採用するときは「子版で確定し出力」を押します。Markdown・JSON・YAML・CSVに同じ版と案のIDが付きます。保存できないときはJSONを出力しておくと再開できます。
+- 分解時の検査で失敗して案が残った場合は、原文と「分解案を修正して再計算」のJSONを見比べ、引用・対象・依存先を修正します。「AIを呼ばずに分解案を検査」で同じ入力検査を再実行できます。処理中に取り消しても前の見積もりを保ちます。大規模な再計算の中止はローカルアプリで利用できます。
+
+### 新規RFPのAI利用費
+
+開発中に使うAIの費用は、[GPT-6.3 AstraのStandard料金](https://developers.openai.com/api/docs/models/gpt-6.3-astra)を[日本銀行の2026年12月11日の中心相場](https://www.boj.or.jp/statistics/market/forex/fxdaily/fxlist/fx261211.pdf)（1ドル161.50円）で円換算します。100万トークンあたり通常入力1,292円、キャッシュ入力64.60円、出力6,460円です。為替は保存時の値で固定します。料金区分はリクエスト単位で決まります。
+
+| 1回の入力 | 通常入力 | キャッシュ読出し | 書込み | 長期書込み | 出力 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 272,000以下 | 1,292円 | 64.60円 | 1,615円 | 3,230円 | 6,460円 |
+| 272,000超 | 2,584円 | 129.20円 | 3,230円 | 6,460円 | 9,690円 |
+
+明細の `requestInputTokens` に1回の入力長を指定できます。同じリクエストの明細が複数ある場合は `requests` に `{"request_a":{"model":"ai","inputTokens":272001}}` を置き、各明細の `requestId` に `request_a` を指定します。入力の種別は通常 `input`、読出し `cached`、書込み `write`、長期書込み `writeLong` のいずれか一つです。入力長が不明なら標準単価を仮置きし、書込みの明細がなければ書込み料を含みません。
+
+初回は資料の再読、検証、修正を見込み、開発作業と回答で追加される作業の入出力に **下限2倍、代表2.5倍、上限3倍** を一度だけ掛けます。倍率は実測前の仮定で、原価の上下限に反映します。分位点の計算では代表値を使います。人時、AIの稼働時間、RFPの分解自体に使ったトークンはこの補正の対象外です。
+
+「単価・稼働条件を編集」で単価と倍率を変更できます。再試行まで含む実測量を基準にする場合は、倍率の3欄をすべて1にします。JSONでは `pricing.models[].tokenMultiplier` が `inputs` の倍率を参照します。指定がない場合は1倍です。保存版の再読込、同じ版への回答の追加、検算用サンプルでは元の単価と倍率を使います。実測済みの明細だけ倍率を外す場合は `alreadyAdjusted: true` を指定します。既存案件の再分解では前版の単価・倍率・稼働条件を引き継ぎ、原文との競合や対応が曖昧な回答を再確認に回します。新規案件への切替は「新しい見積もり」を使います。
 
 ### CLIで作成・再生する
 
 ```sh
 node examples/effort-estimation/run.cjs estimate --rfp rfp.txt --format json > estimate.json
+node examples/effort-estimation/run.cjs estimate --rfp rfp.txt --draft draft.json --format json > manual.json
 node examples/effort-estimation/run.cjs estimate --sample approval
 node examples/effort-estimation/run.cjs estimate --bundle estimate.json --format md
 node examples/effort-estimation/run.cjs estimate --previous estimate.json --answers answers.json --reason "試験環境の回答を反映" --format json
@@ -20,6 +39,15 @@ node examples/effort-estimation/run.cjs cover --sample knowledge --test search_a
 ```
 
 回答JSONには質問IDと回答IDを記入します。申請・承認の例なら `{"execution":"direct"}` で対象処理を個別に試せる条件を確定します。値を `null` にすると未確認に戻ります。固定した入力の数値は `--bundle` で再計算でき、出力した見積版は保存した計算結果から再表示できます。
+
+### 日程・試験・予算の読み方
+
+- `constraints` の引用・原文表記・正規化した値・反映先を画面と根拠書で確認できます。矛盾・単位不一致は `pending` です。単価未確認の設備費は総額に含まれず、予算内の達成確率も保留します。`settings.offer` の `price` は税抜提示額、`taxRate` は税率、`reserve` は指定した予備費です。総額から売価を決める処理はありません。
+- 計画上の受入到達は日程と試験計画が成立することです。実際の検収は `inspection` に記録します。免除には要求ごとに `waiver.reason` と `approvedBy` が必要です。過去の合格率を示す場合は `qualityEvidence` に同じ受入条件の `source`、`comparability`、`observed`、`passed`、`availableAt`、全回答 `answers` を指定します。別の回答には適用しません。
+- 試験と作業の数量が連動する場合は簡易分解案の `work[].countKey` と `tests[].caseCountKey` を一致させます。網羅性の再検査で作業量まで書き換えないよう、検証後の件数で見積もり直す試験は固有の入力IDに分けます。条件表・回答を変更すると再検証が必要です。
+- 設備を連続で使う場合は分割指定を省きます。作業の `split` に `{"unitHours":1,"setupHours":0.1,"setupCost":500}` を指定すると、1時間単位で予約し、2単位目以降は再準備時間と費用を毎回加えます。予約の有効期限は `windows[].expires`、状態は `held`・`confirmed`・`expired` です。開始・希望納期は日本時間の日付で扱い、`deadlineFraction` で納期当日の稼働時間内の期限を指定できます。
+- `--previous estimate.json --progress progress.json --reason "進捗を更新"` で子版を作ります。第2版の進捗ファイルは `{"work_1":{"remaining":0.5,"actualHours":4,"actualCost":40000}}` の形です。完了日は `completedOn`、残作業の起算日は `settings.start` です。`budgetMode` の既定は `total` で総予算から既消化を引きます。`remaining` なら残予算を直接入力します。
+- 固定値と上下限だけの案件では代表値と幅を示し、分位点は算出しません。回答比較は最大128案を計算し、画面に最大16案を表示します。計算量によって探索数を制限します。途中で打ち切った場合の最高額は比較済みの案の範囲です。感度は基準案の変動する入力の先頭80件まで、他の仮定を代表値に固定した上下限の差です。
 
 ### 見積入力と実績
 
@@ -32,6 +60,22 @@ node examples/effort-estimation/run.cjs cover --sample knowledge --test search_a
 - 上下限だけが分かる数量は、フェルミの式に区間を通して開発原価の幅を計算します。同じ仮定を複数箇所で使う場合、この幅は広めに出ることがあります。モンテカルロの分位点は、上下限だけの仮定を代表値に置いて計算します。
 - `references` または `--history` で、条件の一致を確認した実績と規模換算係数を比較できます。見積基準日時までに利用可能だった実績を使います。実測値がある場合は係数・単位量の根拠と、経験分布に使えます。
 - `--audit` を付けて着手前の見積版を保存すると、係数群ごとの効果も評価できます。実績JSONの各項目に `id`、`estimate`（初回保存版の相対パス）、`startedOn`、`observedAt`、実現した `answers`、当初範囲の `actual` を記録し、`backtest --records actuals.json` で比較します。見積保存と着手が同日なら、前後を確認できる着手日時を `startedAt` に指定します。
+
+実績照合では初回提示、回答頻度で統合した予測、実際の回答に対応する予測を分けます。作業実績は `tasks[].id`、`entries[].id` と実測量 `quantity`、請求額 `cost`、待ち `waitDays`、手戻り `reworkHours` で記録します。トークンの実測量には補正を再適用しません。追加範囲は `additionalScope` に分離します。実測ゼロは0、欠測は省略かnullです。受入が未確定の案件は `pending` に集計します。訂正には `corrects` で訂正元IDを指定し、より新しい観測時点を記録します。
+
+```sh
+node examples/effort-estimation/run.cjs backtest --records actuals.json --major-overrun 30000 \
+  --from 2026-01-01T00:00:00.000Z --through 2026-12-01T00:00:00.000Z > evaluation.json
+node examples/effort-estimation/run.cjs estimate --bundle next.json --evaluation evaluation.json --format md
+```
+
+任意の `baselines` に `{"simple":"simple.json","previous":"previous.json"}` を指定すると、同条件で着手前に保存した簡易方式・従来方式と提出時の予測を対にして比較できます。同一の版や異なる受入条件・価格・シードの版は対照にできません。
+
+評価対象は `--from` 以降の初回見積もりのうち `--through` までに観測できた実績です。日時はUTCです。`project.cohort` があれば同じ案件群の誤差を載せます。評価に同一案件・同じ `familyId` や将来の情報が含まれている場合は見積書への取込を拒否します。`calibration` は採用候補を示すだけです。確定した係数の差し替えは台帳の版を指定した子版で行い、戻すときは親版のJSONを開きます。
+
+### SDK・MCP・RFP提案
+
+JS SDKの `effort/system-record.js` の `summary` に `{bundle}` または `{snapshot}` を渡します。MCPの `kakudo_estimate_system_v2` とRFP検査の `system_effort` は同じ入力に `schemaVersion: 2` を指定します。任意に `scenarioId`、`confirmed`、`validUntil` を付けられます。結果は円・人時・暦日、版ID、対象案、受入条件、保留理由、明細参照 `detailRef` を含む要約です。明細参照は対応する入力または保存版を識別するための値です。元ファイルも保管してください。第1版の `kakudo_estimate_effort` は従来の人日・暦日契約を使います。
 
 サンプルの人時・単価・係数は検算用です。たとえば申請・承認システムは、受入4ケースのまま、個別実行・直接照合で39人時・239,690円、通し実行・手動照合で47人時・287,690円になります。[実装計画書](../../spec/software-system-estimation-implementation-plan.md)
 
@@ -82,6 +126,8 @@ AIへの問い合わせ時に、課題文、確認した範囲、入力した回
 
 ### 既存の要求・設計を読み込む
 
+Pythonの `prepare` と要求テキストは新規案件（`importMode: "new"`）で取り込みます。既存案件の件数・休日・外部待ち・実績を引き継ぎません。`external: []` は外部依存なしを表します。テンプレートの条件を使う場合は `template`、要求を追加する場合は `append` を指定します。
+
 「根拠と履歴」から要求テキストまたは取込JSONを読み込めます。テキストでは1行を1要求として扱います。工程テンプレートが生成した作業や、資料に数がないところに置く規模の仮定には、対応する資料位置と根拠を付けます。「受注・出荷IF設計を使用」では既存のKakudo設計とOpenAPIから求めた件数を使います。
 
 ~~~sh
@@ -125,7 +171,7 @@ node examples/effort-estimation/run.cjs estimate --previous v1.json --progress p
   --observations observations.json --reason '初回作業の完了を反映' --format json > v2.json
 ~~~
 
-`--config` で稼働条件、休日、費用、分布や目標を設定できます。設定の構造は出力JSONの `config` にあります。工数予算は今回予測する残作業に適用します。
+`--config` で稼働条件、休日、費用、分布や目標を設定できます。設定の構造は出力JSONの `config` にあります。工数予算の既定は総予算です。既消化が分からない場合は総予算内の受入率を保留します。残作業だけの予算には `settings.budgetMode` を `remaining` と指定します。
 
 ## 数理モデルと根拠
 
@@ -161,7 +207,7 @@ node examples/effort-estimation/run.cjs estimate --previous v1.json --progress p
 
 情報価値では「予備枠を事前に購入するか」を評価します。遅延・工数超過の損失、予備枠購入費、購入で軽減できる損失の比率を設定します。各調査には、真のリスク状態に対する陽性・陰性の確率と調査費を設定します。EVPIは完全情報で回避できる期待損失、EVSIは調査結果を受け取った場合の期待損失の減少です。費用控除後の価値と工数分散の減少を併記します。[EVSIの計算と意思決定](https://pmc.ncbi.nlm.nih.gov/articles/PMC8183576/)
 
-SDK・検証基盤では、同じ案件を既存環境と投資後の環境で対にして試算します。共通基盤の効果は作業環境の変化として反映します。案件あたりの原価差から初期投資と年間保守費を差し引き、正味現在価値と回収案件数を計算します。
+SDK・検証基盤では、同じ案件を既存環境と投資後の環境で対にして試算します。共通基盤の効果は作業環境の変化として反映します。案件あたりの原価差から初期投資と年間保守費を差し引き、正味現在価値と回収案件数を計算します。第1版では両案とも受入に至った試行の差を使い、それ以外の便益を0円と仮定します。`decision.decisionDays` に間に合わない調査は費用だけを計上します。第2版の `compareInvestment` は案件、受入条件、暦、回答、乱数条件をそろえた代表原価を比較します。
 
 ## ベンチマークと検証
 

@@ -41,25 +41,35 @@
       return rows;
     }
 
-    const rows = collect(confirmed, MAX_SCENARIOS + 1);
+    const random = [...prepared.inputs.values()].some(r => r.kind === "triangular" || r.kind === "empirical");
+    const effort = (random ? bundle.settings.trials : 1) * Math.max(prepared.lines.length, prepared.tasks.size);
+    const limit = Math.min(MAX_SCENARIOS, Math.max(2, Math.floor(3000000 / Math.max(1, effort))));
+    const rows = collect(confirmed, limit + 1);
     check(rows.length, "確定した回答を同時に満たす条件がありません。");
-    if (rows.length <= MAX_SCENARIOS) return { rows, complete: true };
+    if (rows.length <= limit) return { rows, complete: true };
 
     const seen = new Set([JSON.stringify(rows[0])]);
     const representative = [rows[0]];
+    const combined = Object.fromEntries(alternatives.map(([id, options]) => [id, options.at(-1)]));
+    const extreme = collect({ ...combined, ...confirmed }, 1)[0];
+    if (extreme && !seen.has(JSON.stringify(extreme))) {
+      seen.add(JSON.stringify(extreme));
+      representative.push(extreme);
+    }
     for (const [id, options] of alternatives) {
       if (Object.hasOwn(confirmed, id)) continue;
       for (const option of options) {
         if (option === rows[0][id]) continue;
         const candidate = collect({ ...confirmed, [id]: option }, 1)[0];
         const key = JSON.stringify(candidate);
-        if (candidate && !seen.has(key) && representative.length < MAX_SCENARIOS) {
+        if (candidate && !seen.has(key) && representative.length < limit) {
           seen.add(key);
           representative.push(candidate);
         }
       }
     }
-    return { rows: representative, complete: false };
+    for (const row of rows) if (!seen.has(JSON.stringify(row)) && representative.length < limit) representative.push(row);
+    return { rows: representative, complete: false, limit };
   }
 
   function moreSpecific(row, alternative, prepared) {
@@ -111,7 +121,7 @@
 
   function equipmentWindows(environment, calendar) {
     if (!environment.windows) return null;
-    const windows = environment.windows.map(slot => calendar.window(slot.date, slot.from, slot.to))
+    const windows = environment.windows.filter(slot => slot.status !== "expired" && (!slot.expires || slot.date <= slot.expires)).map(slot => calendar.window(slot.date, slot.from, slot.to))
       .filter(Boolean).sort((a, b) => a[0] - b[0]);
     const merged = [];
     for (const [from, to] of windows) {
@@ -161,17 +171,19 @@
       check(task.dependencies.every(id => enabledIds.has(id)), task.label + " の依存作業がこの回答では選ばれていません。");
     }
     check(enabled.length, "この回答に対応する開発作業がありません。");
+    const missing = [];
     const selectedTests = [...tests.values()].filter(test => matches(test.when, answers));
     for (const test of selectedTests) {
-      const ids = [...(test.setup ?? []), ...test.execution, ...(test.recovery ?? [])];
+      const ids = [...(test.setup ?? []), ...test.execution, ...(test.additional ?? []), ...(test.recovery ?? [])];
       check(ids.every(id => enabledIds.has(id)), test.label + " の作業がこの回答では選ばれていません。");
       if (test.coverage?.verification.status === "unsatisfiable") {
         for (const id of test.execution) stopTask(id, test.label + "の試験条件を満たす組み合わせがありません。");
       }
     }
     for (const requirement of prepared.requirements.values()) {
-      check(selectedTests.some(test => test.requirements.includes(requirement.id)),
-        "この回答では「" + requirement.label + "」の受入試験が定義されていません。");
+      if (!requirement.waiver && !selectedTests.some(test => test.requirements.includes(requirement.id))) {
+        missing.push(requirement.label + "の受入試験が未算定です。");
+      }
     }
 
     const active = new Set([...conditions.values()].filter(item => matches(item.when, answers)).map(item => item.id));
@@ -198,13 +210,23 @@
     for (const item of lines) {
       if (!enabledIds.has(item.task.id)) continue;
       const factor = effectiveFactor(prepared, item, active);
-      [item.quantity, item.count, factor?.coefficient].forEach(use);
+      [item.quantity, item.count, item.tokenMultiplier, factor?.coefficient].forEach(use);
       const activities = work.get(item.task.id);
       if (!activities.has(item.activity)) activities.set(item.activity, { items: [] });
       activities.get(item.activity).items.push({ ...item, factor });
     }
-    const orderedWork = enabled.map(task => ({ ...task, work: [...work.get(task.id)] }));
-    return { prepared, answers, options, active, stops, selectedTests, limits, calendar, reservations, work: orderedWork,
+    const orderedWork = enabled.map(task => ({ ...task, remaining: bundle.progress?.[task.id]?.remaining ?? 1,
+      work: [...work.get(task.id)] }));
+    const progress = Object.entries(bundle.progress ?? {});
+    for (const [key, row] of progress) {
+      check(enabledIds.has(key), "進捗がある作業が無効な条件です。");
+      if (row.remaining === 0) stops.delete(key);
+    }
+    const spent = key => progress.some(([, row]) => row[key] == null) ? null : model.sum(progress.map(([, row]) => row[key]));
+    const actualCost = spent("actualCost"), actualHours = spent("actualHours");
+    const budget = settings.budget == null ? null : settings.budgetMode === "remaining" ? settings.budget :
+      actualCost == null ? null : settings.budget - actualCost;
+    return { prepared, answers, options, missing, actualCost, actualHours, budget, active, stops, selectedTests, limits, calendar, reservations, work: orderedWork,
       inputs: [...inputs].filter(([key]) => references.has(key)),
       derived: prepared.derived.filter(entry => references.has(entry.id)) };
   }
@@ -214,13 +236,14 @@
     return new Map(scenario.inputs.map(([id]) => [id, stream(seed, "system/" + id)]));
   }
 
-  function scenarioValues(scenario, kind, draws = null) {
+  function scenarioValues(scenario, kind, draws = null, override = null) {
     const values = new Map(scenario.inputs.map(([id, spec]) => {
       let value = spec.base;
       if (spec.kind === "bounds" && kind === "low") value = spec.low;
       if (spec.kind === "bounds" && kind === "high") value = spec.high;
       if (draws && spec.kind === "triangular" && spec.low !== spec.high) value = triangular(spec, draws.get(id)());
       if (draws && spec.kind === "empirical") value = spec.observations[Math.floor(draws.get(id)() * spec.observations.length)];
+      if (override?.id === id) value = override.value;
       return [id, spec.integer ? Math.round(value) : value];
     }));
     for (const { id, inputs, compiled } of scenario.derived) {
@@ -230,7 +253,7 @@
   }
 
   function totals() {
-    return { hours: 0, inputTokens: 0, cachedTokens: 0, outputTokens: 0, equipmentHours: 0, agentHours: 0,
+    return { hours: 0, inputTokens: 0, cachedTokens: 0, writeTokens: 0, writeLongTokens: 0, outputTokens: 0, equipmentHours: 0, agentHours: 0,
       laborCost: 0, aiCost: 0, equipmentCost: 0, externalCost: 0, cost: 0 };
   }
 
@@ -253,14 +276,16 @@
     } else if (kind === "fee") {
       result.externalCost = quantity;
     } else {
-      const rate = prepared.models.get(owner);
+      const modelRate = prepared.models.get(owner);
+      const rate = item.requestInputTokens > modelRate.threshold ? modelRate.longContext : modelRate;
       if (kind === "output") {
         result.outputTokens = quantity;
         result.aiCost = quantity * rate.outputRate / 1e6;
       } else {
         result.inputTokens = quantity;
         result.cachedTokens = kind === "cached" ? quantity : 0;
-        result.aiCost = quantity * (kind === "cached" ? rate.cachedRate : rate.inputRate) / 1e6;
+        if (kind === "write" || kind === "writeLong") result[kind + "Tokens"] = quantity;
+        result.aiCost = quantity * rate[kind + "Rate"] / 1e6;
       }
     }
     result.cost = result.laborCost + result.aiCost + result.equipmentCost + result.externalCost;
@@ -278,19 +303,52 @@
     let high = 0;
     for (const task of scenario.work) {
       for (const [, activity] of task.work) {
+        let maxHours = 0;
+        const overhead = new Map();
         for (const item of activity.items) {
           const [quantityLow, quantityHigh] = range(item.quantity);
           const [countLow, countHigh] = range(item.count ?? 1);
+          const [usageLow, usageHigh] = range(item.tokenMultiplier ?? 1);
           const [factorLow, factorHigh] = range(item.factor?.coefficient ?? 1);
-          low += amount(item, quantityLow * countLow * factorLow, scenario.prepared).cost;
-          high += amount(item, quantityHigh * countHigh * factorHigh, scenario.prepared).cost;
+          low += amount(item, quantityLow * countLow * usageLow * factorLow * task.remaining, scenario.prepared).cost;
+          const max = amount(item, quantityHigh * countHigh * usageHigh * factorHigh * task.remaining, scenario.prepared);
+          high += max.cost;
+          maxHours += max.equipmentHours;
+          if (task.split && scenario.prepared.resources.has(item.kind + "/" + item.owner)) {
+            overhead.set(item.kind + "/" + item.owner, amount(item, task.split.setupHours ?? 0, scenario.prepared).cost);
+          }
         }
+        if (task.split && maxHours) high += Math.max(0, Math.ceil(maxHours / task.split.unitHours) - 1)
+          * ((task.split.setupCost ?? 0) + model.sum([...overhead.values()]));
       }
     }
     return [Math.min(low, representativeCost), Math.max(high, representativeCost)];
   }
 
-  function evaluate(scenario, value, { detail = false, neutral = false, omit = null, projected = false } = {}) {
+  function testGaps(scenario, value) {
+    const issues = [...scenario.missing];
+    for (const test of scenario.selectedTests) {
+      const needed = value(test.cases) + value(test.reruns ?? 0);
+      if (!value(test.cases) || !test.mandatory?.length && !test.coverage?.uniqueCases) {
+        issues.push(test.label + "の件数・判定基準を確認してください。");
+      }
+      let runs = 0, resources = false;
+      for (const id of test.execution) {
+        const items = scenario.prepared.tasks.get(id).items.filter(i => ["human", "agent", "equipment"].includes(i.kind));
+        const counts = items.filter(i => value(i.quantity) > 0).map(i => value(i.count ?? 1));
+        if (counts.length) resources = true;
+        if (new Set(counts).size > 1) issues.push(test.label + "の資源別実行件数が一致しません。");
+        runs += counts[0] ?? 0;
+      }
+      if (!resources || runs !== Math.ceil(needed / (test.batchSize ?? 1))) {
+        issues.push(test.label + "の必要件数 " + needed + " 件に対し実行明細は " + runs + " 回です。");
+      }
+      if (test.coverage && test.coverage.verification.status !== "complete") issues.push(test.label + "の網羅性は未確認です。");
+    }
+    return issues;
+  }
+
+  function evaluate(scenario, value, { detail = false, neutral = false, omit = null, projected = false, collectStages = false } = {}) {
     const { prepared, work, limits, calendar, reservations } = scenario;
     const total = totals();
     const phaseMap = new Map();
@@ -306,13 +364,14 @@
       expected.set(task.id, own);
       allocations.set(task.id, portions);
       phaseMap.set(task.id, phases);
-      const wait = task.wait == null ? 0 : value(task.wait);
+      const wait = task.wait == null || task.remaining === 0 ? 0 : value(task.wait);
       if (wait > 0) phases.push({ name: "vendor", duration: wait });
       for (const [key, activity] of task.work) {
         const portion = totals();
         const daysByResource = new Map();
         for (const item of activity.items) {
-          const base = value(item.quantity) * (item.count == null ? 1 : value(item.count));
+          const tokenMultiplier = value(item.tokenMultiplier ?? 1);
+          const base = value(item.quantity) * value(item.count ?? 1) * tokenMultiplier * task.remaining;
           const groups = item.factor?.conditions.map(id => prepared.conditions.get(id).group) ?? [];
           const selected = item.factor && !neutral && !(omit && groups.includes(omit)) ? item.factor : null;
           const coefficient = selected ? value(selected.coefficient) : 1;
@@ -329,7 +388,11 @@
               kind: item.kind, owner: item.owner ?? null, unit: UNITS[item.kind], count: item.count == null ? 1 : value(item.count),
               countRef: typeof item.count === "string" ? item.count : null,
               quantityRef: typeof item.quantity === "string" ? item.quantity : null,
-              source: item.source ?? null, quantityPerUnit: value(item.quantity), base, quantity, coefficient, cost: row.cost };
+              ...(item.tokenMultiplier == null ? {} : { tokenMultiplier }),
+              remaining: task.remaining, alreadyAdjusted: Boolean(item.alreadyAdjusted),
+              ...(UNITS[item.kind] === "トークン" ? { requestInputTokens: item.requestInputTokens ?? null,
+                tier: item.requestInputTokens > prepared.models.get(item.owner).threshold ? "long" : "standard" } : {}),
+              included: item.included ?? [], source: item.source ?? null, quantityPerUnit: value(item.quantity), base, quantity, coefficient, cost: row.cost };
             entries.push(entry);
             if (selected) {
               const before = amount(item, base, prepared);
@@ -339,11 +402,38 @@
           }
         }
         add(own, portion);
-        portions.set(key, portion);
         const booking = reservations.size ? activeReservation(activity, daysByResource, reservations) : null;
-        phases.push({ name: "work", key, duration: Math.max(0, ...daysByResource.values()),
-          resources: Object.fromEntries([...daysByResource].map(([resource]) => [resource, 1])),
-          ...booking });
+        const duration = Math.max(0, ...daysByResource.values());
+        const units = task.split && portion.equipmentHours > 0 ? portion.equipmentHours / task.split.unitHours : 1;
+        check(Math.abs(units - Math.round(units)) < 1e-8 && units <= 5000 && units >= 1, "設備時間を指定の単位で分割できません。");
+        const parts = Math.round(units);
+        for (let i = 0; i < parts; i++) {
+          const partKey = parts === 1 ? key : key + "/" + (i + 1);
+          const fraction = Object.fromEntries(Object.entries(portion).map(([k, v]) => [k, v / parts]));
+          const extra = i > 0 ? task.split.setupHours ?? 0 : 0;
+          const fee = i > 0 ? task.split.setupCost ?? 0 : 0;
+          let overhead = 0;
+          if (extra || fee) {
+            const additions = [];
+            if (fee) additions.push(["fee", null, fee]);
+            if (extra) for (const resource of daysByResource.keys()) {
+              const [kind, owner] = resource.split("/");
+              additions.push([kind, owner, extra]);
+              overhead = Math.max(overhead, extra / prepared.resources.get(resource).dailyHours);
+            }
+            for (const [kind, owner, quantity] of additions) {
+              const line = amount({ kind, owner }, quantity, prepared);
+              add(fraction, line);
+              add(own, line);
+              if (detail) entries.push({ id: partKey + "/" + kind, task: task.id, taskLabel: task.label, label: "分割時の再準備",
+                kind, owner, unit: UNITS[kind], count: 1, quantityPerUnit: quantity, base: quantity, quantity, coefficient: 1, cost: line.cost });
+            }
+          }
+          portions.set(partKey, fraction);
+          phases.push({ name: "work", key: partKey, duration: duration / parts + overhead,
+            resources: Object.fromEntries([...daysByResource].map(([resource]) => [resource, 1])),
+            ...booking });
+        }
       }
       add(total, own);
       if (detail) taskRows.push({ id: task.id, label: task.label, stage: task.stage, requirements: task.requirements,
@@ -355,22 +445,42 @@
     const schedule = scheduling.schedule(work, phaseMap, limits, calendar, tracked, projected ? undefined : scenario.stops,
       { relaxWindows: projected });
     const blocked = schedule.blocked ?? [];
-    const accepted = blocked.length === 0;
-    const spent = accepted ? total : totals();
-    if (!accepted) {
+    const scheduleFeasible = blocked.length === 0;
+    const gaps = testGaps(scenario, value);
+    const accepted = scheduleFeasible && !gaps.length;
+    const spent = scheduleFeasible ? total : totals();
+    const stageUsage = collectStages ? {} : null;
+    if (scheduleFeasible && collectStages) {
+      for (const task of work) add(stageUsage[task.stage] ??= totals(), expected.get(task.id));
+    }
+    if (!scheduleFeasible) {
+      const taskStages = collectStages ? new Map(work.map(t => [t.id, t.stage])) : null;
       const blockedIds = new Set(blocked.map(row => row.id));
       for (const trace of schedule.trace) {
-        if (!blockedIds.has(trace.id)) {
-          add(spent, expected.get(trace.id));
-          continue;
-        }
-        for (const phase of trace.phases) {
-          if (phase.key) add(spent, allocations.get(trace.id).get(phase.key));
-        }
+        const used = blockedIds.has(trace.id)
+          ? trace.phases.filter(p => p.key).reduce((sum, p) => add(sum, allocations.get(trace.id).get(p.key)), totals())
+          : expected.get(trace.id);
+        add(spent, used);
+        if (collectStages) add(stageUsage[taskStages.get(trace.id)] ??= totals(), used);
       }
     }
-    return { ...total, accepted, days: schedule.calendarDays, workDays: schedule.workDays, finish: schedule.date,
-      spent, ...(detail ? { taskRows, corrections, schedule, blocked } : {}),
+    const { settings, inspection, qualityEvidence } = prepared.bundle;
+    const quality = accepted && qualityEvidence && matches(qualityEvidence.answers, scenario.answers)
+      ? qualityEvidence.passed / qualityEvidence.observed : null;
+    const deadline = settings.deadline ? scheduling.dateNumber(settings.deadline) - scheduling.dateNumber(settings.start)
+      + (settings.deadlineFraction ?? 1) : null;
+    const onTime = deadline == null ? null : accepted && schedule.calendarDays <= deadline + 1e-8;
+    const finish = scheduleFeasible ? schedule.date : null;
+    return { ...total, accepted, scheduleFeasible, onTime, days: schedule.calendarDays, workDays: schedule.workDays, finish,
+      actualCost: scenario.actualCost, actualHours: scenario.actualHours, remainingBudget: scenario.budget,
+      totalCost: scenario.actualCost == null ? null : scenario.actualCost + total.cost,
+      totalHours: scenario.actualHours == null ? null : scenario.actualHours + total.hours,
+      budgetDelta: scenario.budget == null ? null : scenario.budget - total.cost,
+      deadlineDelta: deadline == null || !finish ? null : scheduling.dateNumber(settings.deadline) - scheduling.dateNumber(finish),
+      ...(detail ? { testPlan: { sufficient: !gaps.length, issues: gaps }, qualityProbability: quality,
+        unbookedEquipmentHours: Math.max(0, total.equipmentHours - spent.equipmentHours),
+        inspection: inspection ?? { status: "pending" }, unspentCost: total.cost - spent.cost } : {}),
+      spent, ...(collectStages ? { stageUsage } : {}), ...(detail ? { taskRows, corrections, schedule, blocked } : {}),
       ...(schedule.relaxedWindows ? { relaxedWindows: schedule.relaxedWindows } : {}) };
   }
 
@@ -379,16 +489,20 @@
     return accepted[Math.ceil(trials.length * probability) - 1] ?? null;
   }
 
-  function summarize(rows, budget) {
+  function summarize(rows, budget, deadline = null) {
     const completed = rows.filter(row => row.accepted);
     const p50 = acceptanceQuantile(rows, "cost", 0.5);
     const p80 = acceptanceQuantile(rows, "cost", 0.8);
     return { acceptanceRate: completed.length / rows.length,
+      onTimeProbability: deadline == null ? null : completed.filter(row => row.onTime).length / rows.length,
+      jointProbability: deadline == null || budget == null ? null : completed.filter(row => row.onTime && row.cost <= budget).length / rows.length,
       budgetProbability: budget == null ? null : completed.filter(row => row.cost <= budget).length / rows.length,
       acceptanceP50: p50, acceptanceP80: p80, reserve: p80 == null || p50 == null ? null : p80 - p50,
       cost: stats(rows.map(row => row.spent.cost)), hours: stats(rows.map(row => row.spent.hours)),
       inputTokens: stats(rows.map(row => row.spent.inputTokens)), outputTokens: stats(rows.map(row => row.spent.outputTokens)),
       equipmentHours: stats(rows.map(row => row.spent.equipmentHours)),
+      writeTokens: stats(rows.map(row => row.spent.writeTokens ?? 0)), writeLongTokens: stats(rows.map(row => row.spent.writeLongTokens ?? 0)),
+      agentHours: stats(rows.map(row => row.spent.agentHours)), cachedTokens: stats(rows.map(row => row.spent.cachedTokens)),
       duration: stats(completed.map(row => row.days)), workDays: stats(completed.map(row => row.workDays)) };
   }
 
@@ -396,10 +510,25 @@
     const settings = scenario.prepared.bundle.settings;
     const stochastic = scenario.inputs.some(([, row]) => row.kind === "empirical" || row.kind === "triangular" && row.low !== row.high);
     const draws = newReads(scenario);
+    const collectStages = stochastic && !evaluation.neutral && !evaluation.omit;
     const sampling = stochastic
-      ? Array.from({ length: settings.trials }, () => evaluate(scenario, scenarioValues(scenario, "base", draws), evaluation))
+      ? Array.from({ length: settings.trials }, () => evaluate(scenario, scenarioValues(scenario, "base", draws), { ...evaluation, collectStages }))
       : [point];
-    return { summary: summarize(sampling, settings.budget), sampling };
+    const summary = summarize(sampling, scenario.budget, settings.deadline);
+    const bounds = scenario.inputs.filter(([, s]) => s.kind === "bounds" && s.low !== s.high).map(([id]) => id);
+    Object.assign(summary, { mode: stochastic ? "sampled" : bounds.length ? "bounds" : "fixed", configured: settings.trials,
+      evaluations: sampling.length, draws: stochastic ? sampling.length : 0, fixedAtBase: bounds });
+    if (!stochastic) Object.assign(summary, { acceptanceRate: null, acceptanceP50: null, acceptanceP80: null,
+      reserve: null, budgetProbability: null, onTimeProbability: null, jointProbability: null });
+    if (collectStages) {
+      summary.stages = {};
+      for (const stage of new Set(scenario.work.map(t => t.stage))) {
+        const values = sampling.map(row => row.stageUsage[stage] ?? totals());
+        summary.stages[stage] = Object.fromEntries(Object.keys(totals()).map(key => [key, stats(values.map(row => row[key]))]));
+      }
+      for (const row of sampling) delete row.stageUsage;
+    }
+    return { summary, sampling };
   }
 
   function testDetail(scenario, point, values) {
@@ -411,9 +540,10 @@
       const cases = values(test.cases);
       const reruns = test.reruns == null ? 0 : values(test.reruns);
       const setup = total(test.setup, "hours");
-      const execution = total(test.execution, "hours");
+      const execution = total(test.execution, "hours") + total(test.additional, "hours");
       const recovery = total(test.recovery, "hours");
       return { ...test, cases, reruns, executions: cases + reruns, setupHours: setup,
+        allocatedSetupHours: (test.setup ?? []).reduce((sum, id) => sum + rows.get(id).hours / scenario.selectedTests.filter(t => t.setup?.includes(id)).length, 0),
         executionHours: execution, recoveryHours: recovery, perCaseHours: cases ? (execution + recovery) / cases : null,
         sharedSetup: (test.setup ?? []).some(id => scenario.selectedTests.some(other => test !== other && other.setup?.includes(id))),
         equipmentHours: total([...(test.setup ?? []), ...test.execution, ...(test.recovery ?? [])], "equipmentHours") };
@@ -430,7 +560,72 @@
       .map(([id, label]) => ({ id, label, ...grouped.get(id) }));
   }
 
-  function scenarioResult(scenario, comparison, samples) {
+  function assessment(scenario, point) {
+    const { bundle, environments } = scenario.prepared;
+    const { settings } = bundle;
+    const entries = point.taskRows.flatMap(task => task.entries);
+    const issues = (bundle.constraints ?? []).filter(row => row.status !== "applied").map(row => row.raw + "　" + row.reason);
+    for (const topic of bundle.scopeReview ?? []) if (topic.status === "unknown") issues.push(topic.topic + "　" + topic.reason);
+    const assumptions = (bundle.constraints ?? []).filter(c => c.caveat).map(c => c.raw + "　" + c.caveat);
+    const conditions = new Map([["settings", settings], ...[...bundle.pricing.environments, ...bundle.pricing.roles,
+      ...bundle.inputs, ...bundle.questions].map(item => [item.id, item])]);
+    for (const row of bundle.constraints ?? []) if (row.status === "applied") {
+      for (const path of row.destinations) {
+        const [key, field] = path.split(".");
+        const value = conditions.get(key)?.[field];
+        const current = Array.isArray(value) ? value : [value];
+        if (!current.some(v => JSON.stringify(v) === JSON.stringify(row.normalized))) {
+          issues.push(row.raw + "　原文と異なる指定値 " + JSON.stringify(value) + "（" + path + "）");
+        }
+      }
+    }
+    const roleHours = {};
+    for (const entry of entries) if (entry.kind === "human") roleHours[entry.owner] = (roleHours[entry.owner] ?? 0) + entry.quantity;
+    for (const row of bundle.intake?.adjustments ?? []) assumptions.push(row.field + "　" + row.reason);
+    for (const env of environments.values()) {
+      const usage = model.sum(entries.filter(e => e.kind === "equipment" && e.owner === env.id).map(e => e.quantity));
+      if (usage && env.rate === 0 && env.rateBasis === "unknown") issues.push(env.label + "利用" + usage + "時間・単価未確認");
+      if (usage && env.windows?.some(w => w.status !== "confirmed")) assumptions.push(env.label + "の予約確定・有効期限を確認");
+    }
+    if (entries.some(e => e.tier && e.requestInputTokens == null && e.quantity > 0 && scenario.prepared.models.get(e.owner).threshold)) {
+      assumptions.push("1回の入力は27.2万トークン以下と仮定。個別指定のないキャッシュ書込みは未算定");
+    }
+    for (const task of point.taskRows) if (!task.requirements.length && task.entries.length) {
+      issues.push(task.label + "の対応要求または共通作業の範囲を確認してください");
+    }
+    const traceability = bundle.requirements.map(req => {
+      const tasks = point.taskRows.filter(t => t.requirements.includes(req.id));
+      if (bundle.requirements.some(other => other.id !== req.id && other.label === req.label && other.acceptance === req.acceptance)) {
+        issues.push(req.label + "と同じ要求・受入条件が複数あります");
+      }
+      if (!tasks.some(t => t.stage !== "test")) issues.push(req.label + "の開発作業が未対応です");
+      return { requirement: req.id, tasks: tasks.map(t => t.id), tests: scenario.selectedTests.filter(t => t.requirements.includes(req.id)).map(t => t.id),
+        linkedCost: model.sum(tasks.map(t => t.cost)), sharedCost: model.sum(tasks.filter(t => t.requirements.length > 1).map(t => t.cost)) };
+    });
+    const { price, taxRate, reserve } = settings.offer ?? {};
+    const tax = taxRate != null && price != null ? price * taxRate : null;
+    const gross = tax == null ? null : price + tax;
+    const unpriced = entries.some(entry => entry.kind === "equipment" && entry.quantity > 0 &&
+      environments.get(entry.owner).rateBasis === "unknown" && environments.get(entry.owner).rate === 0);
+    return { issues, assumptions, roleHours, traceability, unpriced,
+      personDays: settings.personDayHours ? point.hours / settings.personDayHours : null,
+      quote: { cost: point.totalCost, reserve: reserve ?? null, price: price ?? null, tax, gross,
+        rounded: gross == null ? null : Math.round(gross), adjustment: gross == null ? null : Math.round(gross) - gross,
+        capDelta: settings.cap == null || price == null ? null : settings.cap - price } };
+  }
+
+  function sensitivity(scenario, point) {
+    // Comparable endpoints hold every other input at the same representative value.
+    return scenario.inputs.filter(([, r]) => r.low !== r.high).slice(0, 80).map(([id, r]) => {
+      const end = value => evaluate(scenario, scenarioValues(scenario, "base", null, { id, value }), { detail: true });
+      const low = end(r.low), high = end(r.high);
+      return { id, label: r.label, costDelta: high.cost - low.cost, daysDelta: high.accepted && low.accepted ? high.days - low.days : null,
+        tasks: point.taskRows.filter((t, i) => low.taskRows[i].cost !== high.taskRows[i].cost ||
+          low.taskRows[i].wait !== high.taskRows[i].wait).map(t => t.id) };
+    }).sort((a, b) => Math.abs(b.costDelta) - Math.abs(a.costDelta));
+  }
+
+  function scenarioResult(scenario, comparison, samples, first) {
     const values = scenarioValues(scenario, "base");
     const point = evaluate(scenario, values, { detail: true });
     const uncertain = scenario.inputs.filter(([, row]) => row.kind === "bounds" && row.low !== row.high).map(([id]) => id);
@@ -448,13 +643,19 @@
         ablations[group] = simulation(scenario, omitted, { omit: group }).summary;
       }
     }
-    const projected = point.accepted ? null : evaluate(scenario, values, { projected: true });
+    const projected = point.scheduleFeasible ? null : evaluate(scenario, values, { projected: true });
     const key = answerKey(scenario.answers);
     samples?.set(key, sim.sampling);
     const priced = scenario.options.filter(([question]) => !question.unpriced);
+    const review = assessment(scenario, point);
+    if (review.unpriced) for (const summary of [sim.summary, neutral, ...Object.values(ablations)]) {
+      Object.assign(summary, { budgetProbability: null, jointProbability: null, acceptanceP50: null, acceptanceP80: null, reserve: null, incompleteCost: true });
+    }
     return { id: key, answers: scenario.answers, label: priced.length
       ? priced.map(([, option]) => option.label).join(" ／ ") : "基準の前提",
-      point, summary: sim.summary, neutral, neutralPoint,
+      point, assessment: review, sensitivity: first ? sensitivity(scenario, point) : [],
+      sensitivityInputs: scenario.inputs.filter(([, r]) => r.low !== r.high).length,
+      summary: sim.summary, neutral, neutralPoint,
       ablations, uncertain, ends, ...(uncertain.length ? { costBounds: costBounds(scenario, point.cost) } : {}),
       projected, tests: testDetail(scenario, point, values), stages: stageDetail(point) };
   }
@@ -475,6 +676,8 @@
     }
     check(!choice.complete || results.length === weights.size && results.every(row => weights.has(row.id)),
       "観測頻度は成立しうる回答の組み合わせすべてに指定してください。");
+    const incompleteCost = results.some(r => r.assessment.unpriced && weights.get(r.id) > 0);
+    if (incompleteCost) return { source: spec.source, available: false, reason: "unpriced" };
     const probability = model.sum([...weights.values()]);
     if (!choice.complete || probability <= 0) return { source: spec.source, available: false };
     const weighted = results.flatMap(result => {
@@ -495,8 +698,11 @@
     const spent = row => row.spent.cost;
     const p50 = accumulation(finished, cost, .5);
     const p80 = accumulation(finished, cost, .8);
-    const budget = bundle.settings.budget;
+    const budget = results[0].point.remainingBudget;
+    const probabilityOf = filter => model.sum(finished.filter(entry => filter(entry.row)).map(entry => entry.weight));
     return { source: spec.source, available: true, asOf: spec.availableAt,
+      onTimeProbability: bundle.settings.deadline ? probabilityOf(row => row.onTime) : null,
+      jointProbability: budget != null && bundle.settings.deadline ? probabilityOf(row => row.onTime && row.cost <= budget) : null,
       assumptionsAtBase: results.some(row => weights.get(row.id) > 0 && row.uncertain.length),
       acceptanceRate: model.sum(finished.map(entry => entry.weight)),
       budgetProbability: budget == null ? null : model.sum(finished.filter(entry => cost(entry.row) <= budget).map(entry => entry.weight)),
@@ -513,17 +719,22 @@
         return { scenarioId: row.id, option: row.answers[question.id], also, cost: row.point.cost - first.point.cost,
           hours: row.point.hours - first.point.hours, days: row.point.accepted && first.point.accepted ? row.point.days - first.point.days : null,
           accepted: row.point.accepted };
-      }).sort((a, b) => a.also.length - b.also.length);
+      }).sort((a, b) => a.also.length - b.also.length || Number(a.accepted) - Number(b.accepted)
+        || Math.abs(b.cost) - Math.abs(a.cost) || Math.abs(b.days) - Math.abs(a.days));
       const stopped = new Set(question.options.flatMap(option => option.blocks ?? []));
-      return { ...question, selected: prepared.bundle.answers?.[question.id] ?? null, changes,
+      const priority = stopped.size || question.gate === "wait" ? "着手条件" : question.deadline ? "回答期限あり" :
+        question.unpriced ? "影響未算定" : changes[0]?.also.length ? "他の回答と連動" : "単独変更の費用差";
+      return { ...question, priority, selected: prepared.bundle.answers?.[question.id] ?? null, changes,
         stops: [...prepared.tasks.values()].filter(task => stopped.has(task.id) || typeof task.wait === "string"
           && question.options.some(option => Object.hasOwn(option.values ?? {}, task.wait))).map(task => ({ id: task.id, label: task.label })) };
     }).sort((a, b) => Number(Boolean(a.selected)) - Number(Boolean(b.selected))
       || Number(b.stops.length > 0) - Number(a.stops.length > 0)
-      || Math.max(0, ...b.changes.map(row => Math.abs(row.cost))) - Math.max(0, ...a.changes.map(row => Math.abs(row.cost)))
       || (a.deadline ?? "9999").localeCompare(b.deadline ?? "9999")
-      || (a.checkHours ?? 0) - (b.checkHours ?? 0));
+      || Math.abs(b.changes[0]?.cost ?? 0) - Math.abs(a.changes[0]?.cost ?? 0)
+      || (a.checkHours ?? Infinity) - (b.checkHours ?? Infinity));
   }
+
+  const similarityFields = ["sizeUnit", "quality", "method", "ai", "team", "dependency"];
 
   function observedReferences(bundle) {
     const dated = input.list(bundle.references ?? [], "類似案件", 300);
@@ -538,18 +749,32 @@
       }
       if (item.comparable) input.line(item.reason, "比較できる根拠", 700);
     }
-    return evidence.availableBefore(dated.filter(item => item.comparable && item.id !== bundle.project.id), bundle.project.asOf)
-      .map(row => ({ ...row, scale: row.scale ?? 1 }));
+    const project = bundle.project;
+    const compatible = row => similarityFields.every(key =>
+      !project.profile?.[key] || row.profile?.[key] === project.profile[key]);
+    const eligible = dated.filter(item => item.comparable === true && !item.holdout && !item.synthetic &&
+      item.id !== project.id && item.projectId !== project.id && item.parentProjectId !== project.id &&
+      !(item.familyId && item.familyId === project.familyId) && compatible(item));
+    return evidence.availableBefore(eligible, project.asOf).map(row => ({ ...row, scale: row.scale ?? 1 }));
   }
 
   function estimate(bundle, { detailedComparison = false } = {}) {
     const prepared = prepare(bundle);
     const choice = scenarioChoices(prepared);
     const samples = bundle.scenarioWeights ? new Map() : null;
-    const scenarios = choice.rows.map(answers => scenarioResult(prepareScenario(prepared, answers), detailedComparison, samples));
+    const scenarios = choice.rows.map((answers, i) => scenarioResult(prepareScenario(prepared, answers), detailedComparison, samples, i === 0));
     const costs = scenarios.flatMap(row => row.costBounds ?? [row.point.cost]);
-    return { version: input.VERSION, assumptionIds: [...prepared.inputs.keys()],
-      quotes: Object.fromEntries(prepared.quotes), scenarios, exhaustive: choice.complete,
+    const unpriced = [...prepared.questions.values()].filter(q => q.unpriced).length;
+    const extremes = new Set([0]);
+    for (const metric of [r => r.point.cost, r => -r.point.cost, r => r.point.days, r => r.point.budgetDelta == null ? 0 : -r.point.budgetDelta,
+      r => Number(!r.point.accepted), r => r.costBounds?.[1] ?? r.point.cost]) {
+      extremes.add(scenarios.reduce((best, r, i) => metric(r) > metric(scenarios[best]) ? i : best, 0));
+    }
+    const display = [...new Set([...extremes, ...scenarios.keys()])].slice(0, 16).sort((a, b) => a - b);
+    const search = { feasible: choice.complete && !unpriced ? scenarios.length : null, evaluated: scenarios.length,
+      display, unpriced, reason: !choice.complete ? "探索上限に到達。回答を確定して再探索してください。" : unpriced ? "影響未算定の回答を除外" : null };
+    return { version: input.VERSION, search, assumptionIds: [...prepared.inputs.keys()],
+      quotes: Object.fromEntries(prepared.quotes), scenarios, exhaustive: choice.complete && !unpriced,
       comparedCosts: [Math.min(...costs), Math.max(...costs)], questions: differences(prepared, scenarios),
       references: observedReferences(bundle), scheduling: "固定割当・依存順・資源と予約枠",
       mixture: mixture(prepared, choice, scenarios, samples),
@@ -562,10 +787,43 @@
     const answers = { ...bundle.answers };
     if (answer) answers[id] = answer;
     else delete answers[id];
-    return { ...bundle, answers };
+    if (answerKey(answers) === answerKey(bundle.answers ?? {})) return { ...bundle, answers };
+    const inputs = [...bundle.inputs];
+    const tests = (bundle.tests ?? []).map(test => {
+      if (!test.coverage) return test;
+      const index = inputs.findIndex(r => r.id === test.cases);
+      if (index >= 0 && test.coverage.original) inputs[index] = test.coverage.original;
+      const { coverage, ...rest } = test;
+      return rest;
+    });
+    return { ...bundle, answers, inputs, tests };
   }
 
-  const api = { estimate, updateAnswer, acceptanceQuantile };
+  function replayPoint(prepared, answers) {
+    const scenario = prepareScenario(prepared, answers);
+    return evaluate(scenario, scenarioValues(scenario, "base"), { detail: true });
+  }
+  function compareInvestment(before, after, options) {
+    const key = b => JSON.stringify([b.project.id, b.pricing.currency, b.settings.start, b.settings.deadline, b.settings.seed,
+      b.settings.trials, b.settings.budget, b.settings.budgetMode, b.settings.holidays, b.requirements,
+      b.tests.map(t => [t.id, t.requirements, t.cases, t.mandatory, t.coverageModel])]);
+    check(key(before) === key(after), "案件範囲、試験条件、暦、予算、乱数条件をそろえてください。");
+    const rows = [before, after].map(b => estimate(b).scenarios[0]);
+    check(rows[0].tests.length === rows[1].tests.length, "試験群をそろえてください。");
+    // The first scenario is the submitted plan for each estimate.
+    check(rows[0].id === rows[1].id && rows[0].tests.every((t, i) => t.cases === rows[1].tests[i].cases),
+      "同じ回答と試験件数を指定してください。");
+    for (const key of ["initial", "maintenance"]) model.bounded(options[key], 0, 1e14, key);
+    model.integer(options.annualProjects, 1, 1000, "年間件数");
+    model.integer(options.years, 1, 100, "評価年数");
+    model.bounded(options.discount, 0, 1, "割引率");
+    if (rows.some(r => !r.point.accepted || r.point.inspection.status === "failed" || r.assessment.unpriced || r.point.totalCost == null ||
+      r.point.onTime === false || r.point.budgetDelta < 0)) return { available: false, reason: "受入条件・単価・予算・納期の確認が必要です" };
+    const savings = rows[0].point.totalCost - rows[1].point.totalCost;
+    return { available: true, basis: "同じ受入計画に対する代表原価の差を仮定", ...evidence.investment(savings, options) };
+  }
+
+  const api = { estimate, updateAnswer, acceptanceQuantile, summarize, amount, replayPoint, compareInvestment };
   if (typeof module === "object" && module.exports) module.exports = api;
   else ((globalThis.Kakudo ??= {}).effort ??= {}).systemEstimate = api;
 })(...(typeof module === "object" && module.exports

@@ -191,7 +191,7 @@ function createApp({
       }
       if (request.method === "POST" && [SYSTEM_ESTIMATE_PATH, SYSTEM_ESTIMATE_PATH + "/coverage"].includes(url.pathname)) {
         const covering = url.pathname.endsWith("/coverage");
-        const body = await readJson(request, covering ? 128000 : 70000);
+        const body = await readJson(request, covering ? 128000 : 1024000);
         return json(covering ? await verifyCoverage(body, request.signal) : await prepareSystemEstimate(body, request.signal));
       }
       if (url.pathname === INTERVIEW_PATH && request.method === "POST") {
@@ -259,7 +259,8 @@ function createApp({
       if (error instanceof WorkflowError) {
         if (error.code) reportFailure(url.pathname.startsWith("/api/effort-estimation/") ? "effort-estimation" : "fermi-estimation",
           url.pathname.split("/").at(-1), error.code);
-        return json({ error: error.message, ...(error.code ? { code: error.code } : {}) }, error.status);
+        return json({ error: error.message, ...(error.code ? { code: error.code } : {}),
+          ...(url.pathname === SYSTEM_ESTIMATE_PATH && error.draft ? { draft: error.draft } : {}) }, error.status);
       }
       return json({ error: "ローカルアプリでエラーが発生しました。" }, 500);
     }

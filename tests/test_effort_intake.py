@@ -77,3 +77,29 @@ def test_hybrid_retrieval_filters_future_evidence_before_embedding_and_reranking
     [prior] = lexical["queries"]["if/auth"]["results"]
     assert prior["embedding"] is None and prior["reranker"] is None
     assert lexical["status"]["mode"] == "lexical-structured"
+
+
+def test_python_bundle_does_not_inherit_demo_scope(tmp_path):
+    import json
+    import shutil
+    import subprocess
+
+    import pytest
+
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("the effort estimator uses node")
+    requirements = tmp_path / "stock.yaml"
+    requirements.write_text("requirements:\n- label: 在庫一覧をCSV出力する\n  metrics: {units: 1}\n")
+    data = prepare(requirements=[requirements], openapi=[])
+    path = tmp_path / "bundle.json"
+    path.write_text(json.dumps(data))
+    cli = [node, "examples/effort-estimation/run.cjs", "estimate", "--format", "json", "--trials", "10"]
+    imported = json.loads(subprocess.check_output([*cli, "--bundle", path], cwd=ROOT))
+    assert imported["scope"]["id"].startswith("input-")
+    assert imported["scope"]["title"] == "在庫一覧をCSV出力する"
+    assert imported["scope"]["external"] == [] and imported["scope"]["counts"] == {}
+    assert not any(t.get("wait") for t in imported["result"]["wbs"])
+    demo = json.loads(subprocess.check_output([*cli, "--project", "if"], cwd=ROOT))
+    assert demo["scope"]["counts"]["gaps"] == 7 and demo["scope"]["counts"]["acceptanceCases"] == 11
+    assert demo["scope"]["external"]

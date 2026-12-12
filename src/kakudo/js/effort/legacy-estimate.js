@@ -36,7 +36,8 @@
     const scope = { ...project, people: undefined, designEvidence: project.designEvidence ?? null };
     return {
       ...forecast, config: { ...config }, scope, team: context.team, people: input.people,
-      headline: { ...summary, actualEffort: generated.actual, expectedTotalEffort: generated.actual + summary.effort.mean },
+      headline: { ...summary, actualEffort: generated.actual, remainingBudget: settings.remainingBudget,
+        expectedTotalEffort: generated.actual == null ? null : generated.actual + summary.effort.mean },
       size: generated.size, completed: generated.completed, progress: config.progress ?? config.bundle?.progress ?? {},
       assumptions: { ...ledger, affected }, reference: context.reference,
       similar: relations, confidence, decisions, inverse, independent, activeDistribution,
@@ -50,12 +51,14 @@
     const improved = { ...limited, environment: { ...limited.environment, ...environment } };
     const base = engine.simulate({ ...input, settings: limited }, { detail: false });
     const built = engine.simulate({ ...input, settings: improved }, { detail: false });
-    const differences = base.samples.map((row, i) => row.cost - built.samples[i].cost);
+    const differences = base.samples.map((row, i) => row.accepted && built.samples[i].accepted ? row.cost - built.samples[i].cost : 0);
+    const comparable = base.samples.filter((row, i) => row.accepted && built.samples[i].accepted).length;
     for (const key of ["initial", "maintenance"]) model.bounded(budget[key], 0, 1e10, key);
     model.integer(budget.annualProjects, 1, 40, "年あたり案件数");
     model.integer(budget.years, 1, 15, "評価年数");
     model.bounded(budget.discount, 0, 1, "割引率");
     return { ...evidence.investment(mean(differences), budget), savingDistribution: stats(differences),
+      comparable, excluded: differences.length - comparable, basis: "両案とも受入できた試行の節減額。その他の試行の便益は0円と仮定",
       effortSaved: base.summary.effort.mean - built.summary.effort.mean, trials: limited.trials };
   }
 

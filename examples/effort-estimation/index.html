@@ -22,6 +22,7 @@
   <script defer src="../../src/kakudo/js/effort/system-input.js"></script>
   <script defer src="../../src/kakudo/js/effort/system-estimate.js"></script>
   <script defer src="../../src/kakudo/js/effort/system-coverage.js"></script>
+  <script defer src="../../src/kakudo/js/effort/system-record.js"></script>
   <script defer src="system-report.js"></script>
   <script defer src="system-examples.js"></script>
   <script defer src="estimate-ui.js"></script>
@@ -88,6 +89,12 @@
           <button class="button" id="stop-request" type="button" hidden>中止</button>
           <button class="button" id="back-to-estimate" type="button" hidden>見積もりに戻る</button>
         </div>
+        <details id="fixed-draft" class="compact">
+          <summary>分解案を修正して再計算</summary>
+          <label for="draft-json">分解案のJSON</label>
+          <textarea id="draft-json" rows="7" spellcheck="false"></textarea>
+          <button class="button small" id="use-draft" type="submit">AIを呼ばずに分解案を検査</button>
+        </details>
       </form>
     </section>
 
@@ -105,6 +112,7 @@
           <div id="brief"></div>
           <div class="rail-actions">
             <button class="button" id="edit-rfp" type="button">RFPを編集</button>
+            <button class="button" id="edit-progress" type="button">進捗・実績を入力</button>
             <button class="button" id="edit-settings" type="button">単価・稼働条件を編集</button>
           </div>
         </section>
@@ -118,6 +126,7 @@
             <p class="muted cost-caption" id="cost-caption"></p>
           </div>
           <dl id="key-metrics" class="key-metrics"></dl>
+          <div id="estimate-checks" aria-live="polite" aria-atomic="true"></div>
           <div id="blocked" class="warning" hidden></div>
         </section>
 

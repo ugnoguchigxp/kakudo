@@ -13,7 +13,7 @@ from kakudo.design import DesignFile
 from kakudo.integration.planner import IntegrationFlow
 from kakudo.integration.simulator import FaultInjector
 from kakudo.integration.synthesis import MappingCandidate
-from kakudo.mcp.contracts import PROJECT_ID, SHORT_TEXT, Contract, EffortInput, SloInput, TestPlanInput
+from kakudo.mcp.contracts import PROJECT_ID, SHORT_TEXT, Contract, EffortInput, SloInput, SystemEffortInput, TestPlanInput
 
 RecordId = Annotated[str, Field(pattern=r"^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$",
                                json_schema_extra={"format": "uuid"})]
@@ -358,6 +358,11 @@ class EffortCheck(Contract):
     input: ScheduledEffort
 
 
+class SystemEffortCheck(Contract):
+    operation: Literal["system_effort"]
+    input: SystemEffortInput
+
+
 class SloCheck(Contract):
     operation: Literal["slo"]
     input: SloInput
@@ -400,7 +405,7 @@ class VirtualCheck(RfpContract):
         return self
 
 
-Engine = Annotated[ConstraintCheck | DesignCheck | EffortCheck | SloCheck | TestPlanCheck | ObservationCheck | VirtualCheck,
+Engine = Annotated[ConstraintCheck | DesignCheck | EffortCheck | SystemEffortCheck | SloCheck | TestPlanCheck | ObservationCheck | VirtualCheck,
                    Field(discriminator="operation")]
 
 

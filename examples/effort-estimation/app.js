@@ -108,7 +108,10 @@
     ];
     bars("breakdown", breakdown, Math.max(...breakdown.map(([, value]) => value)));
     definitions("summary-lines", [
-      ["工数予算内で受入", percent(s.acceptedInBudget)], ["消化工数が予算を超える", percent(1 - s.inBudget)],
+      ["既消化", settings.spentEffort == null ? "未確認" : number(settings.spentEffort) + " 人日"],
+      ["残予算", settings.remainingBudget == null ? "未確認" : number(settings.remainingBudget) + " 人日"],
+      ["完了時見込み", result.headline.expectedTotalEffort == null ? "未確認" : number(result.headline.expectedTotalEffort) + " 人日"],
+      ["工数予算内で受入", percent(s.acceptedInBudget)], ["消化工数が予算を超える", percent(s.inBudget == null ? null : 1 - s.inBudget)],
       ["工数・納期を両方満たして受入", percent(s.joint)],
       ["開発原価", yen(s.cost.mean)], ["うちAI利用費", yen(s.aiCost.mean)], ["根拠の強さ", result.confidence.level],
     ]);
@@ -218,9 +221,9 @@
 
   function renderDecisions() {
     const { decisions, sensitivity } = result;
-    set("voi-description", `予備枠購入の現時点の判断は${decisions.action === "none" ? "見送り" : "購入"}。完全情報の価値は${yen(decisions.evpi)}です。`);
+    set("voi-description", decisions.action == null ? "総予算の消化状況が不明のため、調査価値と予備枠の判断を保留します。" : `予備枠購入の現時点の判断は${decisions.action === "none" ? "見送り" : "購入"}。完全情報の価値は${yen(decisions.evpi)}です。`);
     table("voi-table", ["追加調査", "得られる情報", "調査日数", "費用", "EVSI", "費用控除後", "工数分散の減少"],
-      decisions.studies.map(entry => [entry.label, entry.information, entry.days + " 暦日", yen(entry.cost),
+      decisions.studies.map(entry => [entry.label, entry.information, entry.days + " 暦日" + (entry.timely ? "" : "（判断期限後）"), yen(entry.cost),
         yen(entry.evsi), yen(entry.net), number(entry.explainedVariance) + " 人日²"]), { numeric: [2, 3, 4, 5, 6] });
     const loss = decisions.decision;
     set("loss-model", "損失は納期未達で " + yen(loss.lateLoss) + "、工数超過で " + yen(loss.budgetLoss)
@@ -277,6 +280,7 @@
       + `計算に使用した実際の類似記録 ${confidence.actualReferences}件、校正記録 ${confidence.actualCalibration}件。P80はモデル内の分位点です。`);
     const scopeNotes = [`受入基準　${scope.acceptance}`, `対象外　${scope.outside.join("、")}`];
     if (scope.constraints.length) scopeNotes.push(`制約　${scope.constraints.join("、")}`);
+    if (scope.externalUnknown) scopeNotes.push("外部依存は未確認。待ち時間を含めず試算");
     if (scope.intake) scopeNotes.push(`外部待ち　${scope.external.map(row => row.label).join("、") || "なし"}`);
     set("scope", scopeNotes.join("　/　"));
     table("requirements-table", ["要求ID", "要求された成果", "抽出元", "WBS"], scope.requirements.map(row => [
@@ -394,7 +398,7 @@
   }
 
   const fieldMap = {
-    "headcount": ["headcount"], "agents": ["settings", "agents"], "effort-budget": ["settings", "effortBudget"],
+    "budget-mode": ["settings", "budgetMode"], "headcount": ["headcount"], "agents": ["settings", "agents"], "effort-budget": ["settings", "effortBudget"],
     "trials": ["settings", "trials"], "seed": ["settings", "seed"], "start": ["settings", "start"],
     "deadline": ["settings", "deadline"], "objective": ["settings", "objective"],
     "use-calibration": ["settings", "useCalibration"], "threshold": ["settings", "expertThreshold"],
@@ -407,7 +411,7 @@
     const preset = presets.find(item => item.id === config.preset);
     const project = projects.find(item => item.id === (config.project ?? preset?.project ?? EffortWorkspace.defaultProject));
     const team = config.team ?? preset?.team ?? EffortWorkspace.defaultTeam;
-    showProjectChoice(project.id, config.bundle?.intake);
+    showProjectChoice(project.id, config.bundle?.intake || config.bundle?.importMode === "new");
     $("team").value = team;
     $("preset").value = config.preset ?? "";
     formConfig = { ...config, project: project.id, team };
@@ -549,8 +553,12 @@
   function useBundle(bundle) {
     if (bundle.schemaVersion !== 1 || !Array.isArray(bundle.requirements)) throw new Error("取込JSONの形式を確認してください。");
     intakeForm.restore(bundle);
+    if (bundle.importMode === "new") {
+      const defaults = settingsFor({});
+      applyForm({ bundle, settings: { start: defaults.start, deadline: defaults.deadline, effortBudget: defaults.effortBudget } });
+    }
     formConfig = { ...readForm(), bundle };
-    showProjectChoice(formConfig.project, bundle.intake);
+    showProjectChoice(formConfig.project, bundle.intake || bundle.importMode === "new");
     if (bundle.project?.people?.length) {
       $("headcount").max = bundle.project.people.length;
       $("headcount").value = Math.min(+$("headcount").value, bundle.project.people.length);
@@ -650,7 +658,7 @@
     work(() => {
       investment = EffortWorkspace.investment(submitted);
       const payback = investment.breakEven === null ? "評価期間内は未回収" : `${investment.breakEven}案件目で回収`;
-      alertStatus("investment-status", `1案件あたりの平均原価削減 ${yen(investment.savings)}。割引後では${payback}、NPV ${yen(investment.npv)}。`);
+      alertStatus("investment-status", `1案件あたりの平均原価削減 ${yen(investment.savings)}。割引後では${payback}、NPV ${yen(investment.npv)}。${investment.basis}。両案とも受入できた試行 ${investment.comparable}／${investment.trials}。`);
       $("investment-chart").hidden = false;
       draw();
     }, () => alertStatus("investment-status", "投資効果を試算しています…"), error => alertStatus("investment-status", error.message, true));
@@ -668,7 +676,7 @@
         } else useBundle(data);
       } else {
         const requirements = EffortScenarios.inferRequirements(text, file.name);
-        useBundle({ schemaVersion: 1, requirements });
+        useBundle({ schemaVersion: 1, importMode: "new", project: { title: file.name }, requirements });
       }
     },
     onError(error) { alertStatus("import-status", error.message, true); },

@@ -42,7 +42,15 @@ function slo(root, input) {
   };
 }
 
-const operations = { effort, slo };
+function system(root, input) {
+  try {
+    return require(path.join(root, "src/kakudo/js/effort/system-record.js")).summary(input);
+  } catch {
+    return { error: "invalid_input" };
+  }
+}
+
+const operations = { effort, system, slo };
 try {
   const [, , operation, root] = process.argv;
   const input = JSON.parse(fs.readFileSync(0, "utf8"));

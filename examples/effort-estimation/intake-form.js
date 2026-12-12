@@ -66,7 +66,8 @@
         return;
       }
       hint.textContent = "AIへの接続を確認しています。";
-      const app = await connection.readStatus("/api/status");
+      // A synchronous first calculation can outlast the status request on slower devices.
+      const app = await connection.readStatus("/api/status") ?? await connection.readStatus("/api/status");
       aiReady = app?.connected === true && app.capabilities?.effortInterview === true && app.sdk === "installed";
       aiDetails = app?.capabilities?.effortInterviewDetails === true;
       if (aiReady) hint.textContent = "AIを使うと、課題文と確認した範囲・回答をCodexに送ります。"

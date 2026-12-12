@@ -8,7 +8,9 @@
     const derived = new Map((bundle.derived ?? []).map(row => [row.id, row.inputs]));
     const reaches = id => id === test.cases || (derived.get(id) ?? []).some(reaches);
     const linked = bundle.tasks.some(task => test.execution.includes(task.id) && task.items.some(row => reaches(row.count)));
-    if (!old || shared || setByAnswer || !linked) {
+    const otherUse = bundle.tasks.some(task => !test.execution.includes(task.id) &&
+      task.items.some(row => reaches(row.count) || reaches(row.quantity)));
+    if (!old || shared || otherUse || setByAnswer || !linked) {
       throw new Error("試験群のケース数を単独の仮定にし、実行作業の件数から参照してください。");
     }
     const count = proof.uniqueCases;
@@ -29,7 +31,8 @@
       throw new Error("検証した条件表・必須ケースと現在の入力が一致しません。");
     }
     const next = structuredClone(bundle);
-    next.tests.find(row => row.id === testId).coverage = proof;
+    next.tests.find(row => row.id === testId).coverage = { ...proof, context: input.coverageContext(bundle, test),
+      original: test.coverage?.original ?? bundle.inputs.find(row => row.id === test.cases) };
     if (proof.verification.status !== "unsatisfiable") {
       const ref = referenceCount(bundle, test, proof);
       next.inputs = bundle.inputs.map(row => row.id === ref.id ? ref : row);

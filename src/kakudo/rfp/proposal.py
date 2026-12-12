@@ -70,13 +70,32 @@ def _quote(state: CaseState, option: Option, status: str, executions: dict, when
     estimates = []
     for check_id, (execution_id, row) in executions.items():
         check = state.checks[check_id]
-        if (check.option_id != option.id or check.engine.operation != "effort" or row["data"] is None
+        if (check.option_id != option.id or check.engine.operation not in ("effort", "system_effort") or row["data"] is None
                 or check.valid_until and not within(when, check.valid_until)):
             continue
         if check.valid_until:
             boundaries.append(Boundary(check.valid_until.at, check.valid_until.inclusive,
                                        "evidence_expired", check_id, check.valid_until))
         inputs = row["inputs"]["input"]
+        if check.engine.operation == "system_effort":
+            data = row["data"]
+            if (data.get("currency"), data.get("effortUnit"), data.get("durationUnit")) != ("JPY", "人時", "暦日"):
+                continue
+            conditions = list(data["reasons"])
+            if check.purpose == "explore" or not inputs.get("confirmed"):
+                conditions.append("exploratory_effort")
+            if row.get("premise_assumptions") or row["assumptions"]:
+                conditions.append("unconfirmed_effort_inputs")
+            if _past_start(data["start"], when):
+                conditions.append("start_date_passed")
+            if data["validUntil"] and _past_start(data["validUntil"], when):
+                conditions.append("estimate_expired")
+            if datetime.fromisoformat(data["asOf"]) > when:
+                conditions.append("future_estimate")
+            estimates.append({"execution_id": execution_id, "case_version_id": row["case_version_id"],
+                              "start_date": data["start"], "system_estimate": data, "conditions": conditions,
+                              "assumptions": row["assumptions"], "premise_assumptions": row.get("premise_assumptions", [])})
+            continue
         person_days = row["data"]["acceptedPersonDays"]
         calendar_days = row["data"]["completionCalendarDays"]
         premise_assumptions = row.get("premise_assumptions", [])
@@ -443,5 +462,10 @@ def current_at(record: dict, when: datetime) -> bool:
     if any(step["status"] == "in_progress" and when >= datetime.fromisoformat(step["ends_at"])
            for option in record["options"] for step in option.get("steps", ())):
         return False
+    for option in record["options"]:
+        for estimate in (option.get("schedule_quote") or {}).get("estimates", ()):
+            expires = estimate.get("system_estimate", {}).get("validUntil")
+            if expires and _past_start(expires, when) and "estimate_expired" not in estimate["conditions"]:
+                return False
     return not any(_past_start(estimate["start_date"], when) and "start_date_passed" not in estimate.get("conditions", ())
                    for option in record["options"] for estimate in (option.get("schedule_quote") or {}).get("estimates", ()))

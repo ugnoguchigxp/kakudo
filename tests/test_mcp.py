@@ -71,7 +71,7 @@ def test_contracts_and_slo_boundaries(tmp_path, monkeypatch):
         async with create_connected_server_and_client_session(mcp_server.create_server(config)) as client:
             tools = {tool.name: tool for tool in (await client.list_tools()).tools}
             assert set(tools) == {
-                TEST_PLAN, EFFORT, SLO,
+                TEST_PLAN, EFFORT, SLO, "kakudo_estimate_system_v2",
                 "kakudo_rfp_create", "kakudo_rfp_read", "kakudo_rfp_read_document",
                 "kakudo_rfp_update", "kakudo_rfp_check", "kakudo_rfp_propose",
                 "kakudo_problem_create", "kakudo_problem_read", "kakudo_problem_read_source",

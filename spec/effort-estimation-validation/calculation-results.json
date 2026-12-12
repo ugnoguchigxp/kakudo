@@ -1,0 +1,98 @@
+{
+  "environment": {
+    "node": "v24.11.1",
+    "platform": "darwin",
+    "arch": "arm64"
+  },
+  "legacy": {
+    "projects": 8,
+    "presets": 15,
+    "runs": 120,
+    "trials": 350,
+    "stable": [
+      {
+        "trials": 350,
+        "seed": 481516,
+        "personDaysP80": 180.367137812022,
+        "calendarDaysP80": 200.09815033735504
+      },
+      {
+        "trials": 350,
+        "seed": 2026,
+        "personDaysP80": 178.7736690350073,
+        "calendarDaysP80": 197.27989767767212
+      },
+      {
+        "trials": 350,
+        "seed": 101,
+        "personDaysP80": 176.22122732442506,
+        "calendarDaysP80": 192.56135738229204
+      },
+      {
+        "trials": 10000,
+        "seed": 481516,
+        "personDaysP80": 178.70512264128078,
+        "calendarDaysP80": 197.85164214209362
+      },
+      {
+        "trials": 10000,
+        "seed": 2026,
+        "personDaysP80": 178.4728091414127,
+        "calendarDaysP80": 197.48133959196275
+      },
+      {
+        "trials": 10000,
+        "seed": 101,
+        "personDaysP80": 178.80363494506187,
+        "calendarDaysP80": 197.23023140413352
+      }
+    ]
+  },
+  "system": {
+    "serial": [
+      {
+        "count": 201,
+        "hours": 201,
+        "workDays": 33.500000000000064,
+        "finish": "2027-02-18",
+        "cost": 1206000
+      },
+      {
+        "count": 1000,
+        "hours": 1000,
+        "workDays": 166.66666666666592,
+        "finish": "2027-08-24",
+        "cost": 6000000
+      }
+    ],
+    "distributions": [
+      {
+        "kind": "bounds",
+        "draws": 0,
+        "representative": 150145.35,
+        "p80": null
+      },
+      {
+        "kind": "fixed",
+        "draws": 0,
+        "representative": 150145.35,
+        "p80": null
+      },
+      {
+        "kind": "triangular",
+        "draws": 400,
+        "representative": 150145.35,
+        "p80": 150155.87624155238
+      },
+      {
+        "kind": "empirical",
+        "draws": 400,
+        "representative": 150145.35,
+        "p80": 150174.41999999998
+      }
+    ]
+  },
+  "legacyMs": 8864,
+  "systemMs": 202,
+  "maxRssKiB": 324144
+}

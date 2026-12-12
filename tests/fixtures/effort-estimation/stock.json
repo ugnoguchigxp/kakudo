@@ -1,0 +1,259 @@
+{
+  "text": "在庫一覧をCSV出力する。照会権限を検査する。\n着手は2027年1月4日、納期は2027年1月5日。開発予算は12万円。実機の利用料は1時間3万円。\nCSV列名の調整、マスターとの照合、時刻の変換、集計の追加、履歴の保存は個別に必要性を決める。",
+  "draft": {
+    "insufficient": "",
+    "title": "在庫CSVと照会権限",
+    "scope": "出力と権限検査",
+    "outside": "在庫登録",
+    "requirements": [
+      {
+        "label": "在庫一覧をCSV出力する",
+        "quote": "在庫一覧をCSV出力する",
+        "acceptance": "在庫総数がCSVと一致する"
+      },
+      {
+        "label": "照会権限を検査する",
+        "quote": "照会権限を検査する",
+        "acceptance": "権限のない利用者の操作を拒否する"
+      }
+    ],
+    "work": [
+      {
+        "stage": "build",
+        "label": "在庫一覧をCSV出力する",
+        "count": {
+          "low": 1,
+          "base": 1,
+          "high": 1
+        },
+        "hoursPerItem": {
+          "low": 6,
+          "base": 6,
+          "high": 6
+        },
+        "inputTokensPerItem": 10000,
+        "outputTokensPerItem": 2500,
+        "basis": "独立した機能を1件6人時で実装する",
+        "effortFactor": null,
+        "requirementNumbers": [
+          1
+        ]
+      },
+      {
+        "stage": "build",
+        "label": "照会権限を検査する",
+        "count": {
+          "low": 1,
+          "base": 1,
+          "high": 1
+        },
+        "hoursPerItem": {
+          "low": 6,
+          "base": 6,
+          "high": 6
+        },
+        "inputTokensPerItem": 10000,
+        "outputTokensPerItem": 2500,
+        "basis": "独立した機能を1件6人時で実装する",
+        "effortFactor": null,
+        "requirementNumbers": [
+          2
+        ]
+      }
+    ],
+    "tests": [
+      {
+        "label": "在庫一覧をCSV出力する試験",
+        "environment": "実機",
+        "method": "件数照合",
+        "basis": "1件の準備と結果確認",
+        "cases": {
+          "low": 1,
+          "base": 1,
+          "high": 1
+        },
+        "preparationHours": {
+          "low": 0.5,
+          "base": 0.5,
+          "high": 0.5
+        },
+        "executionHoursPerCase": {
+          "low": 1,
+          "base": 1,
+          "high": 1
+        },
+        "hoursOfEquipmentPerCase": 1,
+        "rerunCases": 0,
+        "recoveryHours": 0,
+        "executionFactor": null,
+        "mandatory": [
+          {
+            "label": "在庫総数がCSVと一致する",
+            "expected": "在庫総数がCSVと一致する"
+          }
+        ],
+        "requirementNumbers": [
+          1
+        ]
+      },
+      {
+        "label": "照会権限を検査する試験",
+        "environment": "実機",
+        "method": "アクセス拒否の確認",
+        "basis": "1件の準備と結果確認",
+        "cases": {
+          "low": 1,
+          "base": 1,
+          "high": 1
+        },
+        "preparationHours": {
+          "low": 0.5,
+          "base": 0.5,
+          "high": 0.5
+        },
+        "executionHoursPerCase": {
+          "low": 1,
+          "base": 1,
+          "high": 1
+        },
+        "hoursOfEquipmentPerCase": 1,
+        "rerunCases": 0,
+        "recoveryHours": 0,
+        "executionFactor": null,
+        "mandatory": [
+          {
+            "label": "権限のない利用者の操作を拒否する",
+            "expected": "権限のない利用者の操作を拒否する"
+          }
+        ],
+        "requirementNumbers": [
+          2
+        ]
+      }
+    ],
+    "questions": [
+      {
+        "label": "CSV列名の調整は必要か",
+        "owner": "利用部門",
+        "impact": "実装に6人時を追加",
+        "quote": "CSV列名の調整",
+        "baseline": "CSV列名の調整なし",
+        "alternative": "CSV列名の調整あり",
+        "stage": "build",
+        "extraHours": 6,
+        "extraInputTokens": 0,
+        "extraOutputTokens": 0,
+        "waitDays": 0,
+        "affectedTestNumber": 0,
+        "cannotProceed": false,
+        "basis": "追加作業1件を6人時と仮定"
+      },
+      {
+        "label": "マスターとの照合は必要か",
+        "owner": "利用部門",
+        "impact": "実装に6人時を追加",
+        "quote": "マスターとの照合",
+        "baseline": "マスターとの照合なし",
+        "alternative": "マスターとの照合あり",
+        "stage": "build",
+        "extraHours": 6,
+        "extraInputTokens": 0,
+        "extraOutputTokens": 0,
+        "waitDays": 0,
+        "affectedTestNumber": 0,
+        "cannotProceed": false,
+        "basis": "追加作業1件を6人時と仮定"
+      },
+      {
+        "label": "時刻の変換は必要か",
+        "owner": "利用部門",
+        "impact": "実装に6人時を追加",
+        "quote": "時刻の変換",
+        "baseline": "時刻の変換なし",
+        "alternative": "時刻の変換あり",
+        "stage": "build",
+        "extraHours": 6,
+        "extraInputTokens": 0,
+        "extraOutputTokens": 0,
+        "waitDays": 0,
+        "affectedTestNumber": 0,
+        "cannotProceed": false,
+        "basis": "追加作業1件を6人時と仮定"
+      },
+      {
+        "label": "集計の追加は必要か",
+        "owner": "利用部門",
+        "impact": "実装に6人時を追加",
+        "quote": "集計の追加",
+        "baseline": "集計の追加なし",
+        "alternative": "集計の追加あり",
+        "stage": "build",
+        "extraHours": 6,
+        "extraInputTokens": 0,
+        "extraOutputTokens": 0,
+        "waitDays": 0,
+        "affectedTestNumber": 0,
+        "cannotProceed": false,
+        "basis": "追加作業1件を6人時と仮定"
+      },
+      {
+        "label": "履歴の保存は必要か",
+        "owner": "利用部門",
+        "impact": "実装に6人時を追加",
+        "quote": "履歴の保存",
+        "baseline": "履歴の保存なし",
+        "alternative": "履歴の保存あり",
+        "stage": "build",
+        "extraHours": 6,
+        "extraInputTokens": 0,
+        "extraOutputTokens": 0,
+        "waitDays": 0,
+        "affectedTestNumber": 0,
+        "cannotProceed": false,
+        "basis": "追加作業1件を6人時と仮定"
+      }
+    ],
+    "constraints": [
+      {
+        "kind": "start",
+        "raw": "2027年1月4日",
+        "value": "2027-01-04",
+        "unit": "日付",
+        "target": "",
+        "line": 2,
+        "quote": "2027年1月4日",
+        "uncertainty": ""
+      },
+      {
+        "kind": "deadline",
+        "raw": "2027年1月5日",
+        "value": "2027-01-05",
+        "unit": "日付",
+        "target": "",
+        "line": 2,
+        "quote": "2027年1月5日",
+        "uncertainty": ""
+      },
+      {
+        "kind": "budget",
+        "raw": "12万円",
+        "value": "120000",
+        "unit": "JPY",
+        "target": "",
+        "line": 2,
+        "quote": "12万円",
+        "uncertainty": ""
+      },
+      {
+        "kind": "equipmentRate",
+        "raw": "1時間3万円",
+        "value": "30000",
+        "unit": "JPY/時間",
+        "target": "実機",
+        "line": 2,
+        "quote": "1時間3万円",
+        "uncertainty": ""
+      }
+    ]
+  }
+}

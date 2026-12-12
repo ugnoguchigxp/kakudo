@@ -6,9 +6,21 @@
   function applyBundle(project, bundle) {
     if (!bundle) return project;
     requireValue(bundle.schemaVersion === 1 && Array.isArray(bundle.requirements), "取込ファイルの仕様バージョンか要求事項を確認してください。");
-    return { ...project, ...bundle.project, id: project.id,
-      requirements: intake.restoreQuantities(bundle), counts: { ...project.counts, ...bundle.project?.counts, ...bundle.counts },
-      external: bundle.external?.length || bundle.intake && Array.isArray(bundle.external) ? bundle.external : project.external,
+    const mode = bundle.importMode ?? (bundle.intake || bundle.project == null && Array.isArray(bundle.external) ? "new" : "template");
+    requireValue(["new", "template", "append"].includes(mode), "取込方法を確認してください。");
+    const defaults = engine.settingsFor({});
+    const incoming = intake.restoreQuantities(bundle);
+    const fresh = mode === "new";
+    const source = fresh ? {
+      id: "import", title: incoming[0]?.label, family: "import", people: project.people,
+      stack: "未確認", quality: "要確認", acceptance: "要確認", description: "取込資料から作成",
+      release: "未確認", reuse: "未確認", novelty: "未確認", complexity: "未確認", constraints: [], outside: [],
+      start: defaults.start, deadline: defaults.deadline, budget: defaults.effortBudget,
+    } : project;
+    return { ...source, ...bundle.project, importMode: mode, templateId: fresh ? null : project.id,
+      requirements: mode === "append" ? [...project.requirements, ...incoming] : incoming,
+      counts: { ...source.counts, ...bundle.project?.counts, ...bundle.counts },
+      external: bundle.external ?? source.external ?? [], externalUnknown: fresh && bundle.external == null,
       ...(bundle.intake ? { intake: bundle.intake } : {}),
       designEvidence: bundle.designEvidence ?? null, imported: true };
   }
@@ -57,7 +69,7 @@
     const environment = { ...p.environment, ...s.environment };
     if (project.family === "agents" && !Object.hasOwn(environment, "docs")) Object.assign(environment, { docs: 1, tests: 1, harness: 1 });
     const settings = engine.settingsFor({
-      start: project.start, deadline: project.deadline, effortBudget: project.budget, holidays,
+      start: project.start, deadline: project.deadline, effortBudget: project.budget, holidays: bundle?.holidays ?? (project.importMode === "new" ? [] : holidays),
       objective: team === "optimized" ? "balanced" : "duration",
       ...p, ...s, environment,
       ai: team !== "traditional",
@@ -66,12 +78,14 @@
     });
     const asOfProject = { ...project, start: settings.start };
     const relations = selectedRelations(asOfProject, bundle, retrieval);
-    const records = bundle?.history ?? history.records ?? [];
-    const observations = bundle?.observations ?? history.observations ?? [];
+    const inherited = project.importMode === "new" ? {} : history;
+    const records = bundle?.history ?? inherited.records ?? [];
+    const observations = bundle?.observations ?? inherited.observations ?? [];
     const generated = wbs.buildWbs(asOfProject, {
       ledger, relations: relations.rows, history: records, baselineMode: config.baselineMode ?? "wbs",
       progress: config.progress ?? bundle?.progress, vendorDelay: config.vendorDelay ?? p.vendorDelay ?? 0,
     });
+    settings.spentEffort = generated.actual;
     const count = headcount ?? ({ small: 3, specialists: 4 }[team] ?? 6);
     model.integer(count, 1, Math.min(asOfProject.people.length, 32), "配置する人数");
     let teamPeople = buildTeam(asOfProject.people, team, count, smallTeamSkills);

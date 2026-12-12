@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import ast
+import hashlib
+import json
 from collections import Counter
 from pathlib import Path
 from typing import Any, cast
@@ -181,7 +183,9 @@ def prepare(*, requirements: list[Path], openapi: list[Path], design: Path | Non
     if report is not None:
         counts["gaps"] = rows[-1]["metrics"]["gaps"]
     subjects = dict.fromkeys(row["subject"] for row in rows if row.get("subject"))
+    digest = hashlib.sha256(json.dumps(rows, sort_keys=True).encode()).hexdigest()
     return {
+        "importMode": "new", "project": {"id": f"input-{digest[:16]}", "title": rows[0]["label"]},
         "schemaVersion": 1, "requirements": rows, "counts": counts,
         "external": [{"id": key, "label": key, "ledger": "Q-001"} for key in subjects],
         "designEvidence": report,

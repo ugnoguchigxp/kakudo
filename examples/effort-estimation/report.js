@@ -101,9 +101,9 @@
           ["試行終了までの暦日", summary.days], ["原価 円", summary.cost]].map(([label, distribution]) =>
           [label, ...["mean", "min", "max", "sd", "p10", "p50", "p80", "p90", "p95"].map(key => number(distribution[key]))])),
       `- 工数予算内で受入 ${percent(summary.acceptedInBudget)}、納期内で受入 ${percent(summary.onTime)}、両方達成 ${percent(summary.joint)}。`,
-      `- 消化工数の予算超過率は ${percent(1 - summary.inBudget)}。受入までの工数P50 / P80 / P90は ${number(summary.acceptedEffort.p50)} / ${number(summary.acceptedEffort.p80)} / ${number(summary.acceptedEffort.p90)} 人日。`,
+      `- 消化工数の予算超過率は ${percent(summary.inBudget == null ? null : 1 - summary.inBudget)}。受入までの工数P50 / P80 / P90は ${number(summary.acceptedEffort.p50)} / ${number(summary.acceptedEffort.p80)} / ${number(summary.acceptedEffort.p90)} 人日。`,
       `- 受入到達率 ${percent(summary.accepted)}。受入までのP50 / P80 / P90は ${number(summary.completion.p50)} / ${number(summary.completion.p80)} / ${number(summary.completion.p90)} 暦日。`,
-      `- 既消化 ${days(result.headline.actualEffort)}、実績と予測残工数の合計 ${days(result.headline.expectedTotalEffort)}。`,
+      `- ${result.settings.budgetMode === "remaining" ? "残予算" : "総予算"}指定、残枠 ${days(result.headline.remainingBudget)}。既消化 ${days(result.headline.actualEffort)}、実績と予測残工数の合計 ${days(result.headline.expectedTotalEffort)}。`,
       `- 基準100人日・AI対象60%の検証で、平均倍率 ${number(inverse.multiplier, 3)}、逆数の期待値 ${number(inverse.inverse, 3)}、平均倍率を適用した工数 ${days(inverse.direct)}、期待工数 ${days(inverse.expected)}。`,
       `- 類推P50 ${days(reference.analogy?.p50)}、規模比例P50 ${days(reference.parametric?.p50)}。参照件数や適用範囲の差を含みます。`,
       "", "## 開発原価と価格", "",
@@ -151,7 +151,11 @@
           benchmark.rows.map(item => [item.label, number(item.effort), number(item.cost, 0), number(item.days), percent(item.onTime)])));
     }
     if (suite.investment) {
-      output.push("## 共通基盤投資", "", `割引後の回収案件数 ${suite.investment.breakEven ?? "評価期間内に未回収"}、NPV ${yen(suite.investment.npv)}。`, "");
+      const item = suite.investment;
+      output.push("## 共通基盤投資", "", item.basis,
+        `初期費 ${yen(item.initial)}、年保守 ${yen(item.maintenance)}。年${item.annualProjects}件、${item.years}年、割引率 ${percent(item.discount)}。`,
+        `割引後の回収案件数 ${item.breakEven ?? "評価期間内に未回収"}、NPV ${yen(item.npv)}。`,
+        table(["仮定した節減額の比率", "正味現在価値"], (item.sensitivity ?? []).map(row => [percent(row.ratio), yen(row.npv)])), "");
     }
     output.push("## 見積変更履歴", "",
       table(["版", "日時", "変更理由", "平均消化人日", "消化P80人日"],

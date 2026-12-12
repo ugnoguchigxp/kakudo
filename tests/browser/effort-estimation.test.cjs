@@ -151,10 +151,17 @@ test("a second RFP reaches the fresh workspace through the application API and v
     await page.locator("#rfp-text").fill(source.project.source.text);
     await page.getByRole("button", { name: /RFPから見積もる/ }).click();
     await page.getByRole("heading", { name: source.project.title, exact: true }).waitFor();
-    assert.equal(await page.locator("#cost").innerText(), "¥542,060");
+    assert.equal(await page.locator("#cost").innerText(), "¥547,171");
+    assert.match(await page.locator("#brief").innerText(), /GPT-6\.3 Astra Standard.*使用量は基準の2\.5倍（2〜3倍）/s);
+    assert.match(await page.locator("#key-metrics").innerText(), /入力 355万 ／ 出力 40万/);
     await page.getByRole("button", { name: "組み合わせの網羅性を検証", exact: true }).click();
     await page.getByText("網羅性を検証済み　12／12条件").waitFor();
-    assert.equal(await page.locator("#cost").innerText(), "¥524,030");
+    assert.equal(await page.locator("#cost").innerText(), "¥529,074");
+    await page.getByRole("button", { name: "単価・稼働条件を編集" }).click();
+    await page.getByLabel("使用量の代表値（倍）").fill("3");
+    await page.getByRole("button", { name: "再計算", exact: true }).click();
+    assert.equal(await page.locator("#cost").innerText(), "¥530,488");
+    assert.match(await page.locator("#key-metrics").innerText(), /入力 417万 ／ 出力 48万/);
     await page.getByRole("button", { name: "RFPを編集", exact: true }).click();
     assert.equal(await page.locator("#rfp-text").inputValue(), source.project.source.text);
   } finally {
@@ -257,6 +264,16 @@ for (const name of browserNames) {
         await page.locator("#" + id).click();
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), true, id);
       }
+      const imported = require("../fixtures/effort-estimation/imported.json");
+      await page.locator("#trials").fill("48");
+      await page.locator("#source-file").setInputFiles({
+        name: "requirements.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(imported)),
+      });
+      await page.waitForFunction(title => document.querySelector("#project-title").textContent === title, imported.project.title);
+      await ready(page);
+      assert.doesNotMatch(await page.locator("#scope").textContent(), /出荷|受入11|差異7/);
+      assert.match(await page.locator("#requirements-table").textContent(), /在庫一覧/);
+      assert.doesNotMatch(await page.locator("#requirements-table").textContent(), /出荷|orders\.openapi/);
       assert.deepEqual(errors, []);
     } finally {
       await browser.close();
@@ -551,6 +568,128 @@ test("canceling an AI request leaves the problem intact and discards the old res
     await page.getByLabel("実装する機能は何件ありますか？", { exact: true }).waitFor();
   } finally {
     release();
+    await browser.close();
+  }
+});
+
+for (const name of browserNames) {
+  test("stock RFP, accessible warnings, selection and saved version via keyboard in " + name, async () => {
+    const { text, draft } = require("../fixtures/effort-estimation/stock.json");
+    const browser = await playwright[name].launch({ headless: true });
+    const page = await browser.newPage({ viewport: { width: 1440, height: 960 }, acceptDownloads: true, locale: "ja-JP" });
+    const errors = [];
+    page.on("pageerror", error => errors.push(error.message));
+    page.setDefaultTimeout(12000);
+    try {
+      await routeLocalApp(page, async () => modelOutput({ ...draft, questions: [] }));
+      await page.goto(origin + "/effort-estimation/index.html");
+      await page.locator("#rfp-text").fill(text);
+      await page.locator("#decompose").press("Enter");
+      await page.getByText("¥150,145", { exact: true }).first().waitFor();
+      for (const width of [1440, 360]) {
+        await page.setViewportSize({ width, height: 850 });
+        const warning = page.locator("#estimate-checks");
+        assert.ok(await warning.isVisible());
+        assert.match(await warning.innerText(), /120,000円.*30,145円超過[\s\S]*2027-01-06.*1日遅れ/);
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true);
+      }
+      await page.locator("#edit-settings").press("Enter");
+      await page.getByLabel("希望納期（当日を含む）").fill("2027-01-06");
+      await page.getByRole("button", { name: "再計算", exact: true }).press("Enter");
+      assert.match(await page.locator("#estimate-checks").innerText(), /余裕 0日/);
+      await page.locator("#new-estimate").press("Enter");
+      await page.getByRole("button", { name: /社内申請・承認システム/ }).press("Enter");
+      await page.getByRole("button", { name: /個別実行・直接照合/ }).press("Enter");
+      await page.locator("#open-export").press("Enter");
+      const dialog = page.getByRole("dialog");
+      assert.match(await dialog.innerText(), /239,690[\s\S]*287,690/);
+      await dialog.getByRole("button", { name: /子版で確定/ }).press("Enter");
+      await dialog.getByText(/以下の出力対象　基準案 ¥239,690/).waitFor();
+      assert.doesNotMatch(await dialog.innerText(), /比較中/);
+      const downloaded = page.waitForEvent("download");
+      await dialog.getByRole("button", { name: "JSON", exact: true }).press("Enter");
+      const report = JSON.parse(await readFile(await (await downloaded).path(), "utf8"));
+      assert.equal(report.result.scenarios[0].point.cost, 239690);
+      assert.equal(report.submission.scenarioId, report.result.scenarios[0].id);
+      assert.equal(report.ancestors[0].cost, 287690);
+      assert.deepEqual(errors, []);
+    } finally {
+      await browser.close();
+    }
+  });
+}
+
+test("failed repair preserves the RFP and supports offline draft corrections and storage errors", async () => {
+  const { text, draft } = require("../fixtures/effort-estimation/stock.json");
+  const browser = await playwright.chromium.launch({ headless: true });
+  try {
+    const page = await browser.newPage();
+    page.setDefaultTimeout(8000);
+    let calls = 0;
+    const broken = structuredClone(draft);
+    broken.questions = [];
+    broken.requirements[0].quote = "資料にない引用";
+    await routeLocalApp(page, async () => modelOutput(++calls === 1 ? broken : { changes: [] }));
+    await page.addInitScript(() => {
+      Storage.prototype.setItem = () => { throw new DOMException("full", "QuotaExceededError"); };
+    });
+    await page.goto(origin + "/effort-estimation/index.html");
+    await page.locator("#rfp-text").fill(text);
+    await page.locator("#rfp-name").press("Enter");
+    await page.locator("#draft-json").waitFor();
+    assert.equal(await page.locator("#rfp-text").inputValue(), text);
+    assert.deepEqual(JSON.parse(await page.locator("#draft-json").inputValue()), broken);
+    await page.locator("#draft-json").fill(JSON.stringify({ ...draft, questions: [] }));
+    await page.locator("#use-draft").press("Enter");
+    await page.getByText("¥150,145", { exact: true }).first().waitFor();
+    assert.equal(calls, 2);
+    await page.locator("#open-export").press("Enter");
+    const dialog = page.getByRole("dialog");
+    await dialog.getByRole("button", { name: /このブラウザに保存/ }).press("Enter");
+    assert.match(await dialog.getByRole("alert").innerText(), /保存できません/);
+    const downloaded = page.waitForEvent("download");
+    await dialog.getByRole("button", { name: "JSON", exact: true }).press("Enter");
+    const report = JSON.parse(await readFile(await (await downloaded).path(), "utf8"));
+    assert.equal(report.config.bundle.intake.model, null);
+    assert.ok(Math.abs(report.result.scenarios[0].point.cost - 150145.35) < 1e-6);
+  } finally {
+    await browser.close();
+  }
+});
+
+test("canceling a large calculation preserves the previous version and the edited input", async () => {
+  const browser = await playwright.chromium.launch({ headless: true });
+  try {
+    const { draft, text } = require("../fixtures/effort-estimation/stock.json");
+    const { readBundle } = require("../../examples/effort-estimation/system-intake.cjs");
+    const { bundle } = readBundle(draft, { text, name: "stock" }, new Date("2026-12-14T00:00:00Z"));
+    const page = await browser.newPage();
+    const errors = [];
+    page.on("pageerror", error => errors.push(error.message));
+    page.setDefaultTimeout(7000);
+    await routeLocalApp(page, async () => { throw new Error("unexpected"); });
+    await page.goto(origin + "/effort-estimation/index.html");
+    await page.getByRole("button", { name: /社内申請・承認システム/ }).click();
+    await page.locator("#edit-settings").click();
+    await page.getByRole("button", { name: "見積入力を編集（JSON）" }).click();
+    const editor = page.getByLabel("見積入力のJSON");
+    bundle.project.id = JSON.parse(await editor.inputValue()).project.id;
+    bundle.settings.trials = 10000;
+    const multiplier = bundle.inputs.find(i => i.id === "dev_token_multiplier");
+    multiplier.kind = "triangular";
+    await editor.fill(JSON.stringify(bundle));
+    const submit = page.getByRole("button", { name: "検査して再計算" });
+    await submit.press("Enter");
+    await page.getByRole("button", { name: "計算を中止" }).press("Enter");
+    assert.equal(await page.locator("#cost").innerText(), "¥287,690");
+    assert.equal(JSON.parse(await editor.inputValue()).settings.trials, 10000);
+    multiplier.kind = "bounds";
+    await editor.fill(JSON.stringify(bundle));
+    await submit.press("Enter");
+    await page.getByText("¥150,145", { exact: true }).first().waitFor();
+    assert.match(await page.locator("#estimate-checks").innerText(), /32案を評価/);
+    assert.deepEqual(errors, []);
+  } finally {
     await browser.close();
   }
 });

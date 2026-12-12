@@ -2,7 +2,7 @@
   "use strict";
 
   const { requireValue: check, bounded, integer, range, dependencyOrder } = model;
-  const VERSION = "system-estimate-2.0.1";
+  const VERSION = "system-estimate-2.2.0";
   const STAGES = Object.freeze({
     business: "業務要件", design: "設計", build: "実装・レビュー", environment: "環境準備",
     test: "テスト", delivery: "導入・受入",
@@ -13,14 +13,14 @@
     ai: "AIの利用条件", reuse: "再利用・自動化", other: "案件固有の条件",
   });
   const UNITS = Object.freeze({
-    human: "人時", input: "トークン", cached: "トークン", output: "トークン",
+    human: "人時", input: "トークン", cached: "トークン", write: "トークン", writeLong: "トークン", output: "トークン",
     equipment: "時間", agent: "時間", fee: "円",
   });
   const BASIS = Object.freeze({
     stated: "RFPに明記", confirmed: "回答で確定", actual: "現場実測", analog: "類似実績", provisional: "暫定の仮定",
   });
   const MAX_RFP = 16000;
-  const MAX_SCENARIOS = 16;
+  const MAX_SCENARIOS = 128;
   const point = value => ({ low: value, base: value, high: value });
   const isObject = value => value && typeof value === "object" && !Array.isArray(value);
   const unit = value => value === "倍" ? "1" : value;
@@ -221,6 +221,11 @@
     return { name: source.name, startLine: first, endLine: first + quote.split("\n").length - 1, quote };
   }
 
+  function coverageContext(bundle, test) {
+    return JSON.stringify([bundle.project.id, bundle.project.asOf, test.id, Object.entries(bundle.answers ?? {}).sort(),
+      test.requirements, test.coverageModel, test.mandatory]);
+  }
+
   function checkCoverage(test, caseBounds, requirements) {
     const mandatory = list(test.mandatory ?? [], "必須ケース", 400);
     for (const entry of mandatory) {
@@ -246,6 +251,10 @@
         "網羅性の検証状態を確認してください。");
       integer(proof.verification.covered, 0, 160000, "網羅済みの条件数");
       if (proof.verification.required !== null) integer(proof.verification.required, proof.verification.covered, 160000, "必要な条件数");
+      if (proof.verification.status === "complete") {
+        check(proof.verification.required === proof.verification.covered && !proof.verification.uncovered_count,
+          "網羅性の判定と条件数が一致しません。");
+      }
     }
   }
 
@@ -261,7 +270,49 @@
     line(project.source.name, "RFPの資料名", 240);
     line(project.source.text, "RFP・業務課題", MAX_RFP);
 
+    for (const topic of list(bundle.scopeReview ?? [], "確認範囲", 100)) {
+      line(topic.topic, "確認範囲");
+      line(topic.reason, "確認の根拠", 800);
+      check(["required", "excluded", "unknown"].includes(topic.status), "確認範囲の状態を確認してください。");
+    }
+    if (bundle.evaluation) {
+      const evaluation = bundle.evaluation;
+      check(timestamp(evaluation.through, "実績評価の期限") <= asOf, "評価期限が見積基準日時より後です。");
+      line(evaluation.cohort, "実績評価の案件群");
+      check(!project.cohort || project.cohort === evaluation.cohort, "実績評価の案件群が異なります。");
+      line(evaluation.source, "実績評価の出典");
+      for (const key of ["count", "missing"]) integer(evaluation[key], 0, 1e9, "実績件数");
+      if (evaluation.count) {
+        bounded(evaluation.mae, 0, 1e16, "平均絶対誤差");
+        if (evaluation.wape != null) bounded(evaluation.wape, 0, Number.MAX_VALUE, "加重絶対誤差率");
+        for (const key of ["majorOverruns", "underestimates"]) integer(evaluation[key], 0, evaluation.count, "過小見積件数");
+      }
+    }
     scheduling.dateNumber(settings.start);
+    if (settings.deadline) scheduling.dateNumber(settings.deadline);
+    if (settings.deadlineFraction != null) bounded(settings.deadlineFraction, 0, 1, "納期の日内比率");
+    check(["total", "remaining"].includes(settings.budgetMode ?? "total"), "予算の対象を確認してください。");
+    if (settings.cap != null) bounded(settings.cap, 0, 1e14, "契約上限");
+    if (settings.personDayHours != null) bounded(settings.personDayHours, .01, 24, "人日換算");
+    if (settings.offer != null) {
+      for (const key of ["price", "reserve"]) if (settings.offer[key] != null) bounded(settings.offer[key], 0, 1e14, key);
+      if (settings.offer.taxRate != null) bounded(settings.offer.taxRate, 0, 1, "税率");
+    }
+    if (bundle.qualityEvidence != null) {
+      const quality = bundle.qualityEvidence;
+      line(quality.source, "同じ受入条件での実績の出典", 800);
+      line(quality.comparability, "品質を比較できる根拠", 800);
+      integer(quality.observed, 1, 1e8, "受入件数の母数");
+      integer(quality.passed, 0, quality.observed, "受入済み件数");
+      check(timestamp(quality.availableAt, "受入実績の利用可能日時") <= asOf, "見積後の実績で品質を推定できません。");
+    }
+    if (bundle.inspection) {
+      check(["passed", "failed", "passedAfterRetry", "pending"].includes(bundle.inspection.status), "検収結果を確認してください。");
+      if (bundle.inspection.status !== "pending") {
+        line(bundle.inspection.evidence, "検収証跡");
+        check(timestamp(bundle.inspection.observedAt, "検収日時") <= asOf, "見積基準日時より後の検収です。");
+      }
+    }
     for (const date of distinct(list(settings.holidays ?? [], "休業日", 400), "休業日")) scheduling.dateNumber(date);
     integer(settings.seed, 0, 0xffffffff, "乱数シード");
     integer(settings.trials, 1, 10000, "試行数");
@@ -297,6 +348,8 @@
           check(kind === "equipment", "予約時間帯は設備に指定してください。");
           for (const window of list(value.windows, "予約時間帯", 5000)) {
             scheduling.dateNumber(window.date);
+            if (window.expires) scheduling.dateNumber(window.expires);
+            if (window.status) check(["held", "confirmed", "expired"].includes(window.status), "予約状態を確認してください。");
             bounded(window.from, 0, 1, "予約開始");
             bounded(window.to, window.from, 1, "予約終了");
             check(window.from < window.to, "予約時間帯の範囲を確認してください。");
@@ -314,8 +367,35 @@
     }));
     const bounds = new Map(inputs);
     const tasks = keyed(list(bundle.tasks, "作業", 1000, 1), "作業");
+    check(isObject(bundle.progress ?? {}), "進捗は作業IDごとに指定してください。");
+    for (const [key, row] of Object.entries(bundle.progress ?? {})) {
+      check(tasks.has(key) && isObject(row), "進捗の対象作業を確認してください。");
+      bounded(row.remaining, 0, 100, "残量比率");
+      for (const label of ["actualCost", "actualHours"]) if (row[label] != null) bounded(row[label], 0, 1e14, label);
+      if (row.completedOn) {
+        scheduling.dateNumber(row.completedOn);
+        check(row.remaining === 0 && row.completedOn <= settings.start, "完了日と残量、再見積着手日を確認してください。");
+      }
+    }
     const questions = readQuestions(bundle, inputs, bounds, tasks);
+    if (bundle.qualityEvidence) {
+      validateAnswers(bundle.qualityEvidence.answers, questions, "品質実績の前提");
+      check(Object.keys(bundle.qualityEvidence.answers).length === questions.size, "品質実績の対象回答を明示してください。");
+    }
     const derived = formulas(list(bundle.derived ?? [], "派生量", 100), bounds);
+    for (const model of models.values()) {
+      if (model.threshold != null) {
+        integer(model.threshold, 1, 1e12, "長い入力の閾値");
+        for (const field of ["inputRate", "cachedRate", "outputRate", "writeRate", "writeLongRate"]) {
+          bounded(model[field], 0, 1e10, "標準単価");
+          bounded(model.longContext?.[field], 0, 1e10, "長い入力の単価");
+        }
+      }
+      if (model.tokenMultiplier == null) continue;
+      const label = model.label + " のトークン使用量の倍率";
+      const ref = reference(model.tokenMultiplier, "1", bounds, label);
+      check(boundFor(ref, bounds).low > 0, label + "は正の値を指定してください。");
+    }
     const conditions = keyed(list(bundle.conditions ?? [], "条件", 160), "条件");
     for (const item of conditions.values()) {
       check(owns(GROUPS, item.group), "係数の条件分類を確認してください。");
@@ -333,6 +413,11 @@
       line(task.label, "作業名");
       line(task.acceptance, "作業の完了条件", 700);
       check(owns(STAGES, task.stage), "作業の工程を確認してください。");
+      if (task.split) {
+        bounded(task.split.unitHours, .01, 1e6, "分割単位");
+        bounded(task.split.setupHours ?? 0, 0, 24, "再準備時間");
+        bounded(task.split.setupCost ?? 0, 0, 1e10, "再準備費");
+      }
       if (task.environment) check(environments.has(task.environment), "作業の環境を確認してください。");
       refs(task.requirements, requirements, "作業の要求");
       validateAnswers(task.when ?? {}, questions, task.label);
@@ -351,7 +436,7 @@
           activities.add(activity);
           last = activity;
         }
-        const owner = ["input", "cached", "output", "agent"].includes(item.kind) ? models
+        const owner = ["input", "cached", "write", "writeLong", "output", "agent"].includes(item.kind) ? models
           : item.kind === "human" ? roles : item.kind === "equipment" ? environments : null;
         if (owner) check(owner.has(item.owner), item.id + " の資源が見つかりません。");
         if (item.kind === "fee") check(item.owner == null, "外部費に資源は指定できません。");
@@ -360,10 +445,28 @@
         if (typeof item.quantity === "number") line(item.source, "明細 " + item.id + " の数量根拠", 700);
         refs(item.included ?? [], conditions, "基準量に含めた条件");
         if (item.label) line(item.label, "明細名");
-        lines.push({ ...item, activity, task });
+        const ai = owner === models && item.kind !== "agent" ? models.get(item.owner) : null;
+        if (item.alreadyAdjusted != null) check(typeof item.alreadyAdjusted === "boolean" && ai, "補正済みの指定はAIトークンに限ります。");
+        if (item.requestInputTokens != null) integer(item.requestInputTokens, 0, 1e12, "1回の入力トークン数");
+        const request = item.requestId == null ? null : bundle.requests?.[id(item.requestId, "課金リクエスト")];
+        if (item.requestId != null) {
+          check(ai && request?.model === item.owner && item.requestInputTokens == null, "課金リクエストと対象モデルを確認してください。");
+          integer(request.inputTokens, 0, 1e12, "実際のリクエスト入力長");
+        }
+        const requestInputTokens = request?.inputTokens ?? item.requestInputTokens;
+        if (ai) {
+          const tier = requestInputTokens > ai.threshold ? ai.longContext : ai;
+          bounded(tier?.[item.kind + "Rate"], 0, 1e10, "対象の料金区分・単価");
+        }
+        const tokenMultiplier = ai && !item.alreadyAdjusted ? ai.tokenMultiplier : undefined;
+        lines.push({ ...item, requestInputTokens, activity, task, tokenMultiplier });
       }
     }
     const { order } = dependencyOrder([...tasks.values()]);
+    for (const [key, row] of Object.entries(bundle.progress ?? {})) {
+      if (row.remaining < 1) check(tasks.get(key).dependencies.every(id => bundle.progress[id]?.remaining === 0 ||
+        tasks.get(id).items.length === 0 && !tasks.get(id).wait), "進行中の作業の先行条件が未完了です。");
+    }
 
     const factors = keyed(list(bundle.factors ?? [], "係数", 320), "係数");
     for (const factor of factors.values()) {
@@ -379,7 +482,7 @@
       check(lines.some(item => matchesFactor(factor, item)), "係数 " + factor.id + " の適用先が見つかりません。");
     }
 
-    const tests = keyed(list(bundle.tests, "試験群", 100, 1), "試験群");
+    const tests = keyed(list(bundle.tests ?? [], "試験群", 100), "試験群");
     for (const test of tests.values()) {
       line(test.label, "試験群名");
       line(test.method, "試験の実施方法", 1000);
@@ -389,13 +492,20 @@
       check(environments.has(test.environment), test.label + "の試験環境を確認してください。");
       validateAnswers(test.when ?? {}, questions, test.label);
       const ownTasks = [...list(test.setup ?? [], "共通準備作業", 1000),
-        ...list(test.execution, "試験の実行作業", 1000, 1), ...list(test.recovery ?? [], "復旧作業", 1000)];
+        ...list(test.execution, "試験の実行作業", 1000, 1), ...list(test.additional ?? [], "追加照合", 1000), ...list(test.recovery ?? [], "復旧作業", 1000)];
       refs(ownTasks, tasks, "試験群の準備・実行・復旧作業", 1);
       check(test.execution.length && labelsMatchEnvironment(ownTasks, tasks, test.environment), "試験群と作業の環境が一致しません。");
+      if (test.batchSize != null) {
+        integer(test.batchSize, 1, 1e8, "一括実行件数");
+        line(test.batchBasis, "一括実行の根拠");
+      }
       checkCoverage(test, cases, requirements);
+      if (test.coverage?.context) check(test.coverage.context === coverageContext(bundle, test), "回答・対象版が変わりました。網羅性を再検証してください。");
     }
-    check(new Set([...tests.values()].flatMap(test => test.requirements)).size === requirements.size,
-      "すべての要求に検証する試験群を指定してください。");
+    for (const row of requirements.values()) if (row.waiver) {
+      line(row.waiver.reason, "検証免除の理由");
+      line(row.waiver.approvedBy, "検証免除の確認者");
+    }
     return { bundle, requirements, quotes, roles, models, environments, resources, inputs, bounds,
       derived, questions, conditions, factors: [...factors.values()], tasks, lines, order, tests };
   }
@@ -411,7 +521,7 @@
       && (factor.part == null || factor.part === item.id) && (factor.owner == null || factor.owner === item.owner);
   }
 
-  const api = { VERSION, STAGES, GROUPS, UNITS, BASIS, MAX_RFP, MAX_SCENARIOS, point, prepare, matchesFactor,
+  const api = { coverageContext, VERSION, STAGES, GROUPS, UNITS, BASIS, MAX_RFP, MAX_SCENARIOS, point, prepare, matchesFactor,
     line, id, list, isObject, readRange, optionsForAnswers, rangesForOptions, evidenceQuote, validateAnswers, timestamp };
   if (typeof module === "object" && module.exports) module.exports = api;
   else ((globalThis.Kakudo ??= {}).effort ??= {}).systemInput = api;

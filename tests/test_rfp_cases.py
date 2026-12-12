@@ -2046,3 +2046,65 @@ def test_concurrent_updates_and_delayed_old_run_preserve_current_proposal(tools,
         assert (await tools.call("read", {"case_id": case["case_id"]}))["data"]["proposal_status"] == "reevaluate"
 
     asyncio.run(exercise())
+
+
+def test_v2_system_estimate_round_trip_and_expiry(tools):
+    async def exercise():
+        saved = json.loads(subprocess.check_output(
+            [tools.config.node, "examples/effort-estimation/run.cjs", "estimate", "--sample", "approval", "--format", "json"],
+            cwd=ROOT))
+        tools.time = datetime(2026, 12, 13, tzinfo=UTC)
+        payload = {"schemaVersion": 2, "snapshot": saved, "validUntil": "2026-12-13"}
+        response = await tools.raw("kakudo_estimate_system_v2", payload)
+        assert not response.isError, response.content
+        data = response.structuredContent["data"]
+        assert data["versionId"] == saved["id"]
+        assert data["scenarioId"] == saved["result"]["scenarios"][0]["id"]
+        assert (data["cost"], data["hours"], data["currency"], data["effortUnit"]) == (287690, 47, "JPY", "人時")
+        assert (await tools.raw("kakudo_estimate_system_v2", {**payload, "schemaVersion": 1})).isError
+        case, observation = await tools.create_with_observation()
+        source = cite(case)
+        engine = {"operation": "system_effort", "input": {"schemaVersion": 2, "bundle": saved["config"]["bundle"],
+                                                          "validUntil": "2026-12-13"}}
+        reference = (await tools.raw("kakudo_estimate_system_v2", engine["input"])).structuredContent["data"]
+        case = await tools.update(case, options=[{"id": "plan", "label": "plan"}],
+                                  requirements=[requirement("R-IF", "observation", source)], ledger=[hypothesis()],
+                                  checks=[check("obs", "plan", observed(observation, source), requirement_ids=["R-IF"]),
+                                          check("price", "plan", engine, purpose="explore")])
+        for key in ("obs", "price"):
+            await tools.check(case, key)
+        proposal = await tools.propose(case)
+        quote = proposal["options"][0]["schedule_quote"]
+        assert quote["status"] == "conditional"
+        assert quote["estimates"][0]["system_estimate"] == reference
+        assert "exploratory_effort" in quote["estimates"][0]["conditions"]
+        tools.time += timedelta(days=1)
+        revised = await tools.propose(case, expected_proposal_id=proposal["proposal_id"])
+        assert "estimate_expired" in revised["options"][0]["schedule_quote"]["estimates"][0]["conditions"]
+
+    asyncio.run(exercise())
+
+
+def test_legacy_effort_fixture_and_large_system_snapshot_use_distinct_units(tools):
+    async def exercise():
+        source = json.loads((ROOT / "tests/fixtures/kakudo-mcp-v1.json").read_text())["effort"]["input"]
+        tool = "kakudo_estimate_effort"
+        missing = (await tools.raw(tool, {**source, "allowAssumptions": False})).structuredContent
+        assert missing["missingInputs"][0]["field"] == "items.0.count"
+        legacy = (await tools.raw(tool, source)).structuredContent
+        assert legacy["schemaVersion"] == "kakudo.mcp.effort-estimate.v1"
+        assert legacy["provenance"]["trials"] == 10000
+        assert legacy["data"]["acceptedPersonDays"]["p50"] > 0
+        data = json.loads(subprocess.check_output(
+            [tools.config.node, "examples/effort-estimation/run.cjs", "estimate", "--sample", "knowledge", "--format", "json"],
+            cwd=ROOT))
+        assert len(json.dumps(data).encode()) > 65536
+        payload = {"schemaVersion": 2, "snapshot": data}
+        response = await tools.raw("kakudo_estimate_system_v2", payload)
+        assert not response.isError, response.content
+        assert response.structuredContent["data"]["cost"] == data["result"]["scenarios"][0]["point"]["cost"]
+        assert "snapshot" not in response.structuredContent["provenance"]["inputs"]
+        data["result"]["scenarios"][0]["point"]["cost"] = 5
+        assert (await tools.raw("kakudo_estimate_system_v2", payload)).isError
+
+    asyncio.run(exercise())

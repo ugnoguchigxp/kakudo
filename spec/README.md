@@ -15,7 +15,9 @@
 
 | 計画 | 状態 | 日付 | 内容 | 残っていること |
 | --- | --- | --- | --- | --- |
-| [異種システムIF連携設計](semantic-integration-quality-implementation-plan.md) | 一部 | 2026-12-13 | 目的別の候補比較、確信度、個別承認、保存版の再生、分納・再送、構成比較を実装。[合成仕様の検証記録](semantic-integration-validation/2026-12-13/README.md) | 証拠不足の受入項目、独立した仕様系列での校正と初見評価、実案件での採否とレビュー時間の検証 |
+| [開発見積もりの品質改善](software-system-estimation-quality-implementation-plan.md) | 未着手 | 2026-12-13 | 12領域の暫定評価65点から95点以上へ。取込・原価・試験・日程・予算・実績・版管理・公開経路を改善 | 必須30項目と通し検証。実案件の効果は別途5項目で評価 |
+| [異種システムIF連携設計の残課題](semantic-integration-remaining-plan.md) | 一部 | 2026-12-13 | [前回の検証](semantic-integration-validation/2026-12-13/README.md)は総合86点・受入60点。第三者評価で総合92点、実案件で受入95点を目指す。[当初の実装計画](semantic-integration-quality-implementation-plan.md) | 出力の由来と採否判定、証明・別解の検証、3構成の比較、確信度の校正、初見の仕様・実案件での評価 |
+| [SDK 共通部品化](sdk-component-commonization-implementation-plan.md) | 未着手 | 2026-12-13 | SDK の6件の重複を小さな部品にまとめる | ドメインごとの切り替えと既存結果の照合 |
 | [意思決定支援の SDK 化](decision-support-sdk-implementation-plan.md) | 完了（実データは未） | 2026-12-12 | 利用者別の案内、AI 評価の資料収集、環境診断、費用対効果、Python SDK、計算と画面処理の共通化 | 初見利用者による操作時間と実案件での導入効果の計測 |
 | [生産工程デモの改修](production-suite-implementation-plan.md) | 一部 | 2026-12-07 | 製造・物流の 7 デモの改修 | 項目 8：3D プリンターの確認実験の結果を、樹脂製造の歩留まりデモへ渡す |
 | [改善計画 A〜D](implementation-plan.md) | 完了（実データは未） | 2026-12-05 | 誤採用の防止、導線、CI、配布、計測 | C：実案件での計測 |

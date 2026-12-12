@@ -11,6 +11,7 @@ class ToolFailure(Exception):
 
 TEST_PLAN = "kakudo_test_plan"
 EFFORT = "kakudo_estimate_effort"
+SYSTEM_EFFORT = "kakudo_estimate_system_v2"
 SLO = "kakudo_evaluate_slo"
 
 SECONDS = Annotated[float, Field(ge=0, le=10**9)]
@@ -77,6 +78,49 @@ class EffortInput(Contract):
     def calendar_date(cls, value: str) -> str:
         date.fromisoformat(value)
         return value
+
+
+class SystemEffortInput(Contract):
+    schemaVersion: Literal[2]
+    bundle: dict[str, Any] | None = None
+    snapshot: dict[str, Any] | None = None
+    scenarioId: str | None = None
+    confirmed: bool = False
+    validUntil: str | None = None
+
+    @model_validator(mode="after")
+    def one_source(self):
+        if (self.bundle is None) == (self.snapshot is None):
+            raise ValueError("supply a single v2 input or snapshot")
+        if (self.bundle or self.snapshot or {}).get("schemaVersion") != 2:
+            raise ValueError("expected v2")
+        if self.validUntil:
+            date.fromisoformat(self.validUntil)
+        return self
+
+
+class SystemEffortData(Contract):
+    projectId: str
+    versionId: str
+    engine: str
+    scenarioId: str
+    detailRef: str
+    asOf: str
+    start: str
+    validUntil: str | None
+    currency: Literal["JPY"]
+    effortUnit: Literal["人時"]
+    durationUnit: Literal["暦日"]
+    cost: float
+    totalCost: float | None
+    spent: float
+    hours: float
+    days: float | None
+    finish: str | None
+    feasible: bool
+    acceptance: str
+    reasons: list[str]
+    requirements: list[str]
 
 
 class SloInput(Contract):
@@ -152,6 +196,10 @@ class TestPlanResult(Result[TestPlanData]):
 
 class EffortResult(Result[EffortData]):
     schemaVersion: Literal["kakudo.mcp.effort-estimate.v1"]
+
+
+class SystemEffortResult(Result[SystemEffortData]):
+    schemaVersion: Literal["kakudo.mcp.system-estimate.v2"]
 
 
 class SloResult(Result[SloData]):

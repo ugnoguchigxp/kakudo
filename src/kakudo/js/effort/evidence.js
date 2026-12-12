@@ -116,6 +116,7 @@
 
   function lossInformation(samples, studies, decision) {
     const { reserveCost, lateLoss, budgetLoss, protectedLate, protectedBudget } = decision;
+    const available = samples.every(row => row.inBudget != null);
     const losses = samples.map(sample => {
       const lost = (!sample.onTime ? lateLoss : 0) + (!sample.inBudget ? budgetLoss : 0);
       const reserved = reserveCost + (!sample.onTime ? lateLoss * (1 - protectedLate) : 0)
@@ -142,10 +143,14 @@
       const n = samples.length;
       const explainedVariance = ((mass ? mass * (positiveEffort / mass - effortMean) ** 2 : 0)
         + (n > mass ? (n - mass) * (negativeEffort / (n - mass) - effortMean) ** 2 : 0)) / n;
-      return { ...study, positiveProbability: mass / n, evsi, net: evsi - study.cost, explainedVariance,
+      const deadline = study.decisionDays ?? decision.decisionDays;
+      const timely = deadline == null || study.days != null && study.days <= deadline;
+      const net = !available ? null : (timely ? evsi : 0) - study.cost;
+      return { ...study, timely, available, recommended: net > 0, positiveProbability: mass / n, evsi: available ? evsi : null, net, explainedVariance,
         positiveAction: positive.action === 0 ? "none" : "reserve",
         negativeAction: negative.action === 0 ? "none" : "reserve" };
     });
+    if (!available) return { decision, action: null, currentLoss: null, lossWithout: null, lossWith: null, evpi: null, studies: rows };
     return { decision, action: problem.action === 0 ? "none" : "reserve", currentLoss: problem.currentCost,
       lossWithout, lossWith, evpi: problem.evpi, studies: rows.sort((a, b) => b.net - a.net) };
   }
@@ -161,7 +166,9 @@
       if (balance >= 0 && breakEven === null) breakEven = project;
       curve.push({ project, npv: balance });
     }
-    return { ...options, savings, breakEven, paybackYears: breakEven === null ? null : breakEven / annualProjects,
+    const sensitivity = [.5, 1, 1.5].map(ratio => ({ ratio, npv: Array.from({ length: years }, (_, i) =>
+      (annualProjects * savings * ratio - maintenance) / (1 + discount) ** (i + 1)).reduce((a, b) => a + b, -initial) }));
+    return { ...options, sensitivity, savings, breakEven, paybackYears: breakEven === null ? null : breakEven / annualProjects,
       npv: balance, curve };
   }
 
