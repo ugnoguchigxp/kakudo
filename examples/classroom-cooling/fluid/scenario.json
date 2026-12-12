@@ -1,0 +1,17 @@
+{
+  "scenario": {"outdoor_max_c": 37, "class_start": 36, "class_end": 68, "afternoon_limit_kw": null},
+  "room_m": {"width": 8, "height": 3, "depth": 7},
+  "window_m": {"y": [1, 2.5], "z": [0.75, 6.25]},
+  "supply_m": {"x": [3.5, 4.5], "y": [2, 2.5]},
+  "return_m": {"x": [3, 5], "y": [2.5, 2.75]},
+  "flow_m3_s": 0.8,
+  "sunlit_floor_width_m": 2,
+  "seat_height_m": 1.1,
+  "seat_x_m": [1, 2.2, 3.4, 4.6, 5.8, 7],
+  "seat_z_m": [1.2, 2.3, 3.4, 4.5, 5.6],
+  "early_minutes": 30,
+  "detail_radius_s": 60,
+  "sample_period_s": 60,
+  "sample_spacing_m": 0.2,
+  "color_range_c": [22, 36]
+}

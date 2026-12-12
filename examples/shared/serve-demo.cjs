@@ -25,6 +25,7 @@ const policies = {
   "test-optimization": csp + "; form-action 'none'",
   "project-value": csp + "; form-action 'none'",
   "development-planning": csp + "; form-action 'none'",
+  "workflow-periodicity": csp + "; form-action 'none'",
   "transaction-reconciliation": csp + "; form-action 'none'",
   "manufacturing-logistics-optimization": csp + "; form-action 'none'",
   "data-architecture": csp + "; form-action 'none'",

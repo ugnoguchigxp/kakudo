@@ -1,0 +1,30 @@
+[
+  {
+    "id": "receiving-slot",
+    "rfp": "入荷予約の方式を選ぶ。\n受入能力は5,000件を満たすこと。\n通常方式を維持できる。\n共同処理には先方の許可が要る。\n短時間の管理画面切替も候補とする。",
+    "decisive": "共同処理を今日の受入枠で使えるか",
+    "optional": "短時間の管理画面切替を承認できるか",
+    "decisive_cutoff_seconds": 1200,
+    "optional_cutoff_seconds": 600,
+    "decisive_reply_seconds": 180,
+    "optional_reply_seconds": 1500,
+    "decisive_cost": 2,
+    "standard_loss": 40,
+    "decisive_loss": 14,
+    "optional_loss": 43
+  },
+  {
+    "id": "data-replay-slot",
+    "rfp": "履歴の移行手順を選ぶ。\n5,000件を受入れできること。\n通常の分割移行は可能。\n差分の一括再送には接続先の承認を要する。\n結果ファイルの整形を先にする案も比較する。",
+    "decisive": "差分の一括再送を切替前に承認できるか",
+    "optional": "結果ファイルの整形を先に実施してよいか",
+    "decisive_cutoff_seconds": 1800,
+    "optional_cutoff_seconds": 900,
+    "decisive_reply_seconds": 300,
+    "optional_reply_seconds": 1920,
+    "decisive_cost": 4,
+    "standard_loss": 65,
+    "decisive_loss": 27,
+    "optional_loss": 80
+  }
+]

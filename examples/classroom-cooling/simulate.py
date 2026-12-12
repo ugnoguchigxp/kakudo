@@ -58,18 +58,23 @@ class Scenario:
         return slice(self.class_start, self.class_end + 1)
 
 
-def weather_and_gains(scenario: Scenario):
+def heat_inputs(scenario: Scenario):
     hours = np.arange(STEPS + 1) * STEP_HOURS
     outdoor = scenario.outdoor_max_c - 5.75 * (1 - np.cos(2 * np.pi * (hours - 15) / 24))
     sunlight = 3.0 * np.maximum(0, np.sin(np.pi * (hours[:-1] - 6) / 12))
-    gains = sunlight.copy()
-    gains[scenario.class_start : scenario.class_end] += 2.3
-    return outdoor, gains
+    occupied = np.zeros_like(sunlight)
+    occupied[scenario.class_start : scenario.class_end] = 2.3
+    return outdoor, sunlight, occupied
 
 
-def power_caps(scenario: Scenario, *, precool: bool):
+def weather_and_gains(scenario: Scenario):
+    outdoor, sunlight, occupied = heat_inputs(scenario)
+    return outdoor, sunlight + occupied
+
+
+def power_caps(scenario: Scenario, *, precool: bool, lead_steps: int = PRECOOL_STEPS):
     caps = np.zeros(STEPS)
-    start = max(0, scenario.class_start - PRECOOL_STEPS) if precool else scenario.class_start
+    start = max(0, scenario.class_start - lead_steps) if precool else scenario.class_start
     caps[start : scenario.class_end] = RATED_KW
     if scenario.afternoon_limit_kw is not None:
         afternoon = slice(AFTERNOON_START, AFTERNOON_END)
@@ -116,11 +121,11 @@ def temperature_response():
     ).numpy()
 
 
-def normal_power(scenario: Scenario, load):
+def normal_power(scenario: Scenario, load, *, lead_steps: int = 0):
     transition, heat = thermal_step()
     state = torch.full((2,), INITIAL_C, dtype=torch.float64)
     power = np.zeros(STEPS)
-    caps = power_caps(scenario, precool=False)
+    caps = power_caps(scenario, precool=bool(lead_steps), lead_steps=lead_steps)
     cooling_response = COP * heat
     for index, (heat_input, cap) in enumerate(zip(load, caps, strict=True)):
         uncooled = transition @ state + heat * heat_input

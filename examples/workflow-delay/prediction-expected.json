@@ -1,0 +1,10 @@
+{
+  "training_rows": 16,
+  "selection_rows": 8,
+  "test_rows": 8,
+  "reviewed_per_method": 4,
+  "positive_rows": 3,
+  "baseline_hits": 1,
+  "prediction_hits": 3,
+  "additional_hits": 2
+}

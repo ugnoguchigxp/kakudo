@@ -65,6 +65,10 @@
           description: "切断から検査までの5工程を再生し、生産方式による納期と仕掛品の違いを比べます。",
         },
         {
+          id: "workflow-periodicity", label: "工程の渋滞周期", documents: ["README.md"],
+          description: "模擬ログの待ち件数とFFTを比べ、渋滞の周期と原因候補を調べます。",
+        },
+        {
           id: "warehouse-picking", label: "倉庫ピッキング・補充シミュレーター", documents: ["README.md"],
           description: "棚の搬送を再生し、ピッキングと補充の順番や補充先による締切内完了率の違いを比べます。",
         },

@@ -9,6 +9,7 @@ from .case import ledger_value, unconfirmed_dependencies, within
 from .checks import adoption_checks
 from .contracts import CaseState, Option, Outcome, Receipt
 from .decisions import compare
+from .questions import question_priority
 from .schedule import (
     Boundary, actual_context, approval_blockers, calculate_timeline, deadline_blocker, progress_review_at,
 )
@@ -213,21 +214,28 @@ def evaluate(state: CaseState, records: dict, when: datetime, scope: dict, *, pr
         options[option.id] = row
         boundaries.extend(cutoffs)
     study = None
+    questions = None
     if state.study and not preview:
         def evaluate_option(option, at, held, completed, outcome):
             return _option(state, option, records, at, documents, held, completed, scope_covered, solve_until, outcome)
 
         study, cutoffs = compare(state, options, when, documents, receipts, evaluate_option, solve_until)
         boundaries.extend(cutoffs)
+        if state.study.question_plan is not None:
+            questions, cutoffs = question_priority(state, when, documents, receipts, evaluate_option, solve_until)
+            boundaries.extend(cutoffs)
     boundaries.extend(Boundary(receipt.use_by.at, receipt.use_by.inclusive, "receipt_expired", id_, receipt.use_by)
                       for id_, receipt in receipts.items())
     future = sorted((item for item in boundaries if not item.closed(when)), key=lambda item: (item.at, item.inclusive))
     review_at = progress_review_at(state, when, documents, include_paths=not preview)
+    inputs = _important_inputs(state, options, study, when)
+    if questions and questions["next_action"]:
+        inputs = _ordered_questions(state, inputs, questions)
     return {"as_of": stamp(when), "next_change": future[0].as_data() if future else None,
             "progress_review_at": stamp(review_at) if review_at else None,
             "options": list(options.values()), "study": study,
-            "important_inputs": _important_inputs(state, options, study, when),
-            "requirements_scope": scope}
+            "important_inputs": inputs,
+            "requirements_scope": scope, **({"question_priority": questions} if questions is not None else {})}
 
 
 def decision_summary(proposal: dict, *, preview=False) -> dict:
@@ -279,6 +287,14 @@ def decision_summary(proposal: dict, *, preview=False) -> dict:
                 "id", "status", "expected_loss", "loss_range", "expected_loss_range", "decision_deadline", "blockers",
                 "preparation_timing",
             ) if key in path} for path in study["paths"]]}
+        if questions := proposal.get("question_priority"):
+            keys = ("kind", "path_id", "question_id", "confirm_with", "deadline", "answer_by", "wait_until", "expected_loss",
+                    "expected_loss_bounds", "net_value", "status", "reason", "missing_losses")
+            result["question_priority"] = {**{key: questions[key] for key in (
+                "status", "reason", "next_action", "loss_unit", "baseline_loss", "follow_up", "evaluations",
+            ) if key in questions}, "alternatives": [
+                {key: row[key] for key in keys if key in row} for row in questions["alternatives"][:8]
+            ]}
     return result
 
 
@@ -291,6 +307,24 @@ def _input_summary(row):
                    if not row["option_ids"] or option["option_id"] in row["option_ids"]]
         paths.append({**branch, "options": options[:8]})
     return {**row, "reply_timing": paths}
+
+
+def _ordered_questions(state, inputs, result):
+    actions = [result["next_action"], *(row["action"] for row in result.get("follow_up", ()))]
+    confirmed = {}
+    for action in actions:
+        if action["kind"] == "ask":
+            confirmed.setdefault(action["question_id"], action)
+    if not confirmed:
+        return inputs
+    ranked = []
+    for id_, action in confirmed.items():
+        matches = [row for row in inputs if row["id"] == id_]
+        if not matches:
+            matches = [{"id": id_, "reason": "decision_question", "option_ids": [], "decide_by": None,
+                        "statement": state.ledger[id_].statement}]
+        ranked.extend({**row, "question_action": action} for row in matches)
+    return ranked + [row for row in inputs if row["id"] not in confirmed]
 
 
 def _important_inputs(state: CaseState, options: dict[str, dict], study: dict | None, when: datetime) -> list[dict]:

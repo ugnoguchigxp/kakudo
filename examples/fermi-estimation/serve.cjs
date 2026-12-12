@@ -21,6 +21,7 @@ const { createApp: createAnswerDetectiveApp } = require("../answer-detective/ser
 const { createWorkloadRoutes } = require("../workload-analysis/routes.cjs");
 const { createTestOptimizationRoutes } = require("../test-optimization/routes.cjs");
 const { createDevelopmentPlanningRoute, path: DEVELOPMENT_PLANNING_PATH } = require("../development-planning/routes.cjs");
+const { createWorkflowPeriodicityRoute, path: WORKFLOW_PERIODICITY_PATH } = require("../workflow-periodicity/routes.cjs");
 const { createReconciliationRoutes, prefix: RECONCILIATION_PREFIX } = require("../transaction-reconciliation/routes.cjs");
 const { createLogisticsRoute, path: LOGISTICS_PATH } = require("../manufacturing-logistics-optimization/routes.cjs");
 const { createProjectRoutes } = require("../shared/project-routes.cjs");
@@ -118,6 +119,7 @@ function createApp({
   const handleWorkload = createWorkloadRoutes({ origin, readJson, run, resolveProject, ...workload });
   const handleTestOptimization = createTestOptimizationRoutes({ origin, readJson, resolveProject, ...testOptimization });
   const handleDevelopmentPlanning = createDevelopmentPlanningRoute({ origin, readJson });
+  const handleWorkflowPeriodicity = createWorkflowPeriodicityRoute({ origin, readJson });
   const handleReconciliation = createReconciliationRoutes({ origin, readJson });
   const handleLogistics = createLogisticsRoute({ origin, readJson });
   const python = demoPython();
@@ -133,6 +135,7 @@ function createApp({
       if (url.pathname.startsWith("/api/workload/")) return await handleWorkload(request, url.pathname);
       if (url.pathname.startsWith("/api/test-optimization/")) return await handleTestOptimization(request, url.pathname);
       if (url.pathname === DEVELOPMENT_PLANNING_PATH) return await handleDevelopmentPlanning(request);
+      if (url.pathname === WORKFLOW_PERIODICITY_PATH) return await handleWorkflowPeriodicity(request);
       if (url.pathname.startsWith(RECONCILIATION_PREFIX)) return await handleReconciliation(request, url.pathname);
       if (url.pathname === LOGISTICS_PATH) return await handleLogistics(request);
       if (url.pathname.startsWith(PROJECT_VALUE_PREFIX)) return await handleProjectValue(request, url.pathname);

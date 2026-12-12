@@ -63,6 +63,125 @@ const plan = {
   }],
 };
 
+async function checkClassroomReplay(page) {
+  const replay = page.locator("#fluid-temperature");
+  const stages = replay.locator("[data-fluid-stage]");
+  const time = replay.getByRole("slider", { name: "時刻" });
+  const period = replay.locator("#fluid-period");
+  const ready = (second) => page.waitForFunction((expected) =>
+    [...document.querySelectorAll("[data-fluid-stage]")].every((stage) => stage.dataset.timeSeconds === String(expected)), second);
+  const playNext = () => page.evaluate(() => new Promise((resolve, reject) => {
+    const scenes = [...document.querySelectorAll("[data-fluid-stage]")];
+    const play = document.getElementById("fluid-play");
+    const observer = new MutationObserver(() => {
+      observer.disconnect();
+      clearTimeout(timeout);
+      play.click();
+      resolve(scenes.map((scene) => Number(scene.dataset.timeSeconds)));
+    });
+    const timeout = setTimeout(() => {
+      observer.disconnect();
+      reject(new Error("再生時刻が進みませんでした"));
+    }, 5000);
+    observer.observe(scenes[0], { attributes: true, attributeFilter: ["data-time-seconds"] });
+    play.click();
+  }));
+  await ready(30660);
+  assert.match(await replay.locator("#fluid-condition").innerText(), /37 ℃.*09:00〜17:00/);
+  assert.deepEqual(await replay.locator('[data-fluid-metric="energy"] td').allTextContents(), ["23.01 kWh", "23.21 kWh"]);
+  assert.deepEqual(await replay.locator("[data-fluid-power]").allTextContents(), ["0.00 kW・冷房停止", "1.61 kW"]);
+  if (await stages.first().getAttribute("data-renderer") === "three") {
+    assert.equal(await stages.first().getAttribute("data-supply-lines"), "0");
+    assert.ok(Number(await stages.last().getAttribute("data-supply-lines")) > 0);
+  }
+  const reading = replay.locator('[data-fluid-metric="temperature"] td');
+  const firstReading = await reading.allTextContents();
+  await replay.locator("#fluid-seat").selectOption("29");
+  assert.notDeepEqual(await reading.allTextContents(), firstReading);
+  assert.ok((await replay.locator('[data-fluid-metric="wind"] td').allTextContents()).every((value) => /^[\d.]+ m\/s$/.test(value)));
+  await replay.getByRole("button", { name: "鉛直面", exact: true }).press("Enter");
+  assert.equal(await stages.last().getAttribute("data-slice"), "vertical");
+  await replay.getByRole("button", { name: "風", exact: true }).press("Enter");
+  assert.equal(await stages.first().getAttribute("data-layer"), "flow");
+
+  await time.press("Home");
+  await ready(0);
+  assert.deepEqual(await reading.allTextContents(), ["24.0 ℃", "24.0 ℃"]);
+  assert.deepEqual(await playNext(), [60, 60]);
+  await period.selectOption("day-5");
+  await time.press("End");
+  await ready(86400);
+  assert.equal(await time.getAttribute("aria-valuetext"), "24:00");
+  await time.press("ArrowLeft");
+  await ready(86340);
+  assert.deepEqual(await playNext(), [86400, 86400]);
+  await replay.getByRole("button", { name: "15:00 午後", exact: true }).press("Enter");
+  await ready(54000);
+  assert.equal(await period.inputValue(), "day-5");
+  assert.deepEqual(await replay.locator("[data-fluid-power]").allTextContents(), ["2.96 kW", "2.94 kW"]);
+  assert.deepEqual(await playNext(), [54300, 54300]);
+  await period.selectOption("day-10");
+  await ready(54300);
+  assert.deepEqual(await playNext(), [54900, 54900]);
+  assert.equal(await stages.last().getAttribute("data-slice"), "vertical");
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+
+  await replay.getByText("選択時刻の全座席", { exact: true }).press("Enter");
+  const seat = replay.getByRole("button", { name: /^4列目・窓側から3番/ });
+  await seat.press("Enter");
+  assert.equal(await seat.getAttribute("aria-pressed"), "true");
+  assert.equal(await replay.locator("#fluid-seat").inputValue(), "20");
+  await period.selectOption("0");
+  await ready(30599);
+  await time.press("ArrowRight");
+  await ready(30600);
+  await time.press("ArrowRight");
+  await ready(30601);
+  assert.equal(await time.getAttribute("aria-valuetext"), "08:30:01");
+  if (await stages.last().getAttribute("data-renderer") === "three") {
+    assert.ok(Number(await stages.last().getAttribute("data-supply-lines")) > 0);
+  }
+
+  const position = await page.evaluate(() => {
+    const uniform = Int16Array.from({ length: 24 }, (_, i) => i % 3 === 2 ? 500 : 0);
+    const sample = ClassroomFlow.sampler([[0, 2], [0, 2], [0, 2]], 1000);
+    const point = [0.5, 0.5, 0.5];
+    ClassroomFlow.advance(sample, uniform, point, 2, [0, 0, 0], [0, 0, 0]);
+    return point;
+  });
+  assert.deepEqual(position, [0.5, 0.5, 1.5]);
+
+  const payload = await page.evaluate(() => JSON.stringify(window.classroomCoolingPresets[0]));
+  await page.getByText("CLIの結果を読み込む", { exact: true }).press("Enter");
+  await page.locator("#custom-file").setInputFiles({
+    name: "classroom-v1.json", mimeType: "application/json", buffer: Buffer.from(payload),
+  });
+  await page.getByText("classroom-v1.json の条件を表示しています。", { exact: true }).waitFor();
+  assert.equal(await stages.last().getAttribute("data-time"), "08:30:01");
+
+  const fallback = await page.context().newPage();
+  try {
+    await fallback.addInitScript(() => {
+      const create = HTMLCanvasElement.prototype.getContext;
+      HTMLCanvasElement.prototype.getContext = function (kind, ...options) {
+        return kind === "webgl2" ? null : create.call(this, kind, ...options);
+      };
+    });
+    await fallback.goto(page.url());
+    await fallback.locator("#fluid-flat").waitFor({ state: "visible" });
+    assert.equal(await fallback.locator("#fluid-render-mode").innerText(), "2Dでは矢印が風向を表示");
+    await fallback.locator("#fluid-time").press("Home");
+    await fallback.waitForFunction(() => document.getElementById("fluid-scene-early").dataset.timeSeconds === "0");
+    assert.equal(await fallback.locator("#fluid-clock").innerText(), "00:00");
+    assert.equal(await fallback.locator("#fluid-flat").evaluate((canvas) => {
+      const context = canvas.getContext("2d");
+      return context.getImageData(canvas.width / 2, canvas.height / 2, 1, 1).data[3] === 255;
+    }), true);
+  } finally {
+    await fallback.close();
+  }
+}
+
 async function checkScenario(page, id) {
   if (id === "waste-collection") {
     assert.equal(await page.locator("#trip-count").innerText(), "3");
@@ -370,6 +489,7 @@ async function checkScenario(page, id) {
     await page.locator('[data-case="limit"]').press("Enter");
     assert.match(await page.locator("#room-status").innerText(), /範囲外/);
     await page.getByRole("status").filter({ hasText: "室温範囲を保てません" }).waitFor();
+    await checkClassroomReplay(page);
   } else if (id === "mountain-search") {
     await page.locator("#place").press("Enter");
     assert.equal(await page.locator("#map").evaluate((element) => element === document.activeElement), true);

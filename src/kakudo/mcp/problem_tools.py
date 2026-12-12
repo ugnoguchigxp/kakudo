@@ -20,7 +20,8 @@ PROBLEM_TOOLS = {
                               "Record evidence, goals, hypotheses, questions, checks, trials or decisions in a case. "
                               "Read kakudo://problem/update-schema for the fields inside changes_json."),
     "kakudo_problem_check": (CheckProblem, ProblemResult,
-                             "Run a registered workflow or observation check and save its evidence and input version."),
+                             "Run a registered workflow, observation, or prediction check and save its evidence. "
+                             "Prediction compares the current rule and a model on reserved rows of a registered table."),
     "kakudo_problem_compare": (CompareProblem, ProblemResult,
                                "Compare proposed interval reductions on the same observed workflow. "
                                "Return trial conditions, data gaps, and thresholds that change the comparison."),

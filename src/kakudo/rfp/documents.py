@@ -8,7 +8,7 @@ from pathlib import Path
 from kakudo.project_files import directory, fingerprint, regular_file
 from kakudo.project_store import MAX_PAYLOAD_BYTES
 
-from .contracts import DocumentInput, FileDocument, ReadDocument, TextDocument
+from .contracts import DocumentInput, ReadDocument, RegisteredFile, TextDocument
 
 
 @dataclass(frozen=True)
@@ -18,9 +18,10 @@ class ImportRoot:
 
 
 class DocumentError(ValueError):
-    def __init__(self, code: str):
+    def __init__(self, code: str, **details):
         super().__init__(code)
         self.code = code
+        self.details = details
 
 
 @dataclass(frozen=True)
@@ -40,7 +41,7 @@ def _check_size(size: int, remaining: int) -> None:
         raise DocumentError("document_batch_too_large")
 
 
-def _read_registered(source: FileDocument, roots: dict[str, ImportRoot], remaining: int) -> bytes:
+def read_registered_file(source: RegisteredFile, roots: dict[str, ImportRoot], remaining: int) -> bytes:
     root = roots.get(source.import_root_id)
     parts = source.relative_path.split("/")
     if root is None or any(part in ("", ".", "..") or "\0" in part for part in parts):
@@ -65,22 +66,30 @@ def _read_registered(source: FileDocument, roots: dict[str, ImportRoot], remaini
     return contents
 
 
-def import_document(source: DocumentInput, roots: dict[str, ImportRoot], *, remaining: int | None = None) -> ImportedDocument:
-    remaining = MAX_PAYLOAD_BYTES if remaining is None else remaining
+def utf8_document(label: str, content: bytes, origin: dict, remaining: int) -> ImportedDocument:
+    _check_size(len(content), remaining)
     try:
-        if isinstance(source, TextDocument):
-            content, origin = source.text.encode("utf-8"), {"kind": "text"}
-            _check_size(len(content), remaining)
-        else:
-            content = _read_registered(source, roots, remaining)
-            origin = {"kind": "file", "import_root_id": source.import_root_id, "relative_path": source.relative_path}
         text = content.decode("utf-8")
     except UnicodeError as error:
         raise DocumentError("invalid_utf8") from error
     if not content:
         raise DocumentError("document_is_empty")
     lines = content.count(b"\n") + int(not content.endswith(b"\n"))
-    return ImportedDocument(source.label, text, sha256(content).hexdigest(), lines, len(content), origin)
+    return ImportedDocument(label, text, sha256(content).hexdigest(), lines, len(content), origin)
+
+
+def import_document(source: DocumentInput, roots: dict[str, ImportRoot], *, remaining: int | None = None) -> ImportedDocument:
+    remaining = MAX_PAYLOAD_BYTES if remaining is None else remaining
+    if isinstance(source, TextDocument):
+        try:
+            content = source.text.encode("utf-8")
+        except UnicodeError as error:
+            raise DocumentError("invalid_utf8") from error
+        origin = {"kind": "text"}
+    else:
+        content = read_registered_file(source, roots, remaining)
+        origin = {"kind": "file", "import_root_id": source.import_root_id, "relative_path": source.relative_path}
+    return utf8_document(source.label, content, origin, remaining)
 
 
 def import_documents(sources: list[DocumentInput], roots: dict[str, ImportRoot]) -> list[ImportedDocument]:

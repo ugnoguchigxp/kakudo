@@ -3,13 +3,16 @@
 from __future__ import annotations
 
 from collections import defaultdict
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from fractions import Fraction
+from functools import cache
 
 from .models import Case, Plan, by_id, utc
 from .observations import Snapshot
 from .quality import Reports, effect_window, verify
 from .schedule import Run, Simulation, World
+from .sensitivity import scenario_sensitivity
+from .timing import start_limits
 
 
 def _worlds(case: Case, snapshot: Snapshot) -> tuple[list[World], str | None]:
@@ -57,13 +60,14 @@ def _within_limits(case: Case, run: Run) -> bool:
 
 
 def _scored_plans(case: Case, snapshot: Snapshot, as_of: datetime, worlds: list[World],
-                  observed_quality: dict) -> list[tuple[Plan, list[Run]]]:
+                  observed_quality: dict, *, defer_until: datetime | None = None) -> list[tuple[Plan, list[Run]]]:
     results = []
     for plan in case.plans:
         runs = []
         for world in worlds:
             estimate = world.scenario.plan_quality.get(plan.id, world.scenario.quality)
-            runs.append(Simulation(case, plan, world, snapshot, as_of, estimate, observed_quality).simulate())
+            runs.append(Simulation(case, plan, world, snapshot, as_of, estimate, observed_quality,
+                                   defer_until=defer_until).simulate())
         results.append((plan, runs))
     return results
 
@@ -109,9 +113,7 @@ def _recommend(case: Case, rows: list[dict]) -> list[str]:
     return [row["id"] for row in eligible if row["expected_cost_yen"] == minimum]
 
 
-def _decisions(case: Case, snapshot: Snapshot, as_of: datetime, worlds: list[World], observed_quality: dict) -> list[dict]:
-    if any(world.probability is None for world in worlds):
-        return []
+def _explicit_deadlines(case: Case, snapshot: Snapshot, as_of: datetime) -> dict:
     deadlines = defaultdict(list)
     for booking in case.reservations:
         if booking.id not in snapshot.bookings and booking.book_by >= as_of:
@@ -119,18 +121,48 @@ def _decisions(case: Case, snapshot: Snapshot, as_of: datetime, worlds: list[Wor
     for task in case.tasks:
         if task.latest_start and task.latest_start >= as_of and task.id not in snapshot.work:
             deadlines[utc(task.latest_start)].append({"task": task.id})
-    recommendations = {}
+    return deadlines
+
+
+def _decisions(deadlines, probe) -> list[dict]:
     boundaries = []
     for cutoff, causes in sorted(deadlines.items()):
-        for instant in (cutoff, cutoff + timedelta(minutes=1)):
-            if instant not in recommendations:
-                rows = [{"id": plan.id, **_aggregate(case, worlds, runs)}
-                        for plan, runs in _scored_plans(case, snapshot, instant, worlds, observed_quality)]
-                recommendations[instant] = _recommend(case, rows)
-        before, after = recommendations[cutoff], recommendations[cutoff + timedelta(minutes=1)]
+        minute = timedelta(minutes=1)
+        if datetime.max.replace(tzinfo=UTC) - cutoff < minute:
+            continue
+        before = probe(cutoff)["recommendation"]
+        after = probe(cutoff + minute)["recommendation"]
         if before != after:
             boundaries.append({"at": cutoff, "conditions": causes, "at_cutoff": before, "one_minute_later": after})
     return boundaries
+
+
+def _scenario_timing(case, world, run):
+    within = _within_limits(case, run)
+    conditions = [] if within else list(run.issues)
+    if run.acceptance_at is not None and run.acceptance_at > case.deadline:
+        final = next((step for step in reversed(run.steps) if step["end_at"] == run.acceptance_at), None)
+        conditions.append({"code": "acceptance_deadline_missed", "task": final["task"] if final else None,
+                           "deadline": case.deadline})
+    if run.total > case.budget_yen:
+        conditions.append({"code": "budget_exceeded", "budget_yen": case.budget_yen})
+    return {"scenario": world.scenario.id, "study_result": world.study_result, "within_limits": within,
+            "requires_new_action": bool(run.assumed_bookings) or any(row["kind"] == "forecast" for row in run.steps),
+            "accepted_at": run.acceptance_at, "total_yen": run.total, "conditions": conditions}
+
+
+def _timing_point(case, worlds, scored):
+    weighted = all(world.probability is not None for world in worlds)
+    plans = []
+    for plan, runs in scored:
+        scenarios = [_scenario_timing(case, world, run) for world, run in zip(worlds, runs, strict=True)]
+        chance = sum((world.probability for world, row in zip(worlds, scenarios, strict=True)
+                      if row["within_limits"]), Fraction(0)) if weighted else None
+        cost = sum((world.probability * run.total for world, run in zip(worlds, runs, strict=True)),
+                   Fraction(0)) if weighted else None
+        plans.append({"id": plan.id, "within_limits_probability": chance, "expected_cost_yen": cost,
+                      "eligible": chance >= case.required_probability if weighted else None, "scenarios": scenarios})
+    return {"plans": plans, "recommendation": _recommend(case, plans)}
 
 
 def _actions(case: Case, snapshot: Snapshot, as_of: datetime, scored, recommended: list[str]) -> list[dict]:
@@ -166,7 +198,8 @@ def forecast(case: Case, snapshot: Snapshot, as_of: datetime, reports: Reports) 
     resources = {resource.id: {"kind": resource.kind, "label": resource.label} for resource in case.resources}
     base = {"deadline": case.deadline, "budget_yen": case.budget_yen,
             "required_probability": case.required_probability, "spent_yen": snapshot.spent,
-            "resources": resources, "observed_acceptance": observed}
+            "resources": resources, "observed_acceptance": observed, "start_limits": None, "scenario_sensitivity": None,
+            "model_version": "development-planning.v1.2"}
     if observed["accepted_at"]:
         return {**base, "status": "accepted", "plans": [], "recommendation": [], "actions": [], "decision_deadlines": []}
     worlds, conflict = _worlds(case, snapshot)
@@ -204,5 +237,24 @@ def forecast(case: Case, snapshot: Snapshot, as_of: datetime, reports: Reports) 
         status, reason = "needs_confirmation", "scenario_probability_missing"
     else:
         status, reason = "target_unmet", "no_plan_meets_required_probability"
+    at_present = utc(as_of)
+
+    @cache
+    def probe(instant):
+        runs = (scored if instant == at_present else
+                _scored_plans(case, snapshot, as_of, worlds, observed["quality"], defer_until=instant))
+        return _timing_point(case, worlds, runs)
+
+    deadlines = _explicit_deadlines(case, snapshot, as_of)
+    decisions = [] if any(world.probability is None for world in worlds) else _decisions(deadlines, probe)
+    limits = start_limits(case, as_of, snapshot, worlds, deadlines, probe)
+
+    def sensitivity_points(alternatives):
+        runs = _scored_plans(case, snapshot, as_of, alternatives, observed["quality"])
+        return [{"plan_id": plan.id, "scenarios": [_scenario_timing(case, world, run)
+                                                 for world, run in zip(alternatives, results, strict=True)]}
+                for plan, results in runs]
+
     return {**base, "status": status, "reason": reason, "plans": rows, "recommendation": recommended,
-            "actions": actions, "decision_deadlines": _decisions(case, snapshot, as_of, worlds, observed["quality"])}
+            "actions": actions, "decision_deadlines": decisions, "start_limits": limits,
+            "scenario_sensitivity": scenario_sensitivity(case, snapshot, worlds, sensitivity_points)}

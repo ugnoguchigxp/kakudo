@@ -18,6 +18,8 @@ RFP を案件として保存し、必要な検証を回して、先行作業、�
 
 `recheck_reasons` に試験計画の対象変更が出た場合は、`recheck_details` で変わった対象を確認し、再実行した計画を使う。実行済み工程には資料付きの `progress` を登録する。予約を含む比較では、控えがある枠を現行案に使い、成功・失敗・未確定と確認時刻をシナリオ側に置く。回答で解消する質問は `study.outcomes[].resolves` で結び付ける。損失が逆転する条件は `probability_thresholds` と期限を示す。
 
+複数の確認に費用・到着時刻・判断への影響の根拠があれば、`study.question_plan` を登録する。通常の提案で `question_priority.status` が `compared` の場合は、その `next_action` と回答別の `follow_up` を使う。枠確保の締切と回答を使える期限は個別に伝える。比較が未確定なら、その理由と未確認の必須条件を示す。分岐の試算と実際の成立判定は、保存提案の `question_priority` と `options` からそれぞれ確認する。 [確認順の入力と結果](references/question-priority.md)
+
 書き込みごとに小文字の UUID を `request_id` に発行する。応答が途切れたときは同じ引数と ID で確認し、案件更新の競合時は現行版と変更を照合して新しい ID で登録する。入力エラーが返ったら `fields` のパスを確認して直す。`needs_input` が残る場合は、確認先、回答で変わる結論、回答を待てる期限を示す。利用できる MCP で確かめられる条件を調べ終えた時点で、確認済みの範囲と残る条件を返す。
 
 `result_too_large` と保存済みの案件版・実行・提案 ID が返った場合は、その ID と `cursor: 0` を `kakudo_rfp_read` に渡す。`next_cursor` がなくなるまで `text` を順に結合して保存記録を読む。

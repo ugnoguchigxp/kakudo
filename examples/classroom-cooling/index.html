@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="教室の予冷と通常運転を、授業中の室温、最大電力、総消費電力量で比較します。">
+  <meta name="description" content="教室の風の流れと座席温度を、授業前から放課後まで冷房電力と一緒に比較します。">
   <title>教室の冷房、いつ動かす？ | Kakudo</title>
   <link rel="stylesheet" href="../shared/demo-layout.css">
   <link rel="stylesheet" href="../shared/demo-components.css"><link rel="stylesheet" href="styles.css">
@@ -15,6 +15,12 @@
   <script defer src="presets.js"></script>
   <script defer src="charts.js"></script>
   <script defer src="app.js"></script>
+  <script defer src="../container-shipping/three-bundle.js"></script>
+  <script defer src="fluid-presets.js"></script>
+  <script defer src="fluid-data.js"></script>
+  <script defer src="fluid-flow.js"></script>
+  <script defer src="fluid-scene.js"></script>
+  <script defer src="fluid-view.js"></script>
 </head>
 <body>
   <header class="demo-header">
@@ -87,11 +93,104 @@
   <main class="demo-shell">
     <div class="demo-intro">
       <h1 class="demo-title">教室の冷房、<wbr>いつ動かす？</h1>
-      <p class="demo-description">架空の教室を15分刻みで計算し、授業中の室温を保ちながら午後の冷房電力を朝に移せるか試算します。</p>
+      <p class="demo-description">冷房を30分早く入れると、風の届き方と授業中の座席温度はどう変わるか。二つの運転を一日の電力と一緒に比べます。</p>
+      <p class="fluid-jump"><a href="#fluid-temperature">風と座席温度を比べる</a> <a href="#workspace">別の条件で室温と電力を試算</a></p>
     </div>
 
     <noscript><p class="message" data-tone="warning">比較画面を使うには JavaScript を有効にしてください。</p></noscript>
     <p class="message" id="startup-error" role="alert" hidden></p>
+
+    <section class="panel fluid-panel" id="fluid-temperature" aria-labelledby="fluid-title">
+      <div class="fluid-heading">
+        <h2 id="fluid-title">一日の風と座席温度</h2>
+        <p id="fluid-condition" class="hint"></p>
+      </div>
+      <p id="fluid-error" class="message" role="status" hidden></p>
+      <div id="fluid-content" hidden>
+        <div class="fluid-timebar">
+          <div class="fluid-playback">
+            <button type="button" id="fluid-play">再生</button>
+            <div class="time-control">
+              <label for="fluid-time">時刻</label> <output id="fluid-clock" for="fluid-time" aria-live="off"></output>
+              <input type="range" id="fluid-time" min="0" max="1440" step="1">
+            </div>
+            <label class="fluid-period" for="fluid-period">再生範囲と刻み
+              <select id="fluid-period">
+                <option value="day">一日（1分刻み）</option>
+                <option value="day-5">一日（5分刻み）</option>
+                <option value="day-10">一日（10分刻み）</option>
+              </select>
+            </label>
+          </div>
+          <div class="fluid-jumps" role="group" aria-label="時刻へ移動">
+            <button type="button" data-fluid-jump="0">00:00</button>
+            <button type="button" data-fluid-jump="30600">08:30 予冷開始</button>
+            <button type="button" data-fluid-jump="32400">09:00 授業開始</button>
+            <button type="button" data-fluid-jump="54000">15:00 午後</button>
+            <button type="button" data-fluid-jump="61200">17:00 授業終了</button>
+            <button type="button" data-fluid-jump="86400">24:00</button>
+          </div>
+          <figure class="fluid-power-chart">
+            <figcaption><strong>冷房電力 (kW)</strong><span>着色部は13:00〜16:00</span></figcaption>
+            <canvas id="fluid-power-chart" role="img" aria-label="二案の一日の冷房電力。選んだ時刻の数値は下で比較できます。"></canvas>
+          </figure>
+          <p id="fluid-load-status" class="hint" role="status"></p>
+        </div>
+
+        <div class="fluid-controls">
+          <div class="fluid-buttons" role="group" aria-label="表示するデータ">
+            <button type="button" data-fluid-layer="overlay" aria-pressed="true">風と温度</button>
+            <button type="button" data-fluid-layer="flow" aria-pressed="false">風</button>
+            <button type="button" data-fluid-layer="temperature" aria-pressed="false">温度</button>
+          </div>
+          <div class="fluid-buttons" role="group" aria-label="表示する断面">
+            <button type="button" data-fluid-slice="horizontal" aria-pressed="true">座席面</button>
+            <button type="button" data-fluid-slice="vertical" aria-pressed="false">鉛直面</button>
+          </div>
+        </div>
+        <div class="fluid-rooms">
+          <figure class="fluid-room" data-fluid-room="normal">
+            <figcaption><h3>授業開始から</h3><output data-fluid-power></output></figcaption>
+            <div id="fluid-scene" class="fluid-scene" data-fluid-stage>
+              <canvas id="fluid-flat" data-fluid-flat role="img" aria-label="授業開始から運転した場合の風向と温度の断面" hidden></canvas>
+            </div>
+          </figure>
+          <figure class="fluid-room" data-fluid-room="early">
+            <figcaption><h3>30分前から</h3><output data-fluid-power></output></figcaption>
+            <div id="fluid-scene-early" class="fluid-scene" data-fluid-stage>
+              <canvas data-fluid-flat role="img" aria-label="30分前から運転した場合の風向と温度の断面" hidden></canvas>
+            </div>
+          </figure>
+        </div>
+        <div class="fluid-caption">
+          <span id="fluid-orientation"></span>
+          <span id="fluid-render-mode"></span>
+        </div>
+        <div class="fluid-scale" id="fluid-temperature-legend" aria-label="温度の色尺度">
+          <span>温度 (℃)</span>
+          <div class="fluid-scale-track">
+            <div id="fluid-scale-gradient"></div>
+            <div id="fluid-scale-labels"></div>
+          </div>
+        </div>
+        <div class="fluid-reading">
+          <label for="fluid-seat">比較する席</label>
+          <select id="fluid-seat"></select>
+        </div>
+        <table class="fluid-summary" aria-label="同じ時刻の座席と授業中の比較">
+          <thead><tr><th scope="col">比較指標</th><th scope="col">授業開始から</th><th scope="col">30分前から</th></tr></thead>
+          <tbody id="fluid-summary-rows"></tbody>
+        </table>
+        <details class="fluid-seat-details">
+          <summary>選択時刻の全座席</summary>
+          <p class="hint">表示順は授業開始から、30分前から。単位は ℃。</p>
+          <table class="fluid-seats" aria-label="前方から後方の行と窓側から廊下側の列で並べた両案の座席温度">
+            <thead id="fluid-seat-columns"></thead>
+            <tbody id="fluid-seat-rows"></tbody>
+          </table>
+        </details>
+      </div>
+    </section>
 
     <div class="workspace" id="workspace" hidden>
       <aside class="panel settings" aria-labelledby="settings-heading">
@@ -226,6 +325,7 @@
         </section>
       </section>
     </div>
+
   </main>
 </body>
 </html>

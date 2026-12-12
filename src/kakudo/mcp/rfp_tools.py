@@ -21,7 +21,8 @@ RFP_TOOLS = {
     "kakudo_rfp_check": (CheckCase, CaseResult,
                          "Run one check by check_id, or a batch by check_ids. The batch reuses current executions."),
     "kakudo_rfp_propose": (ProposeCase, CaseResult,
-                           "Save a proposal for the case. Use summary for a compact response or as_of for historical evaluation."),
+                           "Save a proposal, including the priority of timed confirmations when a question plan is supplied. "
+                           "Use summary for a compact response or as_of for historical evaluation."),
 }
 
 RFP_ANNOTATIONS = {

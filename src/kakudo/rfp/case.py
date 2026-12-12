@@ -97,6 +97,8 @@ def _citations(state: CaseState):
             yield state.study.probability_axis.citation
         if state.study.loss_basis:
             yield state.study.loss_basis
+        if state.study.question_plan:
+            yield from (question.citation for question in state.study.question_plan.questions)
 
 
 def _ledger_ids(check: Check) -> list[str]:
@@ -253,12 +255,48 @@ def _validate_study(state: CaseState):
         _require(outcome.resolves, state.ledger, "outcome.resolves")
         if any(state.ledger[id_].kind != "question" for id_ in outcome.resolves):
             raise CaseError("outcome_must_resolve_questions", outcome_id=outcome.id)
-        for effects in (outcome.passed_requirements, outcome.failed_requirements):
-            _require(effects, state.options, "outcome.option")
-            for id_, requirements in effects.items():
-                _require(requirements, state.requirements, "outcome.requirement_ids")
-                if set(requirements) & set(outcome.passed_requirements.get(id_, ())) & set(outcome.failed_requirements.get(id_, ())):
-                    raise CaseError("conflicting_outcome", outcome_id=outcome.id)
+        _validate_effects(state, outcome)
+    if study.question_plan:
+        _validate_questions(state, outcomes)
+
+
+def _validate_effects(state, outcome):
+    for effects in (outcome.passed_requirements, outcome.failed_requirements):
+        _require(effects, state.options, "outcome.option")
+        for id_, requirements in effects.items():
+            _require(requirements, state.requirements, "outcome.requirement_ids")
+            if set(requirements) & set(outcome.passed_requirements.get(id_, ())) & set(outcome.failed_requirements.get(id_, ())):
+                raise CaseError("conflicting_outcome", outcome_id=outcome.id)
+
+
+def _validate_questions(state, outcomes):
+    plan = state.study.question_plan
+    questions = _unique(plan.questions, lambda question: question.id)
+    for question in questions.values():
+        ids = [question.id, *question.resolves]
+        _require(ids, state.ledger, "question_plan.questions")
+        if len(set(ids)) != len(ids) or any(state.ledger[id_].kind != "question" for id_ in ids):
+            raise CaseError("question_plan_requires_distinct_questions", question_id=question.id)
+    if set(plan.responses) != outcomes.keys() or any(row.keys() != questions.keys() for row in plan.responses.values()):
+        raise CaseError("question_plan_must_cover_outcomes_and_questions")
+    definitions = {}
+    values = {}
+    for row in plan.responses.values():
+        for id_, answer in row.items():
+            if answer is None:
+                continue
+            _require(answer.approvals, state.ledger, "question_plan.response.approvals")
+            _validate_effects(state, answer)
+            for effects in (answer.passed_requirements, answer.failed_requirements):
+                for option, requirement_ids in effects.items():
+                    if any((items := state.requirements[key].option_ids) and option not in items for key in requirement_ids):
+                        raise CaseError("question_plan_effect_outside_option", question_id=id_, option_id=option)
+            details = answer.model_dump(exclude={"available_after_seconds", "available_at", "value"})
+            scalar = (type(answer.value), answer.value, answer.unit)
+            definition = (scalar, details)
+            if (definitions.setdefault((id_, answer.id), definition) != definition
+                    or values.setdefault((id_, scalar), answer.id) != answer.id):
+                raise CaseError("question_plan_ambiguous_response", question_id=id_, response_id=answer.id)
 
 
 def apply_changes(state: CaseState, request: UpdateCase, documents: list[DocumentRef], answer: DocumentRef | None,

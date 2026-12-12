@@ -54,6 +54,22 @@ async function savedLog(page) {
   return readFile(await download.path(), "utf8");
 }
 
+test("着手限界と二つの遅れが重なる場合を計算結果から読める", { timeout: 30_000 }, async () => {
+  await withPage(async (page) => {
+    await page.goto(`${origin}/development-planning/index.html`);
+    await page.getByRole("button", { name: "案件を読み込む" }).click();
+    const dialog = page.getByRole("dialog", { name: "案件を読み込む" });
+    await dialog.getByLabel("案件ファイル（JSON・YAML）").setInputFiles(join(fixture, "start-limits.json"));
+    await dialog.getByRole("button", { name: "読み込む", exact: true }).click();
+    const limits = page.getByRole("table", { name: "着手限界" });
+    await limits.getByText("12/14 09:30", { exact: true }).first().waitFor();
+    const sensitivities = page.getByRole("table", { name: "二つの所要時間の比較" });
+    const severe = sensitivities.locator("tbody tr").last();
+    assert.match(await severe.innerText(), /90分\s+90分.*12\/14 12:00.*受入が期限を超過/s);
+    assert.equal(await sensitivities.locator("tbody tr").count(), 4);
+  });
+});
+
 test("開発計画見積の一覧、予約・調査の再評価、過去の再現、ログ書き出しがつながる", { timeout: 50_000 }, async () => {
   await withPage(async (page) => {
     await page.goto(origin);

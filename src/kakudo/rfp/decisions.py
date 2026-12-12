@@ -17,8 +17,7 @@ UNRESOLVED_TIMING = frozenset({
 })
 
 
-def _prefix(state, path, when, documents, receipts, solve_until):
-    """Plan the common work before using any outcome-specific information."""
+def _booking_attempts(state, path, when, documents, receipts):
     starts = when
     attempts, blockers, boundaries = {}, [], []
     for id_ in path.reserve_windows:
@@ -34,6 +33,12 @@ def _prefix(state, path, when, documents, receipts, solve_until):
                 blockers.append(issue)
             else:
                 boundaries.append(Boundary(deadline.at, deadline.inclusive, reason, id_, deadline).shifted(starts - when))
+    return starts, attempts, blockers, boundaries
+
+
+def _prefix(state, path, when, documents, receipts, solve_until):
+    """Plan the common work before using any outcome-specific information."""
+    starts, attempts, blockers, boundaries = _booking_attempts(state, path, when, documents, receipts)
     prepared = calculate_timeline(state, path.start_steps, starts, receipts, {}, {}, documents, solve_until)
     duration_variants = {}
     if not blockers and prepared.variable_duration:

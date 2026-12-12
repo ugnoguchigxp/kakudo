@@ -73,12 +73,15 @@ class TextDocument(Contract):
     text: Annotated[str, StringConstraints(min_length=1, strip_whitespace=False)]
 
 
-class FileDocument(Contract):
-    kind: Literal["file"]
+class RegisteredFile(Contract):
     label: SHORT_TEXT
     import_root_id: PROJECT_ID
     relative_path: Annotated[str, StringConstraints(min_length=1, max_length=1024, strip_whitespace=False)]
     sha256: Digest
+
+
+class FileDocument(RegisteredFile):
+    kind: Literal["file"]
 
 
 DocumentInput = Annotated[TextDocument | FileDocument, Field(discriminator="kind")]
@@ -577,6 +580,40 @@ class ProbabilityAxis(Contract):
         return self
 
 
+class DecisionQuestion(Contract):
+    id: LocalId
+    confirm_with: SHORT_TEXT
+    source_group: LocalId
+    cost: Loss
+    wait_seconds: Seconds
+    citation: Citation
+    resolves: list[LocalId] = Field(default_factory=list)
+
+
+class QuestionResponse(RfpContract):
+    id: LocalId
+    value: Scalar
+    unit: SHORT_TEXT | None = None
+    available_after_seconds: Seconds | None = None
+    available_at: Instant | None = None
+    approvals: dict[LocalId, bool] = Field(default_factory=dict)
+    passed_requirements: dict[LocalId, list[LocalId]] = Field(default_factory=dict)
+    failed_requirements: dict[LocalId, list[LocalId]] = Field(default_factory=dict)
+
+    @model_validator(mode="after")
+    def response_time_and_unit(self):
+        if (self.available_after_seconds is None) == (self.available_at is None):
+            raise ValueError("provide a fixed arrival time or elapsed seconds for a response")
+        if type(self.value) in (int, float) and self.unit is None:
+            raise ValueError("a numeric response requires a unit")
+        return self
+
+
+class QuestionPlan(Contract):
+    questions: Annotated[list[DecisionQuestion], Field(min_length=1, max_length=32)]
+    responses: dict[LocalId, dict[LocalId, QuestionResponse | None]]
+
+
 class Study(Contract):
     loss_unit: SHORT_TEXT
     outcomes: Annotated[list[Outcome], Field(min_length=1, max_length=32)]
@@ -585,6 +622,14 @@ class Study(Contract):
     max_loss: Loss | None = None
     horizon: Statement | None = None
     loss_basis: Citation | None = None
+    question_plan: QuestionPlan | None = None
+
+    @model_serializer(mode="wrap")
+    def serialize_study(self, handler):
+        data = handler(self)
+        if self.question_plan is None:
+            data.pop("question_plan", None)
+        return data
 
 
 class Adoption(Contract):

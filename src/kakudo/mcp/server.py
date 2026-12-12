@@ -6,6 +6,7 @@ import os
 import signal
 import sqlite3
 import sys
+from functools import partial
 from importlib.metadata import version
 from pathlib import Path
 from typing import get_args
@@ -228,7 +229,7 @@ def create_server(config: HostConfiguration, *, clock=None) -> Server:
     calculations = Calculations(config)
     revision = engine_revision(config.checkout, KAKUDO_VERSION)
     rfp = RfpService(config, calculations, revision, clock)
-    problem = ProblemService(config, revision, clock)
+    problem = ProblemService(config, revision, clock, run_worker=partial(run_worker, config))
     poc = PocService(clock)
     cases = {**dict.fromkeys(RFP_TOOLS, rfp), **dict.fromkeys(PROBLEM_TOOLS, problem),
              **dict.fromkeys(POC_TOOLS, poc)}

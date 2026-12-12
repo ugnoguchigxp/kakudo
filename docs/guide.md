@@ -240,11 +240,27 @@ args = ["mcp", "--config", "/path/to/kakudo-host.json"]
 
 案件更新で `decision_preview` を有効にすると、検証前に行動の期限、先行作業、確認が必要な入力を確認できます。検証は `check_ids` にまとめ、回答後は返された `recheck_ids` を実行します。提案では、枠の確保などを始める期限、回答が間に合う期限、作業時間によって変わる着手限界を確認できます。 [入力例](../.agents/skills/kakudo-rfp/references/case-update.md) · [合成RFPでの検証](../spec/rfp-validation/decision-improvement-results.md)
 
+確認の費用や待ち時間が選択に影響する場合は、`study.question_plan` に質問とシナリオ別の回答を登録します。通常の提案の `question_priority` で、今決める場合、確認する場合、予約を先に取る場合を比較し、回答に応じた次の行動を確認できます。 [確認順の入力と読み方](../.agents/skills/kakudo-rfp/references/question-priority.md)
+
 ## Codex から業務課題を調べる
 
 同じ Kakudo の MCP 設定で `$kakudo-problem` を指定し、現場の相談とログを渡します。Codex が判断する問いと改善案を考え、Kakudo が工程ログを集計して、試作案を比較します。利用者に確認が必要な項目は、どの判断に関係するかと一緒に表示します。
 
 後から観測を足す場合は、案件IDと追加の資料を渡します。同じログの訂正なら、案件内の資料IDで新しい版として取り込みます。影響する検証と判断を見直し、以前の比較も当時の資料版から確認できます。 [受注から出荷指示までの合成例](../examples/workflow-delay/README.md) · [Codex向けの手順](../.agents/skills/kakudo-problem/SKILL.md)
+
+### 表データで予測を確かめる
+
+予測できれば確認する対象や試す案が変わる場合は、同じ案件から予測検証を依頼できます。MCP が動く Python 環境に追加依存を入れます。 [設定済みの MCP から使う](#codex-から-rfp-を検証する)
+
+```sh
+uv sync --locked --extra mcp --extra prediction
+```
+
+1. 判断時点で使える列と、その後に確定した正解を持つ表を用意します。上で設定した `importRoots` のフォルダーに置き、相対パスと SHA-256 を指定して案件に登録します。UTF-8 CSV は `file`、Excel は `spreadsheet` とシート名を指定します。Excel の日時セルにオフセット情報がない場合は `utc_offset` を指定するか、時刻をオフセット付きの文字列にします。数式のセルはファイルに保存された計算値で登録します。
+2. 現行ルール、何件確認できるか、どれだけ改善すれば試すかを先に決めます。後の期間や未学習の設備・ロットを評価に残します。分類では同じ確認件数で正解をいくつ拾えたかを比べ、予測スコアが同じ場合は現行の確認順を使います。回帰では同じ行の平均絶対誤差を比べ、現行の見積もり列か、学習データから求めた中央値を基準に指定できます。
+3. 結果の実行 ID と資料版を元の案件で確認します。基準を満たせば試行する条件に使い、記録が足りなければ次に集める列や期間を確認します。試行の結果は観測として追記します。 [受注の予測を試す](../examples/workflow-delay/README.md#予測で優先確認を試す)
+
+TabuLens から引き継ぐ場合は、必要な元ファイルを `storage/uploads/`、探索の過去結果を `storage/results/_explorations/` で確認します。元ファイルを Kakudo の取込先に置き、過去結果は参照用の資料として登録できます。案件で使う成績は、合意した基準と評価期間で検証し直します。 [移植元の結果保存](https://github.com/ugnoguchigxp/tabulens/blob/c0c4ebfb514c5ab26faf4f1201c0e225d074ed01/apps/api/app/services/exploration_store.py) · [移行の完了条件](../spec/tabular-prediction-implementation-plan.md#6-実装順と合格条件)
 
 ## PoCナレッジベースを使う
 

@@ -25,6 +25,17 @@ uv run --locked kakudo development-planning forecast examples/development-planni
 
 木曜の受入枠を確保できる条件では、調査を先に行う案が期待原価9万円で推奨されます。期限までに次に行う操作と、後から着手した場合に案が変わる時刻を確認できます。`--format json` では、案・シナリオごとの工程、原価、待ち、品質の内訳も確認できます。JSONの確率と金額は桁を保持するため十進文字列で出力します。
 
+### 着手限界と重なる遅れを調べる
+
+[着手限界の合成例](start-limits.json)を専用画面で読み込むか、次のCLIから比較します。改修と受入に各60分かかり、締切が11:30なので、最終着手は09:30です。どちらかだけが30分延びると締切ちょうどに完了し、両方が延びると12:00に完了します。
+
+```sh
+uv run --locked kakudo development-planning forecast examples/development-planning/start-limits.json \
+  --as-of 2026-12-14T09:00:00+09:00
+```
+
+「着手限界」は基準時刻の観測を固定して、新しい着手と予約を先送りした試算です。1分刻みの成立区間と、推奨が変わる時刻を表示します。探索範囲を評価し切れない場合は確認済みの区間を表示します。`sensitivity` には基準シナリオID、異なる2工程、各工程の2〜3個の所要時間と出典を指定できます。`combinations` に時間の組を並べると、その組だけを比較します。 [実装計画書](../../spec/decision-timing-and-question-priority-implementation-plan.md)
+
 ## 予約と調査を反映した再見積もり
 
 ```sh

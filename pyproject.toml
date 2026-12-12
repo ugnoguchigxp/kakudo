@@ -11,6 +11,7 @@ requires-python = ">=3.11"
 license = "MIT"
 license-files = ["LICENSE"]
 dependencies = [
+    "numpy>=1.26,<3",
     "ortools>=9.12,<10",
     "pydantic>=2.10,<3",
     "pyyaml>=6,<7",
@@ -26,6 +27,11 @@ ranking-eval = ["sentence-transformers>=5,<6"]
 decisions-eval = ["python-dotenv>=1,<2"]
 mcp = [
     "mcp>=1.26,<2",
+]
+prediction = [
+    "openpyxl>=3.1,<4",
+    "pandas>=2.2,<4",
+    "scikit-learn>=1.6,<2",
 ]
 
 [dependency-groups]

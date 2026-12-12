@@ -2,13 +2,14 @@
 
 from typing import Annotated, Literal
 
-from pydantic import Field, model_validator
+from pydantic import Field, StringConstraints, model_validator
 
 from kakudo.mcp.contracts import SHORT_TEXT, Contract
 from kakudo.rfp.contracts import (
-    CaseRequest, CaseResult, Citation, DocumentInput, DocumentRef, LocalId, RecordId,
-    ReadDocument, Request, Statement,
+    CaseRequest, CaseResult, Citation, DocumentInput, DocumentRef, FileDocument, LocalId, RecordId,
+    ReadDocument, RegisteredFile, Request, Statement, TextDocument,
 )
+from kakudo.tabular_prediction.contracts import PredictionSettings
 
 Metric = Literal["late_cases", "elapsed_seconds"]
 Unit = Literal["seconds", "cases", "boolean"]
@@ -124,7 +125,17 @@ class ObservationCheck(Contract):
         return self
 
 
-Check = Annotated[WorkflowCheck | ObservationCheck, Field(discriminator="operation")]
+class PredictionCheck(PredictionSettings):
+    operation: Literal["prediction"]
+    id: LocalId
+    document_id: RecordId
+    confirmation: Citation
+    inputs: SourceCitations = Field(default_factory=list)
+    hypothesis_id: LocalId | None = None
+    option_id: LocalId | None = None
+
+
+Check = Annotated[WorkflowCheck | ObservationCheck | PredictionCheck, Field(discriminator="operation")]
 
 
 class Decision(Contract):
@@ -154,8 +165,14 @@ class CreateProblem(Request):
     concern: DocumentInput
 
 
+class SpreadsheetDocument(RegisteredFile):
+    kind: Literal["spreadsheet"]
+    sheet_name: Annotated[str, StringConstraints(min_length=1, max_length=160, strip_whitespace=False)]
+    utc_offset: Annotated[str, Field(pattern=r"^[+-](?:(?:0[0-9]|1[0-3]):[0-5][0-9]|14:00)$")] | None = None
+
+
 class DocumentChange(Contract):
-    document: DocumentInput
+    document: Annotated[TextDocument | FileDocument | SpreadsheetDocument, Field(discriminator="kind")]
     document_id: RecordId | None = None
 
 

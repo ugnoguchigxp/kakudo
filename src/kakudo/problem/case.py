@@ -2,8 +2,9 @@
 
 from kakudo.project_store import canonical
 from kakudo.rfp.store import CaseError
+from kakudo.tabular_prediction import dependency_versions
 
-from .contracts import ObservationCheck, WorkflowCheck
+from .contracts import ObservationCheck, PredictionCheck, WorkflowCheck
 
 
 def active_documents(state):
@@ -13,14 +14,20 @@ def active_documents(state):
 def check_sources(state, check):
     if isinstance(check, WorkflowCheck):
         return [state.documents[check.document_id].document_version_id]
+    if isinstance(check, PredictionCheck):
+        return sorted({state.documents[check.document_id].document_version_id,
+                       check.confirmation.document_version_id, *(source.document_version_id for source in check.inputs)})
     return sorted({citation.document_version_id for citation in (check.source, *check.inputs)})
 
 
 def check_basis(state, check, engine_version):
     documents = check_sources(state, check)
     stale = sorted(set(documents) - active_documents(state))
-    _, digest = canonical({"check": check.model_dump(mode="json"), "documents": documents,
-                           "stale_documents": stale, "engine_version": engine_version})
+    conditions = {"check": check.model_dump(mode="json"), "documents": documents,
+                  "stale_documents": stale, "engine_version": engine_version}
+    if isinstance(check, PredictionCheck):
+        conditions["prediction_dependencies"] = dependency_versions()
+    _, digest = canonical(conditions)
     return digest, documents, stale
 
 
@@ -37,7 +44,9 @@ def reusable_executions(state, records, engine_version):
 def _check_guards(state, ids, option_id=None):
     for check_id in ids:
         check = state.checks.get(check_id)
-        if not isinstance(check, ObservationCheck) or check.option_id not in (None, option_id):
+        observation = isinstance(check, ObservationCheck) and check.option_id in (None, option_id)
+        prediction = isinstance(check, PredictionCheck) and option_id is not None and check.option_id == option_id
+        if not (observation or prediction):
             raise CaseError("invalid_required_check", check_id=check_id, option_id=option_id)
 
 
@@ -68,11 +77,11 @@ def validate_state(store, case_id, state):
     for check in state.checks.values():
         if check.hypothesis_id and check.hypothesis_id not in state.hypotheses:
             raise CaseError("unknown_hypothesis", hypothesis_id=check.hypothesis_id)
-        if isinstance(check, WorkflowCheck):
+        if isinstance(check, (WorkflowCheck, PredictionCheck)):
             if check.document_id not in state.documents:
                 raise CaseError("unknown_document", document_id=check.document_id)
-        else:
-            cite(check.source)
+        if isinstance(check, (ObservationCheck, PredictionCheck)):
+            cite(check.source if isinstance(check, ObservationCheck) else check.confirmation)
             for source in check.inputs:
                 cite(source)
             if check.option_id and check.option_id not in state.options:

@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>工程の渋滞周期 | Kakudo</title>
+  <meta name="description" content="60分、90分、不規則な処理停止の模擬ログをFFTで比較します。">
+  <link rel="stylesheet" href="../shared/demo-layout.css">
+  <link rel="stylesheet" href="../shared/demo-components.css">
+  <link rel="stylesheet" href="styles.css">
+  <script defer src="../shared/demo-navigation.js"></script>
+  <script defer src="../shared/calculation-help.js"></script>
+  <script defer src="../shared/api.js"></script>
+  <script defer src="../shared/dom.js"></script>
+  <script defer src="../shared/chart.js"></script>
+  <script defer src="charts.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body data-demo="workflow-periodicity">
+  <header class="demo-header">
+    <div class="demo-shell demo-header-inner">
+      <span class="demo-brand">Kakudo</span>
+      <calculation-help>
+        <template>
+          <p id="help-summary">待ち件数を1日ずつ高速フーリエ変換（FFT）し、繰り返す周期を調べます。</p>
+          <div class="method-grid">
+            <section class="method">
+              <h3>周期の判定</h3>
+              <p>30〜180分の範囲で3日とも同じ周期が最も強く、各日で候補の強さの合計の30%以上を占めた場合に採用します。グラフの縦の破線が採用した周期です。</p>
+            </section>
+            <section class="method">
+              <h3>原因候補</h3>
+              <p>周期の同じ位置を重ね、待ち件数が最も増える分の投入と完了を比べます。投入の上振れと完了の下振れの差が2件/分以上なら、大きい側を原因候補にします。</p>
+            </section>
+          </div>
+          <p class="scope"><a href="README.md">模擬ログの条件と使い方</a></p>
+        </template>
+      </calculation-help>
+      <details class="demo-nav" data-demo="workflow-periodicity">
+        <summary>デモ一覧</summary>
+        <nav aria-label="デモ一覧"><p>デモ一覧の読み込みに失敗しました。</p></nav>
+      </details>
+    </div>
+  </header>
+
+  <main class="demo-shell periodicity">
+    <div class="demo-intro">
+      <h1 class="demo-title">工程の渋滞周期</h1>
+      <p class="demo-description">60分おき、90分おき、不規則な処理停止を、待ち件数とFFTで比較します。</p>
+    </div>
+
+    <section class="panel control-bar" aria-labelledby="controls-heading">
+      <div>
+        <h2 id="controls-heading">模擬ログの条件</h2>
+        <p class="demo-note muted">1分間隔 · <span id="observation-days">3</span>日分</p>
+      </div>
+      <form id="simulation-form" aria-label="模擬ログの再計算">
+        <label for="seed">乱数シード</label>
+        <input id="seed" name="seed" type="number" min="0" max="9007199254740991" step="1" value="42" required>
+        <button type="submit" class="demo-button primary">再計算</button>
+      </form>
+      <p class="demo-note muted status" id="analysis-status" role="status"></p>
+    </section>
+    <p class="kakudo-alert" id="analysis-error" role="alert" hidden></p>
+    <noscript><p class="kakudo-alert">シミュレーションを表示するにはJavaScriptを有効にしてください。</p></noscript>
+
+    <div class="result-stack" id="analysis-results" hidden>
+      <dl class="kakudo-kpi-strip period-summary" id="result-summary" aria-label="処理停止の周期判定"></dl>
+
+      <section class="panel" aria-labelledby="comparison-heading">
+        <div class="section-heading">
+          <h2 id="comparison-heading">待ち件数と周期の比較</h2>
+          <ul class="legend" aria-label="スペクトルの凡例">
+            <li><span class="swatch day-one"></span>1日目</li>
+            <li><span class="swatch day-two"></span>2日目</li>
+            <li><span class="swatch day-three"></span>3日目</li>
+            <li><span class="swatch reference"></span><span id="threshold-legend">30%の判定線</span></li>
+          </ul>
+        </div>
+        <div class="comparison">
+          <div class="matrix-head comparison-columns" aria-hidden="true">
+            <span>模擬ケース</span>
+            <span>待ち件数 <small>件 · 初日の6時間</small></span>
+            <span>日別FFTスペクトル <small>帯域内の強さ（%）</small></span>
+          </div>
+          <div id="comparison-rows"></div>
+        </div>
+      </section>
+
+      <section class="panel" aria-labelledby="causes-heading">
+        <div class="section-heading">
+          <h2 id="causes-heading">周期内の投入と完了</h2>
+          <ul class="legend" aria-label="原因候補のグラフの凡例">
+            <li><span class="swatch day-one"></span>投入（件/分）</li>
+            <li><span class="swatch day-two"></span>完了（件/分）</li>
+            <li><span class="swatch reference"></span>待ち件数が最も増える分</li>
+          </ul>
+        </div>
+        <div class="cause-grid" id="cycle-rows"></div>
+      </section>
+
+      <section class="panel" aria-labelledby="verdicts-heading">
+        <div class="section-heading">
+          <h2 id="verdicts-heading">判定一覧</h2>
+        </div>
+        <div class="table-scroll" tabindex="0" role="region" aria-label="判定一覧を横にスクロール">
+          <table aria-labelledby="verdicts-heading">
+            <thead><tr>
+              <th scope="col">模擬ケース</th>
+              <th scope="col">推定周期</th>
+              <th scope="col">日別の最大ピーク（分）</th>
+              <th scope="col">投入増 / 完了減（件/分）</th>
+              <th scope="col">原因候補</th>
+            </tr></thead>
+            <tbody id="verdict-rows"></tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+  </main>
+</body>
+</html>

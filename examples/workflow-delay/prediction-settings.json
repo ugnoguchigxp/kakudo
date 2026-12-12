@@ -1,0 +1,25 @@
+{
+  "row_id_column": "order_id",
+  "label_column": "missed_deadline",
+  "features": {
+    "approval_wait_minutes": "numeric",
+    "order_route": "categorical"
+  },
+  "split": {
+    "kind": "time",
+    "time_column": "review_at",
+    "label_time_column": "outcome_recorded_at",
+    "selection_from": "2026-10-19T00:00:00+09:00",
+    "test_from": "2026-11-02T00:00:00+09:00",
+    "test_until": "2026-11-16T00:00:00+09:00"
+  },
+  "evaluation": {
+    "kind": "classification",
+    "positive_label": "1",
+    "batch_column": "review_date",
+    "limit_per_batch": 2,
+    "baseline_column": "current_review_rank",
+    "baseline_order": "ascending",
+    "minimum_additional_hits": 2
+  }
+}

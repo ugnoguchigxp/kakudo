@@ -120,9 +120,10 @@
     ctx.lineTo(x(selected), bottom);
     ctx.stroke();
     ctx.setLineDash([]);
-    for (const [value, color] of [[optimized[selected], colors.optimized], [normal[selected], colors.normal]]) {
+    const index = Math.floor(selected);
+    for (const [value, color] of [[optimized[index], colors.optimized], [normal[index], colors.normal]]) {
       ctx.beginPath();
-      ctx.arc(x(selected), y(value), 3.4, 0, Math.PI * 2);
+      ctx.arc(x(selected), y(value ?? 0), 3.4, 0, Math.PI * 2);
       ctx.fillStyle = color;
       ctx.fill();
       ctx.strokeStyle = "#fff";
@@ -130,11 +131,14 @@
     }
   }
 
-  function stepAt(canvas, clientX, steps) {
+  function fractionAt(canvas, clientX) {
     const box = canvas.getBoundingClientRect();
-    const position = (clientX - box.left - left) / (box.width - right - left);
-    return Math.min(steps - 1, Math.max(0, Math.round(position * steps)));
+    return Math.max(0, Math.min(1, (clientX - box.left - left) / (box.width - right - left)));
   }
 
-  window.classroomCoolingCharts = { clock, draw, stepAt };
+  function stepAt(canvas, clientX, steps) {
+    return Math.min(steps - 1, Math.round(fractionAt(canvas, clientX) * steps));
+  }
+
+  window.classroomCoolingCharts = { clock, draw, stepAt, fractionAt };
 })();

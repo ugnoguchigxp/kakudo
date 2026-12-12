@@ -1,6 +1,7 @@
 """Local problem cases over the shared version and execution store."""
 
 import asyncio
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from functools import partial
 import json
@@ -9,7 +10,7 @@ import sqlite3
 from pydantic import ValidationError
 
 from kakudo.project_store import StoreError, open_store
-from kakudo.rfp.documents import DocumentError, import_document, import_documents, quote, utf8_page
+from kakudo.rfp.documents import DocumentError, import_document, quote, utf8_page
 from kakudo.rfp.store import CaseError, CaseStore, Claim, stamp
 
 from .case import (
@@ -19,9 +20,12 @@ from .case import (
 from .checks import run_check
 from .comparison import evaluate_comparison
 from .contracts import (
-    CheckProblem, CompareProblem, CreateProblem, ProblemResult, ProblemState, ReadProblem, ReadProblemSource,
-    UpdateProblem, WorkflowCheck,
+    Check, CheckProblem, CompareProblem, CreateProblem, PredictionCheck, ProblemResult, ProblemState,
+    ReadProblem, ReadProblemSource, UpdateProblem, WorkflowCheck,
 )
+from .prediction import PredictionUnavailable, PredictionWorker
+
+REQUEST_LEASE_SECONDS = 120
 
 
 class ProblemStore(CaseStore):
@@ -41,54 +45,79 @@ def _error(error):
     if isinstance(error, CaseError):
         return ProblemResult(status=error.result.status, data=error.result.data)
     if isinstance(error, DocumentError):
-        return ProblemResult(status="failed", data={"reason": error.code})
+        return ProblemResult(status="failed", data={"reason": error.code, **error.details})
     return ProblemResult(status="failed", data={"reason": "case_data_invalid_or_too_large"})
 
 
+def _with_store(action, *args, snapshot=False):
+    with open_store() as projects:
+        store = ProblemStore(projects)
+        if snapshot:
+            with projects.read_snapshot():
+                return action(store, *args)
+        return action(store, *args)
+
+
+@dataclass(frozen=True)
+class CheckContext:
+    version: dict
+    state: ProblemState
+    check: Check
+    basis: str
+    documents: list[str]
+    stale: list[str]
+
+
 class ProblemService:
-    def __init__(self, config, engine_version: str, clock=None):
+    def __init__(self, config, engine_version: str, clock=None, *, run_worker):
         self.roots = config.import_roots
         self.engine_version = engine_version
         self.clock = clock or partial(datetime.now, UTC)
+        self.prediction = PredictionWorker(run_worker)
 
     async def call(self, operation, request) -> ProblemResult:
-        return await asyncio.to_thread(self._call, operation, request)
+        try:
+            if isinstance(request, (ReadProblem, ReadProblemSource)):
+                return await asyncio.to_thread(_with_store, self._read, request, snapshot=True)
+            claim = await asyncio.to_thread(_with_store, ProblemStore.claim, operation, request, self.clock(),
+                                            REQUEST_LEASE_SECONDS)
+        except (CaseError, DocumentError, StoreError, ValidationError) as error:
+            return _error(error)
+        if not isinstance(claim, Claim):
+            return claim
+        try:
+            return await self._mutate(request, claim)
+        except PredictionUnavailable as error:
+            data = {"case_id": request.case_id, **error.details}
+            if isinstance(request, CheckProblem):
+                data["check_id"] = request.check_id
+            return ProblemResult(status="failed", data=data)
+        except (CaseError, DocumentError, StoreError, ValidationError) as error:
+            try:
+                return await asyncio.to_thread(_with_store, ProblemStore.finish, claim, partial(_error, error))
+            except CaseError as superseded:
+                return _error(superseded)
+        finally:
+            try:
+                await asyncio.to_thread(_with_store, ProblemStore.release, claim, self.clock())
+            except (OSError, sqlite3.Error, StoreError):
+                pass  # An unfinished request also becomes reclaimable at lease expiry.
 
-    def _call(self, operation, request) -> ProblemResult:
+    async def _mutate(self, request, claim):
+        if isinstance(request, CreateProblem):
+            document = await asyncio.to_thread(import_document, request.concern, self.roots)
+            return await asyncio.to_thread(self._finish, claim, self._create, request, document)
+        if isinstance(request, UpdateProblem):
+            documents = await self.prediction.import_sources([change.document for change in request.documents], self.roots)
+            return await asyncio.to_thread(self._finish, claim, self._update, request, documents)
+        if isinstance(request, CheckProblem):
+            return await self._check(request, claim)
+        return await asyncio.to_thread(_with_store, self._compare, request, claim)
+
+    def _finish(self, claim, action, *args):
         with open_store() as projects:
             store = ProblemStore(projects)
-            try:
-                if isinstance(request, (ReadProblem, ReadProblemSource)):
-                    with projects.read_snapshot():
-                        return self._read(store, request)
-                claim = store.claim(operation, request, self.clock(), 120)
-            except (CaseError, DocumentError, StoreError, ValidationError) as error:
-                return _error(error)
-            if not isinstance(claim, Claim):
-                return claim
-            try:
-                return self._mutate(store, request, claim)
-            except (CaseError, DocumentError, StoreError, ValidationError) as error:
-                try:
-                    return store.finish(claim, lambda: _error(error))
-                except CaseError as superseded:
-                    return _error(superseded)
-            finally:
-                try:
-                    store.release(claim, self.clock())
-                except (OSError, sqlite3.Error, StoreError):
-                    pass  # An unfinished request also becomes reclaimable at lease expiry.
-
-    def _mutate(self, store, request, claim):
-        if isinstance(request, CreateProblem):
-            document = import_document(request.concern, self.roots)
-            return store.finish(claim, lambda: self._create(store, request, document, self.clock()))
-        if isinstance(request, UpdateProblem):
-            documents = import_documents([change.document for change in request.documents], self.roots)
-            return store.finish(claim, lambda: self._update(store, request, documents, self.clock()))
-        if isinstance(request, CheckProblem):
-            return self._check(store, request, claim)
-        return self._compare(store, request, claim)
+            return store.finish(claim, lambda: action(store, *args, self.clock()))
 
     def _create(self, store, request, concern, when):
         case_id = store.new_case(request.name, when)
@@ -137,7 +166,10 @@ class ProblemService:
         case_id = request.case_id
         if isinstance(request, ReadProblemSource):
             record = store.record(case_id, request.document_version_id, store.kind("document"))
-            return ProblemResult(status="complete", data={"case_id": case_id, **quote(record, request)})
+            data = {"case_id": case_id, **quote(record, request)}
+            if record.get("source", {}).get("kind") == "spreadsheet":
+                data["source"] = record["source"]
+            return ProblemResult(status="complete", data=data)
         selections = (("case_version_id", "case_version"), ("execution_id", "execution"), ("comparison_id", "proposal"))
         for key, kind in selections:
             if (record_id := getattr(request, key)) is not None:
@@ -168,7 +200,7 @@ class ProblemService:
             "reassessments": self._reassess(store, case_id, state, executions),
         })
 
-    def _check(self, store, request, claim):
+    def _prepare_check(self, store, request):
         case_id, version_id = request.case_id, request.case_version_id
         with store.projects.read_snapshot():
             version, state = store.version(case_id, version_id)
@@ -177,30 +209,60 @@ class ProblemService:
                 raise CaseError("check_not_found", check_id=request.check_id)
             basis, documents, stale = check_basis(state, check, self.engine_version)
             reusable = self._executions(store, case_id, version_id, version, state, self.clock())
-        if (existing := reusable.get(check.id)) is not None:
-            execution_id, record = existing
-            return store.finish(claim, lambda: self._check_response(request, execution_id, record, reused=True))
-
+            if (existing := reusable.get(check.id)) is not None:
+                return existing, None, None
+            context = CheckContext(version, state, check, basis, documents, stale)
+            if isinstance(check, PredictionCheck) and not stale:
+                return None, context, None
         result = run_check(check, documents, stale, lambda id_: store.record(case_id, id_, store.kind("document")))
+        return None, context, result
 
-        def save():
-            when = self.clock()
-            latest = self._executions(store, case_id, version_id, version, state, when)
-            if (existing := latest.get(check.id)) is not None:
-                return self._check_response(request, *existing, reused=True)
-            record = {"request_id": request.request_id, "case_version_id": version_id, "check_id": check.id,
-                      "basis_sha256": basis, "engine_version": self.engine_version, "document_version_ids": documents,
-                      "input": check.model_dump(mode="json"), "recorded_at": stamp(when), "result": result}
-            execution_id = store.save_execution(case_id, record, [version_id, *documents], when)
-            return self._check_response(request, execution_id, record)
+    async def _check(self, request, claim):
+        existing, context, result = await asyncio.to_thread(_with_store, self._prepare_check, request)
+        if existing is not None:
+            return await self._reuse_check(request, claim, existing)
+        if isinstance(context.check, PredictionCheck) and not context.stale:
+            return await self._prediction_check(request, claim, context)
+        return await asyncio.to_thread(self._finish, claim, self._save_check, request, context, result)
 
-        return store.finish(claim, save)
+    async def _reuse_check(self, request, claim, existing):
+        response = self._check_response(request, *existing, reused=True)
+        return await asyncio.to_thread(_with_store, ProblemStore.finish, claim, lambda: response)
+
+    def _prediction_inputs(self, store, request, context):
+        executions = self._executions(store, request.case_id, request.case_version_id,
+                                      context.version, context.state, self.clock())
+        if (existing := executions.get(context.check.id)) is not None:
+            return existing, None
+        table_id = context.state.documents[context.check.document_id].document_version_id
+        return None, store.record(request.case_id, table_id, store.kind("document"))
+
+    async def _prediction_check(self, request, claim, context):
+        # Hold the worker slot through the save so a queued request can reuse the result.
+        async with self.prediction.reserve_prediction():
+            existing, table = await asyncio.to_thread(_with_store, self._prediction_inputs, request, context, snapshot=True)
+            if existing is not None:
+                return await self._reuse_check(request, claim, existing)
+            result = await self.prediction.evaluate(context.check, table)
+            return await asyncio.to_thread(self._finish, claim, self._save_check, request, context, result)
+
+    def _save_check(self, store, request, context, result, when):
+        case_id, version_id = request.case_id, request.case_version_id
+        latest = self._executions(store, case_id, version_id, context.version, context.state, when)
+        if (existing := latest.get(context.check.id)) is not None:
+            return self._check_response(request, *existing, reused=True)
+        record = {"request_id": request.request_id, "case_version_id": version_id, "check_id": context.check.id,
+                  "basis_sha256": context.basis, "engine_version": self.engine_version,
+                  "document_version_ids": context.documents, "input": context.check.model_dump(mode="json"),
+                  "recorded_at": stamp(when), "result": result}
+        execution_id = store.save_execution(case_id, record, [version_id, *context.documents], when)
+        return self._check_response(request, execution_id, record)
 
     @staticmethod
     def _check_response(request, execution_id, record, *, reused=False):
         result = record["result"]
         data = result["data"]
-        if record["input"]["operation"] == "workflow" and data is not None:
+        if record["input"]["operation"] in {"workflow", "prediction"} and data is not None:
             data = data["summary"]
         return ProblemResult(status=result["status"], missingInputs=result["missingInputs"], data={
             "case_id": request.case_id, "case_version_id": request.case_version_id, "execution_id": execution_id,

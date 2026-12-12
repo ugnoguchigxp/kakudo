@@ -1,11 +1,17 @@
 """Exercise the published problem tools through the MCP handlers in process."""
 
 import asyncio
+import csv
 from datetime import UTC, datetime
+from hashlib import sha256
+from importlib.util import find_spec
+from io import BytesIO, StringIO
 import json
 from pathlib import Path
 import shutil
 from uuid import uuid4
+from xml.etree import ElementTree
+from zipfile import ZipFile
 
 import pytest
 
@@ -79,8 +85,11 @@ class Tools:
 @pytest.fixture
 def tools(tmp_path, monkeypatch):
     monkeypatch.setenv("KAKUDO_DATA_DIR", str(tmp_path / "records"))
+    imports = tmp_path / "imports"
+    imports.mkdir()
     path = tmp_path / "host.json"
-    path.write_text(json.dumps({"kakudoRoot": str(ROOT), "nodePath": shutil.which("node")}))
+    path.write_text(json.dumps({"kakudoRoot": str(ROOT), "nodePath": shutil.which("node"),
+                                "importRoots": [{"id": "evidence", "root": str(imports)}]}))
     return Tools(path)
 
 
@@ -112,6 +121,371 @@ async def setup_case(tools, log, *, low=1200, confirmation=CONFIRMATION):
                  "method": "業務責任者が記録した承認維持条件を読み取る。", "unit": "boolean", "target": True,
                  "relation": "eq"}])
     return case, workflow, answer
+
+
+def prediction_document(tools, name, contents):
+    path = tools.config.import_roots["evidence"].path / name
+    path.write_bytes(contents)
+    return {"kind": "file", "label": "優先確認時点の注文", "import_root_id": "evidence",
+            "relative_path": name, "sha256": sha256(contents).hexdigest()}
+
+
+async def setup_prediction_case(tools, document):
+    conditions = (EXAMPLES / "prediction-conditions.md").read_text()
+    case, workflow, confirmation = await setup_case(
+        tools, (EXAMPLES / "approval.csv").read_text(), confirmation=CONFIRMATION + "\n" + conditions)
+    case = await tools.advance(case, documents=[{"document": document}])
+    data_source = case["documents"][0]
+    settings = json.loads((EXAMPLES / "prediction-settings.json").read_text())
+    check = {**settings, "id": "predict-deadline", "operation": "prediction",
+             "document_id": data_source["document_id"], "confirmation": {**cite(confirmation, 5), "end_line": 7},
+             "hypothesis_id": "approval", "option_id": "approval"}
+    guarded_option = {**option("approval", "approval", "waiting"), "required_checks": [check["id"]]}
+    case = await tools.advance(case, checks=[check], options=[guarded_option])
+    return case, data_source, confirmation, workflow
+
+
+def improved_current_ranks():
+    reader = csv.DictReader(StringIO((EXAMPLES / "prediction-approval.csv").read_text()))
+    buffer = StringIO(newline="")
+    writer = csv.DictWriter(buffer, fieldnames=reader.fieldnames)
+    writer.writeheader()
+    for row in reader:
+        if row["review_date"].startswith("2026-11"):
+            row["current_review_rank"] = str(100 - int(row["approval_wait_minutes"]))
+        writer.writerow(row)
+    return buffer.getvalue().encode()
+
+
+def test_prediction_schema_and_option_binding(tools):
+    async def run():
+        request = types.ReadResourceRequest(params=types.ReadResourceRequestParams(uri="kakudo://problem/update-schema"))
+        definition = (await tools.handlers[types.ReadResourceRequest](request)).root.contents[0]
+        schema = json.loads(definition.text)
+        assert schema["$defs"]["PredictionCheck"]["properties"]["operation"]["const"] == "prediction"
+        assert schema["$defs"]["SpreadsheetDocument"]["properties"]["kind"]["const"] == "spreadsheet"
+
+        document = prediction_document(tools, "orders.csv", (EXAMPLES / "prediction-approval.csv").read_bytes())
+        case, _, _, _ = await setup_prediction_case(tools, document)
+        wrong_option = {**option("integration", "integration", "processing"), "required_checks": ["predict-deadline"]}
+        result = await tools.update(case, options=[wrong_option])
+        assert result["status"] == "failed" and result["data"]["reason"] == "invalid_required_check"
+
+        other = await tools.create()
+        source = (await tools.advance(other, documents=[{"document": document}]))["documents"][0]
+        current = await tools.call("read", case_id=case["case_id"])
+        check = current["data"]["state"]["checks"]["predict-deadline"]
+        result = await tools.update(case, checks=[{**check, "document_id": source["document_id"]}])
+        assert result["status"] == "failed" and result["data"]["reason"] == "unknown_document"
+
+    asyncio.run(run())
+
+
+def test_prediction_returns_to_the_same_case_and_a_revised_log_rechecks_its_trial(tools, monkeypatch):
+    pytest.importorskip("pandas")
+    pytest.importorskip("sklearn")
+    from kakudo.problem.prediction import PredictionWorker
+
+    worker_runs = 0
+    original = PredictionWorker.evaluate
+
+    async def count_run(self, check, table):
+        nonlocal worker_runs
+        worker_runs += 1
+        return await original(self, check, table)
+
+    monkeypatch.setattr(PredictionWorker, "evaluate", count_run)
+
+    async def run():
+        document = prediction_document(tools, "orders.csv", (EXAMPLES / "prediction-approval.csv").read_bytes())
+        case, dataset, confirmation, _ = await setup_prediction_case(tools, document)
+        await tools.check(case, "timeline")
+        await tools.check(case, "approval_file")
+        waiting = await tools.compare(case)
+        guarded = next(row for row in waiting["data"]["options"] if row["option_id"] == "approval")
+        assert any(issue["reason"] == "required_check_missing" for issue in guarded["blockers"])
+
+        args = {"case_id": case["case_id"], "case_version_id": case["case_version_id"], "check_id": "predict-deadline"}
+        request_ids = [id_(), id_()]
+        runs = await asyncio.gather(*(tools.call("check", **args, request_id=token) for token in request_ids))
+        checked, other = runs
+        assert worker_runs == 1
+        assert sorted(result["data"]["reused"] for result in runs) == [False, True]
+        execution_id = checked["data"]["execution_id"]
+        assert checked["data"]["verdict"] == "verified" and other["data"]["execution_id"] == execution_id
+        assert await tools.call("check", **args, request_id=request_ids[0]) == checked
+        scored = checked["data"]["result"]["evaluation"]
+        assert (scored["baseline_hits"], scored["prediction_hits"], scored["additional_hits"]) == (1, 3, 2)
+        assert dataset["document_version_id"] in checked["provenance"]["document_version_ids"]
+        historical = await tools.call("read", case_id=case["case_id"], execution_id=execution_id)
+        assert len(historical["data"]["result"]["data"]["traces"]) == 2
+        comparison = await tools.compare(case)
+        assert comparison["data"]["preferred_trial_id"] == "approval"
+        assert comparison["provenance"]["executions"]["predict-deadline"] == execution_id
+
+        case = await tools.advance(case, decisions=[{
+            "id": "trial-choice", "statement": "責任者が承認待ちの短縮を試す。", "option_id": "approval",
+            "comparison_id": comparison["data"]["comparison_id"], "citation": cite(confirmation, 5),
+        }], documents=[{"document": doc("試行中の実測", '{"value":1,"unit":"cases"}')}])
+        observation = case["documents"][0]
+        case = await tools.advance(case, checks=[{
+            "id": "trial-outcome", "operation": "observation", "source": cite(observation),
+            "method": "試行中に実際に出荷指示が遅れた注文を数えた。", "unit": "cases", "relation": "le", "target": 1,
+        }])
+        measured = await tools.check(case, "trial-outcome")
+        assert measured["data"]["result"]["value"] == 1
+
+        changed = prediction_document(tools, "orders.csv", improved_current_ranks())
+        case = await tools.advance(case, documents=[{"document_id": dataset["document_id"], "document": changed}])
+        assert case["recheck_ids"] == ["predict-deadline"]
+        assert case["reassessments"][0]["changed_check_ids"] == ["predict-deadline"]
+        checked = await tools.check(case, "predict-deadline")
+        assert checked["data"]["verdict"] == "failed"
+        assert checked["data"]["result"]["evaluation"]["additional_hits"] == 0
+        revised = await tools.compare(case)
+        guarded = next(row for row in revised["data"]["options"] if row["option_id"] == "approval")
+        assert guarded["status"] == "excluded"
+        assert any(issue["reason"] == "required_check_failed" for issue in guarded["blockers"])
+        assert await tools.call("read", case_id=case["case_id"], execution_id=execution_id) == historical
+
+        incomplete = prediction_document(tools, "orders.csv", improved_current_ranks().replace(b",order_route,", b",other,", 1))
+        case = await tools.advance(case, documents=[{"document_id": dataset["document_id"], "document": incomplete}])
+        result = await tools.check(case, "predict-deadline")
+        assert result["status"] == "needs_input"
+        assert result["missingInputs"][0]["columns"] == ["order_route"]
+
+    asyncio.run(run())
+
+
+def _approval_workbook(openpyxl, *, cache_formula, with_chart=False):
+    workbook = openpyxl.Workbook()
+    workbook.active.title = "説明"
+    sheet = workbook.create_sheet(" 受注確認 ")
+    reader = csv.reader(StringIO((EXAMPLES / "prediction-approval.csv").read_text()))
+    sheet.append(next(reader))
+    for order, review_time, day, rank, minutes, route, late, reported in reader:
+        sheet.append([order, datetime.fromisoformat(review_time).replace(tzinfo=None), day, int(rank), int(minutes),
+                      route, int(late), datetime.fromisoformat(reported).replace(tzinfo=None)])
+    sheet["E2"] = "=4+4"
+    if with_chart:
+        chart = openpyxl.chart.BarChart()
+        chart.add_data(openpyxl.chart.Reference(sheet, min_col=4, min_row=1, max_row=5), titles_from_data=True)
+        workbook.create_chartsheet("集計グラフ").add_chart(chart)
+    original = BytesIO()
+    workbook.save(original)
+    workbook.close()
+    if not cache_formula:
+        return original.getvalue()
+
+    cached = BytesIO()
+    with ZipFile(original) as source, ZipFile(cached, "w") as target:
+        for member in source.infolist():
+            data = source.read(member)
+            if member.filename == "xl/worksheets/sheet2.xml":
+                xml = ElementTree.fromstring(data)
+                cell = xml.find(".//{*}c[@r='E2']/{*}v")
+                assert cell is not None
+                cell.text = "8"
+                data = ElementTree.tostring(xml)
+            target.writestr(member, data)
+    return cached.getvalue()
+
+
+def test_spreadsheet_snapshot_has_the_same_evaluation_as_csv_and_records_its_source(tools):
+    pytest.importorskip("sklearn")
+    openpyxl = pytest.importorskip("openpyxl")
+
+    async def run():
+        original = (EXAMPLES / "prediction-approval.csv").read_bytes()
+        case, data_source, _, _ = await setup_prediction_case(tools, prediction_document(tools, "orders.csv", original))
+        reference = await tools.check(case, "predict-deadline")
+        workbook = _approval_workbook(openpyxl, cache_formula=True)
+        spreadsheet = {**prediction_document(tools, "orders.xlsx", workbook),
+                       "kind": "spreadsheet", "sheet_name": " 受注確認 ", "utc_offset": "+09:00"}
+        case = await tools.advance(case, documents=[{"document_id": data_source["document_id"], "document": spreadsheet}])
+        source = case["documents"][0]
+        (tools.config.import_roots["evidence"].path / "orders.xlsx").unlink()
+        checked = await tools.check(case, "predict-deadline")
+        assert checked["status"] == "complete"
+        assert checked["data"]["result"]["evaluation"] == reference["data"]["result"]["evaluation"]
+        snapshot = await tools.call("read_source", case_id=case["case_id"], document_version_id=source["document_version_id"])
+        assert snapshot["data"]["text"].encode() == original
+        assert snapshot["data"]["source"]["original_sha256"] == sha256(workbook).hexdigest()
+        assert snapshot["data"]["source"]["sheet_name"] == " 受注確認 "
+
+        workbook = _approval_workbook(openpyxl, cache_formula=False)
+        spreadsheet.update(prediction_document(tools, "orders.xlsx", workbook), kind="spreadsheet")
+        case = await tools.advance(case, documents=[{"document_id": data_source["document_id"], "document": spreadsheet}])
+        missing = await tools.check(case, "predict-deadline")
+        assert missing["status"] == "needs_input"
+        assert missing["missingInputs"][0]["reason"] == "missing_cached_formula_values"
+        assert missing["missingInputs"][0]["columns"] == {"approval_wait_minutes": 1}
+
+    asyncio.run(run())
+
+
+def test_grouped_regression_returns_an_evaluation_to_the_case(tools):
+    pytest.importorskip("sklearn")
+
+    async def run():
+        rows = [f"{lot}-{units},{lot},{units},{2 * units + 5},{2 * units + 8}"
+                for lot in ("train", "select", "test") for units in range(4)]
+        data = ("id,lot,units,hours,current_estimate\n" + "\n".join(rows)).encode()
+        case = await tools.create()
+        table, conditions = (await tools.advance(case, documents=[
+            {"document": prediction_document(tools, "hours.csv", data)},
+            {"document": doc("評価条件", "予定台数と現行見積もりは事前に確定する。未評価ロットで誤差を1人時以上減らす。")},
+        ]))["documents"]
+        case = await tools.call("read", case_id=case["case_id"])
+        case = await tools.advance(case["data"], checks=[{
+            "operation": "prediction", "id": "estimate-hours", "document_id": table["document_id"],
+            "confirmation": cite(conditions), "row_id_column": "id", "label_column": "hours",
+            "features": {"units": "numeric"},
+            "split": {"kind": "group", "group_column": "lot", "selection_groups": ["select"], "test_groups": ["test"]},
+            "evaluation": {"kind": "regression", "unit": "人時", "baseline_column": "current_estimate",
+                           "minimum_mae_improvement": 1.0},
+        }])
+        checked = await tools.check(case, "estimate-hours")
+        assert checked["data"]["verdict"] == "verified"
+        assert checked["data"]["result"]["evaluation"]["mae_improvement"] == pytest.approx(3)
+        saved = await tools.call("read", case_id=case["case_id"], execution_id=checked["data"]["execution_id"])
+        trace, = saved["data"]["result"]["data"]["traces"]
+        assert (trace["column"], trace["value"], trace["rows"]) == ("lot", "test", 4)
+
+    asyncio.run(run())
+
+
+@pytest.mark.parametrize(("change", "reason"), [
+    ({"relative_path": "../orders.xlsx"}, "invalid_import_path"),
+    ({"sha256": "0" * 64}, "document_hash_mismatch"),
+    ({"sheet_name": "未登録のシート"}, "spreadsheet_sheet_not_found"),
+    ({"sheet_name": "集計グラフ"}, "spreadsheet_sheet_is_not_table"),
+])
+def test_spreadsheet_intake_checks_file_and_sheet_before_creating_a_version(tools, change, reason):
+    openpyxl = pytest.importorskip("openpyxl")
+
+    async def run():
+        case = await tools.create()
+        workbook = _approval_workbook(openpyxl, cache_formula=False, with_chart=True)
+        spreadsheet = {**prediction_document(tools, "orders.xlsx", workbook), "kind": "spreadsheet",
+                       "sheet_name": " 受注確認 ", **change}
+        result = await tools.update(case, documents=[{"document": spreadsheet}])
+        assert result["status"] == "failed" and result["data"]["reason"] == reason
+        head = await tools.call("read", case_id=case["case_id"])
+        assert head["data"]["case_version_id"] == case["case_version_id"]
+
+    asyncio.run(run())
+
+
+@pytest.mark.parametrize("condition", ["many-batches", "long-unused-note"])
+def test_prediction_keeps_large_inputs_and_details_within_the_case_storage(tools, monkeypatch, condition):
+    pytest.importorskip("sklearn")
+    from kakudo.mcp import server
+
+    async def run():
+        reader = csv.DictReader(StringIO((EXAMPLES / "prediction-approval.csv").read_text()))
+        buffer = StringIO(newline="")
+        writer = csv.DictWriter(buffer, fieldnames=[*reader.fieldnames, "note"])
+        writer.writeheader()
+        for index, row in enumerate(reader):
+            repeats = 32 if condition == "many-batches" and row["review_date"].startswith("2026-11") else 1
+            for copy in range(repeats):
+                note = "x" * (csv.field_size_limit() + 1) if condition == "long-unused-note" and index == 0 else ""
+                writer.writerow({**row, "order_id": f"{row['order_id']}-{copy}",
+                                 "review_date": f"{row['review_date']}-{copy}", "note": note})
+
+        dataset = prediction_document(tools, "orders.csv", buffer.getvalue().encode())
+        case, _, _, _ = await setup_prediction_case(tools, dataset)
+        if condition == "many-batches":
+            monkeypatch.setattr(server, "RESULT_LIMIT", 8192)
+        checked = await tools.check(case, "predict-deadline")
+        assert checked["data"]["verdict"] == "verified"
+        args = {"case_id": case["case_id"], "execution_id": checked["data"]["execution_id"], "max_bytes": 2048}
+        pages = []
+        cursor = 0
+        while cursor is not None:
+            response = await tools.call("read", **args, cursor=cursor)
+            pages.append(response["data"]["text"])
+            cursor = response["data"]["next_cursor"]
+        report = json.loads("".join(pages))
+        expected_batches = 64 if condition == "many-batches" else 2
+        assert len(report["result"]["data"]["traces"]) == expected_batches
+        if condition == "many-batches":
+            assert sum(len(page.encode()) for page in pages) > 8192
+
+    asyncio.run(run())
+
+
+def test_prediction_releases_a_timed_out_request_for_retry(tools, monkeypatch):
+    pytest.importorskip("sklearn")
+    import kakudo.problem.prediction as host_prediction
+
+    async def run():
+        document = prediction_document(tools, "orders.csv", (EXAMPLES / "prediction-approval.csv").read_bytes())
+        case, _, _, _ = await setup_prediction_case(tools, document)
+        args = {"case_id": case["case_id"], "case_version_id": case["case_version_id"],
+                "check_id": "predict-deadline", "request_id": id_()}
+        with monkeypatch.context() as patch:
+            patch.setattr(host_prediction, "PREDICTION_SECONDS", 0.001)
+            failure = await tools.call("check", **args)
+        assert failure["status"] == "failed" and failure["data"]["reason"] == "prediction_timed_out"
+        pending = await tools.call("read", case_id=case["case_id"])
+        assert "predict-deadline" in pending["data"]["recheck_ids"]
+        assert "predict-deadline" not in pending["data"]["executions"]
+        checked = await tools.call("check", **args)
+        assert checked["data"]["verdict"] == "verified"
+
+    asyncio.run(run())
+
+
+def test_updating_the_table_during_prediction_keeps_the_result_on_the_original_version(tools, monkeypatch):
+    pytest.importorskip("sklearn")
+    from kakudo.problem.prediction import PredictionWorker
+
+    async def run():
+        reached_worker = asyncio.Event()
+        resume_worker = asyncio.Event()
+        original = PredictionWorker._run
+
+        async def wait_for_update(self, operation, workspace, payload):
+            reached_worker.set()
+            await resume_worker.wait()
+            return await original(self, operation, workspace, payload)
+
+        monkeypatch.setattr(PredictionWorker, "_run", wait_for_update)
+        document = prediction_document(tools, "orders.csv", (EXAMPLES / "prediction-approval.csv").read_bytes())
+        case, dataset, _, _ = await setup_prediction_case(tools, document)
+        prediction = asyncio.create_task(tools.check(case, "predict-deadline"))
+        try:
+            await asyncio.wait_for(reached_worker.wait(), timeout=10)
+            changed = prediction_document(tools, "orders.csv", improved_current_ranks())
+            newer = await tools.advance(case, documents=[{"document_id": dataset["document_id"], "document": changed}])
+        finally:
+            resume_worker.set()
+        checked = await prediction
+        assert checked["data"]["case_version_id"] == case["case_version_id"]
+        assert checked["data"]["result"]["evaluation"]["additional_hits"] == 2
+        head = await tools.call("read", case_id=case["case_id"])
+        assert head["data"]["case_version_id"] == newer["case_version_id"]
+        assert "predict-deadline" in head["data"]["recheck_ids"]
+        assert "predict-deadline" not in head["data"]["executions"]
+
+    asyncio.run(run())
+
+
+@pytest.mark.skipif(find_spec("sklearn") is not None, reason="requires an environment without the prediction extra")
+def test_missing_prediction_dependencies_do_not_block_existing_checks(tools):
+    async def run():
+        document = prediction_document(tools, "orders.csv", (EXAMPLES / "prediction-approval.csv").read_bytes())
+        case, _, _, _ = await setup_prediction_case(tools, document)
+        unavailable = await tools.check(case, "predict-deadline")
+        assert unavailable["status"] == "failed"
+        assert unavailable["data"]["reason"] == "prediction_dependencies_missing"
+        assert "scikit-learn" in unavailable["data"]["dependencies"]
+        timeline = await tools.check(case, "timeline")
+        assert timeline["data"]["verdict"] == "measured"
+
+    asyncio.run(run())
 
 
 @pytest.mark.parametrize("file, preferred", [("approval.csv", "approval"), ("integration.csv", "integration"),

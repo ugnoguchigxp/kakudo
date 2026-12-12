@@ -1,5 +1,8 @@
 """Check the thermal rollout, autograd and the two optimization objectives."""
 
+from base64 import b64decode
+import gzip
+from hashlib import sha256
 import json
 from pathlib import Path
 import unittest
@@ -10,6 +13,9 @@ from scipy.optimize import linprog
 import torch
 
 import simulate as sim
+from fluid.generate import input_digest
+from fluid.replay import SEAT_SCALE, layout
+from fluid.scenario import comparison, sample_points, sample_times, velocity_points
 
 
 def reference_problem(scenario, *, precool):
@@ -52,6 +58,126 @@ def reference_problem(scenario, *, precool):
 
 
 class ClassroomCoolingTest(unittest.TestCase):
+    def test_fluid_controller_moves_only_the_allowed_start(self):
+        inputs = comparison()
+        usual, early = inputs["modes"]
+        self.assertEqual(inputs["replay_end_s"], 24 * 3600)
+        self.assertEqual(inputs["shared_end_s"], 8 * 3600 + 29 * 60)
+        self.assertEqual(inputs["class_start_s"], 9 * 3600)
+        self.assertEqual(inputs["class_end_s"], 17 * 3600)
+        self.assertEqual(inputs["occupied_kw"][33:37], [0, 0, 0, 2.3])
+        self.assertEqual(inputs["occupied_kw"][67:69], [2.3, 0])
+        np.testing.assert_allclose(usual["power_kw"][34:37], [0, 0, 2.82480], atol=5e-6, rtol=0)
+        np.testing.assert_allclose(early["power_kw"][34:37], [1.61105, 1.30479, 2.17022], atol=5e-6, rtol=0)
+        self.assertAlmostEqual(usual["energy_kwh"], 23.01437, places=5)
+        self.assertAlmostEqual(early["energy_kwh"], 23.20675, places=5)
+        self.assertAlmostEqual(usual["afternoon_peak_kw"], 3.13673, places=5)
+        self.assertAlmostEqual(early["afternoon_peak_kw"], 3.09874, places=5)
+        self.assertEqual(usual["wall_c"][0], early["wall_c"][0])
+        self.assertEqual([window["event_s"] for window in inputs["detail_windows"]], [30600, 32400, 61200])
+        points = sample_points(inputs)
+        self.assertEqual(len(points), (40 * 35) + (35 * 15) + 30)
+        np.testing.assert_allclose(points[0], [0.1, 1.10, 0.1])
+        np.testing.assert_allclose(points[39], [7.9, 1.10, 0.1])
+        np.testing.assert_allclose(points[40 * 35], [4.0, 0.1, 0.1])
+        np.testing.assert_allclose(points[-1], [7.0, 1.10, 5.6])
+        self.assertEqual(velocity_points(inputs)[-30:], points[-30:])
+        x, y, z = inputs["velocity_grid_m"]
+        self.assertEqual(velocity_points(inputs)[len(x) * len(y)], (x[0], y[0], z[1]))
+
+    def test_fluid_replay_matches_inputs_and_verified_coverage(self):
+        folder = Path(__file__).parent
+        script = (folder / "fluid-presets.js").read_text(encoding="utf-8")
+        replay = json.loads(script.split(" = ", 1)[1].strip().removesuffix(";"))
+        inputs = comparison()
+        self.assertEqual(replay["generation"]["input_sha256"], input_digest())
+        for field in ("seats", "slices", "velocity_grid_m", "detail_windows"):
+            self.assertEqual(replay[field], inputs[field])
+        keys = [time for chunk in replay["chunks"] for time in chunk["times_s"]]
+        self.assertEqual(keys, sample_times(inputs, 0, 86400))
+        self.assertEqual(len(keys), 1795)
+        self.assertEqual(replay["encoding"], "xor16+gzip")
+        record_bytes = layout(inputs)
+        self.assertEqual(replay["record_bytes"], record_bytes)
+        self.assertEqual(replay["velocity_units_per_mps"], 1000)
+        self.assertEqual(replay["seat_units_per_c"], SEAT_SCALE)
+        for mode, expected in zip(replay["modes"], inputs["modes"], strict=True):
+            self.assertEqual(mode["id"], expected["id"])
+            self.assertAlmostEqual(mode["energy_kwh"], expected["energy_kwh"], places=7)
+            self.assertAlmostEqual(mode["afternoon_peak_kw"], expected["afternoon_peak_kw"], places=7)
+            self.assertEqual(mode["power_kw"], expected["power_kw"])
+            self.assertLessEqual(mode["verification"]["flow_error"], 0.01)
+            self.assertLessEqual(mode["verification"]["cooling_error"], 0.05)
+            self.assertLessEqual(mode["verification"]["heat_error"], 0.05)
+
+        retained = {}
+        cumulative = np.zeros((2, 30), dtype=int)
+        checkpoints = (0, 30601, 30660, 32400, 33300, 54000, 61260, 86400)
+        for chunk in replay["chunks"]:
+            filename = chunk["file"]
+            asset = (folder / filename).read_text(encoding="utf-8")
+            self.assertLess(len(asset), 2 * 1024 ** 2)
+            self.assertEqual(len(asset), chunk["bytes"])
+            prefix = f'window.classroomCoolingFluidChunk("{filename}","'
+            self.assertTrue(asset.startswith(prefix) and asset.endswith('");\n'))
+            compressed = b64decode(asset[len(prefix):-4], validate=True)
+            self.assertEqual(sha256(compressed).hexdigest()[:12], filename.removesuffix(".js").rsplit("-", 1)[1])
+            raw = bytearray(gzip.decompress(compressed))
+            records = np.frombuffer(raw, "<u2").reshape(-1, record_bytes // 2)
+            previous = [np.zeros(record_bytes // 2, "<u2"), np.zeros(record_bytes // 2, "<u2")]
+            offset = 0
+            for time in chunk["times_s"]:
+                count = 1 if time <= replay["shared_end_s"] else 2
+                for i in range(count):
+                    record = records[offset // record_bytes + i]
+                    record ^= previous[i]
+                    previous[i] = record
+                if count == 1:
+                    previous[1] = previous[0]
+                if time in checkpoints:
+                    retained[time] = tuple(raw[offset + record_bytes * i:offset + record_bytes * (i + 1)] for i in range(count))
+                if inputs["class_start_s"] <= time < inputs["class_end_s"] and time % 60 == 0:
+                    for i in range(2):
+                        seats = np.frombuffer(raw, "<i4", count=30, offset=offset + i * record_bytes)
+                        cumulative[i] += seats > inputs["threshold_c"] * SEAT_SCALE
+                offset += count * record_bytes
+            self.assertEqual(len(raw), offset)
+
+        self.assertEqual(len(retained[0]), 1)
+        np.testing.assert_array_equal(np.frombuffer(retained[0][0], "<i4", count=30), 24 * SEAT_SCALE)
+        velocity_offset = 6 * 30 + 2 * (40 * 35 + 35 * 15)
+        vector_count = 3 * (len(velocity_points(inputs)) - 30)
+
+        def velocity(record):
+            return np.frombuffer(record, "<i2", count=vector_count, offset=velocity_offset).reshape(-1, 3) / 1000
+
+        self.assertFalse(velocity(retained[0][0]).any())
+        self.assertLess(np.max(abs(velocity(retained[30601][0]))), 0.1)
+        self.assertGreater(velocity(retained[30601][1])[:, 2].max(), 0.5)
+        self.assertGreater(velocity(retained[54000][0])[:, 2].max(), 0.5)
+        self.assertGreater(velocity(retained[54000][1])[:, 2].max(), 0.5)
+        self.assertLess(np.max(abs(velocity(retained[61260][1]))), 0.5)
+        self.assertEqual(len(retained[86400]), 2)
+        for index, mode in enumerate(replay["modes"]):
+            np.testing.assert_array_equal(mode["hot_minutes_by_seat"], cumulative[index])
+            at_start = np.frombuffer(retained[32400][index], "<i4", count=30)
+            self.assertEqual(mode["hot_seats_at_start"], int(np.sum(at_start > inputs["threshold_c"] * SEAT_SCALE)))
+
+        thresholds = {
+            "uniform_error_c": 0.05, "heating_error_c": 0.10,
+            "heating_with_storage_error_c": 0.10, "grid_difference_c": 0.30,
+            "time_step_difference_c": 0.30, "repeat_difference_c": 0.05,
+        }
+        for check, tolerance in thresholds.items():
+            self.assertLessEqual(replay["generation"]["verification"][check], tolerance)
+        mode_index = {mode["id"]: index for index, mode in enumerate(replay["modes"])}
+        seat_index = {seat["id"]: index for index, seat in enumerate(replay["seats"])}
+        for sample in replay["generation"]["verification"]["near_threshold_seats"]:
+            self.assertIn(sample["time_s"], (32400, 33300))
+            record = retained[sample["time_s"]][mode_index[sample["mode"]]]
+            temperatures = np.frombuffer(record, "<i4", count=30) / SEAT_SCALE
+            self.assertAlmostEqual(sample["reference_c"], temperatures[seat_index[sample["seat_id"]]], places=6)
+
     def test_thermal_equilibrium_and_cooling(self):
         load = torch.full((sim.STEPS,), sim.OUTDOOR_CONDUCTANCE * sim.INITIAL_C, dtype=torch.float64)
         power = torch.zeros_like(load)

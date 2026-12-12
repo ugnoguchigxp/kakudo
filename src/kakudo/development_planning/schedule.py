@@ -174,13 +174,15 @@ def _dependency_state(node: Node, terminal: dict[str, str]) -> str:
 
 class Simulation:
     def __init__(self, case: Case, plan: Plan, world: World, snapshot: Snapshot, as_of: datetime,
-                 estimate: QualityEstimate | None, observed_quality: dict | None = None):
+                 estimate: QualityEstimate | None, observed_quality: dict | None = None, *,
+                 defer_until: datetime | None = None):
         self.case = case
         self.world = world
         self.snapshot = snapshot
         self.estimate = estimate
         self.observed_quality = observed_quality
         self.as_of = utc(as_of)
+        self.action_at = max(self.as_of, utc(defer_until)) if defer_until is not None else self.as_of
         self.now = max(self.as_of, utc(case.start_at))
         self.horizon = utc(case.end)
         self.tasks = by_id(case.tasks, "task")
@@ -203,8 +205,7 @@ class Simulation:
     def issue(self, code: str, **detail) -> None:
         self.run.issues.append({"code": code, **detail})
 
-    def _book(self) -> bool:
-        needed = dict.fromkeys(self.tasks[key].reservation for key in self.pending if self.tasks[key].reservation)
+    def _restore_bookings(self) -> bool:
         # Established bookings consume capacity, including bookings for a different branch.
         for key, state in self.snapshot.bookings.items():
             booking = self.bookings[key]
@@ -212,6 +213,10 @@ class Simulation:
                 if not self.calendar.reserve(booking):
                     self.issue("conflicting_reservation", reservation=key)
                     return False
+        return True
+
+    def _book(self) -> bool:
+        needed = dict.fromkeys(self.tasks[key].reservation for key in self.pending if self.tasks[key].reservation)
         available = True
         for key in needed:
             if key in self.calendar.reservations:
@@ -222,7 +227,7 @@ class Simulation:
                 code = "reservation_window_elapsed"
             elif state:
                 code = "reservation_cutoff" if state.latest.status == "confirmed" else "reservation_unavailable"
-            elif self.as_of > booking.book_by:
+            elif self.action_at > booking.book_by:
                 code = "reservation_cutoff"
             else:
                 self.run.remaining += Fraction(booking.fee_yen)
@@ -390,13 +395,24 @@ class Simulation:
     def simulate(self) -> Run:
         # Resolve known branches before committing to further reservations.
         running = self._replay()
-        if running is None or not self._book() or not all(self._resume(last) for last in running):
+        if running is None or not self._restore_bookings():
+            return self.run
+        booking_due = self.now < self.action_at
+        if (not booking_due and not self._book()) or not all(self._resume(last) for last in running):
             return self.run
         while self.pending:
             for key, attempt in list(self.active.items()):
                 if attempt.end <= self.now:
                     self._finish(key, attempt)
             self._prepare()
+            if booking_due:
+                if self.now < self.action_at:
+                    self.now = min(self.action_at, min((attempt.end for attempt in self.active.values()),
+                                                      default=self.action_at))
+                    continue
+                if not self._book():
+                    break
+                booking_due = False
             later = []
             for key in self.pending:
                 if key in self.active or key not in self.ready_at:

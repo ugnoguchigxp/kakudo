@@ -264,6 +264,40 @@ class Scenario(Model):
     plan_quality: dict[Id, QualityEstimate] = Field(default_factory=dict)
 
 
+class DurationValue(Model):
+    minutes: Positive
+    source: Text
+
+
+class SensitivityAxis(Model):
+    task: Id
+    values: Annotated[tuple[DurationValue, ...], Field(min_length=2, max_length=3)]
+
+    @model_validator(mode="after")
+    def distinct_values(self):
+        if len({value.minutes for value in self.values}) != len(self.values):
+            raise ValueError("Sensitivity values must be distinct.")
+        return self
+
+
+class Sensitivity(Model):
+    scenario: Id
+    axes: tuple[SensitivityAxis, SensitivityAxis]
+    combinations: Annotated[tuple[tuple[Positive, Positive], ...], Field(min_length=1, max_length=9)] | None = None
+
+    @model_validator(mode="after")
+    def valid_combinations(self):
+        first, second = self.axes
+        if first.task == second.task:
+            raise ValueError("Sensitivity axes must use different tasks.")
+        if self.combinations is not None:
+            allowed = [{value.minutes for value in axis.values} for axis in self.axes]
+            if (len(set(self.combinations)) != len(self.combinations)
+                    or any(x not in allowed[0] or y not in allowed[1] for x, y in self.combinations)):
+                raise ValueError("Each sensitivity combination must use a distinct pair of axis values.")
+        return self
+
+
 class EffectPlan(Model):
     deployment_at: Instant
     metric: Text
@@ -300,6 +334,7 @@ class Case(Model):
     plans: Annotated[tuple[Plan, ...], Field(min_length=1)]
     scenarios: Annotated[tuple[Scenario, ...], Field(min_length=1)]
     effect: EffectPlan | None = None
+    sensitivity: Sensitivity | None = None
 
     @property
     def end(self) -> datetime:
@@ -317,7 +352,7 @@ class Case(Model):
         reservations = by_id(self.reservations, "reservation")
         tasks = by_id(self.tasks, "task")
         plans = by_id(self.plans, "plan")
-        by_id(self.scenarios, "scenario")
+        scenarios = by_id(self.scenarios, "scenario")
         self._check_resources(resources, reservations)
         check_ids = {check.id for check in self.quality.checks}
         for task in self.tasks:
@@ -325,6 +360,12 @@ class Case(Model):
         for plan in self.plans:
             plan.check_graph(tasks)
         self._check_scenarios(tasks, plans, reservations)
+        if self.sensitivity:
+            references((self.sensitivity.scenario,), scenarios, "sensitivity scenario")
+            references((axis.task for axis in self.sensitivity.axes), tasks, "sensitivity tasks")
+            for axis in self.sensitivity.axes:
+                if any(value.minutes > tasks[axis.task].time_limit for value in axis.values):
+                    raise ValueError(f"{axis.task}: sensitivity duration exceeds the time limit.")
         return self
 
     def _check_resources(self, resources, reservations) -> None:
