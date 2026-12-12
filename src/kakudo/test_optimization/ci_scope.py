@@ -151,7 +151,7 @@ def compare_ci_scope(ci, targets):
     for step in ci["steps"]:
         target = scopes.get((step["cwd"], step["runner"]))
         comparable = step["comparable"] and target is not None and not target["explicit_paths"]
-        scope = target["scope"] if comparable else "needs_review"
+        scope = target["scope"] if comparable and target is not None else "needs_review"
         steps.append({**step, "scope": scope, "collection_in_plan": scope == "full",
                       "needs_confirmation": scope == "needs_review"})
     return {**ci, "steps": steps}

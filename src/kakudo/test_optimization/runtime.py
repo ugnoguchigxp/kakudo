@@ -5,7 +5,7 @@ from statistics import median
 import numpy as np
 
 
-def estimate(ids, selected, samples, fallback, *, analysis_seconds=0, budget=None, seed=2026, trials=400,
+def estimate(ids, selected, samples, fallback, *, analysis_seconds: float = 0, budget=None, seed=2026, trials=400,
              explicitly_timed=()):
     # Share a single factor across unmeasured tests to avoid implying that thousands
     # of unknown durations become well determined when added together.
@@ -32,7 +32,7 @@ def estimate(ids, selected, samples, fallback, *, analysis_seconds=0, budget=Non
     selected_times += selected_unknown * fallback * factor
 
     def percentiles(draws):
-        return dict(zip(("p50", "p80", "p90"), map(float, np.quantile(draws, (0.5, 0.8, 0.9)))))
+        return dict(zip(("p50", "p80", "p90"), map(float, np.quantile(draws, (0.5, 0.8, 0.9))), strict=True))
 
     return {
         "serial": percentiles(selected_times), "all_serial": percentiles(all_times),

@@ -5,7 +5,7 @@ from __future__ import annotations
 import time
 from collections import defaultdict
 from decimal import ROUND_CEILING, ROUND_FLOOR, Decimal
-from typing import TYPE_CHECKING, Any, Literal
+from typing import TYPE_CHECKING, Any, Literal, cast
 
 import z3
 from pydantic import Field
@@ -94,18 +94,19 @@ class FormalVerifier:
         else:
             s.add(k >= factor_range[0], k <= factor_range[1])
 
-        out_qty = qty * k if apply_conversion else qty
+        out_qty = cast(z3.ArithRef, qty * k) if apply_conversion else qty
         t_lo, t_hi = _to_int_bounds(target_field)
-        violations = [out_qty != qty * k]
+        violations = [cast(z3.BoolRef, out_qty != qty * k)]
         if t_lo is not None:
-            violations.append(out_qty < t_lo)
+            violations.append(cast(z3.BoolRef, out_qty < t_lo))
         if t_hi is not None:
-            violations.append(out_qty > t_hi)
+            violations.append(cast(z3.BoolRef, out_qty > t_hi))
         s.add(z3.Or(*violations))
 
         status, ce, reason = _solve_counterexample(s, {"source_qty": qty, "pieces_per_box": k})
         detail = None
         if status == "COUNTEREXAMPLE":
+            assert ce is not None  # _solve_counterexample returns a model for COUNTEREXAMPLE
             detail = f"物理数量不整合または上限超過: source_qty={ce['source_qty']}, pieces_per_box={ce['pieces_per_box']}"
         elif status == "UNKNOWN":
             detail = reason
@@ -149,7 +150,7 @@ class FormalVerifier:
             s = self._new_solver()
             lo, hi = _to_int_bounds(sf)
             line_vars: dict[str, z3.ExprRef] = {}
-            line_terms = []
+            line_terms: list[z3.ArithRef] = []
             for idx in range(max_lines):
                 q_i = z3.Int(f"line_{idx}_qty")
                 k_i = z3.Int(f"line_{idx}_pack")
@@ -159,8 +160,8 @@ class FormalVerifier:
                 s.add(k_i >= factor_range[0], k_i <= factor_range[1])
                 line_vars[f"line_{idx}_qty"] = q_i
                 line_vars[f"line_{idx}_pack"] = k_i
-                line_terms.append(q_i * k_i)
-            total_expr = z3.Sum(line_terms)
+                line_terms.append(cast(z3.ArithRef, q_i * k_i))
+            total_expr = cast(z3.ArithRef, z3.Sum(line_terms))
             t_lo, t_hi = _to_int_bounds(target_field)
             conds = [total_expr != sum(line_terms)]
             if t_lo is not None:
@@ -202,8 +203,8 @@ class FormalVerifier:
         src_ticks = z3.Int("src_amount_ticks")
         tgt_ticks = z3.Int("tgt_amount_ticks")
         s.add(src_ticks >= 0, src_ticks <= 100_000_000)
-        s.add(tgt_ticks == (src_ticks * fx_num) / fx_den)
-        diff = tgt_ticks * fx_den - src_ticks * fx_num
+        s.add(tgt_ticks == cast(z3.ArithRef, src_ticks * fx_num) / fx_den)
+        diff = cast(z3.ArithRef, cast(z3.ArithRef, tgt_ticks * fx_den) - cast(z3.ArithRef, src_ticks * fx_num))
         s.add(z3.Or(diff > tolerance_ticks * fx_den, diff < -tolerance_ticks * fx_den))
         status, ce, reason = _solve_counterexample(s, {"src_amount_ticks": src_ticks, "tgt_amount_ticks": tgt_ticks})
         return PropertyProof(
@@ -256,24 +257,24 @@ class FormalVerifier:
                         s.add(nn == True)  # noqa: E712
                 else:
                     s.add(p == True, nn == True)  # noqa: E712
-                return z3.And(p, nn)
+                return cast(z3.BoolRef, z3.And(p, nn))
             if node.op == "Default":
                 fallback_ok = z3.BoolVal(node.value is not None)
                 if node.args:
-                    return z3.Or(_node_valid(node.args[0]), fallback_ok)
+                    return cast(z3.BoolRef, z3.Or(_node_valid(node.args[0]), fallback_ok))
                 return fallback_ok
             if node.op == "Conditional" and len(node.args) == 3:
                 cond_var = z3.Bool("branch_condition")
                 vars_map["branch_condition"] = cond_var
-                return z3.If(cond_var, _node_valid(node.args[1]), _node_valid(node.args[2]))
+                return cast(z3.BoolRef, z3.If(cond_var, _node_valid(node.args[1]), _node_valid(node.args[2])))
             if node.op == "Lookup":
                 # Lookup preserves presence only if all input keys are valid AND master/table record exists
                 key_ok = z3.And(*(_node_valid(a) for a in node.args)) if node.args else z3.BoolVal(True)
                 master_found = z3.Bool(f"lookup_{node.lookup_api_id}_found")
                 s.add(master_found == True)  # noqa: E712
-                return z3.And(key_ok, master_found)
+                return cast(z3.BoolRef, z3.And(key_ok, master_found))
             if node.args:
-                return z3.And(*(_node_valid(arg) for arg in node.args))
+                return cast(z3.BoolRef, z3.And(*(_node_valid(arg) for arg in node.args)))
             return z3.BoolVal(True)
 
         output_ok = _node_valid(candidate.dsl)
@@ -325,12 +326,12 @@ class FormalVerifier:
                 assumptions=["入力数値範囲がスキーマに未宣言のためモデル対象外"],
                 solver_time_ms=round((time.perf_counter() - t0) * 1000.0, 3),
             )
-        out = x * factor
-        conds = []
+        out = cast(z3.ArithRef, x * factor)
+        conds: list[z3.BoolRef] = []
         if t_lo is not None:
-            conds.append(out < t_lo)
+            conds.append(cast(z3.BoolRef, out < t_lo))
         if t_hi is not None:
-            conds.append(out > t_hi)
+            conds.append(cast(z3.BoolRef, out > t_hi))
         if not conds:
             return PropertyProof(
                 property_name="numeric_bounds",
@@ -549,7 +550,7 @@ class FormalVerifier:
             for api_id in c.required_apis:
                 s.add(z3.Implies(x[c.candidate_id], api_used[api_id]))
         if max_api_budget is not None and api_used:
-            s.add(z3.Sum([z3.If(v, 1, 0) for v in api_used.values()]) <= max_api_budget)
+            s.add(cast(z3.ArithRef, z3.Sum([z3.If(v, 1, 0) for v in api_used.values()])) <= max_api_budget)
 
         uncovered: dict[str, z3.BoolRef] = {}
         for tf in target_fields:
@@ -561,12 +562,12 @@ class FormalVerifier:
                     s.add(z3.Sum([z3.If(u, 1, 0), *(z3.If(x[c.candidate_id], 1, 0) for c in group)]) == 1)
             else:
                 if group:
-                    s.add(z3.Sum([z3.If(x[c.candidate_id], 1, 0) for c in group]) <= 1)
+                    s.add(cast(z3.ArithRef, z3.Sum([z3.If(x[c.candidate_id], 1, 0) for c in group])) <= 1)
 
         for src_id, cap in (source_capacities or {}).items():
             usages = [z3.If(x[c.candidate_id], 1, 0) for c in valid_candidates if src_id in c.source_field_ids]
             if usages:
-                s.add(z3.Sum(usages) <= cap)
+                s.add(cast(z3.ArithRef, z3.Sum(usages)) <= cap)
         for cid, reqs in (requires or {}).items():
             if cid in x:
                 for req in reqs:
@@ -592,7 +593,7 @@ class FormalVerifier:
             pen = weights.api_call + weights.latency_ms * lat + weights.operational_cost * op_cost
             terms.append(z3.If(avar, -pen, 0))
 
-        obj = z3.Sum(terms) if terms else z3.IntVal(0)
+        obj = cast(z3.ArithRef, z3.Sum(terms) if terms else z3.IntVal(0))
         s.add(obj > result.objective_value)
         ans = s.check()
         if ans == z3.unsat:
@@ -674,7 +675,7 @@ class FormalVerifier:
                 s.add(z3.Not(z3.Or(*covered)))
             res = s.check()
             if res == z3.sat:
-                bad_i = s.model()[k_idx].as_long()
+                bad_i = cast(z3.IntNumRef, s.model()[k_idx]).as_long()  # sat model assigns k_idx
                 ce = {"table_id": table.table_id, "missing_key": domain[bad_i]}
                 status: VerificationStatus = "COUNTEREXAMPLE"
                 detail = f"変換テーブル {table.table_id} にキー '{domain[bad_i]}' の定義が欠落しています"
@@ -716,8 +717,8 @@ class FormalVerifier:
                 res_b = sb.check()
                 if res_b == z3.sat:
                     m = sb.model()
-                    k1, v1 = entries_list[m[i1].as_long()]
-                    k2, _ = entries_list[m[i2].as_long()]
+                    k1, v1 = entries_list[cast(z3.IntNumRef, m[i1]).as_long()]
+                    k2, _ = entries_list[cast(z3.IntNumRef, m[i2]).as_long()]
                     b_ce = {"table_id": table.table_id, "key_1": k1, "key_2": k2, "shared_value": v1}
                     b_status: VerificationStatus = "COUNTEREXAMPLE"
                     b_detail = f"双方向変換衝突: {k1} と {k2} が同一値 '{v1}' に写像されます"

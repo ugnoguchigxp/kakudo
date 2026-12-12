@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import time
-from typing import Any, Literal
+from typing import Any, Literal, cast
 
 import z3
 from ortools.sat.python import cp_model
@@ -355,16 +355,16 @@ def _verify_topology_optimality_z3(
             s.add(z3.Sum([*c_vars, uv]) == 1)
             obj_terms.append(-required_miss_penalty * uv)
         elif c_vars:
-            s.add(z3.Sum(c_vars) <= 1)
+            s.add(cast(z3.ArithRef, z3.Sum(c_vars)) <= 1)
 
     for v in y_api.values():
-        obj_terms.append(-api_penalty * z3.ToReal(v))
+        obj_terms.append(-api_penalty * cast(z3.ArithRef, z3.ToReal(v)))
     for tid, pen in conv_tables.items():
-        obj_terms.append(-pen * z3.ToReal(z_tbl[tid]))
+        obj_terms.append(-pen * cast(z3.ArithRef, z3.ToReal(z_tbl[tid])))
     for sid, pen in staging_tables.items():
-        obj_terms.append(-pen * z3.ToReal(z_stg[sid]))
+        obj_terms.append(-pen * cast(z3.ArithRef, z3.ToReal(z_stg[sid])))
 
-    s.add(z3.Sum(obj_terms) > best_obj)
+    s.add(cast(z3.ArithRef, z3.Sum(obj_terms)) > best_obj)
     res = s.check()
     return "PROVEN_OPTIMAL" if res == z3.unsat else "UNPROVEN"
 

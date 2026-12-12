@@ -5,6 +5,7 @@ from datetime import datetime
 import json
 import os
 from pathlib import PurePosixPath
+from typing import cast
 from xml.etree import ElementTree
 
 from kakudo.project_files import directory, fingerprint, read_file
@@ -315,7 +316,8 @@ def read_evidence(root, project, device, cache, *, coverage=None, junit=None, hi
                 wall = report["wall_clock"] if kind == "history" else []
                 retained = [entry for entry in rows if moment is None
                             or (recorded := timestamp(entry.get("recorded_at"))) is not None and recorded <= moment]
-                retained_wall = [entry for entry in wall if moment is None or timestamp(entry["recorded_at"]) <= moment]
+                retained_wall = [entry for entry in wall if moment is None
+                                or cast(datetime, timestamp(entry["recorded_at"])) <= moment]  # history loading drops entries without a parseable timestamp
                 if kind == "junit" and runtime_baseline is not None and len(retained) == len(rows):
                     result["runtime_baseline"]["junit"].append(rows)
                 result["history"].extend(retained)
@@ -324,7 +326,7 @@ def read_evidence(root, project, device, cache, *, coverage=None, junit=None, hi
                     result["issues"].append(f"{relative}: outside_history_cutoff")
             elif kind == "collection":
                 if "digest" in report:
-                    if moment is not None and timestamp(report["recorded_at"]) > moment:
+                    if moment is not None and cast(datetime, timestamp(report["recorded_at"])) > moment:  # report validation requires a parseable timestamp
                         result["issues"].append(f"{relative}: outside_history_cutoff")
                     else:
                         result["pytest_collections"].append({**report, "file": str(relative)})

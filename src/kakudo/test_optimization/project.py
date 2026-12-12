@@ -1,6 +1,7 @@
 """Inventory, content fingerprints and Git-aware incremental source analysis."""
 
 from collections import Counter, defaultdict
+from collections.abc import Iterable
 from configparser import ConfigParser, Error as ConfigError
 from contextlib import ExitStack
 from dataclasses import dataclass
@@ -14,6 +15,7 @@ import shlex
 import stat
 import time
 import tomllib
+from typing import Any, cast
 
 from kakudo.project_files import ScanDeadline, SECRET_NAME, deadline_alarm, directory, fingerprint, inspect_root, read_file
 
@@ -120,7 +122,7 @@ def collection_settings(root, device, folder):
             defaults = Collection()
             def patterns(key, default, options=options):
                 raw = options.get(key, default)
-                result = shlex.split(raw) if isinstance(raw, str) else tuple(raw)
+                result = shlex.split(raw) if isinstance(raw, str) else tuple(cast("Iterable[Any]", raw))
                 if not all(isinstance(value, str) and value for value in result):
                     raise ValueError("Expected pytest pattern strings")
                 return tuple(result)
@@ -140,7 +142,7 @@ def collection_settings(root, device, folder):
 
 def file_inventory(root, device, snapshot, until, discovered, skipped, unavailable):
     """Enumerate metadata. Source contents are opened only after the cache lookup."""
-    folders = [()]
+    folders: list[tuple[str, ...]] = [()]
     seen = 0
     tracked = snapshot.index.keys() | snapshot.base_tree.keys() if snapshot else set()
     limit_to_git = snapshot.untracked | tracked if snapshot else None
@@ -261,7 +263,8 @@ def planning_basis(path, identity, baseline: str, *, seconds=4) -> dict:
     detailed = len(file_names) <= 96
     for name in sorted(file_names):
         kind = files[name][0] if name in files else classify(PurePosixPath(name))
-        category = {"planner_evidence": "test_evidence", "configuration": "test_configuration"}.get(kind, "code_and_tests")
+        category_by_kind: dict[str | None, str] = {"planner_evidence": "test_evidence", "configuration": "test_configuration"}
+        category = category_by_kind.get(kind, "code_and_tests")
         fingerprint_parts = [files.get(name), *(tree.get(name) for tree in trees.values())]
         categories.setdefault(category, {})[name] = fingerprint_parts
         if detailed:
@@ -310,6 +313,7 @@ def changed_symbols(before, after):
         if left is not None and right is not None and left["hash"] == right["hash"]:
             continue
         symbol = right or left
+        assert symbol is not None  # name comes from old.keys() | new.keys(), so one side exists
         changes.append({"symbol": name, "kind": symbol["kind"], "line": symbol["line"], "end": symbol["end"],
                         "status": "modified" if left and right else "added" if right else "deleted"})
     return changes
@@ -385,7 +389,11 @@ def apply_symbol_changes(git, changes, records, cache, deadline, parser):
         change["symbol_analysis"] = "complete"
         if left:
             original = PurePosixPath(change.get("old_file", path))
-            parser_key = "python" if is_python else f"typescript:{parser.version}:{original.suffix}"
+            if is_python:
+                parser_key = "python"
+            else:
+                assert parser is not None  # not Python here means is_javascript, which requires a parser
+                parser_key = f"typescript:{parser.version}:{original.suffix}"
             key = f"baseline:{parser_key}:{left}"
             before = cache.get(key, "")
             if before is None:
@@ -393,8 +401,11 @@ def apply_symbol_changes(git, changes, records, cache, deadline, parser):
                     source = git.blob(left, MAX_FILE)
                     if source is None:
                         raise ValueError("Cannot read the Git blob")
-                    structure = (python_structure(source, original, Collection(files=())) if is_python
-                                 else parser.structure(source, original))
+                    if is_python:
+                        structure = python_structure(source, original, Collection(files=()))
+                    else:
+                        assert parser is not None  # checked above for the non-Python path
+                        structure = parser.structure(source, original)
                     before = structure["symbols"]
                     cache.save([(key, "", before)])
                 except (ValueError, SyntaxError, RecursionError, UnicodeError, OSError):
@@ -548,6 +559,7 @@ def analyze(project_path, *, baseline="HEAD", cache_dir=None, use_cache=True, se
                             oid = blob_id(data, hash_name) if problem in (None, "skip_binary") else None
                     except OSError:
                         problem, oid = "unreadable", None
+                        data = b""  # unused: oid is None skips this file below
                     if problem == "skip_binary" and relative.name == "bun.lockb":
                         problem = None
                     if problem:
@@ -572,6 +584,7 @@ def analyze(project_path, *, baseline="HEAD", cache_dir=None, use_cache=True, se
                                                                     shadowed_typing=shadowed_typing)
                                 parsed += 1
                             else:
+                                assert parser is not None  # analyze_source without Python means a JavaScript parser exists
                                 row["structure"] = parser.structure(data, relative)
                                 js_parsed += 1
                         except (SyntaxError, ValueError, RecursionError, UnicodeError, OverflowError, OSError):

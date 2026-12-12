@@ -6,12 +6,12 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal, InvalidOperation, ROUND_DOWN, ROUND_HALF_EVEN, ROUND_HALF_UP
-from typing import Any, Literal
+from typing import Any, Literal, cast
 from zoneinfo import ZoneInfo
 
 from pydantic import Field, model_validator
 
-from kakudo.mapping.models import Expression as KakudoExpression
+from kakudo.mapping.models import Expression as KakudoExpression, Kind as KakudoKind
 
 from .schema import DataType, FieldSpec, IntegrationModel
 
@@ -765,7 +765,11 @@ def to_kakudo_expression(node: DslNode) -> KakudoExpression | None:
     if node.op == "Concat":
         children = [to_kakudo_expression(arg) for arg in node.args]
         if all(c is not None for c in children):
-            return KakudoExpression(op="concat", args=children, separator=node.separator or "")
+            return KakudoExpression(
+                op="concat",
+                args=cast("list[KakudoExpression]", children),  # all() above guarantees no None
+                separator=node.separator or "",
+            )
     if node.op == "Split":
         child = to_kakudo_expression(node.args[0])
         if child is not None and node.separator and node.index is not None:
@@ -780,7 +784,7 @@ def to_kakudo_expression(node: DslNode) -> KakudoExpression | None:
             return KakudoExpression(
                 op="cast",
                 args=[child],
-                kind=node.target_type,
+                kind=cast(KakudoKind, node.target_type),  # membership check above limits it to Kind values
                 scale=node.scale or 0,
                 rounding="half_even" if node.rounding != "exact" else "exact",
             )
@@ -791,7 +795,7 @@ def to_kakudo_expression(node: DslNode) -> KakudoExpression | None:
                 op="scale",
                 args=[child],
                 factor=str(node.factor),
-                kind=node.target_type,
+                kind=cast(KakudoKind, node.target_type),  # membership check above limits it to Kind values
                 scale=node.scale or 0,
                 unit=node.to_unit,
             )

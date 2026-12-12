@@ -2,10 +2,12 @@
 
 import ast
 from collections import Counter
+from collections.abc import Set as AbstractSet
 from fnmatch import fnmatchcase
 from hashlib import sha256
 from itertools import chain
 import re
+from typing import cast
 
 
 UNKNOWN = "UNKNOWN"
@@ -97,7 +99,7 @@ def runtime_nodes(tree, nodes, shadowed_typing):
                           if alias.name == "TYPE_CHECKING" and bindings[alias.asname or alias.name] == 1)
         elif isinstance(stmt, ast.If):
             negated = isinstance(stmt.test, ast.UnaryOp) and isinstance(stmt.test.op, ast.Not)
-            condition = stmt.test.operand if negated else stmt.test
+            condition = cast(ast.UnaryOp, stmt.test).operand if negated else stmt.test  # negated implies UnaryOp
             if expression_name(condition) in guards:
                 dead_branch = stmt.orelse if negated else stmt.body
                 excluded.update(node for part in dead_branch for node in ast.walk(part))
@@ -230,7 +232,7 @@ def parameter_candidates(tree, aliases):
                         candidates.append({"name": item.args[0].value, "levels": levels, "line": item.lineno,
                                            "evidence": "pytest_parametrize"})
         elif isinstance(node, ast.Compare) and isinstance(node.left, ast.Name):
-            for op, right in zip(node.ops, node.comparators):
+            for op, right in zip(node.ops, node.comparators, strict=True):
                 if isinstance(op, (ast.Lt, ast.LtE, ast.Gt, ast.GtE)) and isinstance(right, ast.Constant):
                     label = node.left.id
                     value = right.value
@@ -260,7 +262,7 @@ def has_parameterized_autouse(marks):
                        for kw in item.keywords) for name, item in marks)
 
 
-def python_structure(data, path, collection, *, shadowed_typing=frozenset()):
+def python_structure(data, path, collection, *, shadowed_typing: AbstractSet[str] = frozenset()):
     """Extract a bounded per-file record to enable later graph and evidence merges."""
     tree = ast.parse(data, filename=str(path))
     nodes = list(ast.walk(tree))

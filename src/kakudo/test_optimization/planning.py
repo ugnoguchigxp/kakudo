@@ -1,10 +1,13 @@
 """Assemble executable runner plans and report what the available evidence supports."""
 
 from collections import Counter, defaultdict
+from collections.abc import Set as AbstractSet
 from dataclasses import replace
+from datetime import datetime
 from pathlib import Path, PurePosixPath
 import shlex
 import time
+from typing import cast
 
 from .ci_scope import compare_ci_scope
 from .covering import CoveringSpec, generate
@@ -152,7 +155,7 @@ def policy_fields(data, tests):
 
 
 def enrich_tests(tests, info, evidence, test_policy, weights, fallback_seconds, *, static_impact=False,
-                 unreached=frozenset(), collection_files=()):
+                 unreached: AbstractSet[object] = frozenset(), collection_files=()):
     runtime, history, missed_cov, missed_history = resolve_reports(tests, evidence)
     structures = info["structures"]
     forward, affected, unresolved, unresolved_sources, changed, test_files, conftests, change_links = graph_impact(info, tests)
@@ -428,7 +431,7 @@ def plan_scanned(info, *, mode="standard", budget_seconds=None, fallback_seconds
                       seed=seed, explicitly_timed=explicit)
     timing["collection_incomplete"] = bool(full_scopes.keys() & collection_uncertain) or info["git"]["status"] == "metadata_limit"
     reported_wall_clock = {}
-    for observation in sorted(evidence.get("wall_clock", []), key=lambda row: timestamp(row["recorded_at"]), reverse=True):
+    for observation in sorted(evidence.get("wall_clock", []), key=lambda row: cast(datetime, timestamp(row["recorded_at"])), reverse=True):
         scope = observation["cwd"], observation["runner"]
         if scope in active:
             reported_wall_clock.setdefault(scope, observation)

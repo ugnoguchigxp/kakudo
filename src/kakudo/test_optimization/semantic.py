@@ -26,9 +26,9 @@ def suggest(query, tests, impacted, provider=None):
         return {"status": "model_unavailable", "suggestions": []}
     docs = model.encode([texts[id] for id in ids], role="document")
     vector = model.encode([query], role="query")[0]
-    scores = dict(zip(ids, map(float, docs @ vector)))
+    scores = dict(zip(ids, map(float, docs @ vector), strict=True))
     short = sorted(ids, key=lambda id: (-scores[id], id))[:20]
     reranked = model.predict([(query, texts[id]) for id in short])
     entries = [{"test_id": id, "embedding_score": scores[id], "reranker_score": score}
-               for id, score in sorted(zip(short, reranked), key=lambda pair: (-pair[1], pair[0]))]
+               for id, score in sorted(zip(short, reranked, strict=True), key=lambda pair: (-pair[1], pair[0]))]
     return {"status": "candidate_only", "model": model.metadata(), "scored_tests": len(ids), "suggestions": entries}

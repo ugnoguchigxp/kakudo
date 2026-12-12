@@ -20,8 +20,8 @@ class GitMetadataLimit(ValueError):
 
 @dataclass(frozen=True)
 class GitSnapshot:
-    baseline: str
-    head: str
+    baseline: str | None  # None when the baseline cannot be resolved (unborn HEAD)
+    head: str | None
     base_tree: dict
     head_tree: dict
     index: dict
@@ -86,6 +86,7 @@ class Git:
             with subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                                   stdin=subprocess.DEVNULL, env=self.env) as child:
                 try:
+                    assert child.stdout is not None  # stdout=PIPE above
                     data = child.stdout.read(limit + 1)
                     if len(data) > limit:
                         raise GitMetadataLimit("Git metadata exceeds the read limit")
@@ -167,7 +168,8 @@ class Git:
         if head and index != head_tree:
             diff = self.read("diff", "--cached", "--no-ext-diff", "--no-textconv", "-M", "--name-status", "-z", head, "--")
             entries = iter(filter(None, (diff or b"").split(b"\0")))
-            for status, path in zip(entries, entries):
+            # Pairs consecutive tokens from one iterator; a trailing unpaired token is dropped on purpose.
+            for status, path in zip(entries, entries, strict=False):
                 if status.startswith((b"R", b"C")):
                     new_path = os.fsdecode(next(entries))
                     if status.startswith(b"R"):

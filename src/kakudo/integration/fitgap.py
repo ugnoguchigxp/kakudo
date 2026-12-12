@@ -18,6 +18,7 @@ from kakudo.ledger import (
     Fact,
     Hypothesis,
     Ledger,
+    LedgerEntry,
     Objective,
     Question,
     RequiredOutput,
@@ -235,7 +236,7 @@ def build_integration_ledger(
 ) -> tuple[Ledger, dict[str, str]]:
     """Construct a valid kakudo.ledger.Ledger tracing facts, estimates, questions, candidates, trials, and decisions."""
     today = recorded_on or date(2026, 12, 5)
-    entries: list[object] = [
+    entries: list[LedgerEntry] = [
         Objective(
             id="O-001",
             kind="objective",

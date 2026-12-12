@@ -6,6 +6,7 @@ from itertools import combinations, product
 import json
 import math
 import time
+from typing import cast
 
 import numpy as np
 import z3
@@ -116,7 +117,7 @@ class CoveringSpec:
         if not isinstance(row, dict) or row.keys() != set(self.names):
             raise ValueError("Each case must assign all parameters")
         indices = []
-        for name, levels in zip(self.names, self.levels):
+        for name, levels in zip(self.names, self.levels, strict=True):
             by_value = {value_key(value): i for i, value in enumerate(levels)}
             try:
                 indices.append(by_value[value_key(row[name])])
@@ -145,7 +146,8 @@ class Requirement:
     def assignment_at(self, index):
         offset = index - self.start
         return tuple(zip(self.columns, ((offset // stride) % size
-                                        for stride, size in zip(self.strides, self.sizes))))
+                                        for stride, size in zip(self.strides, self.sizes, strict=True)),
+                          strict=True))
 
 
 def requirements(spec):
@@ -199,20 +201,24 @@ class Feasibility:
             if check == z3.unknown:
                 raise TimeLimit
             model = self.solver.model() if check == z3.sat else None
-            self.memo[key] = None if model is None else tuple((i, model[self.variables[i]].as_long()) for i in self.columns)
+            self.memo[key] = None if model is None else tuple((i, cast(z3.IntNumRef, model[self.variables[i]]).as_long()) for i in self.columns)
         return self.memo[key]
 
     def conflict(self):
+        # Callers ask for the core only after extend() reported unsat, which needs a solver.
+        assert self.solver is not None
         return sorted(int(str(label).split("_")[1]) for label in self.solver.unsat_core())
 
 
 def binary_pairwise(width):
     """An even-row binary array using distinct equal-size columns that contain row zero."""
+    # Pyright cannot see that the loop below always binds `rows`: width >= 2 because
+    # CoveringSpec.from_dict requires at least two parameters, so range() is never empty.
     for rows in range(4, 2 * width + 1, 2):
         if math.comb(rows - 1, rows // 2 - 1) >= width:
             break
-    columns = list(combinations(range(1, rows), rows // 2 - 1))[:width]
-    return [tuple(int(r == 0 or r in column) for column in columns) for r in range(rows)]
+    columns = list(combinations(range(1, rows), rows // 2 - 1))[:width]  # pyright: ignore[reportPossiblyUnboundVariable]
+    return [tuple(int(r == 0 or r in column) for column in columns) for r in range(rows)]  # pyright: ignore[reportPossiblyUnboundVariable]
 
 
 def build_rows(spec, layout, *, max_rows, seed, deadline):
@@ -232,7 +238,7 @@ def build_rows(spec, layout, *, max_rows, seed, deadline):
                 for index, values in enumerate(requirement.assignments(), requirement.start):
                     if index % 256 == 0:
                         remaining(deadline)
-                    if solver.extend(zip(requirement.columns, values)) is None:
+                    if solver.extend(zip(requirement.columns, values, strict=True)) is None:
                         missing[index] = False
 
         blocks = []
@@ -254,7 +260,7 @@ def build_rows(spec, layout, *, max_rows, seed, deadline):
                 return rows, "generated"
             seeds = rng.choice(uncovered, size=min(24, len(uncovered)), replace=False)
             batch = rng.integers(0, sizes, size=(len(seeds), len(sizes)), dtype=np.int32)
-            for row, anchor in zip(batch, seeds):
+            for row, anchor in zip(batch, seeds, strict=True):
                 partial = layout[bisect_right(stops, anchor)].assignment_at(int(anchor))
                 if spec.forbidden:
                     for i, value in solver.extend(partial):
@@ -265,7 +271,7 @@ def build_rows(spec, layout, *, max_rows, seed, deadline):
             aligned = []
             for columns, strides, offsets in blocks:
                 indices = offsets + batch[:, columns[0]] * strides[0]
-                for column, stride in zip(columns[1:], strides[1:]):
+                for column, stride in zip(columns[1:], strides[1:], strict=True):
                     indices += batch[:, column] * stride
                 aligned.append(indices)
             scores = sum(missing[indices].sum(axis=1) for indices in aligned)
@@ -278,7 +284,7 @@ def build_rows(spec, layout, *, max_rows, seed, deadline):
     return rows, "row_limit" if missing.any() else "generated"
 
 
-def verify_rows(spec, rows, *, seconds=10):
+def verify_rows(spec, rows, *, seconds: float = 10):
     """Recompute validity and coverage from submitted rows and the original model."""
     if len(rows) > MAX_ROWS:
         raise ValueError(f"Specify at most {MAX_ROWS} cases")
@@ -321,12 +327,12 @@ def verify_rows(spec, rows, *, seconds=10):
                     if values in seen:
                         tally["covered"] += 1
                         tally["required"] += 1
-                    elif solver.extend(zip(columns, values)) is None:
+                    elif solver.extend(zip(columns, values, strict=True)) is None:
                         tally["excluded"] += 1
                     else:
                         tally["required"] += 1
                         if len(missing) < MAX_REPORTED_MISSING:
-                            missing.append(spec.decode(zip(columns, values)))
+                            missing.append(spec.decode(zip(columns, values, strict=True)))
                     checked += 1
     except TimeLimit:
         status = "time_limit"
@@ -362,7 +368,7 @@ def count_valid(spec, *, seconds=0.35):
     for i, row in enumerate(product(*(range(sizes[i]) for i in columns))):
         if i % 256 == 0 and time.monotonic() >= deadline:
             return {"kind": "upper_bound", "count": str(total)}
-        valid += spec.valid(dict(zip(columns, row)))
+        valid += spec.valid(dict(zip(columns, row, strict=True)))
     return {"kind": "exact", "count": str(valid * (total // combinations_to_count))}
 
 
@@ -383,7 +389,7 @@ def generate(spec, *, seconds=20, seed=2026, max_rows=MAX_ROWS):
              else count_valid(spec, seconds=max(0, min(0.35, seconds - (time.monotonic() - started)))))
     valid_count = int(valid["count"])
     return {
-        "parameters": dict(zip(spec.names, spec.levels)), "strength": spec.strength,
+        "parameters": dict(zip(spec.names, spec.levels, strict=True)), "strength": spec.strength,
         "groups": [{"strength": degree, "parameters": [spec.names[i] for i in columns]}
                    for degree, columns in spec.groups],
         "cases": cases, "full_combinations": str(total), "valid_combinations": valid,

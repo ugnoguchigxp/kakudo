@@ -30,7 +30,7 @@ class CollectionRecorder:
 
 
 def register_coverage_contexts(config, pytest):
-    from coverage import Coverage
+    from coverage import Coverage  # pyright: ignore[reportMissingImports]  # coverage is the target project's dependency
 
     class CollectionCoverage:
         active = ""

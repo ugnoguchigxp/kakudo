@@ -117,7 +117,7 @@ def javascript_settings(root, device, folder="."):
         # operands can resemble selectors. The generated runner command is explicit.
         scopes = tuple(safe_relative(arg) for arg in arguments)
         additional = any(arg.startswith("-") or not scope or any(char in arg for char in "*?[]$")
-                         for arg, scope in zip(arguments, scopes))
+                         for arg, scope in zip(arguments, scopes, strict=True))
         if additional:
             scopes = ()
         package_name = package.get("name", "")
@@ -127,7 +127,7 @@ def javascript_settings(root, device, folder="."):
         else:
             exports = {".": tuple(export_targets(declared_exports))}
         entries = [value for key in ("module", "main")
-                   if (value := safe_relative(package.get(key))) not in {None, "."}]
+                   if (value := safe_relative(package.get(key))) is not None and value != "."]
         if not exports.get("."):
             exports["."] = tuple(dict.fromkeys([*entries, "index"]))
         dependencies = {
@@ -156,6 +156,7 @@ def open_parser(enabled):
     except OSError:
         yield None
         return
+    assert process.stdin is not None and process.stdout is not None  # stdin/stdout=PIPE above
     try:
         header = process.stdout.readline()
         yield JavaScriptParser(process, json.loads(header)["parser"]) if header else None
@@ -174,6 +175,7 @@ class JavaScriptParser:
     version: str
 
     def request(self, data, **options):
+        assert self.process.stdin is not None and self.process.stdout is not None  # opened with PIPE
         self.process.stdin.write(json.dumps({**options, "text": data.decode("utf-8-sig")}) + "\n")
         self.process.stdin.flush()
         result = self.process.stdout.readline()

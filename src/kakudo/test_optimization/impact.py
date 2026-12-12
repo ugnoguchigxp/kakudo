@@ -40,7 +40,7 @@ def import_graph(structures, owners, known, records, cache):
             prefix = package[:len(package) - level + 1] if level else []
             owner = ".".join(filter(None, (*prefix, root)))
             candidate = ".".join(filter(None, (owner, imported)))
-            matches = set(modules.get(candidate, ()))
+            matches: set[str] = set(modules.get(candidate, ()))
             if owner != candidate:
                 matches.update(modules.get(owner, ()))
             if not level and not matches:

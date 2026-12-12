@@ -4,6 +4,7 @@ import csv
 import io
 import json
 import keyword
+from typing import Any
 
 
 def csv_text(rows):
@@ -22,7 +23,7 @@ def plan_csv(plan):
     selected = plan["selection"]["ordered_tests"]
     mandatory = set(plan["selection"]["mandatory_tests"])
     prerequisites = set(plan["selection"]["prerequisites"])
-    rows = [["status", "order", "test_or_target", "seconds", "required", "reason", "runner"]]
+    rows: list[list[Any]] = [["status", "order", "test_or_target", "seconds", "required", "reason", "runner"]]
     for order, id in enumerate(selected, 1):
         test = plan["tests"][id]
         why = test["mandatory_reasons"] or (["prerequisite"] if id in prerequisites else [])

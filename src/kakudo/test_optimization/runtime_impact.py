@@ -19,14 +19,15 @@ class CallableShape(ast.NodeTransformer):
         node.body = []
         return node
 
-    visit_AsyncFunctionDef = visit_FunctionDef
+    # Async defs get identical handling; pyright types the alias's node as FunctionDef only.
+    visit_AsyncFunctionDef = visit_FunctionDef  # pyright: ignore[reportAssignmentType]
 
 
 def callable_edits(before, after):
     old, new = before.splitlines(), after.splitlines()
     if len(old) != len(new):
         return None
-    edits = {line for line, (left, right) in enumerate(zip(old, new), 1) if left != right}
+    edits = {line for line, (left, right) in enumerate(zip(old, new, strict=True), 1) if left != right}
     if not edits:
         return None
     shapes = []

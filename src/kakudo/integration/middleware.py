@@ -512,7 +512,11 @@ def synthesize_staging_db_candidates(
                 rationale = f"中間DB {col.api_id}.{col.name} ({col.timezone}->{tf.timezone}) タイムゾーン変換"
                 score = 9250
             elif col.is_numeric and tf.is_numeric and col.unit != tf.unit:
-                static_rates = {("g", "kg"): "0.001", ("kg", "g"): "1000", ("cm", "mm"): "10"}
+                static_rates: dict[tuple[str | None, str | None], str] = {
+                    ("g", "kg"): "0.001",
+                    ("kg", "g"): "1000",
+                    ("cm", "mm"): "10",
+                }
                 if (col.unit, tf.unit) in static_rates:
                     dsl = DslNode(
                         op="ConvertUnit",
