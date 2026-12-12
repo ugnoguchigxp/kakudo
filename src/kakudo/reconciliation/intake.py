@@ -117,7 +117,8 @@ def rows(file: InputFile, required: tuple[str, ...], aliases: dict[str, str], op
                 break
             if not any(cell.strip() for cell in record):
                 continue
-            fields = {name: value.strip() for name, value in zip(header, record)}
+            # CSV rows may be shorter or longer than the header; extra or missing cells are ignored here.
+            fields = {name: value.strip() for name, value in zip(header, record, strict=False)}
             fields.update({column: fields.get(name, "") for column, name in columns.items()})
             yield line, fields, len(record) == len(header)
     except csv.Error as error:

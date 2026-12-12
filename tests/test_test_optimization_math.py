@@ -12,7 +12,7 @@ from kakudo.test_optimization.synthetic import demo
 
 def test_known_four_row_array():
     spec = CoveringSpec.from_dict({"parameters": {name: [0, 1] for name in "ABC"}})
-    cases = [dict(zip("ABC", values)) for values in ("000", "011", "101", "110")]
+    cases = [dict(zip("ABC", values, strict=True)) for values in ("000", "011", "101", "110")]
     rows = [{key: int(value) for key, value in row.items()} for row in cases]
     check = verify_rows(spec, rows)
     assert check["status"] == "complete"
@@ -36,7 +36,7 @@ def test_large_binary_cover(strength):
         # Independent eight-row construction. Two distinct four-sets containing
         # zero intersect, differ in both directions and omit at least one row.
         columns = list(combinations(range(1, 8), 3))[5:25]
-        reference = [{name: int(row == 0 or row in col) for name, col in zip(names, columns)} for row in range(8)]
+        reference = [{name: int(row == 0 or row in col) for name, col in zip(names, columns, strict=True)} for row in range(8)]
         assert verify_rows(spec, reference)["covered"] == 760
     required = set(product([0, 1], repeat=strength))
     for cols in combinations(names, strength):
@@ -49,8 +49,8 @@ def test_constraints_use_extendability_and_agree_with_exhaustive_reference():
     forbidden = [{"db": "sqlite", "replicas": 1}, {"db": "pg", "cache": True}, {"role": "admin", "cache": True}]
     model = {"parameters": params, "forbidden": forbidden, "groups": [{"parameters": ["db", "cache", "replicas"], "strength": 3}]}
     result = generate(CoveringSpec.from_dict(model))
-    valid = [dict(zip(params, values)) for values in product(*params.values())
-             if not any(dict(zip(params, values)).items() >= rule.items() for rule in forbidden)]
+    valid = [dict(zip(params, values, strict=True)) for values in product(*params.values())
+             if not any(dict(zip(params, values, strict=True)).items() >= rule.items() for rule in forbidden)]
     assert int(result["valid_combinations"]["count"]) == len(valid)
     cases = result["cases"]
     assert all(case in valid for case in cases)
@@ -96,7 +96,7 @@ def test_uncovered_on_row_limit_and_unknown_on_time_limit():
 
 def test_pytest_export_supports_regular_and_non_identifier_names():
     for names in (("db", "tls"), ("cache mode", "class")):
-        report = generate(CoveringSpec.from_dict({"parameters": dict(zip(names, (["none", "pg"], [True, False])))}))
+        report = generate(CoveringSpec.from_dict({"parameters": dict(zip(names, (["none", "pg"], [True, False]), strict=True))}))
         script = covering_pytest(report)
         variables = {}
         exec(compile(script, "<generated-test-input>", "exec"), variables)

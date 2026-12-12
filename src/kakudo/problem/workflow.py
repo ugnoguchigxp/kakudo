@@ -5,6 +5,7 @@ import csv
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from io import StringIO
+from itertools import pairwise
 import re
 from statistics import median
 
@@ -166,7 +167,7 @@ def _trace(item_id, item, intervals, check, slack_us, diagnostics):
         return None
     stages = [item.stages[name] for name in check.stages]
     # Holding one interval fixed while shifting subsequent times requires a serial path.
-    for previous, current in zip(stages, stages[1:]):
+    for previous, current in pairwise(stages):
         if previous.completed > current.ready:
             diagnostics.add("stages_overlap_or_out_of_order", current.line, item_id)
             return None

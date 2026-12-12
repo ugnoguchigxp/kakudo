@@ -170,7 +170,7 @@ def solve_blend_lp(
     results = []
     total_recycled = 0.0
     total_cost = 0.0
-    for prod, var in zip(products, vars_recycled):
+    for prod, var in zip(products, vars_recycled, strict=True):
         mass_g = max(0.0, float(prod["totalMassG"]))
         rec_g = var.solution_value()
         vir_g = max(0.0, mass_g - rec_g)

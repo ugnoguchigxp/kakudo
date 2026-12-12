@@ -75,7 +75,7 @@ def generate(size: int, seed: int) -> tuple[dict, dict]:
         else:
             names = [variable(f"{prefix}_{name}", 20) for name in "xyz"]
             costs = [rng.randint(1, 20) * 10000 for _ in range(3)]
-            for name, cost in zip(names, costs):
+            for name, cost in zip(names, costs, strict=True):
                 add(f"{prefix}-{name[-1].upper()}", "relaxable", name, ">=", 4, relax={"limit": 0, "fixed_cost": cost})
             capacity(f"{prefix}-CAP", names, 10)
             known["triples"] += 1

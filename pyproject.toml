@@ -55,14 +55,14 @@ extend-exclude = ["examples/workload-analysis/sample"]
 [tool.ruff.lint]
 # Start with rules that catch likely bugs; style rules can follow.
 select = ["F", "B"]
-# zip() without strict= is left out until each call is checked for intentional truncation.
-ignore = ["B905"]
 
 [tool.ruff.lint.per-file-ignores]
 # These modules import the `tools` fixture from test_rfp_cases, which skips itself when the mcp extra
 # is missing; sharing it through conftest.py would turn that skip into a collection error.
 "tests/test_poc.py" = ["F401", "F811"]
 "tests/test_rfp_questions.py" = ["F401", "F811"]
+# Its source is part of the recorded simulation input hash; editing it invalidates the stored results.
+"examples/classroom-cooling/fluid/foam.py" = ["B905"]
 
 [tool.ruff.lint.flake8-bugbear]
 extend-immutable-calls = ["fastapi.File", "fastapi.Form", "fastapi.Query", "fastapi.Depends"]
@@ -70,17 +70,11 @@ extend-immutable-calls = ["fastapi.File", "fastapi.Form", "fastapi.Query", "fast
 [tool.pyright]
 pythonVersion = "3.11"
 include = ["src/kakudo"]
-# These packages still report type errors and are checked once they are fixed.
+# Files that still report type errors; remove each entry once it is fixed.
 exclude = [
     "**/__pycache__",
-    "src/kakudo/constraint_repair",
-    "src/kakudo/integration",
-    "src/kakudo/manufacturing_logistics",
-    "src/kakudo/mapping",
-    "src/kakudo/mcp",
+    "src/kakudo/constraint_repair/cli.py",
+    "src/kakudo/integration/synthesis.py",
+    "src/kakudo/mapping/intake.py",
     "src/kakudo/project_value",
-    "src/kakudo/rfp",
-    "src/kakudo/tabular_prediction",
-    "src/kakudo/tabulens",
-    "src/kakudo/test_optimization",
 ]

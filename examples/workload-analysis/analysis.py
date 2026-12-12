@@ -2,7 +2,7 @@
 
 import ast
 from collections import Counter
-from itertools import product
+from itertools import pairwise, product
 import re
 
 
@@ -51,7 +51,7 @@ def sql_statements(text):
                     command = word
                     break
         tags = {command}
-        pairs = set(zip(words, words[1:]))
+        pairs = set(pairwise(words))
         tags.update(tag for pair, tag in [(('GROUP', 'BY'), 'GROUP BY'), (('ORDER', 'BY'), 'ORDER BY')]
                     if pair in pairs)
         if "JOIN" in words:
@@ -121,7 +121,7 @@ def formula(events, kind):
         return "UNKNOWN"
     alternatives = set()
     for choices in product((False, True), repeat=len(branches)):
-        selected = dict(zip(branches, choices))
+        selected = dict(zip(branches, choices, strict=True))
         counts = Counter()
         uncertain = False
         for event in relevant:
@@ -417,7 +417,7 @@ class ProcessAnalysis(ast.NodeVisitor):
 
     def visit_Compare(self, node):
         self.generic_visit(node)
-        for operation, container in zip(node.ops, node.comparators):
+        for operation, container in zip(node.ops, node.comparators, strict=True):
             if isinstance(operation, (ast.In, ast.NotIn)):
                 self.add_event(node, "signal", "包含検索")
                 if not isinstance(container, (ast.List, ast.Tuple, ast.Set, ast.Dict)):
@@ -521,7 +521,8 @@ class ProcessAnalysis(ast.NodeVisitor):
         visitor = ProcessAnalysis(self.aliases)
         visitor.visit_statements(function.body)
         parameters = [*function.args.posonlyargs, *function.args.args]
-        arguments = {parameter.arg: arg for parameter, arg in zip(parameters, call.args)}
+        # A call may pass fewer positional arguments than the function declares.
+        arguments = {parameter.arg: arg for parameter, arg in zip(parameters, call.args, strict=False)}
         arguments.update((kw.arg, kw.value) for kw in call.keywords if kw.arg is not None)
         dimensions = {symbol: self.dimension(arguments.get(name)) for name, symbol in visitor.inputs.items()}
 

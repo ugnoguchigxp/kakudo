@@ -76,7 +76,7 @@ def _plan_row(plan: ComparedPlan, scale: int) -> dict:
             "items": [{
                 "category": line.category, "estimate_id": line.estimate_id, "ledger_id": line.entry.id,
                 "statement": line.entry.statement, "unit": line.unit,
-                "values": {scenario: decimal_text(Fraction(value), scale) for scenario, value in zip(SCENARIOS, line.values)},
+                "values": {scenario: decimal_text(Fraction(value), scale) for scenario, value in zip(SCENARIOS, line.values, strict=True)},
             } for line in costs.lines],
         },
     }

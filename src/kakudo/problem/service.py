@@ -152,7 +152,7 @@ class ProblemService:
         if len(set(changing)) != len(changing):
             raise CaseError("duplicate_updates", field="documents")
         saved = []
-        for change, document in zip(request.documents, documents):
+        for change, document in zip(request.documents, documents, strict=True):
             old = state.documents.get(change.document_id)
             if change.document_id and old is None:
                 raise CaseError("unknown_document", document_id=change.document_id)
