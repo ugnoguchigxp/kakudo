@@ -1,6 +1,7 @@
 "use strict";
 
 const { basename, join, resolve } = require("node:path");
+const { isDeepStrictEqual } = require("node:util");
 const { demoPython, runWorker } = require("../shared/python-worker.cjs");
 const { timestamp } = require("./system-input.js");
 
@@ -17,15 +18,21 @@ async function pinLedger(bundle, file) {
   const existing = new Set([...next.inputs, ...(next.derived ?? [])].map(row => row.id));
   const references = new Map();
   for (const [ledgerId, { low, base, high, unit, revision, date, source, basis, evidence }] of Object.entries(table)) {
+    const pinned = { label: "台帳 " + ledgerId, low, base, high, unit,
+      kind: low === high ? "fixed" : "bounds", basis: source === "ACTUAL" ? "actual" : "provisional",
+      source: basename(file) + " " + ledgerId + "／" + revision + "　" + basis,
+      availableAt: date + "T00:00:00.000Z", ledger: { id: ledgerId, revision, document: basename(file), evidence } };
+    const same = next.inputs.find(({ id, ...row }) => isDeepStrictEqual(row, pinned));
+    if (same) {
+      references.set(ledgerId, { id: same.id, revision });
+      continue;
+    }
     let index = 1;
     while (existing.has("ledger_factor_" + index)) index++;
     const id = "ledger_factor_" + index;
     existing.add(id);
     references.set(ledgerId, { id, revision });
-    next.inputs.push({ id, label: "台帳 " + ledgerId, low, base, high, unit,
-      kind: low === high ? "fixed" : "bounds", basis: source === "ACTUAL" ? "actual" : "provisional",
-      source: basename(file) + " " + ledgerId + "／" + revision + "　" + basis,
-      availableAt: date + "T00:00:00.000Z", ledger: { id: ledgerId, revision, document: basename(file), evidence } });
+    next.inputs.push({ id, ...pinned });
   }
   for (const factor of next.factors.filter(row => row.ledgerId)) {
     const { id, revision } = references.get(factor.ledgerId);

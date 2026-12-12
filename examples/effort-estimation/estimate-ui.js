@@ -40,13 +40,19 @@
     element.dataset.tone = tone;
   }
 
-  function stop() {
+  function stopRequest() {
     revision++;
     pending?.abort();
     pending = null;
     $("decompose").disabled = false;
     $("stop-request").hidden = true;
     $("rfp-form").removeAttribute("aria-busy");
+  }
+
+  function stop() {
+    stopRequest();
+    rfpPicker.cancel();
+    versionPicker.cancel();
   }
 
   function openIntake(edit = false) {
@@ -67,13 +73,13 @@
   }
 
   function openSaved(report, { focus = true } = {}) {
-    const result = report.result;
-    if (!result?.scenarios?.length || !report.id || !Array.isArray(report.ancestors) || !Array.isArray(result.questions)
-        || !Array.isArray(result.references) || !result.quotes || !Array.isArray(result.comparedCosts)
-        || result.scenarios.some(row => !Number.isFinite(row.point?.cost) || !row.point.schedule?.trace
-          || !Array.isArray(row.point.taskRows) || !Array.isArray(row.point.corrections)
-          || !Array.isArray(row.stages) || !Array.isArray(row.tests))) throw new Error("見積版のJSONを確認してください。");
-    input.prepare(reports.unpack(report));
+    reports.readSnapshot(report);
+    try {
+      render(report, 0);
+    } catch (error) {
+      if (active) render();
+      throw error;
+    }
     stop();
     versions.set(report.id, report);
     active = report;
@@ -83,7 +89,6 @@
     $("open-export").hidden = false;
     $("workspace").hidden = false;
     $("intake").hidden = true;
-    render();
     if (focus) {
       $("project-title").focus({ preventScroll: true });
       window.scrollTo(0, 0);
@@ -282,7 +287,9 @@
   function savedVersions() {
     try {
       const data = JSON.parse(localStorage.getItem(MEMORY) ?? "[]");
-      return Array.isArray(data) ? data.filter(row => row && row.schemaVersion === 2 && row.config?.bundle && row.id) : [];
+      return Array.isArray(data) ? data.filter(row => row?.schemaVersion === 2 && typeof row.id === "string"
+        && typeof row.config?.bundle?.project?.title === "string" && typeof row.savedAt === "string"
+        && Number.isFinite(Date.parse(row.savedAt))) : [];
     } catch {
       return [];
     }
@@ -328,7 +335,7 @@
           node("p", quote ? quote.startLine + "行　「" + quote.quote + "」" : input.BASIS[row.basis], "muted")], "quote-entry");
       })] });
     const assumptions = el("details", { className: "compact", children: [node("summary", "数量の仮定と参照した実績"),
-      ...(bundle.inputs ?? []).map(row => children("div", [node("strong", row.label),
+      ...reports.assumptions(bundle, scenario).map(row => children("div", [node("strong", row.label),
         node("p", [row.low, row.base, row.high].map(value => fmt(value, 4)).join(" ／ ") + " " + row.unit),
         node("p", input.BASIS[row.basis] + "　" + row.source, "muted")], "quote-entry")),
       ...result.references.map(row => children("div", [node("strong", row.id), node("p", row.reason), node("p", row.source, "muted")], "quote-entry")),
@@ -342,7 +349,7 @@
       assumptions, node("p", "見積基準日 " + date(project.asOf), "version-meta"));
   }
 
-  function renderComparisons(result) {
+  function renderComparisons(result, selected) {
     const peak = Math.max(1, ...result.scenarios.map(row => row.point.cost));
     const base = result.scenarios[0];
     const questions = result.questions.filter(question => !question.selected && !question.unpriced);
@@ -359,7 +366,7 @@
       const status = !scenario.point.accepted ? "受入を止める条件あり"
         : index === 0 ? (questions.length === 1 ? "基準の回答" : "") : impact.join(" ／ ") || "±0円";
       const button = el("button", { className: "comparison-row",
-        attrs: { type: "button", title: fullLabel || label, "aria-pressed": String(index === preview), "data-scenario": index },
+        attrs: { type: "button", title: fullLabel || label, "aria-pressed": String(index === selected), "data-scenario": index },
         children: [children("span", [node("span", label), node("small", status)], "label"),
           el("progress", { attrs: { max: peak, value: scenario.point.cost, "aria-hidden": "true" } }), node("strong", money(scenario.point.cost))] });
       button.addEventListener("click", () => {
@@ -374,7 +381,7 @@
     const unpriced = result.questions.filter(question => question.unpriced).length;
     set("scenario-count", result.scenarios.length + "案" + (result.exhaustive ? "" : "を抽出"));
     $("comparisons").replaceChildren(...rows, node("p", low === high ? "比較した代表額 " + money(low)
-      : "比較した試算の幅 " + money(low) + "〜" + money(high) + "　差額 " + money(diff), "comparison-foot"),
+      : reports.comparisonLabel(result) + " " + money(low) + "〜" + money(high) + "　差額 " + money(diff), "comparison-foot"),
     ...(unpriced ? [node("p", "金額・日程への影響が未算定の条件 " + unpriced + "件", "comparison-foot")] : []));
   }
 
@@ -409,7 +416,7 @@
   }
 
   function renderFactors(bundle, scenario) {
-    const selector = new Map(bundle.conditions.map(row => [row.id, row]));
+    const selector = new Map((bundle.conditions ?? []).map(row => [row.id, row]));
     const byFactor = Map.groupBy(scenario.point.corrections.filter(row => row.coefficient !== 1), row => row.factor + "/" + row.unit);
     const rows = [...byFactor.values()].map(entries => {
       const first = entries[0];
@@ -477,9 +484,9 @@
       ...(point.accepted ? [node("p", "受入見込み " + point.finish)] : []), ...rows);
   }
 
-  function render() {
-    const { result, config: { bundle } } = active;
-    const scenario = result.scenarios[preview];
+  function render(report = active, selected = preview) {
+    const { result, config: { bundle } } = report;
+    const scenario = result.scenarios[selected];
     const { point } = scenario;
     const title = $("estimate-status");
     title.classList.toggle("amber", !point.accepted);
@@ -489,7 +496,7 @@
     const price = money(point.cost);
     set("cost", price);
     $("cost").style.setProperty("--amount-length", String(price.length));
-    set("cost-caption", preview ? "回答候補の代表額を表示中" : point.accepted ? "基準の前提を使った代表額" : "制約が解消した場合の条件付き概算");
+    set("cost-caption", selected ? "回答候補の代表額を表示中" : point.accepted ? "基準の前提を使った代表額" : "制約が解消した場合の条件付き概算");
     const withUnit = (value, unit) => children("span", [node("span", value), node("small", unit, "metric-unit")]);
     $("key-metrics").replaceChildren(...metrics([
       ["人の工数", withUnit(fmt(point.hours, 2), "人時")], ["期間", withUnit(fmt((scenario.projected ?? point).workDays, 2), "稼働日"),
@@ -499,7 +506,9 @@
     ]));
     $("blocked").hidden = point.accepted;
     if (!point.accepted) {
-      set("blocked", [...new Set(point.blocked.map(row => row.reason))].join(" ／ ") + "。この試行で消化した額 " + money(point.spent.cost) + "。");
+      const reservations = scenario.projected?.relaxedWindows ?? [];
+      set("blocked", reports.blockerReasons(point).join(" ／ ") + "。この試行で消化した額 " + money(point.spent.cost) + "。"
+        + (reservations.length ? "仮の日程では予約枠の確保を想定しています。" : ""));
     }
     set("stage-note", "AI利用費 " + money(point.aiCost));
     const stageRow = row => [row.label, fmt(row.hours, 2), tokens(row.inputTokens), tokens(row.outputTokens), money(row.cost)];
@@ -509,7 +518,7 @@
     $("risks").replaceChildren(...[...reports.budgetLines(scenario, bundle.settings), ...reports.mixtureLines(result.mixture)].map(text => node("p", text)));
     renderSchedule(bundle, result, point);
     renderBrief(bundle, result, scenario);
-    renderComparisons(result);
+    renderComparisons(result, selected);
     renderQuestions(result, scenario);
     renderFactors(bundle, scenario);
     renderTests(bundle, scenario);
@@ -549,7 +558,8 @@
     if (!text) { notice("RFP・業務課題を入力してください。", "error"); return; }
     const parent = editing ? active : null;
     const cancellation = new AbortController();
-    const current = ++revision;
+    stop();
+    const current = revision;
     pending = cancellation;
     $("decompose").disabled = true;
     $("stop-request").hidden = false;
@@ -568,9 +578,9 @@
   });
 
   function invalidateRequest() {
-    if (!pending) return;
+    const interrupted = pending !== null;
     stop();
-    notice("RFPの編集を反映しました。現在の入力で見積もれます。");
+    if (interrupted) notice("RFPの編集を反映しました。現在の入力で見積もれます。");
   }
 
   $("rfp-text").addEventListener("input", invalidateRequest);
@@ -595,24 +605,36 @@
       commit(samples[button.dataset.sample](), "サンプルを開く", { parent: null });
     }));
   }
-  bindFilePicker($("rfp-file"), { trigger: $("choose-rfp"), maxBytes: input.MAX_RFP * 4,
+  const rfpPicker = bindFilePicker($("rfp-file"), { trigger: $("choose-rfp"), maxBytes: input.MAX_RFP * 4,
+    onStart() {
+      stopRequest();
+      versionPicker.cancel();
+      $("decompose").disabled = true;
+    },
     onFile(text, file) {
       if (text.length > input.MAX_RFP) throw new Error("RFPは16,000文字まで入力できます。");
-      invalidateRequest();
+      stop();
       $("rfp-text").value = text;
       $("rfp-name").value = file.name.slice(0, 240);
-    }, onError: error => notice(error.message, "error") });
-  bindFilePicker($("version-file"), { readAs: "json",
+      notice();
+    },
+    onError: error => notice(error.message, "error"),
+    onFinally() { $("decompose").disabled = Boolean(pending); },
+  });
+  const versionPicker = bindFilePicker($("version-file"), { readAs: "json",
+    onStart() {
+      stopRequest();
+      rfpPicker.cancel();
+    },
     onFile(payload) {
-      stop();
-      if (payload.schemaVersion === 1) {
+      if (payload?.schemaVersion === 1) {
         const carry = action("第1版の画面で開く", () => {
           try { sessionStorage.setItem("kakudo-effort-legacy-import", JSON.stringify(payload)); } catch { /* The file can be selected in the legacy view. */ }
           location.href = "legacy.html";
         }, "primary");
         showDialog("第1版の見積もり", [node("p", "このファイルは第1版の計算方式で保存されています。"), carry]);
       } else {
-        if (payload.result && payload.config?.bundle) openSaved(payload);
+        if (reports.isSnapshot(payload)) openSaved(payload);
         else commit(reports.unpack(payload), "取込入力から初回見積もり", { parent: null });
         if ($("dialog").open) $("dialog").close();
         notice("見積版を読み込みました。");

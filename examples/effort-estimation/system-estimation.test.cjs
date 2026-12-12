@@ -40,7 +40,10 @@ test("the same four acceptance cases cost eight additional hours in the restrict
   const resolved = first(updateAnswer(bundle, "execution", "direct"));
   assert.deepEqual(resolved.point, direct.point);
   assert.equal(first(fixedApproval()).point.cost, 185540);
-  assert.equal(first(updateAnswer(fixedApproval(), "rules", "department")).point.cost, 258620);
+  const department = updateAnswer(fixedApproval(), "rules", "department");
+  const departmentResult = estimate(department);
+  assert.equal(departmentResult.scenarios[0].point.cost, 258620);
+  assert.match(encode("md", snapshot(department, departmentResult)), /\| rules \| 承認規程 \| 4／4／4 \|/);
   assert.equal(first(updateAnswer(fixedApproval(), "access", "limited")).point.cost, 209540);
   const replay = first(updateAnswer(updateAnswer(fixedApproval(), "execution", "through"), "retry", "once"));
   assert.equal(replay.tests[0].recoveryHours, 2);
@@ -99,6 +102,70 @@ test("resource windows constrain acceptance and cached usage is charged only onc
   assert.equal(blocked.projected.cost, completed.point.cost);
   assert.ok(blocked.point.blocked.some(row => row.id === "delivery"));
   assert.equal(acceptanceQuantile(Array.from({ length: 10 }, (_, i) => ({ accepted: i < 7, cost: i + 1 })), "cost", .8), null);
+});
+
+test("an activity needs a reservation only when it actually uses the equipment", () => {
+  const bundle = fixedApproval();
+  delete bundle.answers.retry;
+  bundle.pricing.environments[0].windows = [];
+  const recovery = bundle.tasks.find(task => task.id === "restore");
+  delete recovery.items[0].count;
+  recovery.items.push({ id: "equipment", activity: "recovery", kind: "equipment", owner: "integration", count: "reruns", quantity: 3,
+    source: "試験をやり直すときだけ実機を使う" });
+  const [withoutEquipment, usingEquipment] = estimate(bundle).scenarios;
+  assert.equal(withoutEquipment.point.equipmentHours, 0);
+  assert.equal(withoutEquipment.point.accepted, true);
+  assert.equal(usingEquipment.point.equipmentHours, 3);
+  assert.equal(usingEquipment.point.accepted, false);
+  assert.deepEqual(usingEquipment.point.blocked.map(row => row.id), ["restore", "delivery"]);
+  assert.equal(usingEquipment.projected.accepted, true);
+});
+
+test("a projected schedule keeps feasible reservations while resolving independent blockers", () => {
+  const bundle = fixedApproval();
+  const setup = bundle.tasks.find(task => task.id === "setup");
+  setup.items.push({ id: "equipment", kind: "equipment", owner: "integration", quantity: 3, source: "設備の専有作業" });
+  const environment = bundle.pricing.environments[0];
+  environment.windows = [{ date: "2027-01-12", from: 0, to: 1 }];
+  const completed = first(bundle);
+  const setupEntry = completed.point.schedule.trace.find(row => row.id === "setup").phases.find(row => row.key === "equipment");
+  assert.ok(setupEntry.start > 10);
+  assert.equal(setupEntry.duration, .5);
+  assert.equal(setupEntry.windows, undefined);
+
+  bundle.questions.find(row => row.id === "retry").options[0].blocks = ["delivery"];
+  const waitingForAcceptance = first(bundle);
+  assert.equal(waitingForAcceptance.point.accepted, false);
+  assert.equal(waitingForAcceptance.projected.days, completed.point.days);
+  assert.equal(waitingForAcceptance.projected.relaxedWindows, undefined);
+
+  bundle.pricing.environments.push({ ...environment, id: "testbed", label: "再確認用設備", windows: [] });
+  bundle.tasks.find(task => task.id === "execution").items.splice(1, 0, {
+    id: "testbed", activity: "cases", kind: "equipment", owner: "testbed", quantity: 3, source: "ケース実行中だけ設備を使う",
+  });
+  const waitingForEquipment = first(bundle);
+  assert.equal(waitingForEquipment.point.accepted, false);
+  assert.deepEqual(waitingForEquipment.point.blocked.find(row => row.id === "delivery").reasons,
+    ["失敗後は前段から試し直しますか？／再実行なし", "再確認用設備の予約枠が不足しています。"]);
+  assert.equal(waitingForEquipment.projected.days, completed.point.days);
+  assert.deepEqual(waitingForEquipment.projected.relaxedWindows, ["再確認用設備の予約枠が不足しています。"]);
+});
+
+test("cost bounds include opposite endpoints in a Fermi expression", () => {
+  const bundle = fixedApproval();
+  const bounds = { kind: "bounds", basis: "provisional", source: "現場計測までの範囲" };
+  bundle.inputs.push({ ...bounds, id: "volume", label: "既知の作業工数", unit: "人時", low: 100, base: 150, high: 200 },
+    { ...bounds, id: "speed", label: "現場での作業速度の補正", unit: "1", low: 1, base: 1.5, high: 2 });
+  bundle.derived.push({ id: "adjusted_hours", label: "現場での実働工数", unit: "人時", op: "divide", inputs: ["volume", "speed"] });
+  bundle.tasks.find(task => task.id === "requirements").items[0].quantity = "adjusted_hours";
+  const result = estimate(bundle);
+  const scenario = result.scenarios[0];
+  assert.equal(scenario.point.cost, 773540);
+  assert.equal(scenario.summary.acceptanceP80, 773540);
+  assert.deepEqual(scenario.ends.map(row => row.cost), [773540, 773540]);
+  assert.deepEqual(scenario.costBounds, [473540, 1373540]);
+  assert.deepEqual(result.comparedCosts, [473540, 1373540]);
+  assert.match(encode("md", snapshot(bundle, result)), /原価の上下限 473,540円〜1,373,540円/);
 });
 
 test("a joint observed distribution retains blocked trials in the budget denominator", () => {
@@ -204,10 +271,12 @@ test("the RFP intake keeps activity groups and repairs conflicting answer keys b
   when.push({ ...when[0] });
   const build = proposal.tasks.find(task => task.id === "build");
   for (const row of build.items.slice(0, 2)) row.activity = "実装・照合 / 第1工程";
+  build.items[2].id = "activity_1";
   const withDraft = () => ({ ...output, finalResponse: JSON.stringify(proposal) });
   const confirmed = await createSystemIntake(async () => withDraft())(source.project.source);
   const grouped = confirmed.bundle.tasks.find(task => task.id === "build").items;
   assert.equal(grouped[0].activity, grouped[1].activity);
+  assert.notEqual(grouped[0].activity, grouped[2].id);
   assert.equal(first(confirmed.bundle).point.cost, 287690);
 
   when.push({ question: "execution", option: "direct" });
@@ -275,6 +344,19 @@ test("plain RFP estimates compile into priced quantities, test execution, and a 
   const gate = later.point.schedule.trace.find(row => row.id === "question_2_work");
   const setup = later.point.schedule.trace.find(row => row.id === "test_1_setup");
   assert.equal(setup.start, gate.end);
+
+  assert.throws(() => estimate(updateAnswer(bundle, "question_3", "alternative")), /金額・日程の影響は未算定/);
+  const answers = { question_1: "baseline", question_2: "baseline" };
+  const observed = { ...bundle, answers, scenarioWeights: {
+    basis: "actual", source: "他部署での移行有無の実測頻度", availableAt: bundle.project.asOf,
+    rows: [
+      { answers: { ...answers, question_3: "baseline" }, probability: .75 },
+      { answers: { ...answers, question_3: "alternative" }, probability: .25 },
+    ],
+  } };
+  const partlyPriced = estimate(observed);
+  assert.equal(partlyPriced.scenarios[0].point.cost, baseline.point.cost);
+  assert.deepEqual(partlyPriced.mixture, { available: false, reason: "unpriced", source: observed.scenarioWeights.source });
 });
 
 test("saved reports keep the original result, support a child version and evaluate only prior matching cases", () => {
@@ -305,6 +387,20 @@ test("saved reports keep the original result, support a child version and evalua
     assert.equal(evaluated.models.adjusted.p80.reached, 1);
     assert.ok(evaluated.conditions.integration.neutralGroup.metrics.cost.mae > 0);
     assert.throws(() => observedSystemBacktest([observed], () => next), /初回見積もり/);
+    assert.throws(() => observedSystemBacktest([observed], () => ({ ...next, parent: null })), /保存版の見積結果が欠けている/);
+
+    writeFileSync(replies, JSON.stringify({ execution: 0 }));
+    assert.throws(() => main(["estimate", "--previous", saved, "--answers", replies, "--reason", "誤った回答"]), /回答する確認質問/);
+    const broken = structuredClone(report);
+    broken.result.questions[0].options = [];
+    assert.throws(() => observedSystemBacktest([observed], () => broken), /保存版の見積結果が欠けている/);
+    broken.result.questions = report.result.questions;
+    delete broken.result.scenarios[0].summary;
+    writeFileSync(saved, JSON.stringify(broken));
+    assert.throws(() => main(["estimate", "--bundle", saved, "--format", "json"]), /保存版の見積結果が欠けている/);
+    delete broken.result;
+    writeFileSync(saved, JSON.stringify(broken));
+    assert.throws(() => main(["estimate", "--bundle", saved]), /保存版の見積結果が欠けている/);
   } finally {
     rmSync(folder, { force: true, recursive: true });
   }
@@ -326,6 +422,9 @@ test("a ledger coefficient is pinned to its available revision and reopens witho
     assert.equal(result.result.scenarios[0].point.cost, 266690);
     writeFileSync(prepared, JSON.stringify(result));
     assert.deepEqual(JSON.parse(main(["estimate", "--bundle", prepared, "--format", "json"])), result);
+    const reloaded = JSON.parse(await main(["estimate", "--bundle", prepared, "--ledger", ledger, "--format", "json"]));
+    assert.deepEqual(reloaded.config.bundle.inputs, result.config.bundle.inputs);
+    assert.deepEqual(reloaded.result, result.result);
   } finally {
     rmSync(folder, { force: true, recursive: true });
   }

@@ -1,6 +1,7 @@
 "use strict";
 
 const { timestamp, GROUPS } = require("./system-input.js");
+const { readSnapshot } = require("./system-report.js");
 const { dateNumber } = require("../shared/effort-schedule.js");
 
 const METRICS = {
@@ -66,13 +67,11 @@ function observedSystemBacktest(records, readEstimate, { majorOverrun = 0 } = {}
       const value = actual[metric];
       assert(value == null || Number.isFinite(value) && value >= 0, id + " の " + metric + " を確認してください。");
     }
-    const report = readEstimate(estimate);
+    const report = readSnapshot(readEstimate(estimate));
     const { config, result, savedAt } = report;
     const asOf = config?.bundle?.project?.asOf;
-    assert(report.schemaVersion === 2 && result?.scenarios?.length && !report.parent && !config.bundle.project.synthetic,
+    assert(!report.parent && !config.bundle.project.synthetic,
       id + " は実案件の初回見積もりの保存版を指定してください。");
-    timestamp(savedAt, "初回見積もりの保存日時");
-    timestamp(asOf, "初回の見積基準日時");
     const projectDate = value => new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Tokyo" }).format(new Date(value));
     const sequence = startedAt ? savedAt <= startedAt && startedAt <= observedAt
       : projectDate(savedAt) < startedOn && projectDate(observedAt) >= startedOn;

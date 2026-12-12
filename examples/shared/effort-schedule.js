@@ -125,21 +125,27 @@
     return available.length >= count ? { lanes: available.slice(0, count) } : { next, blockedBy };
   }
 
-  function schedule(ordered, phasesByTask, limits, working, detail = false, stops = new Map()) {
+  function schedule(ordered, phasesByTask, limits, working, detail = false, stops = new Map(), { relaxWindows = false } = {}) {
     const resources = new Map([...limits].map(([id, count]) => [id, Array.from({ length: count }, () => [])]));
     const finish = new Map();
     const trace = [];
     const blocked = new Map();
+    const relaxedWindows = new Set();
     let workEnd = 0;
     let last = null;
     let lastInstant = working.finishInstant(0);
     let reviewWait = 0;
     let agentWait = 0;
     for (const task of ordered) {
-      const stoppedBy = task.dependencies.find(id => blocked.has(id));
-      if (stoppedBy || stops.has(task.id)) {
-        blocked.set(task.id, stoppedBy ? blocked.get(stoppedBy) : stops.get(task.id));
-        continue;
+      if (blocked.size || stops.has(task.id)) {
+        const reasons = new Set([].concat(stops.get(task.id) ?? []));
+        for (const id of task.dependencies) {
+          for (const reason of blocked.get(id) ?? []) reasons.add(reason);
+        }
+        if (reasons.size) {
+          blocked.set(task.id, reasons);
+          continue;
+        }
       }
       let start = 0;
       let instant = working.finishInstant(0);
@@ -170,12 +176,21 @@
           continue;
         }
         const needs = Object.entries(phase.resources);
+        let windows = phase.windows;
+        const readyPredecessor = predecessor;
         for (;;) {
-          if (phase.windows) {
-            const slot = phase.windows.find(([from, to]) => Math.max(start, from) + phase.duration <= to + EPSILON);
+          if (windows) {
+            const slot = windows.find(([from, to]) => Math.max(start, from) + phase.duration <= to + EPSILON);
             if (!slot) {
-              blocked.set(task.id, phase.windowReason);
-              break;
+              if (!relaxWindows) {
+                blocked.set(task.id, new Set([phase.windowReason]));
+                break;
+              }
+              relaxedWindows.add(phase.windowReason);
+              windows = null;
+              start = ready;
+              predecessor = readyPredecessor;
+              continue;
             }
             start = Math.max(start, slot[0]);
           }
@@ -208,7 +223,10 @@
           if (phase.name === "review") reviewWait += start - ready;
           if (phase.name === "agent") agentWait += start - ready;
           firstStart ??= start;
-          if (detail) tracePhases.push({ ...phase, start, end, queue: start - ready });
+          if (detail) {
+            const { windows, windowReason, ...phaseDetails } = phase;
+            tracePhases.push({ ...phaseDetails, start, end, queue: start - ready });
+          }
           start = end;
           instant = Math.max(instant, working.finishInstant(end));
           break;
@@ -234,7 +252,10 @@
       }
     }
     return { ...working.completedAt(workEnd, lastInstant), workDays: workEnd, reviewWait, agentWait, trace, criticalPath,
-      ...(blocked.size ? { blocked: [...blocked].map(([id, reason]) => ({ id, reason })) } : {}) };
+      ...(relaxedWindows.size ? { relaxedWindows: [...relaxedWindows] } : {}),
+      ...(blocked.size ? { blocked: [...blocked].map(([id, reasons]) => ({
+        id, reason: [...reasons].join(" ／ "), ...(reasons.size > 1 ? { reasons: [...reasons] } : {}),
+      })) } : {}) };
   }
 
   function compareValue(result, objective) {

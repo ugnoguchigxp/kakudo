@@ -3,7 +3,7 @@
 const { randomUUID } = require("node:crypto");
 const { MODEL, WorkflowError, object, runLuna } = require("../fermi-estimation/luna.cjs");
 const { modelFailure } = require("../shared/codex-status.cjs");
-const { MAX_RFP, prepare, evidenceQuote } = require("./system-input.js");
+const { MAX_RFP, evidenceQuote } = require("./system-input.js");
 const { estimate } = require("./system-estimate.js");
 const { pricing } = require("./system-examples.js");
 const { compileDraft, instructions, outputSchema } = require("./system-draft.cjs");
@@ -38,9 +38,14 @@ function parameterMap(rows, label) {
 function groupActivities(items) {
   // The model's activity names identify co-scheduled rows only within one task.
   const names = new Map();
+  const ids = new Set(items.map(item => item.id));
+  let next = 1;
   return items.map(item => {
     if (!item.activity) return item;
-    if (!names.has(item.activity)) names.set(item.activity, "activity_" + (names.size + 1));
+    if (!names.has(item.activity)) {
+      while (ids.has("activity_" + next)) next++;
+      names.set(item.activity, "activity_" + next++);
+    }
     return { ...item, activity: names.get(item.activity) };
   });
 }
@@ -147,7 +152,6 @@ function readBundle(proposal, document, now, usage) {
   }
   const compact = Array.isArray(proposal.work);
   const bundle = fromProposal(compact ? compileDraft(proposal) : proposal, document, now, usage);
-  prepare(bundle);
   const { scenarios } = estimate({ ...bundle, settings: { ...bundle.settings, trials: 1 } });
   if (compact && !(scenarios[0].point.inputTokens > 0 && scenarios[0].point.outputTokens > 0)) {
     throw new Error("work の開発作業に AI の入力と出力のトークン数をそれぞれ記入してください。");

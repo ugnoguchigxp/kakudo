@@ -2,7 +2,7 @@
   "use strict";
 
   const { requireValue: check, bounded, integer, range, dependencyOrder } = model;
-  const VERSION = "system-estimate-2.0.0";
+  const VERSION = "system-estimate-2.0.1";
   const STAGES = Object.freeze({
     business: "業務要件", design: "設計", build: "実装・レビュー", environment: "環境準備",
     test: "テスト", delivery: "導入・受入",
@@ -90,6 +90,24 @@
       for (const n of observed) (value.integer ? integer : bounded)(n, value.low, value.high, label);
     }
     return { ...value, kind };
+  }
+
+  function optionsForAnswers(questions, answers) {
+    return Array.from(questions, question => [question, question.options.find(option => option.id === answers[question.id])]);
+  }
+
+  function rangesForOptions(ranges, options, asOf) {
+    const inputs = new Map(ranges);
+    const changed = new Set();
+    for (const [, option] of options) {
+      for (const [key, patch] of Object.entries(option.values ?? {})) {
+        check(!changed.has(key), "同じ仮定 " + key + " を複数の回答が変えています。条件をまとめて指定してください。");
+        changed.add(key);
+        const original = inputs.get(key);
+        inputs.set(key, readRange({ ...original, ...patch, integer: original.integer }, original.label, asOf));
+      }
+    }
+    return inputs;
   }
 
   function validateAnswers(answers, questions, label) {
@@ -394,7 +412,7 @@
   }
 
   const api = { VERSION, STAGES, GROUPS, UNITS, BASIS, MAX_RFP, MAX_SCENARIOS, point, prepare, matchesFactor,
-    line, id, list, isObject, readRange, evidenceQuote, validateAnswers, timestamp };
+    line, id, list, isObject, readRange, optionsForAnswers, rangesForOptions, evidenceQuote, validateAnswers, timestamp };
   if (typeof module === "object" && module.exports) module.exports = api;
   else globalThis.KakudoSystemInput = api;
 })(...(typeof module === "object" && module.exports

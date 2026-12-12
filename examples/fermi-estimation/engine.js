@@ -98,8 +98,7 @@ const fermiEngine = ((probability) => {
     return [Math.min(...extremes), Math.max(...extremes)];
   }
 
-  function operationRange(step, inputs) {
-    const ranges = inputs.map(({ range }) => range);
+  function operationRange(step, ranges) {
     const [[a, b], [c, d]] = ranges;
     switch (step.op) {
       case "add": return [
@@ -108,11 +107,13 @@ const fermiEngine = ((probability) => {
       ];
       case "subtract": return [a - d, b - c];
       case "multiply": return ranges.reduce(productRange);
-      case "divide":
+      case "divide": {
         if (c <= 0 && d >= 0) {
           throw new Error(`「${step.label}」の分母が取り得る範囲に0があります。`);
         }
-        return productRange([a, b], [1 / d, 1 / c]);
+        const extremes = [a / c, a / d, b / c, b / d];
+        return [Math.min(...extremes), Math.max(...extremes)];
+      }
     }
   }
 
@@ -157,7 +158,7 @@ const fermiEngine = ((probability) => {
       if (unitKey(powers) !== unitKey(expected)) {
         throw new Error(`「${step.label}」の式から得られる単位は「${describeUnit(expected)}」です。指定された「${step.unit}」に必要な換算を式に含めてください。`);
       }
-      const range = operationRange(step, inputs);
+      const range = operationRange(step, inputs.map(node => node.range));
       for (const value of range) requireNumber(value, `「${step.label}」`);
       index.set(step.id, { label: step.label, unit: step.unit, powers, range, inputs: step.inputs });
     }
@@ -224,6 +225,14 @@ const fermiEngine = ((probability) => {
       values.set(step.id, requireNumber(value, `「${step.label}」`));
     }
     return values;
+  }
+
+  function computeBounds(method, inputRanges) {
+    const bounds = new Map(method.assumptions.map((assumption, i) => [assumption.id, inputRanges[i]]));
+    for (const step of method.steps) {
+      bounds.set(step.id, operationRange(step, step.inputs.map(id => bounds.get(id))));
+    }
+    return bounds;
   }
 
   function distributionOf(method, resultId) {
@@ -340,7 +349,7 @@ const fermiEngine = ((probability) => {
     return unitKey(parseUnit(left)) === unitKey(parseUnit(right));
   }
 
-  return { compile, compute, evaluate, researchTargets, withInputRange, withObservedValue, comparisonInputs, withComparison, productUnit, sameUnit,
+  return { compile, compute, computeBounds, evaluate, researchTargets, withInputRange, withObservedValue, comparisonInputs, withComparison, productUnit, sameUnit,
     simulation, limits, operatorNames: Object.keys(operators) };
 })(typeof module === "object" && module.exports ? require("../shared/probability.js") : globalThis.KakudoProbability);
 

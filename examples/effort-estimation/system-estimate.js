@@ -7,11 +7,17 @@
   const answerKey = answers => JSON.stringify(Object.entries(answers).sort());
   const sortedKey = values => [...values].sort().join("/");
   const scopeFields = ["task", "part", "environment", "stage", "owner"];
+  const isUnpricedAnswer = (question, answer) => question.unpriced && answer !== question.defaultOption;
 
   function scenarioChoices(prepared) {
     const { bundle, questions } = prepared;
     const excluded = bundle.exclusions ?? [];
     const confirmed = bundle.answers ?? {};
+    for (const [id, option] of Object.entries(confirmed)) {
+      const question = questions.get(id);
+      check(!isUnpricedAnswer(question, option), "「" + question.label
+        + "」の回答による金額・日程の影響は未算定です。RFPに回答を追記して再見積もりしてください。");
+    }
     const alternatives = [...questions.values()].map(question => [question.id, [
       question.defaultOption, ...question.options.filter(option => !question.unpriced && option.id !== question.defaultOption).map(option => option.id),
     ]]);
@@ -121,22 +127,32 @@
     return merged;
   }
 
+  function activeReservation(activity, resources, reservations) {
+    const required = [...resources.keys()].filter(key => reservations.has(key));
+    if (!required.length) return null;
+    const key = required.join(",");
+    if (activity.lastReservation?.key === key) return activity.lastReservation.booking;
+    const rows = required.map(id => reservations.get(id));
+    const booking = {
+      windows: rows.reduce((current, row) => intersectWindows(current, row.windows), null),
+      windowReason: rows.map(row => row.label).join("・") + "の予約枠が不足しています。",
+    };
+    activity.lastReservation = { key, booking };
+    return booking;
+  }
+
   function prepareScenario(prepared, answers) {
     const { bundle, resources, questions, conditions, order, lines, tests } = prepared;
     const settings = bundle.settings;
-    const options = [...questions.values()].map(question => [question, question.options.find(option => option.id === answers[question.id])]);
-    const inputs = new Map(prepared.inputs);
-    const changed = new Set();
+    const options = input.optionsForAnswers(questions.values(), answers);
+    const inputs = input.rangesForOptions(prepared.inputs, options, bundle.project.asOf);
     const stops = new Map();
+    function stopTask(id, reason) {
+      if (!stops.has(id)) stops.set(id, []);
+      stops.get(id).push(reason);
+    }
     for (const [question, option] of options) {
-      for (const [id, patch] of Object.entries(option.values ?? {})) {
-        check(!changed.has(id), "同じ仮定 " + id + " を複数の回答が変えています。条件をまとめて指定してください。");
-        changed.add(id);
-        const original = inputs.get(id);
-        inputs.set(id, input.readRange({ ...original, ...patch, integer: original.integer },
-          original.label, bundle.project.asOf));
-      }
-      for (const id of option.blocks ?? []) stops.set(id, question.label + "／" + option.label);
+      for (const id of option.blocks ?? []) stopTask(id, question.label + "／" + option.label);
     }
 
     const enabled = order.filter(task => matches(task.when, answers));
@@ -150,7 +166,7 @@
       const ids = [...(test.setup ?? []), ...test.execution, ...(test.recovery ?? [])];
       check(ids.every(id => enabledIds.has(id)), test.label + " の作業がこの回答では選ばれていません。");
       if (test.coverage?.verification.status === "unsatisfiable") {
-        for (const id of test.execution) stops.set(id, test.label + "の試験条件を満たす組み合わせがありません。");
+        for (const id of test.execution) stopTask(id, test.label + "の試験条件を満たす組み合わせがありません。");
       }
     }
     for (const requirement of prepared.requirements.values()) {
@@ -161,7 +177,11 @@
     const active = new Set([...conditions.values()].filter(item => matches(item.when, answers)).map(item => item.id));
     const calendar = scheduling.calendar(settings.start, settings.holidays);
     const limits = new Map([...resources].map(([key, resource]) => [key, resource.slots]));
-    const windows = new Map([...prepared.environments].map(([key, environment]) => [key, equipmentWindows(environment, calendar)]));
+    const reservations = new Map();
+    for (const [key, environment] of prepared.environments) {
+      const windows = equipmentWindows(environment, calendar);
+      if (windows !== null) reservations.set("equipment/" + key, { windows, label: environment.label });
+    }
     const work = new Map(enabled.map(task => [task.id, new Map()]));
     const references = new Set();
     const derivedById = new Map(prepared.derived.map(row => [row.id, row]));
@@ -180,19 +200,13 @@
       const factor = effectiveFactor(prepared, item, active);
       [item.quantity, item.count, factor?.coefficient].forEach(use);
       const activities = work.get(item.task.id);
-      if (!activities.has(item.activity)) activities.set(item.activity, { items: [], windows: null, environmentLabels: new Set() });
-      const activity = activities.get(item.activity);
-      activity.items.push({ ...item, factor });
-      if (item.kind === "equipment") {
-        activity.windows = intersectWindows(activity.windows, windows.get(item.owner));
-        activity.environmentLabels.add(prepared.environments.get(item.owner).label);
-      }
+      if (!activities.has(item.activity)) activities.set(item.activity, { items: [] });
+      activities.get(item.activity).items.push({ ...item, factor });
     }
     const orderedWork = enabled.map(task => ({ ...task, work: [...work.get(task.id)] }));
-    return { prepared, answers, options, active, stops, selectedTests, limits, calendar, work: orderedWork,
+    return { prepared, answers, options, active, stops, selectedTests, limits, calendar, reservations, work: orderedWork,
       inputs: [...inputs].filter(([key]) => references.has(key)),
-      derived: prepared.derived.filter(entry => references.has(entry.id)),
-      hasWindows: [...windows.values()].some(value => value !== null), };
+      derived: prepared.derived.filter(entry => references.has(entry.id)) };
   }
 
   function newReads(scenario) {
@@ -253,8 +267,31 @@
     return result;
   }
 
+  function costBounds(scenario, representativeCost) {
+    const bounds = new Map(scenario.inputs.map(([id, spec]) => [id,
+      spec.kind === "bounds" ? [spec.low, spec.high] : [spec.base, spec.base]]));
+    for (const { id, inputs, compiled } of scenario.derived) {
+      bounds.set(id, fermi.computeBounds(compiled, inputs.map(key => bounds.get(key))).get("result"));
+    }
+    const range = ref => typeof ref === "string" ? bounds.get(ref) : [ref, ref];
+    let low = 0;
+    let high = 0;
+    for (const task of scenario.work) {
+      for (const [, activity] of task.work) {
+        for (const item of activity.items) {
+          const [quantityLow, quantityHigh] = range(item.quantity);
+          const [countLow, countHigh] = range(item.count ?? 1);
+          const [factorLow, factorHigh] = range(item.factor?.coefficient ?? 1);
+          low += amount(item, quantityLow * countLow * factorLow, scenario.prepared).cost;
+          high += amount(item, quantityHigh * countHigh * factorHigh, scenario.prepared).cost;
+        }
+      }
+    }
+    return [Math.min(low, representativeCost), Math.max(high, representativeCost)];
+  }
+
   function evaluate(scenario, value, { detail = false, neutral = false, omit = null, projected = false } = {}) {
-    const { prepared, work, limits, calendar } = scenario;
+    const { prepared, work, limits, calendar, reservations } = scenario;
     const total = totals();
     const phaseMap = new Map();
     const expected = new Map();
@@ -303,10 +340,10 @@
         }
         add(own, portion);
         portions.set(key, portion);
-        const windows = projected ? null : activity.windows;
+        const booking = reservations.size ? activeReservation(activity, daysByResource, reservations) : null;
         phases.push({ name: "work", key, duration: Math.max(0, ...daysByResource.values()),
           resources: Object.fromEntries([...daysByResource].map(([resource]) => [resource, 1])),
-          ...(windows !== null ? { windows, windowReason: [...activity.environmentLabels].join("・") + "の予約枠が不足しています。" } : {}) });
+          ...booking });
       }
       add(total, own);
       if (detail) taskRows.push({ id: task.id, label: task.label, stage: task.stage, requirements: task.requirements,
@@ -314,8 +351,9 @@
     }
 
     // Order is fixed by dependencies and the recorded task order for every trial.
-    const tracked = detail || !projected && (scenario.hasWindows || scenario.stops.size > 0);
-    const schedule = scheduling.schedule(work, phaseMap, limits, calendar, tracked, projected ? undefined : scenario.stops);
+    const tracked = detail || !projected && (reservations.size > 0 || scenario.stops.size > 0);
+    const schedule = scheduling.schedule(work, phaseMap, limits, calendar, tracked, projected ? undefined : scenario.stops,
+      { relaxWindows: projected });
     const blocked = schedule.blocked ?? [];
     const accepted = blocked.length === 0;
     const spent = accepted ? total : totals();
@@ -332,7 +370,8 @@
       }
     }
     return { ...total, accepted, days: schedule.calendarDays, workDays: schedule.workDays, finish: schedule.date,
-      spent, ...(detail ? { taskRows, corrections, schedule, blocked } : {}) };
+      spent, ...(detail ? { taskRows, corrections, schedule, blocked } : {}),
+      ...(schedule.relaxedWindows ? { relaxedWindows: schedule.relaxedWindows } : {}) };
   }
 
   function acceptanceQuantile(trials, field, probability) {
@@ -416,18 +455,26 @@
     return { id: key, answers: scenario.answers, label: priced.length
       ? priced.map(([, option]) => option.label).join(" ／ ") : "基準の前提",
       point, summary: sim.summary, neutral, neutralPoint,
-      ablations, uncertain, ends, projected, tests: testDetail(scenario, point, values), stages: stageDetail(point) };
+      ablations, uncertain, ends, ...(uncertain.length ? { costBounds: costBounds(scenario, point.cost) } : {}),
+      projected, tests: testDetail(scenario, point, values), stages: stageDetail(point) };
   }
 
-  function mixture(bundle, choice, results, samples) {
+  function mixture({ bundle, questions }, choice, results, samples) {
     const spec = bundle.scenarioWeights;
     if (!spec) return null;
     const counted = spec.rows.filter(row => matches(bundle.answers, row.answers));
-    const weights = new Map(counted.map(row => [answerKey(row.answers), row.probability]));
-    check(!choice.complete || results.length === weights.size && results.every(row => weights.has(row.id)),
-      "観測頻度は成立しうる回答の組み合わせすべてに指定してください。");
     check(spec.rows.every(row => !(bundle.exclusions ?? []).some(rule => matches(rule, row.answers))),
       "同時に成立しない回答に確率が指定されています。");
+    const weights = new Map();
+    for (const row of counted) {
+      if (Object.entries(row.answers).some(([id, option]) => isUnpricedAnswer(questions.get(id), option))) {
+        if (row.probability > 0) return { source: spec.source, available: false, reason: "unpriced" };
+      } else {
+        weights.set(answerKey(row.answers), row.probability);
+      }
+    }
+    check(!choice.complete || results.length === weights.size && results.every(row => weights.has(row.id)),
+      "観測頻度は成立しうる回答の組み合わせすべてに指定してください。");
     const probability = model.sum([...weights.values()]);
     if (!choice.complete || probability <= 0) return { source: spec.source, available: false };
     const weighted = results.flatMap(result => {
@@ -500,18 +547,18 @@
     const choice = scenarioChoices(prepared);
     const samples = bundle.scenarioWeights ? new Map() : null;
     const scenarios = choice.rows.map(answers => scenarioResult(prepareScenario(prepared, answers), detailedComparison, samples));
-    const costs = scenarios.flatMap(row => [row.point.cost, ...row.ends.map(end => end.cost)]);
+    const costs = scenarios.flatMap(row => row.costBounds ?? [row.point.cost]);
     return { version: input.VERSION, assumptionIds: [...prepared.inputs.keys()],
       quotes: Object.fromEntries(prepared.quotes), scenarios, exhaustive: choice.complete,
       comparedCosts: [Math.min(...costs), Math.max(...costs)], questions: differences(prepared, scenarios),
       references: observedReferences(bundle), scheduling: "固定割当・依存順・資源と予約枠",
-      mixture: mixture(bundle, choice, scenarios, samples),
+      mixture: mixture(prepared, choice, scenarios, samples),
       synthetic: Boolean(bundle.project.synthetic), trials: bundle.settings.trials };
   }
 
   function updateAnswer(bundle, id, answer) {
-    const question = bundle.questions.find(row => row.id === id);
-    check(question && (!answer || question.options.some(row => row.id === answer)), "回答する確認質問を確認してください。");
+    const question = (bundle.questions ?? []).find(row => row.id === id);
+    check(question && (answer === null || question.options.some(row => row.id === answer)), "回答する確認質問を確認してください。");
     const answers = { ...bundle.answers };
     if (answer) answers[id] = answer;
     else delete answers[id];

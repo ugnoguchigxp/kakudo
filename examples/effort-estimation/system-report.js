@@ -1,7 +1,7 @@
 (function (legacy, input) {
   "use strict";
 
-  const { STAGES, GROUPS, BASIS } = input;
+  const { STAGES, GROUPS, BASIS, isObject } = input;
   const fmt = (value, digits = 0) => Number.isFinite(value)
     ? value.toLocaleString("ja-JP", { maximumFractionDigits: digits }) : "—";
   const yen = value => Number.isFinite(value) ? fmt(value) + "円" : "—";
@@ -27,13 +27,108 @@
       accepted: current.point.accepted, modelVersion: report.modelVersion };
   }
 
-  function unpack(data) {
-    if (data?.schemaVersion !== 2) throw new Error("第2版の見積入力または保存版のJSONを指定してください。");
-    return data.config?.bundle ?? data;
+  const strings = rows => Array.isArray(rows) && rows.every(value => typeof value === "string");
+  const records = (rows, valid) => Array.isArray(rows) && rows.every(row => isObject(row) && valid(row));
+  const numbers = (row, fields) => isObject(row) && fields.every(key => Number.isFinite(row[key]));
+  const moneyRange = range => Array.isArray(range) && range.length === 2
+    && range.every(value => Number.isFinite(value) && value >= 0) && range[0] <= range[1];
+  const nullableNumber = value => value === null || Number.isFinite(value);
+  const validTotals = row => numbers(row, ["cost", "hours", "inputTokens", "cachedTokens", "outputTokens", "equipmentHours",
+    "laborCost", "aiCost", "equipmentCost", "externalCost"]);
+
+  function snapshotCheck(condition) {
+    if (!condition) throw new Error("保存版の見積結果が欠けているか、形式が一致しません。見積版のJSONを確認してください。");
   }
 
+  function isSnapshot(data) {
+    return isObject(data) && (Object.hasOwn(data, "result") || Object.hasOwn(data, "modelVersion")
+      || Object.hasOwn(data.config ?? {}, "bundle"));
+  }
+
+  function validSummary(summary, budget) {
+    const validStats = value => numbers(value, ["p10", "p50", "p90"]);
+    return isObject(summary) && Number.isFinite(summary.acceptanceRate)
+      && ["cost", "hours", "inputTokens", "outputTokens", "equipmentHours"].every(key => validStats(summary[key]))
+      && (summary.duration === null || validStats(summary.duration))
+      && [summary.acceptanceP50, summary.acceptanceP80, summary.reserve].every(nullableNumber)
+      && (budget == null ? summary.budgetProbability === null : Number.isFinite(summary.budgetProbability));
+  }
+
+  function validQuestion(row, question, selected) {
+    return !!question && row.selected === (selected ?? null) && row.defaultOption === question.defaultOption
+      && records(row.options, option => typeof option.label === "string")
+      && row.options.length === question.options.length && row.options.every((option, index) => option.id === question.options[index].id)
+      && records(row.changes, change => strings(change.also) && Number.isFinite(change.cost))
+      && records(row.stops, stop => typeof stop.label === "string");
+  }
+
+  function validScenario(row, budget) {
+    const { point, summary, neutral, projected, ends, uncertain, tests, stages, costBounds } = row;
+    const validDate = value => typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value);
+    return typeof row.id === "string" && isObject(row.answers) && typeof row.label === "string"
+      && validTotals(point) && validTotals(point.spent) && numbers(point, ["days", "workDays"])
+      && typeof point.accepted === "boolean" && validDate(point.finish)
+      && records(point.blocked, item => typeof item.reason === "string" && (item.reasons === undefined || strings(item.reasons)))
+      && records(point.schedule?.trace, item => typeof item.id === "string" && numbers(item, ["start", "end"]))
+      && strings(point.schedule.criticalPath)
+      && records(point.taskRows, task => validTotals(task) && strings(task.requirements) && strings(task.dependencies)
+        && records(task.entries, entry => numbers(entry, ["count", "quantityPerUnit", "coefficient", "quantity", "cost"])))
+      && records(point.corrections, item => strings(item.conditions) && strings(item.groups) && numbers(item, ["coefficient", "costDelta"]))
+      && validSummary(summary, budget) && validSummary(neutral, budget)
+      && isObject(row.ablations) && Object.values(row.ablations).every(value => validSummary(value, budget))
+      && strings(uncertain) && records(ends, end => numbers(end, ["cost", "hours", "days"]) && typeof end.accepted === "boolean")
+      && (costBounds === undefined || moneyRange(costBounds))
+      && (projected === null || numbers(projected, ["cost", "days", "workDays"])
+        && (projected.relaxedWindows === undefined || strings(projected.relaxedWindows)))
+      && records(stages, validTotals)
+      && records(tests, test => numbers(test, ["cases", "executions", "setupHours", "executionHours", "recoveryHours", "equipmentHours"])
+        && (test.mandatory == null || records(test.mandatory, item => typeof item.label === "string" && typeof item.expected === "string"))
+        && (!test.coverage || isObject(test.coverage.verification)));
+  }
+
+  function readSnapshot(report) {
+    const { schemaVersion, config, result, modelVersion, id, parent, savedAt, reason, ancestors } = report ?? {};
+    snapshotCheck(schemaVersion === 2 && isObject(config?.bundle) && isObject(result)
+      && typeof modelVersion === "string" && modelVersion === result.version && typeof id === "string"
+      && records(ancestors, row => typeof row.id === "string" && typeof row.reason === "string" && typeof row.savedAt === "string"));
+    input.timestamp(savedAt, "見積版の保存日時");
+    input.line(reason, "見積版の変更理由", 400);
+    const { bundle, questions, inputs } = input.prepare(config.bundle);
+    snapshotCheck(id === bundle.project.id + "/" + (ancestors.length + 1) + "/" + savedAt
+      && parent === (ancestors.at(-1)?.id ?? null) && moneyRange(result.comparedCosts)
+      && isObject(result.quotes) && records(result.references, row => typeof row.id === "string")
+      && records(result.questions, row => validQuestion(row, questions.get(row.id), bundle.answers?.[row.id]))
+      && result.questions.length === questions.size && new Set(result.questions.map(row => row.id)).size === questions.size
+      && records(result.scenarios, row => validScenario(row, bundle.settings.budget))
+      && result.scenarios.length > 0 && result.scenarios.length <= input.MAX_SCENARIOS);
+    for (const scenario of result.scenarios) {
+      input.validateAnswers(scenario.answers, questions, "保存版の前提");
+      snapshotCheck(Object.keys(scenario.answers).length === questions.size
+        && Object.entries(bundle.answers ?? {}).every(([key, answer]) => scenario.answers[key] === answer));
+      input.rangesForOptions(inputs, input.optionsForAnswers(questions.values(), scenario.answers), bundle.project.asOf);
+    }
+    return report;
+  }
+
+  function unpack(data) {
+    if (data?.schemaVersion !== 2) throw new Error("第2版の見積入力または保存版のJSONを指定してください。");
+    return isSnapshot(data) ? readSnapshot(data).config.bundle : data;
+  }
+
+  function assumptions(bundle, scenario) {
+    const originals = (bundle.inputs ?? []).map(row => [row.id, row]);
+    const options = input.optionsForAnswers(bundle.questions ?? [], scenario.answers);
+    return [...input.rangesForOptions(originals, options, bundle.project.asOf).values()];
+  }
+
+  function comparisonLabel(result) {
+    return result.scenarios.some(row => row.costBounds) ? "比較した条件と仮定の上下限から求めた原価の幅" : "比較した試算の幅";
+  }
+
+  const blockerReasons = point => [...new Set(point.blocked.flatMap(row => row.reasons ?? [row.reason]))];
+
   function budgetLines(scenario, settings) {
-    const { summary, uncertain } = scenario;
+    const { summary, uncertain, costBounds } = scenario;
     const when = uncertain.length ? "（上下限だけの仮定は代表値に固定）" : "";
     const interval = yen(summary.cost.p10) + "〜" + yen(summary.cost.p90);
     return [
@@ -42,12 +137,18 @@
       "受入費用 P80 " + (summary.acceptanceP80 === null ? "算出不能（受入に達する試行が80%未満）" : yen(summary.acceptanceP80))
         + (summary.reserve === null ? "" : " ／ 予備費 " + yen(summary.reserve)) + when,
       ...(settings.budget == null ? [] : ["予算 " + yen(settings.budget) + " 内の受入率 " + fmt(summary.budgetProbability * 100, 1) + "%" + when]),
-      ...scenario.ends.map(row => (row.kind === "low" ? "下限" : "上限") + "の仮定を適用した代表試算 " + yen(row.cost)),
+      ...(costBounds ? [
+        "原価の上下限 " + costBounds.map(yen).join("〜") + "（確率分布を持つ仮定は代表値。仮定を共有すると幅が広めに出る場合があります）",
+        ...scenario.ends.filter(row => row.accepted !== scenario.point.accepted || Math.abs(row.days - scenario.point.days) >= .005)
+          .map(row => "上下限だけの仮定をすべて" + (row.kind === "low" ? "下限" : "上限") + "に置いた場合　"
+            + (row.accepted ? fmt(row.days, 2) + "暦日" : "受入に到達せず")),
+      ] : scenario.ends.map(row => (row.kind === "low" ? "下限" : "上限") + "の仮定を適用した代表試算 " + yen(row.cost))),
     ];
   }
 
   function mixtureLines(mixture) {
     if (!mixture) return [];
+    if (mixture.reason === "unpriced") return ["観測頻度がある回答に影響未算定の条件が含まれるため、回答を統合した確率は算出できません。"];
     if (!mixture.available) return ["回答を統合した確率は算出できません。該当する組み合わせの観測頻度を確認してください。"];
     const basis = mixture.assumptionsAtBase ? "（上下限だけの仮定は代表値に固定）" : "";
     return [
@@ -85,12 +186,13 @@
         + "） ／ 出力 " + fmt(point.outputTokens) + "トークン ／ AI利用費 " + yen(point.aiCost),
       "人件費 " + yen(point.laborCost) + " ／ 設備利用費 " + yen(point.equipmentCost) + " ／ 外部費 " + yen(point.externalCost),
       point.accepted ? "受入 " + point.finish + "（" + fmt(point.days, 2) + "暦日・" + fmt(point.workDays, 2) + "稼働日）"
-        : "受入を止める条件 " + txt([...new Set(point.blocked.map(row => row.reason))].join("、")),
+        : "受入を止める条件 " + txt(blockerReasons(point).join("、")),
       ...(projected ? ["制約の解消を仮定した全体概算 " + yen(projected.cost) + " ／ "
         + fmt(projected.days, 2) + "暦日 ／ 条件解消の費用は入力された作業・待ちの範囲で反映"] : []),
+      ...(projected?.relaxedWindows?.length ? ["予約枠の確保を仮定　" + txt(projected.relaxedWindows.join(" ／ "))] : []),
       ...budgetLines(result.scenarios[0], settings), ...mixtureLines(result.mixture).map(txt), "",
       "## 条件別の開発総額", "",
-      "比較した代表試算の範囲 " + result.comparedCosts.map(yen).join("〜")
+      comparisonLabel(result) + " " + result.comparedCosts.map(yen).join("〜")
         + (result.exhaustive ? "" : "（比較した組み合わせのみ）"), "",
       ...(result.questions.some(question => question.unpriced)
         ? ["金額・日程への影響が未算定の条件は「確認事項」に記載。", ""] : []),
@@ -109,7 +211,7 @@
         [row.label, fmt(row.hours, 2), fmt(row.inputTokens), fmt(row.outputTokens), fmt(row.equipmentHours, 2), yen(row.cost)])),
       "## 条件と係数", "",
       table(["条件", "作業", "対象量", "基準量 → 補正後", "係数／版", "差額", "根拠"],
-        point.corrections.map(row => [row.conditions.map(id => bundle.conditions.find(item => item.id === id)?.label ?? id).join("・"),
+        point.corrections.map(row => [row.conditions.map(id => (bundle.conditions ?? []).find(item => item.id === id)?.label ?? id).join("・"),
           row.taskLabel + "／" + row.label, row.unit, fmt(row.base, 2) + " → " + fmt(row.quantity, 2),
           fmt(row.coefficient, 4) + "倍／" + row.version, yen(row.costDelta), row.reason])),
       "## テストの網羅性と実施難易度", "",
@@ -134,7 +236,7 @@
         const quote = result.quotes[req.id];
         return [req.label, req.acceptance, BASIS[req.basis], quote ? quote.name + " " + quote.startLine + "行　" + quote.quote : ""];
       })),
-      table(["ID", "仮定", "下限・代表・上限", "単位", "根拠"], (bundle.inputs ?? []).map(row =>
+      table(["ID", "適用した仮定", "下限・代表・上限", "単位", "根拠"], assumptions(bundle, result.scenarios[0]).map(row =>
         [row.id, row.label, [row.low, row.base, row.high].map(x => fmt(x, 4)).join("／"), row.unit, BASIS[row.basis] + "　" + row.source])),
       table(["ID", "派生する数量", "演算", "入力ID"], (bundle.derived ?? []).map(row =>
         [row.id, row.label, ({ add: "加算", subtract: "減算", multiply: "乗算", divide: "除算" })[row.op], row.inputs.join("・")])),
@@ -173,7 +275,8 @@
     throw new Error("出力形式は md / json / yaml / csv から指定してください。");
   }
 
-  const api = { snapshot, versionSummary, unpack, encode, fmt, yen, budgetLines, mixtureLines, resourceFormula };
+  const api = { snapshot, versionSummary, isSnapshot, readSnapshot, unpack, encode, fmt, yen, budgetLines, mixtureLines,
+    assumptions, blockerReasons, comparisonLabel, resourceFormula };
   if (typeof module === "object" && module.exports) module.exports = api;
   else globalThis.KakudoSystemReport = api;
 })(...(typeof module === "object" && module.exports

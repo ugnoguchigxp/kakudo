@@ -129,8 +129,12 @@
     onError = null,
     onFinally = null,
   } = {}) {
-    if (!input) return { destroy() {} };
+    if (!input) return { cancel() {}, destroy() {} };
     let token = 0;
+    const cancel = () => {
+      token++;
+      if (clearAfter) input.value = "";
+    };
     const triggers = trigger
       ? (Array.isArray(trigger) || (typeof NodeList !== "undefined" && trigger instanceof NodeList) ? Array.from(trigger) : [trigger])
       : [];
@@ -160,7 +164,9 @@
     };
     input.addEventListener("change", onChange);
     return {
+      cancel,
       destroy() {
+        cancel();
         input.removeEventListener("change", onChange);
         for (const button of triggers) button?.removeEventListener("click", onTriggerClick);
       },

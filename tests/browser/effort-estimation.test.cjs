@@ -9,6 +9,8 @@ const playwright = require("playwright");
 const { createApp } = require("../../examples/fermi-estimation/serve.cjs");
 const { INTERVIEW_PATH } = require("../../examples/effort-estimation/interview.cjs");
 const samples = require("../../examples/effort-estimation/system-examples.js");
+const { estimate } = require("../../examples/effort-estimation/system-estimate.js");
+const { snapshot } = require("../../examples/effort-estimation/system-report.js");
 const { modelFixture } = require("../../examples/effort-estimation/system-test-fixture.cjs");
 
 const url = pathToFileURL(resolve(__dirname, "../../examples/effort-estimation/legacy.html")).href;
@@ -76,6 +78,59 @@ test("the new workspace compares test environments, records the answer, and reop
     assert.equal(await page.locator("#cost").innerText(), "¥239,690");
     await page.setViewportSize({ width: 360, height: 810 });
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    assert.deepEqual(errors, []);
+  } finally {
+    await browser.close();
+  }
+});
+
+test("file imports preserve newer RFP edits and a valid estimate when the incoming snapshot is incomplete", async () => {
+  const browser = await playwright.chromium.launch({ headless: true });
+  try {
+    const page = await browser.newPage();
+    const errors = [];
+    page.on("pageerror", error => errors.push(error.message));
+    await page.addInitScript(() => {
+      const read = File.prototype.text;
+      File.prototype.text = function () {
+        if (this.name !== "earlier.md") return read.call(this);
+        return new Promise(resolve => { window.finishRfpRead = () => resolve("以前のRFP"); });
+      };
+    });
+    const fileUrl = pathToFileURL(resolve(__dirname, "../../examples/effort-estimation/index.html")).href;
+    await page.goto(fileUrl);
+    await page.locator("#rfp-file").setInputFiles({ name: "earlier.md", mimeType: "text/markdown", buffer: Buffer.from("以前のRFP") });
+    await page.waitForFunction(() => typeof window.finishRfpRead === "function");
+    await page.locator("#rfp-text").fill("修正したRFP");
+    await page.evaluate(async () => {
+      window.finishRfpRead();
+      await Promise.resolve();
+    });
+    assert.equal(await page.locator("#rfp-text").inputValue(), "修正したRFP");
+
+    const bundle = samples.approval();
+    bundle.answers.rules = "department";
+    const report = snapshot(bundle, estimate(bundle));
+    const upload = (name, data) => page.locator("#version-file").setInputFiles({
+      name, mimeType: "application/json", buffer: Buffer.from(JSON.stringify(data)),
+    });
+    await upload("input.json", bundle);
+    const title = page.getByRole("heading", { name: bundle.project.title, exact: true });
+    await title.waitFor();
+    const previousCost = await page.locator("#cost").innerText();
+    await page.getByText("数量の仮定と参照した実績", { exact: true }).click();
+    const ruleBasis = page.locator("#brief .quote-entry").filter({ has: page.getByText("承認規程", { exact: true }) });
+    assert.match(await ruleBasis.innerText(), /4 ／ 4 ／ 4/);
+
+    report.config.bundle.project.title = "破損した保存版";
+    delete report.result.scenarios[0].summary;
+    await page.getByRole("button", { name: "見積版を開く", exact: true }).click();
+    await upload("incomplete.json", report);
+    const alert = page.getByRole("dialog").getByRole("alert");
+    await alert.waitFor();
+    assert.match(await alert.innerText(), /保存版の見積結果が欠けている/);
+    assert.equal(await page.locator("#project-title").textContent(), bundle.project.title);
+    assert.equal(await page.locator("#cost").textContent(), previousCost);
     assert.deepEqual(errors, []);
   } finally {
     await browser.close();

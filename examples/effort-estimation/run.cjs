@@ -13,7 +13,7 @@ function read(path) {
 
 function systemCommand(command, values, prepared, previous, intake) {
   const { estimate: estimateSystem, updateAnswer } = require("./system-estimate.js");
-  const { snapshot, encode: encodeSystem, unpack } = require("./system-report.js");
+  const { snapshot, encode: encodeSystem, unpack, isSnapshot, readSnapshot } = require("./system-report.js");
   if (!["estimate", "cover"].includes(command)) throw new Error("第2版の入力は estimate または cover で使用できます。");
   if (values.previous && !values.reason?.trim()) throw new Error("再見積もりの変更理由を --reason で指定してください。");
   const incompatible = ["lookup", "observations", "progress", "project", "preset", "team"].find(key => values[key]);
@@ -21,9 +21,10 @@ function systemCommand(command, values, prepared, previous, intake) {
   if (Number(Boolean(values.rfp)) + Number(Boolean(values.sample)) + Number(Boolean(prepared)) > 1) {
     throw new Error("新しい入力は --rfp、--sample、--bundle のいずれか一つを指定してください。");
   }
+  const saved = isSnapshot(prepared) ? readSnapshot(prepared) : null;
+  const parent = previous?.schemaVersion === 2 ? readSnapshot(previous) : saved;
 
   function calculate(bundle) {
-    const parent = previous?.schemaVersion === 2 ? previous : prepared?.result ? prepared : null;
     const changed = ["rfp", "sample", "previous", "answers", "history", "trials", "seed", "reason", "audit", "ledger"].some(key => values[key] !== undefined);
     if (command === "estimate" && !changed && parent?.result) return encodeSystem(values.format, parent);
     if (values.rfp && parent) bundle.project.id = parent.config.bundle.project.id;
@@ -67,7 +68,8 @@ function systemCommand(command, values, prepared, previous, intake) {
   }
   const source = prepared ?? previous;
   if (!source) throw new Error("見積入力を --rfp、--bundle または --sample で指定してください。");
-  return calculateWithEvidence(structuredClone(unpack(source)));
+  const bundle = source === parent || source === saved ? source.config.bundle : unpack(source);
+  return calculateWithEvidence(structuredClone(bundle));
 }
 
 function main(args, { intake } = {}) {
