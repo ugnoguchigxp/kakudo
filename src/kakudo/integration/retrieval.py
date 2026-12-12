@@ -303,6 +303,16 @@ def _find_cached_snapshot(model_id: str) -> tuple[str | None, Path | None]:
     return None, None
 
 
+def ruri_encoder_files_ready(snapshot: Path) -> bool:
+    """Check the files used for local classification with the default Ruri encoder."""
+    def present(name: str) -> bool:
+        path = snapshot / name
+        return path.is_file() and path.stat().st_size > 0
+
+    return (present("config.json") and present("model.safetensors")
+            and (present("tokenizer.json") or present("tokenizer.model")))
+
+
 def check_ruri_availability(
     embedding_model: str = DEFAULT_EMBEDDING_MODEL,
     reranker_model: str = DEFAULT_RERANKER_MODEL,

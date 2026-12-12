@@ -746,12 +746,12 @@ def test_benchmark_10_pipelines_and_web_asset_conventions():
     assert all(pt.optimality_proof == "PROVEN_OPTIMAL" for pt in pareto)
     assert all(pareto[i].covered_fields < pareto[i + 1].covered_fields for i in range(len(pareto) - 1))
 
-    # Domain-agnostic static check: synthesis.py and evolution.py must not hardcode demo field names
+    # Candidate rules and evolution must use the supplied schema's own field definitions.
     forbidden_field_literals = [
         "billing_addr", "order_dt", "ship_to_address", "total_quantity_pcs",
         "source_order_ref", "requested_ship_at", "warehouse_id", "aux_tag_code",
     ]
-    for mod_name in ("synthesis.py", "evolution.py"):
+    for mod_name in ("synthesis.py", "synthesis_rules.py", "candidates.py", "proposal_providers.py", "evolution.py"):
         src_text = (ROOT / "src" / "kakudo" / "integration" / mod_name).read_text(encoding="utf-8")
         for lit in forbidden_field_literals:
             assert not re.search(rf"\b{re.escape(lit)}\b", src_text), (
