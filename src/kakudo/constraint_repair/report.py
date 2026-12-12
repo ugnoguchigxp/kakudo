@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from html import escape
+from typing import Any
 
 CLASSES = {"hard": "変更禁止", "soft": "削除可", "relaxable": "緩和可", "unconfirmed": "未確認"}
 OPERATORS = {"<=": "≤", ">=": "≥", "==": "="}
@@ -18,7 +20,7 @@ def _number(value: int, unit: str) -> str:
 
 
 class _Text:
-    def __init__(self, report: dict):
+    def __init__(self, report: Mapping[str, Any]):
         self.report = report
         self.requirements = {row["id"]: row for row in report["requirements"]}
 
@@ -64,7 +66,7 @@ class _Text:
         return f"{'、'.join(self.change(change) for change in plan['changes'])}（{self.money(plan['cost'])}、{plan['change_count']}件）"
 
 
-def _verdict(report: dict) -> list[str]:
+def _verdict(report: Mapping[str, Any]) -> list[str]:
     status, stopped = report["status"], report["limits"]["stopped"]
     if status == "consistent":
         return ["**判定** すべての要件を同時に満たす値があります（Z3で確認済み）。"]
@@ -95,7 +97,7 @@ def _verdict(report: dict) -> list[str]:
     return lines
 
 
-def render_markdown(report: dict) -> str:
+def render_markdown(report: Mapping[str, Any]) -> str:
     text = _Text(report)
     title = f"：{report['title']}" if report["title"] else ""
     lines = [f"# 要件の矛盾診断{title}", ""]

@@ -72,11 +72,4 @@ extend-immutable-calls = ["fastapi.File", "fastapi.Form", "fastapi.Query", "fast
 [tool.pyright]
 pythonVersion = "3.11"
 include = ["src/kakudo"]
-# Files that still report type errors; remove each entry once it is fixed.
-exclude = [
-    "**/__pycache__",
-    "src/kakudo/constraint_repair/cli.py",
-    "src/kakudo/integration/synthesis.py",
-    "src/kakudo/mapping/intake.py",
-    "src/kakudo/project_value",
-]
+exclude = ["**/__pycache__"]

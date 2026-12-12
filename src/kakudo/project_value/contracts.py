@@ -6,7 +6,10 @@ from uuid import UUID
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
-from . import EVALUATION_KIND, EVALUATION_VERSION, IMPROVEMENTS_VERSION, KINDS, PREVIOUS_EVALUATION_VERSION
+from . import (
+    EVALUATION_VERSION, IMPROVEMENTS_VERSION, KINDS, PREVIOUS_EVALUATION_VERSION, EvaluationVersion,
+    ImprovementsVersion, PreviousEvaluationVersion,
+)
 
 
 Mode = Literal["review-only", "improvement-request", "reevaluation"]
@@ -172,11 +175,11 @@ class DocumentEvaluation(EvaluationRecord):
 
 
 class EvaluationV2(DocumentEvaluation):
-    schema_version: Literal[PREVIOUS_EVALUATION_VERSION]
+    schema_version: PreviousEvaluationVersion
 
 
 class Evaluation(DocumentEvaluation):
-    schema_version: Literal[EVALUATION_VERSION]
+    schema_version: EvaluationVersion
     coverage: Coverage
 
     @model_validator(mode="after")
@@ -230,7 +233,7 @@ class ImprovementsRecord(Contract):
 
 
 class Improvements(ImprovementsRecord):
-    schema_version: Literal[IMPROVEMENTS_VERSION]
+    schema_version: ImprovementsVersion
     dimension_labels: dict[Name, Name]
     dimension_keys: AxisKeys
     ideas: Annotated[list[SavedIdea], Field(min_length=1, max_length=12)]
@@ -278,8 +281,9 @@ def read_artifact(payload, kind=None):
 def validated_artifact(kind: str, payload: dict) -> tuple[dict, str | None]:
     """Validate both generations and extract the run ID for the Project Store."""
     result = read_artifact(payload, kind)
-    if kind == EVALUATION_KIND:
-        reference = result.comparison.previous_run_id if result.comparison else None
-    else:
+    # read_artifact accepted only versions of this kind, so the record type follows the kind.
+    if isinstance(result, ImprovementsRecord):
         reference = result.evaluation_run_id
+    else:
+        reference = result.comparison.previous_run_id if result.comparison else None
     return result.model_dump(mode="json"), str(reference) if reference else None

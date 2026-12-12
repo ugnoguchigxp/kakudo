@@ -231,6 +231,7 @@ def _read_documents(fd, deadline, paths, catalog, available, max_file_bytes):
         if not available:
             unread[name] = "byte_budget"
             continue
+        info = None
         try:
             path, info = _checked_file(fd, name, catalog[name])
             reason, data = read_file(fd, path, device, available, max_file_bytes=max_file_bytes,
@@ -247,6 +248,7 @@ def _read_documents(fd, deadline, paths, catalog, available, max_file_bytes):
         if reason:
             unread[name] = reason
             continue
+        assert info is not None  # an unread file has a reason and was skipped above
         truncated = len(data) < info.st_size
         try:
             text = data.decode("utf-8")

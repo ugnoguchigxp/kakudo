@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from decimal import Decimal
 from hashlib import sha256
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal, cast
 from urllib.parse import unquote
 
 import yaml
@@ -66,7 +66,10 @@ _YamlLoader.add_implicit_resolver(
     "tag:yaml.org,2002:float", re.compile(r"^-?(?:0|[1-9][0-9]*)(?:\.[0-9]+(?:[eE][+-]?[0-9]+)?|[eE][+-]?[0-9]+)$"),
     "-0123456789",
 )
-_YamlLoader.add_constructor("tag:yaml.org,2002:float", lambda loader, node: Decimal(loader.construct_scalar(node)))
+# The float resolver above only matches plain scalars.
+_YamlLoader.add_constructor(
+    "tag:yaml.org,2002:float", lambda loader, node: Decimal(loader.construct_scalar(cast(yaml.ScalarNode, node))),
+)
 
 
 @dataclass(frozen=True)
@@ -173,6 +176,7 @@ class SchemaDocument:
             pointer = _at(pointer, "requestBody")
             message = operation.get("requestBody")
         else:
+            assert selector.status is not None  # a response selection without a status was rejected above
             pointer = _at(pointer, "responses")
             responses = self.object(operation.get("responses"), pointer)
             pointer = _at(pointer, selector.status)
@@ -262,7 +266,7 @@ class SchemaDocument:
             parts = Decimal(step).as_tuple()
             digits = "".join(str(digit) for digit in parts.digits)
             trailing_zeros = len(digits) - len(digits.rstrip("0"))
-            scale = max(0, -parts.exponent - trailing_zeros)
+            scale = max(0, -cast(int, parts.exponent) - trailing_zeros)  # numeric() returns only finite values
             if scale > 18:
                 raise self.error(_at(pointer, "multipleOf"), "fixed-point scale exceeds 18")
             arguments["scale"] = scale
@@ -383,7 +387,9 @@ def normalized_pair(identifier: str, source: Intake, target: Intake) -> SpecPair
             presence_required=item.required, check_cardinality_when_missing=False,
             emit_if_missing=output.required, allow_additional_fields=item.allows_extras, **properties,
         ))
-    keys = {"source_keys": list(source.keys), "target_keys": list(target.keys)} if source.keys or target.keys else {}
+    keys: dict[str, Any] = (
+        {"source_keys": list(source.keys), "target_keys": list(target.keys)} if source.keys or target.keys else {}
+    )
     return SpecPair(
         schema_version=1, id=identifier, evidence=Evidence(document=identifier, location="/"),
         source=source.fields, target=target.fields, groups=groups,

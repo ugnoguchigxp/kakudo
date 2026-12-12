@@ -4,7 +4,7 @@ from typing import Annotated, Literal
 
 from pydantic import Field, model_validator
 
-from . import LEGACY_EVALUATION_VERSION, LEGACY_IMPROVEMENTS_VERSION
+from . import LEGACY_EVALUATION_VERSION, LEGACY_IMPROVEMENTS_VERSION, LegacyEvaluationVersion, LegacyImprovementsVersion
 from .contracts import (ComparisonBase, Contract, EvaluationRecord, Evidence, ImprovementsRecord,
                         Notes, Profile, ReportContent, SavedIdea, Score, ScoreDelta, Text)
 
@@ -42,7 +42,8 @@ class LegacyDimension(Contract):
 
 
 class LegacyReport(ReportContent):
-    overall_score: Score
+    # v1 always had a score; pydantic validates the narrower field.
+    overall_score: Score  # pyright: ignore[reportIncompatibleVariableOverride]
     confidence: Confidence
     dimensions: Annotated[list[LegacyDimension], Field(min_length=1, max_length=15)]
     strengths: Notes
@@ -62,7 +63,7 @@ class LegacyComparison(ComparisonBase):
 
 
 class LegacyEvaluation(EvaluationRecord):
-    schema_version: Literal[LEGACY_EVALUATION_VERSION]
+    schema_version: LegacyEvaluationVersion
     profile: LegacyProfile
     evidence: Annotated[list[Evidence], Field(max_length=24)]
     report: LegacyReport
@@ -86,12 +87,13 @@ class LegacyScoreImpact(Contract):
 
 
 class LegacyIdea(SavedIdea):
-    target_dimensions: Axes
+    # v1 named its axes with the fixed DimensionKey set.
+    target_dimensions: Axes  # pyright: ignore[reportIncompatibleVariableOverride]
     score_impacts: Annotated[list[LegacyScoreImpact], Field(max_length=15)]
 
 
 class LegacyImprovements(ImprovementsRecord):
-    schema_version: Literal[LEGACY_IMPROVEMENTS_VERSION]
+    schema_version: LegacyImprovementsVersion
     dimension_keys: Axes
     ideas: Annotated[list[LegacyIdea], Field(min_length=1, max_length=12)]
 

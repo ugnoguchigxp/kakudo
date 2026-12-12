@@ -85,6 +85,7 @@ async def _run(command, directory, prompt, deadline, progress):
                                                        limit=MAX_EVENT_BYTES)
     except OSError as error:
         raise JudgeError("Codex CLI を実行できませんでした。設定の接続状態を確認してください。") from error
+    assert process.stdin is not None and process.stdout is not None  # both streams were requested as PIPE
     completed = False
     failure = None
     try:
