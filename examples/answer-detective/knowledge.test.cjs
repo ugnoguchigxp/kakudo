@@ -4,7 +4,7 @@ const assert = require("node:assert/strict");
 const { createHash } = require("node:crypto");
 const test = require("node:test");
 const { animals, people, places } = require("./catalog.js");
-const { candidateKey, evaluate, mergeCandidates } = require("./engine.js");
+const { candidateKey, evaluate, mergeCandidates } = require("../../src/kakudo/js/identification/engine.js");
 const { DEFAULT_MODEL, searchKnowledge } = require("./knowledge.cjs");
 const { createApp } = require("./serve.cjs");
 

@@ -1,6 +1,6 @@
 "use strict";
 
-const engine = require("./engine.js");
+const engine = require("../../src/kakudo/js/estimation/fermi.js");
 const { adoptFindings } = require("./estimate-state.js");
 const { checkedObservation, periodYears } = require("./research.cjs");
 const { normalized, matchesNumber } = require("./evidence-policy.cjs");

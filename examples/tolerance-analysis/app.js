@@ -1,6 +1,6 @@
 "use strict";
 
-const E = globalThis.ToleranceEngine;
+const E = globalThis.Kakudo.tolerance.engine;
 const { byId: $, fixed: format, percentFixed: percent, numberField, showError } = globalThis.KakudoFormat;
 const gapLo = 0;
 const gapHi = 0.30;

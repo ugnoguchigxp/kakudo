@@ -4,9 +4,9 @@ const { performance } = require("node:perf_hooks");
 const { projects } = require("./scenarios.js");
 const { records } = require("./history.js");
 const { getInput, estimate } = require("./workspace.js");
-const { simulate } = require("../shared/effort-engine.js");
-const { mean, stats, sum, randomGenerator, triangular } = require("../shared/effort-model.js");
-const { dateNumber } = require("../shared/effort-schedule.js");
+const { simulate } = require("../../src/kakudo/js/effort/simulation.js");
+const { mean, stats, sum, randomGenerator, triangular } = require("../../src/kakudo/js/effort/model.js");
+const { dateNumber } = require("../../src/kakudo/js/effort/schedule.js");
 
 const methods = [
   "bottom-up", "three-point", "analog", "parametric", "fixed-ai", "people", "people-and-tasks", "calibrated",

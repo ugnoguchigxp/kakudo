@@ -1,10 +1,10 @@
 (() => {
   "use strict";
 
-  const schema = globalThis.polymerSchema;
-  const batchOpt = globalThis.polymerBatchOptimizer;
-  const planner = globalThis.polymerPlanner;
-  const calibration = globalThis.polymerCalibration;
+  const schema = globalThis.Kakudo.polymer.schema;
+  const batchOpt = globalThis.Kakudo.polymer.batchOptimizer;
+  const planner = globalThis.Kakudo.polymer.planner;
+  const calibration = globalThis.Kakudo.polymer.calibration;
   const scenarios = globalThis.polymerScenarios;
   const charts = globalThis.polymerCharts;
   const ledger = globalThis.polymerYieldLedger;
@@ -201,7 +201,7 @@
 
     // Tab 3: Sequence & Purge
     const activeStates = [...new Set(workingScenario.jobs.map((j) => j.stateKey))];
-    charts.drawChangeoverHeatmap($("chart-heatmap"), sel.sequenceComparison.byId.fifo.steps.length ? workingScenario.matrices || globalThis.polymerSequenceOptimizer.createDefaultChangeoverMatrices(workingScenario.matrixOverrides) : globalThis.polymerSequenceOptimizer.createDefaultChangeoverMatrices(workingScenario.matrixOverrides), activeStates);
+    charts.drawChangeoverHeatmap($("chart-heatmap"), sel.sequenceComparison.byId.fifo.steps.length ? workingScenario.matrices || globalThis.Kakudo.polymer.sequenceOptimizer.createDefaultChangeoverMatrices(workingScenario.matrixOverrides) : globalThis.Kakudo.polymer.sequenceOptimizer.createDefaultChangeoverMatrices(workingScenario.matrixOverrides), activeStates);
 
     const seqList = $("sequence-compare-list");
     seqList.replaceChildren();

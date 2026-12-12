@@ -6,7 +6,7 @@
 
 - 業務やシステムを調べる担当者は、[データの渡し方を確かめる](#データの渡し方を確かめる)から始めます。
 - 結果を見て次の判断をする方は、[比較レポート例](decision-example.md)で案の採用条件と見直し時期を確認できます。
-- Python で業務ツールに組み込む場合は、[SDK の使い方](sdk.md)を参照してください。
+- Python、JavaScript、TypeScript で業務ツールに組み込む場合は、[SDK の使い方](sdk.md)を参照してください。
 
 ## データの渡し方を確かめる
 
@@ -245,7 +245,7 @@ uv sync --locked --extra mcp
 
 Eumenes を起動する環境で、`EUMENES_KAKUDO_CONFIG` にこの JSON の絶対パスを指定します。会話からテストを計画できるのは `projects` に登録したフォルダーです。登録が 1 件なら、会話でプロジェクト名を省略できます。
 
-Bun・Node.js のテスト計画で使う TypeScript は、`npm ci --ignore-scripts --prefix examples/fermi-estimation` で準備できます。別の場所にあるものを使う場合は `typescriptModule` にファイルの絶対パスを書きます。
+Bun・Node.js のテスト計画で使う TypeScript は、`npm ci --ignore-scripts --prefix src/kakudo/js` で準備できます。別の場所にあるものを使う場合は `typescriptModule` にファイルの絶対パスを書きます。
 
 MCP クライアントから直接接続する場合は、標準入出力で動かすコマンドに `.venv/bin/kakudo mcp --config /path/to/config.json` を指定します。入力は 64 KiB、結果は互換性のためのコピーも含めて 8 MiB までです。 [設定と入出力の詳細](../spec/eumenes-mcp-implementation-plan.md)
 
@@ -313,9 +313,11 @@ uv run --locked kakudo poc stats production_pass --filters '{"metric":"duplicate
 uv python install 3.11
 uv sync --locked
 npm ci --ignore-scripts --prefix examples/fermi-estimation
+npm ci --ignore-scripts --prefix src/kakudo/js
 uv run --locked pytest
 uv run --locked kakudo --help
 node --test examples/*/*.test.cjs
+node --test tests/sdk/*.test.cjs
 ```
 
 lint（ruff）と型チェック（pyright）も CI と同じ設定で実行できます。ruff はバグにつながりやすい規則（F・B）を全体に、pyright は `src/kakudo` のすべてのファイルに適用します。
@@ -337,6 +339,7 @@ Chromium で、デモの切り替え、キーボード操作、計算結果、�
 ```sh
 uv sync --locked --extra mcp --extra prediction
 npm ci --ignore-scripts --prefix examples/fermi-estimation
+npm ci --ignore-scripts --prefix src/kakudo/js
 npm ci --ignore-scripts --prefix examples/tabular-prediction
 npm run build --prefix examples/tabular-prediction
 npm ci --prefix tests/browser
@@ -400,6 +403,13 @@ uv run --locked python benchmarks/ranking/run.py --suite benchmarks/ranking/hold
 
 ### 配布物を検証する
 
-`uv run --locked python development/verify_release.py` で配布ファイルを作り、そのファイルだけを入れた環境でコマンドと注文・出荷の判定を確かめます。`dist/release-manifest.json` には、版、元のコミット、作業中の変更の有無、配布ファイルを照合するための値（SHA-256）が出ます。
+Node.js と TypeScript を用意して配布物を検証します。
+
+```sh
+npm ci --ignore-scripts --prefix src/kakudo/js
+uv run --locked python development/verify_release.py
+```
+
+作成した wheel を別の環境に入れ、CLI、Python と JavaScript にまたがる実測反映、同梱した TypeScript の表計算を確かめます。`dist/release-manifest.json` には、版、元のコミット、作業中の変更の有無、配布ファイルを照合するための値（SHA-256）が出ます。
 
 タグを付けた版は、対応するタグのコミットを変更のない状態で開き、`--tag v0.1.0` のようにタグを指定して確認します。配布するときは、対応する GitHub Release に変更点と配布ファイルを載せます。

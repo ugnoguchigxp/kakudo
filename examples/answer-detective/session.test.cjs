@@ -3,8 +3,8 @@
 const assert = require("node:assert/strict");
 const test = require("node:test");
 const { animals, people, places } = require("./catalog.js");
-const { evaluate, mergeCandidates } = require("./engine.js");
-const { buildLookup, lookupKey, nextLookup, readKnowledge, saveKnowledge } = require("./session.js");
+const { evaluate, mergeCandidates } = require("../../src/kakudo/js/identification/engine.js");
+const { buildLookup, lookupKey, nextLookup, readKnowledge, saveKnowledge } = require("../../src/kakudo/js/identification/session.js");
 
 const options = { searchContext: true, adaptive: true, extendedClues: true };
 const answer = (questionId, value) => ({ type: "answer", questionId, answer: value });

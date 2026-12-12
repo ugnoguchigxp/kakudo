@@ -1,7 +1,7 @@
 "use strict";
 
-const engine = require("./engine.js");
-const { evaluate, groupId, minGroups, maxGroupLength, maxFeatureNameLength } = require("./learning.js");
+const engine = require("../../src/kakudo/js/estimation/fermi.js");
+const { evaluate, groupId, minGroups, maxGroupLength, maxFeatureNameLength } = require("../../src/kakudo/js/estimation/learning.cjs");
 const { object, runLuna } = require("./luna.cjs");
 const { periodYears } = require("./research.cjs");
 const { normalized, mentions, targetRegions } = require("./evidence-policy.cjs");

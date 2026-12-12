@@ -220,4 +220,4 @@
   const api = { logistics, infrastructure, orderShipping, deliveryCapacity, inspection, integrationMigration };
   if (typeof module === "object" && module.exports) module.exports = api;
   else globalThis.KakudoInvestigationScenarios = api;
-})(typeof module === "object" && module.exports ? require("./model.js") : globalThis.KakudoInvestigationPlan);
+})(typeof module === "object" && module.exports ? require("../../src/kakudo/js/information-value/plan.js") : globalThis.Kakudo.informationValue.plan);

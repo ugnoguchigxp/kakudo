@@ -2,7 +2,7 @@
 
 const assert = require("node:assert/strict");
 const { test } = require("node:test");
-const probability = require("./probability.js");
+const probability = require("../../src/kakudo/js/statistics/probability.js");
 
 // Reference copies of the implementations that previously lived in the
 // cloud-sizing and tolerance engines, used to prove equivalence.

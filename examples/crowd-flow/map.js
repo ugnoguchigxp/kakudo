@@ -2,7 +2,7 @@ const crowdMap = (() => {
   "use strict";
 
   const local = typeof module === "object" && module.exports;
-  const fundamental = local ? require("./fundamental.js") : crowdFundamental;
+  const fundamental = local ? require("../../src/kakudo/js/crowd/fundamental.js") : crowdFundamental;
 
   const fontFamily = 'system-ui, -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Yu Gothic", sans-serif';
 

@@ -2,12 +2,12 @@
   "use strict";
 
   const { el, download, bindFilePicker } = globalThis.KakudoDom;
-  const engine = globalThis.KakudoSystemEstimate;
-  const input = globalThis.KakudoSystemInput;
+  const engine = globalThis.Kakudo.effort.systemEstimate;
+  const input = globalThis.Kakudo.effort.systemInput;
   const reports = globalThis.KakudoSystemReport;
   const { fmt } = reports;
   const samples = globalThis.KakudoSystemExamples;
-  const COVER = globalThis.KakudoSystemCoverage;
+  const COVER = globalThis.Kakudo.effort.systemCoverage;
   const $ = id => document.getElementById(id);
   const node = (tag, text, className) => el(tag, { text, className });
   const children = (tag, items, className) => el(tag, { children: items.filter(item => item != null), className });

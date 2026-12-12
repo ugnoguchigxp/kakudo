@@ -96,7 +96,7 @@
   }
 
   function graphView(report, siteId, name) {
-    const graph = globalThis.IncidentTopology.connect(report.topology);
+    const graph = globalThis.Kakudo.incident.topology.connect(report.topology);
     const { nodes, edges } = graph;
     const local = [...nodes.values()].filter((item) => item.siteId === siteId);
     const roots = local.filter(({ kind }) => kind === "Business Transaction");

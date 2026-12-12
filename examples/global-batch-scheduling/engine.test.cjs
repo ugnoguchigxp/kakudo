@@ -3,17 +3,17 @@
 const assert = require("node:assert/strict");
 const test = require("node:test");
 const { loadFixture } = require("./test-fixture.cjs");
-const { normalize, day, clock, DAY, SECOND } = require("./model.js");
-const { toUtc, prepare } = require("./calendar.js");
-const { dispatch, offsetVariants } = require("./scheduler.js");
-const { collect, verify, rolling } = require("./loads.js");
+const { normalize, day, clock, DAY, SECOND } = require("../../src/kakudo/js/batch/model.js");
+const { toUtc, prepare } = require("../../src/kakudo/js/batch/calendar.js");
+const { dispatch, offsetVariants } = require("../../src/kakudo/js/batch/scheduler.js");
+const { collect, verify, rolling } = require("../../src/kakudo/js/batch/loads.js");
 const { evaluate, run } = require("./analysis.js");
-const { fluid } = require("./recovery.js");
+const { fluid } = require("../../src/kakudo/js/batch/recovery.js");
 const { create, presets } = require("./presets.js");
 const { project, clusterSites } = require("./site-map.js");
-const { importWorkload } = require("./profiles.js");
-const cloud = require("../cloud-architecture/engine.js");
-const workloadEngine = require("../workload-analysis/simulation.js");
+const { importWorkload } = require("../../src/kakudo/js/batch/profiles.js");
+const cloud = require("../../src/kakudo/js/cloud/engine.js");
+const workloadEngine = require("../../src/kakudo/js/workload/simulation.js");
 
 const iso = (value) => new Date(value).toISOString();
 const options = { map: false };

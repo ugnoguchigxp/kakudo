@@ -108,4 +108,4 @@
   const api = { createPlayback };
   if (typeof module === "object" && module.exports) module.exports = api;
   else globalThis.GroupTestingPlayback = api;
-})(typeof module === "object" && module.exports ? require("./algorithms.js") : globalThis.GroupTestingAlgorithms);
+})(typeof module === "object" && module.exports ? require("../../src/kakudo/js/group-testing/algorithms.js") : globalThis.Kakudo.groupTesting.algorithms);

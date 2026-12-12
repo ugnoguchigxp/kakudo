@@ -61,15 +61,12 @@
       return row([title, yen(result.cost), pct(result.rate, 3), defects(result.expected)]);
     }));
 
-    const feasible = alternatives.filter(({ result }) => result.feasible);
-    if (!feasible.length) {
+    const comparison = planning.compareAlternatives(alternatives);
+    if (!comparison) {
       set("plan-recommendation", "品質目標と実行条件を両方満たす案がありません。移管量や改善率を調整してください。");
       return;
     }
-    const cheapest = feasible.reduce((best, plan) => plan.result.cost < best.result.cost ? plan : best);
-    const fewest = feasible.reduce((best, plan) => plan.result.expected < best.result.expected ? plan : best);
-    const difference = fewest.result.cost - cheapest.result.cost;
-    const avoided = cheapest.result.expected - fewest.result.expected;
+    const { cheapest, fewest, additionalCost: difference, avoidedDefects: avoided } = comparison;
     const cost = difference ? `月${yen(difference)}の追加で` : "同じ月間総費用で";
     const quality = fewest.id !== cheapest.id ? ` 品質優先の「${fewest.label}」は、${cost}期待不良を月${defects(avoided)}減らせます。` : "";
     set("plan-recommendation", `実行できる最安案は「${cheapest.label}」です。${quality}`);

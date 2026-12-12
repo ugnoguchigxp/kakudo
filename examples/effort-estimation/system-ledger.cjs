@@ -3,7 +3,7 @@
 const { basename, join, resolve } = require("node:path");
 const { isDeepStrictEqual } = require("node:util");
 const { demoPython, runWorker } = require("../shared/python-worker.cjs");
-const { timestamp } = require("./system-input.js");
+const { timestamp } = require("../../src/kakudo/js/effort/system-input.js");
 
 async function pinLedger(bundle, file) {
   const selected = bundle.factors.filter(factor => factor.ledgerId);

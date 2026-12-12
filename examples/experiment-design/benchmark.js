@@ -1,10 +1,10 @@
 "use strict";
 // ベンチマーク：同一工程・同一初期情報・同一予算で比較する（シミュレーション専用評価）
 (function () {
-  const MC = typeof module === "object" && module.exports ? require("./math.js") : globalThis.expMath;
+  const MC = typeof module === "object" && module.exports ? require("../../src/kakudo/js/experiment/math.js") : globalThis.Kakudo.experiment.math;
   const CP = typeof module === "object" && module.exports ? require("./config.js") : globalThis.expConfig;
   const PP = typeof module === "object" && module.exports ? require("./process.js") : globalThis.expProcess;
-  const SS = typeof module === "object" && module.exports ? require("./strategies.js") : globalThis.expStrategies;
+  const SS = typeof module === "object" && module.exports ? require("../../src/kakudo/js/experiment/strategies.js") : globalThis.Kakudo.experiment.strategies;
   const EE = typeof module === "object" && module.exports ? require("./engine.js") : globalThis.expEngine;
 
   function makeStrategy(name, ctx) {

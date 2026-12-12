@@ -99,4 +99,4 @@
     comparisonAdjustment, applyComparison, saveDraft, resetMethod };
   if (typeof module === "object" && module.exports) module.exports = state;
   else globalThis.fermiEstimateState = state;
-})(typeof module === "object" && module.exports ? require("./engine.js") : fermiEngine);
+})(typeof module === "object" && module.exports ? require("../../src/kakudo/js/estimation/fermi.js") : globalThis.Kakudo.estimation.fermi);

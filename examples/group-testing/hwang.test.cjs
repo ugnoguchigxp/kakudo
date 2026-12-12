@@ -2,12 +2,12 @@
 
 const assert = require("node:assert/strict");
 const test = require("node:test");
-const { STATUS } = require("./algorithms.js");
+const { STATUS } = require("../../src/kakudo/js/group-testing/algorithms.js");
 const { assumptions, settings } = require("./config.js");
-const { drawDay } = require("./factory.js");
-const { createStudy, makePlans, planFor } = require("./optimization.js");
+const { drawDay } = require("../../src/kakudo/js/group-testing/factory.js");
+const { createStudy, makePlans, planFor } = require("../../src/kakudo/js/group-testing/optimization.js");
 const { createPlayback } = require("./playback.js");
-const { executePlan, prepare, runDay } = require("./simulation.js");
+const { executePlan, prepare, runDay } = require("../../src/kakudo/js/group-testing/simulation.js");
 
 function knownSettings(count, defectives, overrides = {}) {
   return settings({ count, defectiveCountMode: "known", knownDefectives: defectives, ...overrides });

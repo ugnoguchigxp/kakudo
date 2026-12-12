@@ -158,7 +158,8 @@ def _prepare_npm(npm: list[str], directory: Path, env: dict[str, str]) -> None:
     manifest = (directory / "package.json").read_bytes()
     package_lock = (directory / "package-lock.json").read_bytes()
     fingerprint = sha256(manifest + package_lock).hexdigest()
-    dependencies = json.loads(manifest)["dependencies"]
+    package = json.loads(manifest)
+    dependencies = set(package.get("dependencies", {})) | set(package.get("optionalDependencies", {}))
     if (stamp.is_file() and stamp.read_text(encoding="ascii") == fingerprint
             and all((modules / name / "package.json").is_file() for name in dependencies)):
         return
@@ -211,6 +212,7 @@ def run(args: Namespace) -> int:
             if node.is_relative_to(state):
                 env["PATH"] = os.pathsep.join((str(node.parent), env.get("PATH") or os.defpath))
             _prepare_npm(npm, script.parent, env)
+            _prepare_npm(npm, root / "src" / "kakudo" / "js", env)
             for demo, label in (("project-value", "プロジェクト価値評価"), ("tabular-prediction", "TabuLens")):
                 directory = root / "examples" / demo
                 if (directory / "package.json").is_file():

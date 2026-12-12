@@ -8,7 +8,10 @@ export default defineConfig({
   base: "/tabular-prediction/",
   cacheDir: fileURLToPath(new URL("./node_modules/.vite", import.meta.url)),
   plugins: [tailwindcss(), react()],
-  resolve: { alias: { "@": fileURLToPath(new URL("./web/src", import.meta.url)) } },
+  resolve: { alias: {
+    "@/calc-engine": fileURLToPath(new URL("../../src/kakudo/ts/workbook", import.meta.url)),
+    "@": fileURLToPath(new URL("./web/src", import.meta.url)),
+  } },
   build: { outDir: "../dist", emptyOutDir: true },
   test: { globals: true, environment: "jsdom", setupFiles: ["./src/setupTests.ts"] },
 });

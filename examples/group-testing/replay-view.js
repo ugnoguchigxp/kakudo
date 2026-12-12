@@ -203,4 +203,4 @@
   }
 
   globalThis.GroupTestingReplayView = { initializeLegend, labels, render, rowPage, columnPage };
-})(globalThis.GroupTestingAlgorithms, globalThis.GroupTestingCharts);
+})(globalThis.Kakudo.groupTesting.algorithms, globalThis.GroupTestingCharts);

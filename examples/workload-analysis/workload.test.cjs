@@ -11,11 +11,11 @@ const { setTimeout: delay } = require("node:timers/promises");
 const { createApp } = require("../fermi-estimation/serve.cjs");
 const { demoPython } = require("../shared/python-worker.cjs");
 const { read: readWorkloadEvidence } = require("../shared/workload-profile-evidence.js");
-const CloudSizing = require("../cloud-architecture/engine.js");
-const PerformanceSlo = require("../performance-slo/engine.js");
-const { apiRoutes, defaults, simulate } = require("./simulation.js");
-const { parseMeasurements } = require("./measurements.js");
-const WorkloadProfileFile = require("./profile.js");
+const CloudSizing = require("../../src/kakudo/js/cloud/engine.js");
+const PerformanceSlo = require("../../src/kakudo/js/performance/slo.js");
+const { apiRoutes, defaults, simulate } = require("../../src/kakudo/js/workload/simulation.js");
+const { parseMeasurements } = require("../../src/kakudo/js/workload/measurements.js");
+const WorkloadProfileFile = require("../../src/kakudo/js/workload/profile.js");
 const WorkloadSession = require("./session.js");
 
 const origin = "http://127.0.0.1:4178";

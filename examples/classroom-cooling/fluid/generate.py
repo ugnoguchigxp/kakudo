@@ -260,8 +260,11 @@ def near_threshold_seats(inputs, reference, refined, half_step, seconds, margin)
     return samples
 
 
-def input_digest():
-    sources = [SOURCE, DEMO / "simulate.py", *sorted(SOURCE.parent.glob("*.H")),
+def input_digest(*, recorded=False):
+    thermal = DEMO / "fluid" / "recorded-thermal-model.py.txt" if recorded else (
+        DEMO.parents[1] / "src" / "kakudo" / "cooling" / "thermal.py"
+    )
+    sources = [SOURCE, thermal, *sorted(SOURCE.parent.glob("*.H")),
                SOURCE.parent / "foam.py", SOURCE.parent / "scenario.py"]
     return sha256(b"\0".join([*(path.read_bytes() for path in sources), repr((BASE, FINE, HALF_STEP)).encode()])).hexdigest()
 

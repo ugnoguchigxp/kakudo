@@ -9,7 +9,7 @@ import {
   substituteFn,
   trimFn,
   upperFn,
-} from './text';
+} from '@/calc-engine/functions/text';
 
 describe('text functions', () => {
   it('handles concat and length', () => {

@@ -433,7 +433,7 @@
   async function prepareRun(question, unavailable) {
     const { plan, model, approval } = await request("/api/plan", { question, unavailable });
     if (!approval) throw new Error("計画の検査を使うには、ローカルサーバーを更新後のコードで起動してください。");
-    const targets = fermiEngine.researchTargets(plan);
+    const targets = globalThis.Kakudo.estimation.fermi.researchTargets(plan);
     const next = { question, model, approval, plan, initialPlan: plan, targets, drafts: new Map(), sources: new Map(), researchErrors: [] };
     if (!targets.length) return next;
 
@@ -472,7 +472,7 @@
 
   async function collectComparisons() {
     const { plan, initialPlan, approval, findings, evidence, question } = run;
-    if (!evidence || !fermiEngine.comparisonInputs(plan).length) return;
+    if (!evidence || !globalThis.Kakudo.estimation.fermi.comparisonInputs(plan).length) return;
     const status = "Lunaが比較先の公開統計を集め、学習モデルを検証しています。";
     run.comparison = { note: status };
     renderLearningReport();
@@ -536,7 +536,7 @@
     try {
       const next = await estimateQuestion(question);
       const { plan, model, researchErrors } = next;
-      const result = fermiEngine.evaluate(plan);
+      const result = globalThis.Kakudo.estimation.fermi.evaluate(plan);
       run = { ...next, result };
       selected = 0;
       byId("empty").hidden = true;

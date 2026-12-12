@@ -2,7 +2,7 @@
   "use strict";
 
   const data = globalThis.qualityData;
-  const analysis = globalThis.qualityAnalysis;
+  const analysis = globalThis.Kakudo.quality.analysis;
   const causal = globalThis.qualityCausal;
   const charts = globalThis.qualityCharts;
   const { get, set, quantity, pct, pp, tone, diff, node, row } = globalThis.qualityView;

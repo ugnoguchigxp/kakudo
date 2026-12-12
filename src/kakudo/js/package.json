@@ -1,0 +1,6 @@
+{
+  "name": "@kakudo/domains",
+  "private": true,
+  "type": "commonjs",
+  "optionalDependencies": { "typescript": "5.9.3" }
+}

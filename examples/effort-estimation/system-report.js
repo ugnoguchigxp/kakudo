@@ -280,5 +280,5 @@
   if (typeof module === "object" && module.exports) module.exports = api;
   else globalThis.KakudoSystemReport = api;
 })(...(typeof module === "object" && module.exports
-  ? [require("./report.js"), require("./system-input.js")]
-  : [globalThis.EffortReport, globalThis.KakudoSystemInput]));
+  ? [require("./report.js"), require("../../src/kakudo/js/effort/system-input.js")]
+  : [globalThis.EffortReport, globalThis.Kakudo.effort.systemInput]));

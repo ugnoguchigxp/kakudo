@@ -2,8 +2,8 @@
 
 const assert = require("node:assert/strict");
 const test = require("node:test");
-const { evaluate } = require("./learning.js");
-const engine = require("./engine.js");
+const { evaluate } = require("../../src/kakudo/js/estimation/learning.cjs");
+const engine = require("../../src/kakudo/js/estimation/fermi.js");
 
 const assumption = { unit: "kg/個", low: 48, base: 50, high: 52 };
 

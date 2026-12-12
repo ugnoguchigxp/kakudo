@@ -3,7 +3,7 @@
 const { parseArgs } = require("node:util");
 const { create } = require("./scenarios.js");
 const { evaluate, recordProbe } = require("./engine.js");
-const { probeCatalog } = require("./catalog.js");
+const { probeCatalog } = require("../../src/kakudo/js/incident/catalog.js");
 const ledger = require("./ledger-data.js");
 const { truth, calibratedProbeCase } = require("./evaluation-cases.cjs");
 

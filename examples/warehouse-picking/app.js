@@ -1,9 +1,10 @@
 (() => {
   "use strict";
 
-  const { DEFAULT_SEED, MAX_DEMO_ROBOTS, PRESETS, compareId, createScenario } = globalThis.WarehousePickingScenario;
-  const { POLICIES } = globalThis.WarehousePickingPolicies;
-  const { simulate, snapshotAt } = globalThis.WarehousePickingEngine;
+  const { DEFAULT_SEED, MAX_DEMO_ROBOTS, PRESETS, createScenario } = globalThis.WarehousePickingScenario;
+  const { compareId } = globalThis.Kakudo.warehouse.scenario;
+  const { POLICIES } = globalThis.Kakudo.warehouse.policies;
+  const { simulate, snapshotAt } = globalThis.Kakudo.warehouse.engine;
   const { createMap } = globalThis.WarehousePickingMap;
   const { byId: el, fieldNumber, numberFormat, showError: displayError } = globalThis.KakudoFormat;
   const { el: node, setOptions, createPlayback } = globalThis.KakudoDom;

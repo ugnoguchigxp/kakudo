@@ -2,6 +2,10 @@
 requires = ["uv_build>=0.9.17,<0.10"]
 build-backend = "uv_build"
 
+[tool.uv.build-backend]
+source-exclude = ["**/node_modules", "src/kakudo/ts/workbook/dist"]
+wheel-exclude = ["src/kakudo/js/node_modules", "src/kakudo/ts/workbook/dist"]
+
 [project]
 name = "kakudo"
 version = "0.1.0"

@@ -123,7 +123,7 @@
 
   function displayTime(value, zone, occurrence) {
     if (!value) return "—";
-    const stamp = zone === "UTC" ? value : new Date(BatchTime.localStamp(Date.parse(value), zone === "local" ? occurrence.timeZone : zone)).toISOString();
+    const stamp = zone === "UTC" ? value : new Date(globalThis.Kakudo.batch.calendar.localStamp(Date.parse(value), zone === "local" ? occurrence.timeZone : zone)).toISOString();
     return stamp.slice(5, 23).replace("-", "/").replace("T", " ").replace(/:00\.000$/, "").replace(/\.000$/, "");
   }
 
@@ -289,9 +289,9 @@
     const series = workload.timeSeries;
     let metric, tags;
     if (id === "cpu" || id === "memory") {
-      const index = id === "cpu" ? BatchLoads.CPU : BatchLoads.MEMORY;
+      const index = id === "cpu" ? globalThis.Kakudo.batch.loads.CPU : globalThis.Kakudo.batch.loads.MEMORY;
       const service = [], batch = [], points = [];
-      BatchLoads.aligned(series.service, series.batch, (start, end, a, b) => {
+      globalThis.Kakudo.batch.loads.aligned(series.service, series.batch, (start, end, a, b) => {
         const left = Math.max(from, start), right = Math.min(to, end);
         if (left >= right) return;
         service.push([left, right, a[index]]);
@@ -302,7 +302,7 @@
         reference: baseline.peaks.shared.peaks[id] };
       tags = [["service", "Service"], ["batch", "Batch"], ["reference", "現行ピーク"]];
     } else if (id === "concurrency") {
-      metric = { from, to, points: clip(series.batch, from, to, BatchLoads.CONCURRENCY), unit: "実行枠",
+      metric = { from, to, points: clip(series.batch, from, to, globalThis.Kakudo.batch.loads.CONCURRENCY), unit: "実行枠",
         reference: result.concurrency.before };
       tags = [["batch", "Batch"], ["reference", "現行ピーク"]];
     } else {
@@ -438,7 +438,7 @@
   }
 
   function renderMap() {
-    const { cells, axis } = result.map, kinds = BatchPlacement.kinds;
+    const { cells, axis } = result.map, kinds = globalThis.Kakudo.batch.architecture.kinds;
     const review = result.decision.workloadReview;
     const basis = review && result.decision.status === "unknown" ? "判定保留中の参考試算。 " :
       result.decision.status === "conditional" ? "条件付きの試算。 " : "";
@@ -644,7 +644,7 @@
       try {
         const current = Date.parse(input.start), end = Date.parse(input.end);
         const currentDay = new Date(current).toISOString().slice(0, 10);
-        const shift = BatchModel.day(date.value) - BatchModel.day(currentDay);
+        const shift = globalThis.Kakudo.batch.model.day(date.value) - globalThis.Kakudo.batch.model.day(currentDay);
         if (!Number.isFinite(end)) throw new Error("評価終了日時をJSON設定で確認してください。");
         if (shift) {
           const startUtc = new Date(current + shift).toISOString(), endUtc = new Date(end + shift).toISOString();
@@ -712,7 +712,7 @@
       for (const [id, key] of Object.entries(timeFields)) job[key] = Number($(id).value) * 60;
     }
     try {
-      BatchModel.normalize(draft);
+      globalThis.Kakudo.batch.model.normalize(draft);
       input = draft;
       $("site-edit-error").hidden = true;
       syncConfiguration();
@@ -745,7 +745,7 @@
       try {
         const data = JSON.parse(await file.text());
         if (kind === "price") {
-          const applied = CloudSizing.applyPriceTable(globalThis.CloudCatalog, data);
+          const applied = globalThis.Kakudo.cloud.engine.applyPriceTable(globalThis.CloudCatalog, data);
           catalog = applied.catalog;
           quoteCount = applied.applied;
         } else if (kind === "scenario") input = readConfiguration(data);

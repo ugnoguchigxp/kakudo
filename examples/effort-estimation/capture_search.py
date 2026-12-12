@@ -24,10 +24,11 @@ def main() -> None:
     script = """
       const { projects } = require('./scenarios.js');
       const { records } = require('./history.js');
-      const { queries } = require('./wbs.js');
+      const { queries } = require('../../src/kakudo/js/effort/wbs.js');
+      const ledger = require('./ledger-data.js');
       const unique = projects.flatMap(project => {
         const byStage = new Map();
-        for (const query of queries(project)) {
+        for (const query of queries(project, ledger)) {
           const group = query.stage ?? 'project';
           if (!byStage.has(group)) byStage.set(group, { ...query, id: project.id + '/' + group, queryId: group });
         }

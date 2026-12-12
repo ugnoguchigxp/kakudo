@@ -42,7 +42,7 @@ jobs:
         with:
           node-version: '24'
       - run: uv sync --locked
-      - run: npm ci --ignore-scripts --prefix examples/fermi-estimation
+      - run: npm ci --ignore-scripts --prefix src/kakudo/js
       - name: Run the tests (coverage is reported once, on Python 3.11)
         run: |
           if [ "${{ matrix.python }}" = "3.11" ]; then
@@ -75,8 +75,10 @@ jobs:
             uv run --locked python "$check" --check
           done
           npm ci --ignore-scripts --prefix examples/fermi-estimation
+          npm ci --ignore-scripts --prefix src/kakudo/js
           uv run --locked pytest tests/test_test_optimization_javascript.py
           node --test examples/*/*.test.cjs
+          node --test tests/sdk/*.test.cjs
           uv run --project examples/classroom-cooling --locked python -m unittest discover -s examples/classroom-cooling -v
       - name: Verify recorded trial outputs
         run: |
@@ -104,6 +106,7 @@ jobs:
         with:
           node-version: '24'
       - run: npm ci --ignore-scripts --prefix examples/fermi-estimation
+      - run: npm ci --ignore-scripts --prefix src/kakudo/js
       - run: npm ci --prefix tests/browser
       - run: npm exec --prefix tests/browser -- playwright install --with-deps chromium
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0

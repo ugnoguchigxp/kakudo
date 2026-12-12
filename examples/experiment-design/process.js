@@ -2,7 +2,7 @@
 // 仮想製造工程（合成関数）。正解系はここだけが持ち、探索側へは渡さない。
 // observe() が測定を返し、trueExpected() は事後評価専用。
 (function () {
-  const M = typeof module === "object" && module.exports ? require("./math.js") : globalThis.expMath;
+  const M = typeof module === "object" && module.exports ? require("../../src/kakudo/js/experiment/math.js") : globalThis.Kakudo.experiment.math;
   const C = typeof module === "object" && module.exports ? require("./config.js") : globalThis.expConfig;
 
   function createProcess({ functionType = "interaction", seed = 42, factors, noiseSd = 2.5 } = {}) {

@@ -1,6 +1,6 @@
 "use strict";
 // 因子定義・制約・予算の既定値。台帳の推定値を初期値に使う。
-(function (ledger) {
+(function (ledger, factors) {
   const est = (id) => ledger.estimates[id].typical;
   // levels は実数値。coded は (値-中心)/(許容幅/2) で計算し、不等間隔をそのまま保持する。
   const defaultFactors = [
@@ -35,25 +35,6 @@
     acquisition: "ei",
     kappa: 2,
   });
-  function candidateKey(values) { return values.join("|"); }
-  function generateCandidates(factors) {
-    const out = [];
-    const idx = Array(factors.length).fill(0);
-    for (;;) {
-      const values = factors.map((f, i) => f.levels[idx[i]]);
-      out.push({ id: out.length, values, key: candidateKey(values) });
-      let p = factors.length - 1;
-      while (p >= 0 && ++idx[p] === factors[p].levels.length) { idx[p] = 0; p--; }
-      if (p < 0) break;
-    }
-    return out;
-  }
-  function codedValues(candidate, factors) {
-    return candidate.values.map((v, i) => {
-      const f = factors[i];
-      return (v - (f.min + f.max) / 2) / ((f.max - f.min) / 2);
-    });
-  }
   // 品質スコア（成功時のみ）。欠測は null のまま扱いゼロ埋めしない。
   function qualityScore(obs) {
     if (!obs || !obs.success) return null;
@@ -67,7 +48,10 @@
     if (!obs || !obs.success) return false;
     return obs.dimError <= c.dimMax && obs.strength >= c.strengthMin && obs.surface >= c.surfaceMin;
   }
-  const api = { defaultFactors, functionTypes, defaults, generateCandidates, codedValues, candidateKey, qualityScore, meetsConstraints };
+  const api = { defaultFactors, functionTypes, defaults, ...factors, qualityScore, meetsConstraints };
   if (typeof module === "object" && module.exports) module.exports = api;
   else globalThis.expConfig = api;
-})(typeof module === "object" && module.exports ? require("./ledger-data.js") : globalThis.experimentDesignLedger);
+})(
+  typeof module === "object" && module.exports ? require("./ledger-data.js") : globalThis.experimentDesignLedger,
+  typeof module === "object" && module.exports ? require("../../src/kakudo/js/experiment/factors.js") : globalThis.Kakudo.experiment.factors,
+);

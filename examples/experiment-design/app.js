@@ -55,12 +55,12 @@
       costAware: $("cost-aware").checked, history,
     };
     const kind = $("strategy").value;
-    if (kind === "random") return expStrategies.randomStrategy(ctx);
-    if (kind === "ofat") return expStrategies.ofatStrategy(ctx);
-    if (kind === "doe") return expStrategies.doeStrategy(ctx, "L27");
-    if (kind === "rsm") return expStrategies.rsmStrategy(ctx);
-    if (kind === "bo") return expStrategies.boStrategy(ctx);
-    return expStrategies.exhaustiveStrategy(ctx);
+    if (kind === "random") return globalThis.Kakudo.experiment.strategies.randomStrategy(ctx);
+    if (kind === "ofat") return globalThis.Kakudo.experiment.strategies.ofatStrategy(ctx);
+    if (kind === "doe") return globalThis.Kakudo.experiment.strategies.doeStrategy(ctx, "L27");
+    if (kind === "rsm") return globalThis.Kakudo.experiment.strategies.rsmStrategy(ctx);
+    if (kind === "bo") return globalThis.Kakudo.experiment.strategies.boStrategy(ctx);
+    return globalThis.Kakudo.experiment.strategies.exhaustiveStrategy(ctx);
   }
   function reset() {
     stopAuto();
@@ -90,7 +90,7 @@
     return $("mode").value === "sim" ? state.engine.history : realHistory();
   }
   function recommended(history) {
-    return expStrategies.bestOf(history.filter((entry) => entry.feasible));
+    return globalThis.Kakudo.experiment.engine.bestFeasible(history);
   }
   function step(n) {
     if ($("mode").value !== "sim") return;
@@ -106,7 +106,7 @@
   function render() {
     const hist = history();
     const current = hist.filter((entry) => entry.candidate);
-    const best = expStrategies.bestOf(current);
+    const best = globalThis.Kakudo.experiment.strategies.bestOf(current);
     const recommendation = recommended(current);
     const totals = $("mode").value === "sim" && state.engine ? state.engine.totals : hist.reduce((a, h) => ({ runs: a.runs + 1, materialG: a.materialG + (h.obs.materialG || 0), timeMin: a.timeMin + (h.obs.timeMin || 0), costYen: a.costYen + (h.obs.costYen || 0) }), { runs: 0, materialG: 0, timeMin: 0, costYen: 0 });
     let post = "";
@@ -142,8 +142,8 @@
   function currentModel(hist) {
     const pts = hist.filter((h) => h.score !== null).map((h) => ({ x: expConfig.codedValues(h.candidate, state.factors), y: h.score }));
     if (pts.length < 6) return null;
-    if ($("strategy").value === "bo" || pts.length >= 12) return { kind: "gp", model: expModels.fitGP(pts, { noiseSd: expConfig.defaults.noiseSd }), pts };
-    return { kind: "rsm", model: expModels.fitRSM(pts), pts };
+    if ($("strategy").value === "bo" || pts.length >= 12) return { kind: "gp", model: globalThis.Kakudo.experiment.models.fitGP(pts, { noiseSd: expConfig.defaults.noiseSd }), pts };
+    return { kind: "rsm", model: globalThis.Kakudo.experiment.models.fitRSM(pts), pts };
   }
   function renderHeatmap(hist, best) {
     const xi = +$("heat-x").value, yi = +$("heat-y").value;
@@ -159,8 +159,8 @@
       const x = vals.map((v, k) => (v - (state.factors[k].min + state.factors[k].max) / 2) / ((state.factors[k].max - state.factors[k].min) / 2));
       let v = 0;
       if (!cm) v = 50;
-      else if (cm.kind === "gp") { const p = cm.model.predict(x); v = $("heat-kind").value === "sd" ? p.sd : $("heat-kind").value === "acq" ? expAcq.ei(p.mean, p.sd, bestScore) : p.mean; }
-      else { const mu = cm.model.predict(x); v = $("heat-kind").value === "mean" ? mu : $("heat-kind").value === "sd" ? Math.abs(mu - bestScore) * 0.1 + 2 : expAcq.ei(mu, 3, bestScore); }
+      else if (cm.kind === "gp") { const p = cm.model.predict(x); v = $("heat-kind").value === "sd" ? p.sd : $("heat-kind").value === "acq" ? globalThis.Kakudo.experiment.acquisitions.ei(p.mean, p.sd, bestScore) : p.mean; }
+      else { const mu = cm.model.predict(x); v = $("heat-kind").value === "mean" ? mu : $("heat-kind").value === "sd" ? Math.abs(mu - bestScore) * 0.1 + 2 : globalThis.Kakudo.experiment.acquisitions.ei(mu, 3, bestScore); }
       row.push(v);
     } grid.push(row); }
     expCharts.drawHeatmap($("heatmap"), grid, { x: state.factors[xi].label, y: state.factors[yi].label });
@@ -169,9 +169,9 @@
     const pts = hist.filter((h) => h.score !== null).map((h) => ({ x: expConfig.codedValues(h.candidate, state.factors), y: h.score }));
     const tb = $("coef-table").querySelector("tbody"); tb.innerHTML = "";
     if (pts.length < 8) { $("model-note").textContent = "回帰診断には8件以上の成功観測が必要です。不足する場合は追加実験を提案します。"; return; }
-    const m = expModels.fitRSM(pts);
+    const m = globalThis.Kakudo.experiment.models.fitRSM(pts);
     $("model-note").textContent = `RSM: R²=${m.r2.toFixed(3)}、RMSE=${m.rmse.toFixed(2)}、交差検証RMSE=${m.cvRmse ? m.cvRmse.toFixed(2) : "—"}、ランク=${m.rank}/${m.nTerms}。${m.note}。予測精度が不十分な場合は追加実験が必要です。`;
-    const names = expModels.rsmTermNames(state.factors.map((f) => f.label));
+    const names = globalThis.Kakudo.experiment.models.rsmTermNames(state.factors.map((f) => f.label));
     m.beta.forEach((b, i) => { const tr = document.createElement("tr"); tr.innerHTML = `<td>${names[i]}</td><td>${b.toFixed(3)}</td><td>${(m.se[i] || 0).toFixed(3)}</td>`; tb.appendChild(tr); });
   }
   function renderPareto(hist) {
@@ -288,7 +288,7 @@
     $("real-next").addEventListener("click", () => {
       const measured = realHistory().filter((entry) => entry.candidate);
       const strategy = makeStrategy(() => measured);
-      const tested = expStrategies.testedIds(measured);
+      const tested = globalThis.Kakudo.experiment.strategies.testedIds(measured);
       const allowReplicates = $("replicate").checked;
       for (let i = 0; i < state.candidates.length; i++) {
         const next = strategy.next(measured);

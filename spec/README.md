@@ -15,7 +15,6 @@
 
 | 計画 | 状態 | 日付 | 内容 | 残っていること |
 | --- | --- | --- | --- | --- |
-| [各ドメインの SDK 化](domain-sdk-implementation-plan.md) | 未着手 | 2026-12-13 | 33件のデモの計算・判定を本体から再利用できるようにし、各デモに入力例と表示を残す | 移行前の結果の記録、ドメイン別の移行、配布物での検証 |
 | [意思決定支援の SDK 化](decision-support-sdk-implementation-plan.md) | 完了（実データは未） | 2026-12-12 | 利用者別の案内、AI 評価の資料収集、環境診断、費用対効果、Python SDK、計算と画面処理の共通化 | 初見利用者による操作時間と実案件での導入効果の計測 |
 | [生産工程デモの改修](production-suite-implementation-plan.md) | 一部 | 2026-12-07 | 製造・物流の 7 デモの改修 | 項目 8：3D プリンターの確認実験の結果を、樹脂製造の歩留まりデモへ渡す |
 | [改善計画 A〜D](implementation-plan.md) | 完了（実データは未） | 2026-12-05 | 誤採用の防止、導線、CI、配布、計測 | C：実案件での計測 |
@@ -41,6 +40,7 @@
 | [教室の冷房の熱流体計算](classroom-cooling-fluid-simulation-implementation-plan.md) | 2026-12-12 | 3D の熱流体計算と、予冷 2 案の比較 |
 | [プロジェクト価値評価](project-value-evaluation-implementation-plan.md) | 2026-12-12 | AI によるプロジェクト評価と記録 |
 | [工程の渋滞周期](workflow-delay-fft-implementation-plan.md) | 2026-12-12 | FFT で渋滞の周期を判定する |
+| [各ドメインの SDK 化](domain-sdk-implementation-plan.md) | 2026-12-13 | 33件のデモから計算・判定を本体へ集約し、独自入力での利用と配布物を検証 |
 
 ## 参考
 

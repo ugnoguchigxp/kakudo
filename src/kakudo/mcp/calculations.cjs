@@ -4,15 +4,19 @@ const fs = require("node:fs");
 const path = require("node:path");
 
 function effort(root, input) {
-  const { toBundle } = require(path.join(root, "examples/effort-estimation/intake.js"));
-  const { getInput } = require(path.join(root, "examples/effort-estimation/estimate-input.js"));
-  const { simulate } = require(path.join(root, "examples/shared/effort-engine.js"));
+  const sdk = path.join(root, "src/kakudo/js/effort");
+  const { toBundle } = require(path.join(sdk, "intake.js"));
+  const { prepareLegacyInput } = require(path.join(sdk, "legacy-input.js"));
+  const { simulate } = require(path.join(sdk, "simulation.js"));
+  // This versioned calibration preserves the assumptions of the public v1 MCP result.
+  const { project: baseProject, ledger, smallTeamSkills } = require("./legacy-effort-settings.json");
   const bundle = { ...toBundle(input), history: [], observations: [] };
   const settings = {
     start: input.startDate, deadline: input.startDate, holidays: [], effortBudget: 0,
     trials: 10000, seed: 481516, useCalibration: false,
   };
-  const { input: simulation } = getInput({ bundle, headcount: input.teamSize, team: "traditional", settings });
+  const { input: simulation } = prepareLegacyInput({ bundle, headcount: input.teamSize, settings },
+    { baseProject, ledger, smallTeamSkills, team: "traditional" });
   const result = simulate(simulation);
   const quantiles = ({ p50, p80 }) => ({ p50, p80 });
   return {
@@ -30,8 +34,8 @@ function effort(root, input) {
 }
 
 function slo(root, input) {
-  const { evaluate } = require(path.join(root, "examples/performance-slo/engine.js"));
-  const { p95Ms, sloLimitRps, serviceLimitMs, status } = evaluate(input);
+  const { evaluateSlo } = require(path.join(root, "src/kakudo/js/performance/slo.js"));
+  const { p95Ms, sloLimitRps, serviceLimitMs, status } = evaluateSlo(input);
   return {
     data: { p95Ms, sloLimitRps, serviceLimitMs, status },
     assumptions: ["ポアソン到着・指数サービス時間、同等な並列ワーカーを仮定。"],

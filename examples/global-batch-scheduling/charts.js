@@ -17,7 +17,7 @@
   }
 
   function offsetLabel(time, zone) {
-    const minutes = Math.round((BatchTime.localStamp(time, zone) - time) / 60000);
+    const minutes = Math.round((globalThis.Kakudo.batch.calendar.localStamp(time, zone) - time) / 60000);
     const magnitude = Math.abs(minutes), pad = (value) => String(value).padStart(2, "0");
     return "UTC" + (minutes < 0 ? "−" : "+") + pad(Math.floor(magnitude / 60)) + ":" + pad(magnitude % 60);
   }

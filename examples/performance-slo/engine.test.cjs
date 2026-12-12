@@ -2,7 +2,7 @@
 
 const assert = require("node:assert/strict");
 const test = require("node:test");
-const { evaluate, readProfile, reviewProfile, responseCurve, PROFILE_VERSION, MAX_WORKERS } = require("./engine.js");
+const { evaluate, readProfile, reviewProfile, responseCurve, PROFILE_VERSION, MAX_WORKERS } = require("../../src/kakudo/js/performance/slo.js");
 
 const conditions = { arrivalRps: 80, workers: 1, serviceMs: 10, targetMs: 200 };
 

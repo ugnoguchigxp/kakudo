@@ -38,10 +38,13 @@ def engine_revision(checkout: Path, package_version: str) -> str:
     digest = sha256()
     for distribution in ("ortools", "z3-solver", "pydantic"):
         digest.update(f"{distribution}={version(distribution)}\n".encode())
-    groups = [(source, [*source.rglob("*.py"), source / "mcp" / "calculations.cjs"])]
-    examples = checkout / "examples"
-    groups.append((examples, [path for directory in ("shared", "effort-estimation", "performance-slo")
-                              for path in (examples / directory).glob("*.js")]))
+    groups = [(source, [*source.rglob("*.py"), source / "mcp" / "calculations.cjs",
+                        source / "mcp" / "legacy-effort-settings.json", source / "project_typescript.cjs",
+                        source / "test_optimization" / "javascript_worker.cjs"])]
+    javascript = checkout / "src" / "kakudo" / "js"
+    domains = ("effort", "estimation", "information-value", "performance", "statistics", "workload")
+    groups.append((javascript, [javascript / "package-lock.json",
+                                *(path for domain in domains for path in (javascript / domain).glob("*.js"))]))
     for root, paths in groups:
         for path in sorted(paths):
             digest.update(str(path.relative_to(root)).encode("utf-8") + b"\0")

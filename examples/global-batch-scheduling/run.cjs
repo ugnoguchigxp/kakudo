@@ -4,7 +4,7 @@ const { readFileSync } = require("node:fs");
 const { parseArgs } = require("node:util");
 const { evaluate } = require("./analysis.js");
 const { create, presets } = require("./presets.js");
-const cloud = require("../cloud-architecture/engine.js");
+const cloud = require("../../src/kakudo/js/cloud/engine.js");
 const defaultCatalog = require("../cloud-architecture/catalog.json");
 
 const usage = `Usage: node examples/global-batch-scheduling/run.cjs [--preset ID | scenario.json]

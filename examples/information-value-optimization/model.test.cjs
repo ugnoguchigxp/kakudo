@@ -2,9 +2,9 @@
 
 const assert = require("node:assert/strict");
 const test = require("node:test");
-const information = require("../shared/information-value.js");
+const information = require("../../src/kakudo/js/information-value/value.js");
 const { NOW, analyze, recordObservation, recordDecision, measurementDraft, validatePlan, draftsFromComparison, draftPlan,
-  measurementValue } = require("./model.js");
+  measurementValue } = require("../../src/kakudo/js/information-value/plan.js");
 const { logistics, infrastructure, orderShipping, deliveryCapacity, inspection, integrationMigration } = require("./scenarios.js");
 const { migrationWithExtraStudies } = require("./policy-test-fixture.cjs");
 

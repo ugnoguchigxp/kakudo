@@ -1,4 +1,4 @@
-"use strict"; const assert = require("node:assert/strict"); const fs = require("node:fs"); const E = require("./engine.js");
+"use strict"; const assert = require("node:assert/strict"); const fs = require("node:fs"); const E = require("../../src/kakudo/js/cloud/engine.js");
 const catalog = JSON.parse(fs.readFileSync(__dirname + "/catalog.json", "utf8"));
 const profile = require("./profile-high-load.json");
 const lightSample = require("./profile.json");

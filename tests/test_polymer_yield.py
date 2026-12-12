@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import importlib.util
 from pathlib import Path
 import subprocess
 import sys
@@ -8,17 +7,10 @@ import sys
 import yaml
 
 from kakudo.ledger import load_ledger
+from kakudo.polymer import solver
 
 ROOT = Path(__file__).resolve().parents[1]
 DEMO = ROOT / "examples" / "polymer-yield"
-
-
-def _load_solver():
-    spec = importlib.util.spec_from_file_location("polymer_yield_solver", DEMO / "solver.py")
-    module = importlib.util.module_from_spec(spec)
-    sys.modules["polymer_yield_solver"] = module
-    spec.loader.exec_module(module)
-    return module
 
 
 def test_polymer_yield_ledger_valid_and_synced():
@@ -57,7 +49,6 @@ def test_polymer_yield_ledger_reassessment_on_measured_replacement(tmp_path):
 
 
 def test_ortools_sequence_blend_and_spool_solvers():
-    solver = _load_solver()
 
     jobs = [
         {"id": "J1", "stateKey": "PLA:black", "durationMin": 60, "dueMin": 500},

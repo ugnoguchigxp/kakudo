@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { parseFormulaDependencies } from './parser-adapter';
-import { buildWorkbookStateFromSheets } from './workbook-state';
+import { parseFormulaDependencies } from '@/calc-engine/parser-adapter';
+import { buildWorkbookStateFromSheets } from '@/calc-engine/workbook-state';
 
 describe('parser-adapter', () => {
   it('extracts same-sheet and cross-sheet dependencies', () => {

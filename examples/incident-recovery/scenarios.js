@@ -3,9 +3,9 @@
 
   const node = typeof module === "object";
   const { create: batchPreset } = node ? require("../global-batch-scheduling/presets.js") : globalThis.BatchPresets;
-  const { batchContext } = node ? require("./architecture.js") : globalThis.IncidentArchitecture;
+  const { batchContext } = node ? require("../../src/kakudo/js/incident/architecture.js") : globalThis.Kakudo.incident.architecture;
   const ledger = node ? require("./ledger-data.js") : globalThis.IncidentLedger;
-  const { unique } = node ? require("./topology.js") : globalThis.IncidentTopology;
+  const { unique } = node ? require("../../src/kakudo/js/incident/topology.js") : globalThis.Kakudo.incident.topology;
   const estimate = (key) => ledger.estimates[key];
   const sites = batchPreset("outage").sites;
   const siteIds = sites.map(({ id }) => id);

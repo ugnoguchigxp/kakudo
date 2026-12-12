@@ -19,7 +19,7 @@ let openedText = null;
 
 async function loadDefaults() {
   catalog = globalThis.CloudCatalog || await (await fetch("catalog.json")).json();
-  $("vmOsMemoryGB").value = CloudSizing.DEFAULT_VM_OS_MEMORY_GB;
+  $("vmOsMemoryGB").value = globalThis.Kakudo.cloud.engine.DEFAULT_VM_OS_MEMORY_GB;
   fillSample();
   $("profileText").value = JSON.stringify(CloudProfile, null, 2);
   buildServiceToggles();
@@ -70,7 +70,7 @@ function manualDatabase() {
   if (engine === "none" || engine === "unknown") return { mode: engine };
   const demand = { engine, ...readNumbers(dbNumbers), complexity: $("complexity").value };
   if (engine === "sqlite") {
-    const io = CloudSizing.estimateSqliteIo(demand.qpsAtPeak, demand.requiredIops);
+    const io = globalThis.Kakudo.cloud.engine.estimateSqliteIo(demand.qpsAtPeak, demand.requiredIops);
     return { mode: "embedded", ...demand, ...io };
   }
   return { mode: "managed", ...demand, connections: readNumber("connections") };
@@ -97,7 +97,7 @@ function manualProfile() {
 function importedProfile() {
   const text = $("profileText").value.trim();
   if (!text) throw new Error("プロファイルのファイルを選ぶか、本文を貼り付けてください。");
-  const profile = CloudSizing.parseProfile(text);
+  const profile = globalThis.Kakudo.cloud.engine.parseProfile(text);
   if (!profile || typeof profile !== "object" || Array.isArray(profile)) throw new Error("プロファイルはオブジェクトで指定してください。");
   return profile;
 }
@@ -187,7 +187,7 @@ function runSizing() {
       cpuTimeFactor: $("cpuFactor").valueAsNumber,
       memoryFactor: $("memFactor").valueAsNumber,
     };
-    const profile = CloudSizing.scaleProfile(input, factors);
+    const profile = globalThis.Kakudo.cloud.engine.scaleProfile(input, factors);
     const options = { ...comparisonOptions(), profileImported: useImport,
       profileAdjusted: useImport && Object.values(factors).some(value => value !== 1) };
     const { profileReview, summary } = render(profile, options);
@@ -348,7 +348,7 @@ function renderRecommendationConditions(options, target, trials) {
     "recommendation-cpu-target": percent(options.targetCpuUtilization),
     "recommendation-os-memory": `${options.vmOsMemoryGB} GB/台`,
     "recommendation-availability": options.availabilityTarget ? percent(options.availabilityTarget) : "指定なし",
-    "recommendation-dr": (CloudSizing.DR_LEVELS[options.dr] || CloudSizing.DR_LEVELS.single).label,
+    "recommendation-dr": (globalThis.Kakudo.cloud.engine.DR_LEVELS[options.dr] || globalThis.Kakudo.cloud.engine.DR_LEVELS.single).label,
     "recommendation-trials": `${trials.toLocaleString("ja-JP")}回`,
   };
   for (const [id, value] of Object.entries(values)) conditions.querySelector(`#${id}`).textContent = value;
@@ -361,26 +361,13 @@ function candidateSummary(c) {
 }
 
 function render(profile, options) {
-  const { candidates, evaluatedScope, trials, profileReview } = CloudSizing.evaluateCandidates(profile, catalog, options);
+  const { candidates, evaluatedScope, trials, profileReview, presetList, recommended, target, waiting, ranked,
+    embeddedDb, pendingDr, reference } = globalThis.Kakudo.cloud.engine.assessSizing(profile, catalog, options);
   const map = selectionMap(profile, options, catalog, profileReview);
   const sorted = [...candidates].sort((a, b) => (a.monthlyCost ?? Infinity) - (b.monthlyCost ?? Infinity));
-  const presetList = CloudSizing.presets(candidates, [0.5, 0.8, 0.9], { availabilityTarget: options.availabilityTarget });
-  const { candidate: recommended, target } = presetList[1];
-  const waiting = profile.estimate_status === "analysis_only" || candidates.some(c => c.fitness === "UNKNOWN" || c.incomplete);
-  const ranked = sorted.filter(c => ["FIT", "CONDITIONAL"].includes(c.fitness) && !c.incomplete && c.satisfaction.rate != null);
   const summary = { target, recommended: recommended ? candidateSummary(recommended) : null, candidates: candidates.length,
     ranked: ranked.slice(0, 5).map(candidateSummary), waiting, pending: profileReview?.pending ?? [],
     conditions: profileReview?.conditions ?? [] };
-  const embeddedDb = CloudSizing.databaseMode(profile) === "embedded";
-  const dr = CloudSizing.DR_LEVELS[options.dr];
-  let pendingDr;
-  let reference;
-  if (!recommended && !profileReview?.pending.length && candidates.length && embeddedDb && dr?.minReplicas > 1) {
-    pendingDr = dr.label;
-    const singleAz = { ...options, dr: "single" };
-    const singleNode = CloudSizing.evaluateCandidates(profile, catalog, singleAz).candidates.filter(c => c.replicas === 1);
-    reference = CloudSizing.selectForTarget(singleNode, target, singleAz);
-  }
   summarizeProfile(profile);
   WorkloadProfileEvidence.render($("workload-evidence"), profileReview);
   $("scopeNote").textContent = `構成候補 ${candidates.length}件。評価範囲は${evaluatedScope}です。性能係数が1のSKUは同等性能と仮定します。`;
@@ -405,7 +392,7 @@ function render(profile, options) {
     </tr>`;
   }));
   renderPresets(presetList, pendingDr);
-  const front = CloudSizing.paretoFront(candidates);
+  const front = globalThis.Kakudo.cloud.engine.paretoFront(candidates);
   drawScatter(candidates, front, recommended);
   table($("pareto"), ["月額", "需要充足率", "構成"], front.map(c => `<tr><td>${yen(c.monthlyCost)}</td><td>${pct(c.satisfaction.rate)}</td><td>${c.provider} ${c.service} ${c.sku} × ${c.replicas}</td></tr>`));
   renderMap(map);
@@ -415,7 +402,7 @@ function render(profile, options) {
 
 function selectionMap(profile, options, evaluatedCatalog, profileReview) {
   if (profile.estimate_status === "analysis_only" || profileReview?.pending.length) return null;
-  return CloudSizing.heatmap(profile, evaluatedCatalog, { ...options, provider: $("mapProvider").value || undefined, trialCount: 2000 });
+  return globalThis.Kakudo.cloud.engine.heatmap(profile, evaluatedCatalog, { ...options, provider: $("mapProvider").value || undefined, trialCount: 2000 });
 }
 
 function renderMap(map) {
@@ -450,7 +437,7 @@ bindFilePicker($("file"), {
 bindFilePicker($("priceFile"), {
   readAs: "json",
   onFile(parsed) {
-    const result = CloudSizing.applyPriceTable(catalog, parsed);
+    const result = globalThis.Kakudo.cloud.engine.applyPriceTable(catalog, parsed);
     catalog = result.catalog;
     const unmatched = result.unmatched.length ? ` / 未一致 ${result.unmatched.join("、")}` : "";
     $("priceStatus").textContent = `取り込み済み　価格 ${result.applied}件 / ストレージ性能 ${result.storageApplied}件 / 関数の呼び出し枠 ${result.functionLimitsApplied}件${unmatched}`;

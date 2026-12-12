@@ -1,7 +1,6 @@
-(function (model, engine, evidence, scenarios, ledger, estimateInput) {
+(function (legacyInput, engine, legacy, scenarios, ledger, estimateInput) {
   "use strict";
 
-  const { mean, stats, reciprocalExample, probabilityTable } = model;
   const { getInput, previewWbs, defaultProject, defaultTeam } = estimateInput;
   const studyNames = [
     ["Q-001", "外部APIの仕様と回答予定を確認", "external", 2, 120000, 4, 0.87, 0.90, "外部待ち長期化"],
@@ -22,44 +21,7 @@
   const investmentOptions = { initial: 4200000, maintenance: 850000, annualProjects: 4, years: 4, discount: 0.08 };
 
   function estimate(config = {}) {
-    const context = getInput(config);
-    const forecast = engine.simulate(context.input);
-    const { project, generated, input, relations } = context;
-    const { settings, summary } = forecast;
-    const enterprise = { ...options, ...config.decision };
-    for (const key of ["reserveCost", "lateLoss", "budgetLoss"]) model.bounded(enterprise[key], 0, 1e10, key);
-    for (const key of ["protectedLate", "protectedBudget"]) model.bounded(enterprise[key], 0, 1, key);
-    const decisions = evidence.lossInformation(forecast.samples, studies, enterprise);
-    const prior = probabilityTable(settings.distribution);
-    const activeDistribution = forecast.calibration?.matched ? forecast.calibration.rows : prior;
-    const inverse = reciprocalExample(activeDistribution);
-    const independent = engine.independentAppearance(inverse.highProbability, input.people.length);
-    const affected = generated.affected;
-    const recorded = forecast.wbs.filter(task => task.basis.kind === "ACTUAL").length;
-    const adoptedIds = new Set(forecast.wbs.flatMap(({ basis }) => {
-      if (!basis.weightedFrom) return [];
-      return basis.weightedFrom === "parametric" ? basis.alternatives.trainingIds : basis.alternatives.ids;
-    }));
-    const calibrationIds = new Set(settings.ai && forecast.wbs.some(task => task.aiShare > 0) ? forecast.calibration?.records : []);
-    const actualReferences = context.records.filter(row => !row.synthetic && adoptedIds.has(row.id)).length;
-    const actualCalibration = input.observations.filter(row => !row.synthetic && calibrationIds.has(row.id)).length;
-    const confidence = {
-      level: recorded || actualReferences || actualCalibration ? "要検証（実績を一部使用）" : "参考値（合成・仮定）",
-      actualTasks: recorded, tasks: generated.tasks.length,
-      actualReferences, actualCalibration,
-      calibrationCount: forecast.calibration?.matched ?? 0, pointEvidence: forecast.wbs.reduce((acc, task) => (
-        { ...acc, [task.basis.kind]: (acc[task.basis.kind] ?? 0) + 1 }
-      ), {}),
-    };
-    const scope = { ...project, people: undefined, designEvidence: project.designEvidence ?? null };
-    return {
-      ...forecast, config: { ...config }, scope, team: context.team, people: input.people,
-      headline: { ...summary, actualEffort: generated.actual, expectedTotalEffort: generated.actual + summary.effort.mean },
-      size: generated.size, completed: generated.completed, progress: config.progress ?? config.bundle?.progress ?? {},
-      assumptions: { ...ledger, affected }, reference: context.reference,
-      similar: relations, confidence, decisions, inverse, independent, activeDistribution,
-      baselineMode: config.baselineMode ?? "wbs", departed: context.departed,
-    };
+    return legacy.estimateLegacy(getInput(config), { ledger, studies, decision: { ...options, ...config.decision } });
   }
 
   function comparisons(config = {}, count = 350) {
@@ -84,12 +46,7 @@
     }
     const fullRoster = departed
       ? getInput({ ...config, departed: false }).input : input;
-    const withoutId = departed ?? input.people.reduce((a, b) => {
-      function expected(person) {
-        return person.distribution ? model.moments(probabilityTable(person.distribution)).multiplier : 0;
-      }
-      return expected(a) >= expected(b) ? a : b;
-    }).id;
+    const withoutId = departed ?? legacyInput.departureCandidate(input.people);
     candidates.push({ id: "absence-base", label: "離脱前", input: fullRoster });
     if (fullRoster.people.length > 1) candidates.push({ id: "absence", label: withoutId + "が離脱",
       input: { ...fullRoster, fixed: {}, people: fullRoster.people.filter(person => person.id !== withoutId) } });
@@ -109,31 +66,20 @@
     return { ...comparison, teamFrontier: frontier, withoutId };
   }
 
-  function investment(config = {}, count = 350) {
-    const { input } = getInput(config);
-    const { settings } = input;
-    const limited = { ...settings, trials: Math.max(1, Math.min(count, settings.trials)), ai: true };
-    const improved = { ...limited, environment: { ...limited.environment, docs: 1.10, tests: 1.18, structure: 1.06, harness: 1.12,
-      harnessId: "demo-sdk-harness" } };
-    const base = engine.simulate({ ...input, settings: limited }, { detail: false });
-    const built = engine.simulate({ ...input, settings: improved }, { detail: false });
-    const differences = base.samples.map((row, i) => row.cost - built.samples[i].cost);
-    const budget = { ...investmentOptions, ...config.investment };
-    for (const key of ["initial", "maintenance"]) model.bounded(budget[key], 0, 1e10, key);
-    model.integer(budget.annualProjects, 1, 40, "年あたり案件数");
-    model.integer(budget.years, 1, 15, "評価年数");
-    model.bounded(budget.discount, 0, 1, "割引率");
-    return { ...evidence.investment(mean(differences), budget), savingDistribution: stats(differences),
-      effortSaved: base.summary.effort.mean - built.summary.effort.mean, trials: limited.trials };
+  function investment(config = {}, trials = 350) {
+    return legacy.compareInvestment(getInput(config).input, {
+      environment: { docs: 1.10, tests: 1.18, structure: 1.06, harness: 1.12, harnessId: "demo-sdk-harness" },
+      budget: { ...investmentOptions, ...config.investment }, trials,
+    });
   }
 
   const api = { estimate, getInput, previewWbs, comparisons, investment, studies, options, investmentOptions, defaultProject, defaultTeam };
   if (typeof module === "object" && module.exports) module.exports = api;
   else globalThis.EffortWorkspace = api;
 })(
-  typeof module === "object" && module.exports ? require("../shared/effort-model.js") : globalThis.KakudoEffortModel,
-  typeof module === "object" && module.exports ? require("../shared/effort-engine.js") : globalThis.KakudoEffortEngine,
-  typeof module === "object" && module.exports ? require("../shared/effort-evidence.js") : globalThis.KakudoEffortEvidence,
+  typeof module === "object" && module.exports ? require("../../src/kakudo/js/effort/legacy-input.js") : globalThis.Kakudo.effort.legacyInput,
+  typeof module === "object" && module.exports ? require("../../src/kakudo/js/effort/simulation.js") : globalThis.Kakudo.effort.simulation,
+  typeof module === "object" && module.exports ? require("../../src/kakudo/js/effort/legacy-estimate.js") : globalThis.Kakudo.effort.legacyEstimate,
   typeof module === "object" && module.exports ? require("./scenarios.js") : globalThis.EffortScenarios,
   typeof module === "object" && module.exports ? require("./ledger-data.js") : globalThis.effortLedger,
   typeof module === "object" && module.exports ? require("./estimate-input.js") : globalThis.EffortEstimateInput,

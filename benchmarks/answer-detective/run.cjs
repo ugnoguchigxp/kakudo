@@ -1,6 +1,6 @@
 "use strict";
 
-const { evaluate } = require("../../examples/answer-detective/engine.js");
+const { evaluate } = require("../../src/kakudo/js/identification/engine.js");
 
 // Each theme has 25 synthetic candidates. The last questions in three themes
 // add overlapping evidence so that some skipped replies can be recovered.

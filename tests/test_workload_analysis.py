@@ -1,4 +1,3 @@
-import importlib
 import json
 import os
 from pathlib import Path
@@ -7,6 +6,7 @@ import time
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 import pytest
+from kakudo.workload import analysis, scan, zip_project
 
 
 DEMO = Path(__file__).resolve().parents[1] / "examples" / "workload-analysis"
@@ -14,9 +14,8 @@ pytestmark = pytest.mark.skipif(os.name != "posix", reason="Local scanner uses P
 
 
 @pytest.fixture
-def scanner(monkeypatch):
-    monkeypatch.syspath_prepend(str(DEMO))
-    return importlib.import_module("scan")
+def scanner():
+    return scan
 
 
 def write(root, name, text):
@@ -454,7 +453,7 @@ def consume():
 
 
 def test_one_large_handler_does_not_discard_the_other_routes(scanner, tmp_path, monkeypatch):
-    monkeypatch.setattr(importlib.import_module("analysis"), "MAX_PROCESS_EVENTS", 4)
+    monkeypatch.setattr(analysis, "MAX_PROCESS_EVENTS", 4)
     write(tmp_path, "src/catalog.py", '@app.get("/large")\ndef large():\n' + "    unknown_call()\n" * 5 + '''
 @app.get("/small")
 def small(cursor):
@@ -510,7 +509,7 @@ def test_zip_applies_compressed_expanded_and_entry_limits(scanner, tmp_path, mon
     staging.mkdir()
     with ZipFile(archive_path, "w", compression=ZIP_DEFLATED) as archive:
         archive.writestr("src/api.py", " " * 4096)
-    limits = importlib.import_module("zip_project")
+    limits = zip_project
     for field, limit, message in [("MAX_ARCHIVE_BYTES", 8, "ZIPファイルは"),
                                   ("MAX_EXPANDED_BYTES", 1024, "ZIPの展開サイズ"),
                                   ("MAX_ENTRIES", 1, "ファイルとディレクトリ")]:
@@ -540,8 +539,8 @@ def test_timeout_returns_already_analysed_file(scanner, tmp_path, monkeypatch):
     assert result["scan"]["elapsed_ms"] < 2000
 
 
-def test_loop_and_sql_edge_cases(scanner):
-    processes = {process["name"]: process for process in scanner.analyze_python('''
+def test_loop_and_sql_edge_cases():
+    processes = {process["name"]: process for process in analysis.analyze_python('''
 def constant(cursor):
     for i in range(3):
         cursor.execute("UPDATE samples SET value = 'SELECT' /* JOIN other */")
@@ -577,14 +576,14 @@ def queryset():
     assert {"ORM", "ORDER BY", "ページネーション"} <= set(query["tags"])
 
 
-def test_sql_cte_and_quoted_literals(scanner):
-    statements = list(scanner.sql_statements("-- SELECT ignored\nWITH tmp AS (SELECT ';' FROM one)\n"
+def test_sql_cte_and_quoted_literals():
+    statements = list(analysis.sql_statements("-- SELECT ignored\nWITH tmp AS (SELECT ';' FROM one)\n"
                                             "INSERT INTO two SELECT * FROM tmp;\nSELECT 'JOIN COUNT(x)' FROM two;"))
     assert statements == [(2, "write", ["INSERT"]), (4, "read", ["SELECT"])]
 
 
-def test_sql_exclusive_paths_early_exit_and_helper(scanner):
-    parts = {p["name"]: p for p in scanner.analyze_python('''
+def test_sql_exclusive_paths_early_exit_and_helper():
+    parts = {p["name"]: p for p in analysis.analyze_python('''
 def load_items(cursor):
     cursor.execute("SELECT id FROM items")
     return cursor.fetchall()
@@ -619,8 +618,8 @@ def first(cursor, rows):
     assert parts["filtered"]["sql_formula"] == "1"
 
 
-def test_gather_records_shared_parallel_group(scanner):
-    [process] = scanner.analyze_python('''
+def test_gather_records_shared_parallel_group():
+    [process] = analysis.analyze_python('''
 import asyncio
 import httpx
 

@@ -2,7 +2,7 @@
 const assert = require("node:assert/strict");
 const E = require("./engine.js");
 const { scenarios } = require("./scenarios.js");
-const CloudSizing = require("../cloud-architecture/engine.js");
+const CloudSizing = require("../../src/kakudo/js/cloud/engine.js");
 const cloudCatalog = require("../cloud-architecture/catalog.json");
 const near = (a, b, eps = 1e-9) => Math.abs(a - b) < eps;
 const get = (id) => scenarios.find((s) => s.id === id).profile;

@@ -1,6 +1,6 @@
 "use strict";
 
-const { researchTargets } = require("./engine.js");
+const { researchTargets } = require("../../src/kakudo/js/estimation/fermi.js");
 const { searchesForAnswer } = require("./evidence-policy.cjs");
 const { WorkflowError, object, runLuna } = require("./luna.cjs");
 const { modelFailure } = require("../shared/codex-status.cjs");

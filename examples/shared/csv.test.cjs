@@ -2,7 +2,7 @@
 
 const assert = require("node:assert/strict");
 const { test } = require("node:test");
-const csv = require("./csv.js");
+const csv = require("../../src/kakudo/js/data/csv.js");
 
 test("toCsvは既存の書き出しと同じ引用符規則で出す", () => {
   assert.equal(csv.toCsv([["a", "b,c"], ['d"e', null]]), 'a,"b,c"\n"d""e",\n');

@@ -137,4 +137,4 @@
   }
 
   globalThis.GroupTestingStudyView = { planLabel, renderTables, renderTradeoff, renderDistributions };
-})(globalThis.GroupTestingConfig, globalThis.GroupTestingAlgorithms, globalThis.GroupTestingMath, globalThis.GroupTestingCharts);
+})(globalThis.GroupTestingConfig, globalThis.Kakudo.groupTesting.algorithms, globalThis.Kakudo.groupTesting.math, globalThis.GroupTestingCharts);

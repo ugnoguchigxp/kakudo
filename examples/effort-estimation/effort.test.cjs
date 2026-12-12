@@ -5,10 +5,10 @@ const { mkdtempSync, rmSync, writeFileSync } = require("node:fs");
 const { tmpdir } = require("node:os");
 const { join } = require("node:path");
 const test = require("node:test");
-const model = require("../shared/effort-model.js");
-const engine = require("../shared/effort-engine.js");
-const timing = require("../shared/effort-schedule.js");
-const evidence = require("../shared/effort-evidence.js");
+const model = require("../../src/kakudo/js/effort/model.js");
+const engine = require("../../src/kakudo/js/effort/simulation.js");
+const timing = require("../../src/kakudo/js/effort/schedule.js");
+const evidence = require("../../src/kakudo/js/effort/evidence.js");
 const scenarios = require("./scenarios.js");
 const workspace = require("./workspace.js");
 const history = require("./history.js");
@@ -30,6 +30,16 @@ const input = (tasks, people = [person("A")], options = {}) => ({
   settings: { trials: 40, seed: 105, start: "2026-12-07", deadline: "2027-01-07",
     environment: { docs: 1, tests: 1, structure: 1, clarity: 1, harness: 1 },
     risk: { scope: 0, technology: 0, external: 0, testing: 0, tools: 0 }, ...options },
+});
+
+test("the legacy comparison selects a departure using the team's own ability distributions", () => {
+  const config = { settings: { trials: 2 } };
+  const people = workspace.getInput(config).input.people.map((member, index) => ({
+    ...member, distribution: point(index === 1 || index === 2 ? 20 : 1),
+  }));
+  const comparison = workspace.comparisons({ ...config, people }, 2);
+  assert.equal(comparison.withoutId, people[1].id);
+  assert.ok(comparison.rows.some(row => row.id === "absence"));
 });
 
 test("backtest scores the saved first estimate and scope changes against the same observations", () => {

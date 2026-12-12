@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { indexFn, matchFn, vlookupFn, xlookupFn } from './lookup';
+import { indexFn, matchFn, vlookupFn, xlookupFn } from '@/calc-engine/functions/lookup';
 
 describe('lookup functions', () => {
   it('supports INDEX', () => {

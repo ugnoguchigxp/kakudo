@@ -1,11 +1,11 @@
 const assert = require("node:assert/strict");
 const test = require("node:test");
 const { mountain, presets } = require("./scenarios.js");
-const routes = require("./routes.js");
-const spatial = require("./spatial.js");
-const planner = require("./planner.js");
-const simulation = require("./simulation.js");
-const scout = require("./scout.js");
+const routes = require("../../src/kakudo/js/search/routes.js");
+const spatial = require("../../src/kakudo/js/search/spatial.js");
+const planner = require("../../src/kakudo/js/search/planner.js");
+const simulation = require("../../src/kakudo/js/search/simulation.js");
+const scout = require("../../src/kakudo/js/search/scout.js");
 
 const cases = Object.fromEntries(presets.map((preset) => [preset.id, preset]));
 const compare = (preset, changes) => planner.compare(mountain, { ...preset.settings, ...changes }, preset);

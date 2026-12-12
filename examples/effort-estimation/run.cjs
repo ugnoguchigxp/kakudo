@@ -5,14 +5,14 @@ const { readFileSync } = require("node:fs");
 const { basename, dirname, resolve } = require("node:path");
 const { estimate, comparisons, investment, getInput } = require("./workspace.js");
 const { encode, versionEntry } = require("./report.js");
-const { queries } = require("./wbs.js");
+const { queries } = require("../../src/kakudo/js/effort/wbs.js");
 
 function read(path) {
   return JSON.parse(readFileSync(path, "utf8"));
 }
 
 function systemCommand(command, values, prepared, previous, intake) {
-  const { estimate: estimateSystem, updateAnswer } = require("./system-estimate.js");
+  const { estimate: estimateSystem, updateAnswer } = require("../../src/kakudo/js/effort/system-estimate.js");
   const { snapshot, encode: encodeSystem, unpack, isSnapshot, readSnapshot } = require("./system-report.js");
   if (!["estimate", "cover"].includes(command)) throw new Error("第2版の入力は estimate または cover で使用できます。");
   if (values.previous && !values.reason?.trim()) throw new Error("再見積もりの変更理由を --reason で指定してください。");
@@ -41,9 +41,9 @@ function systemCommand(command, values, prepared, previous, intake) {
     const summarize = (next, reason) => encodeSystem(values.format, snapshot(next,
       estimateSystem(next, { detailedComparison: Boolean(next.settings.detailedComparison) }), { parent, reason }));
     if (command === "cover") {
-      const { prepare } = require("./system-input.js");
+      const { prepare } = require("../../src/kakudo/js/effort/system-input.js");
       const { verifyCoverage } = require("./system-cover.cjs");
-      const { applyCoverage } = require("./system-coverage.js");
+      const { applyCoverage } = require("../../src/kakudo/js/effort/system-coverage.js");
       prepare(bundle);
       const test = bundle.tests.find(row => row.id === values.test);
       if (!test?.coverageModel) throw new Error("条件表がある試験群を --test ID で指定してください。");
@@ -148,7 +148,7 @@ function main(args, { intake } = {}) {
     config.progress = data.progress ?? data;
     if (data.start) config.settings.start = data.start;
   }
-  if (command === "queries") return JSON.stringify(queries(getInput(config).project), null, 2) + "\n";
+  if (command === "queries") return JSON.stringify(queries(getInput(config).project, require("./ledger-data.js")), null, 2) + "\n";
   if (command !== "estimate") throw new Error("コマンドは estimate / queries / history / observations / backtest から指定してください。");
   if (previous && !values.reason?.trim()) throw new Error("再見積を保存する変更理由を --reason で指定してください。");
   const result = estimate(config);

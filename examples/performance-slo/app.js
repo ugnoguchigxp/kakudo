@@ -1,7 +1,8 @@
 (() => {
   "use strict";
 
-  const { PROFILE_VERSION, readProfile, reviewProfile, evaluate, responseCurve } = globalThis.PerformanceSlo;
+  const { PROFILE_VERSION, readProfile, reviewProfile, evaluateParsedProfile, evaluateServiceRange, responseCurve } =
+    globalThis.Kakudo.performance.slo;
   const { byId: $, numberFormat: makeNumberFormat } = globalThis.KakudoFormat;
   const { observeResize } = globalThis.KakudoChart;
   const fields = {
@@ -41,20 +42,17 @@
   }
 
   function renderRange(result) {
-    const range = profile.service;
-    const options = range && range.high > range.low ? [
-      ["短め", range.low], ["代表", range.base], ["長め", range.high],
-    ].filter(([, duration]) => duration > 0) : [];
-    $("service-range").hidden = options.length < 2;
-    $("range-rows").replaceChildren(...options.map(([label, serviceMs]) => {
-      const scenario = evaluate({ ...result, serviceMs });
+    const scenarios = evaluateServiceRange(profile.service, result);
+    const labels = { low: "短め", base: "代表", high: "長め" };
+    $("service-range").hidden = scenarios.length < 2;
+    $("range-rows").replaceChildren(...scenarios.map(({ id, result: scenario }) => {
       const row = document.createElement("tr");
       const title = document.createElement("th");
       title.scope = "row";
-      title.textContent = label;
+      title.textContent = labels[id];
       row.append(title);
       for (const value of [
-        `${format(serviceMs)} ms`,
+        `${format(scenario.serviceMs)} ms`,
         scenario.p95Ms === null ? "飽和" : `${format(scenario.p95Ms)} ms`,
         scenario.sloLimitRps === null ? "達成条件なし" : `${format(scenario.sloLimitRps)} 件/秒`,
       ]) row.insertCell().textContent = value;
@@ -64,11 +62,9 @@
 
   function render() {
     const inputs = Object.fromEntries(Object.entries(fields).map(([key, field]) => [key, field.valueAsNumber]));
-    const useMeasuredArrivals = profile.arrivals && $("arrival-mode").value === "measured";
-    const selectedModel = useMeasuredArrivals ? profile.arrivals.measuredModel : profile.arrivals?.poissonModel ?? profile.latency?.model;
-    let result;
+    let evaluation;
     try {
-      result = evaluate({ ...inputs, latencyModel: selectedModel });
+      evaluation = evaluateParsedProfile(profile, inputs, { arrivalMode: $("arrival-mode").value, review: profileReview });
     } catch (error) {
       chartData = null;
       lastEvaluation = null;
@@ -78,6 +74,7 @@
         [error.message, ...(profileReview?.pending ?? []), ...(profileReview?.conditions ?? [])].join(" "));
       return;
     }
+    const { result, status, pending, conditions, arrivalMode } = evaluation;
     const [state, title] = verdicts[result.status];
     let detail = `目標時間内に応答する割合の推定は ${format(result.onTimeRatio * 100)}% です。`;
     if (result.status === "saturated") {
@@ -85,19 +82,11 @@
     } else if (result.status === "unattainable") {
       detail = `待ち時間がない条件でも、p95 は ${format(result.unloadedP95Ms)} ms です。`;
     }
-    const pending = profileReview?.pending ?? [];
-    const conditions = [...(profileReview?.conditions ?? [])];
-    if (profile.arrivals?.meanProcessingMs && !useMeasuredArrivals) {
-      conditions.push("実測した処理の順序に対して、到着間隔をポアソン過程で置き換えています。");
-    }
-    if (profileReview && (inputs.arrivalRps !== profile.peakRps || inputs.serviceMs !== profile.service?.base)) {
-      conditions.push("ピーク負荷または平均処理時間に画面で指定した値を使っています。");
-    }
-    if (pending.length) setVerdict("pending", "判定保留", [...pending, ...conditions, "待ち行列モデルの参考値を表示しています。"].join(" "));
-    else if (conditions.length) setVerdict("conditional", "条件付きのSLO試算", [...conditions, `モデル上の結果は「${title}」です。`, detail].join(" "));
+    if (status === "pending") setVerdict(status, "判定保留", [...pending, ...conditions, "待ち行列モデルの参考値を表示しています。"].join(" "));
+    else if (status === "conditional") setVerdict(status, "条件付きのSLO試算", [...conditions, `モデル上の結果は「${title}」です。`, detail].join(" "));
     else setVerdict(state, title, detail);
     lastEvaluation = {
-      input: { ...inputs, arrival_mode: useMeasuredArrivals ? "measured" : "poisson" },
+      input: { ...inputs, arrival_mode: arrivalMode },
       result: { status: result.status, verdict: $("verdict-title").textContent, state: $("verdict").dataset.state,
         p95Ms: result.p95Ms, sloLimitRps: result.sloLimitRps, utilization: result.utilization, capacityRps: result.capacityRps,
         onTimeRatio: result.onTimeRatio, serviceLimitMs: result.serviceLimitMs, unloadedP95Ms: result.unloadedP95Ms },
@@ -110,7 +99,7 @@
     $("slo-limit-unit").hidden = result.sloLimitRps === null;
     $("utilization").textContent = format(result.utilization * 100);
     $("service-limit").textContent = format(result.serviceLimitMs);
-    const arrivalDescription = useMeasuredArrivals ? "実測の到着間隔を記録順に再生し、平均到着率が想定負荷に合うよう間隔を伸縮します。" : "リクエストはポアソン過程で到着すると仮定します。";
+    const arrivalDescription = arrivalMode === "measured" ? "実測の到着間隔を記録順に再生し、平均到着率が想定負荷に合うよう間隔を伸縮します。" : "リクエストはポアソン過程で到着すると仮定します。";
     const serviceDescription = profile.arrivals?.meanProcessingMs ? "処理時間を実測時と同じ順序で再生します。" :
       profile.latency?.model ? "API別の実測分布を構成比で混ぜて処理時間を割り当てます。" : "処理時間は指数分布を仮定します。";
     $("model-description").textContent = `1つの待ち行列と ${result.workers} 個の同等なワーカーを仮定し、リクエストを到着順に処理します。` +

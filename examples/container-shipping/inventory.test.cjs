@@ -1,6 +1,6 @@
 const assert = require("node:assert/strict");
 const test = require("node:test");
-const { bookingDemand, forecast } = require("./inventory.js");
+const { bookingDemand, forecast } = require("../../src/kakudo/js/shipping/inventory.js");
 
 function local(stock, dates = {}) {
   return { stock: [stock], cutoffDay: 0, departureDay: 1, portArrivalDay: 2, arrivalDay: 3, horizonDay: 5,

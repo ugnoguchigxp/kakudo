@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { evaluateFormulaExpression } from './evaluator';
+import { evaluateFormulaExpression } from '@/calc-engine/evaluator';
 
 const baseContext = {
   sheetName: 'Sheet1',

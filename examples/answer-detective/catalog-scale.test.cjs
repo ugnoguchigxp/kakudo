@@ -2,7 +2,7 @@
 
 const assert = require("node:assert/strict");
 const test = require("node:test");
-const { evaluate } = require("./engine.js");
+const { evaluate } = require("../../src/kakudo/js/identification/engine.js");
 const { fixtures, runBenchmarks } = require("../../benchmarks/answer-detective/run.cjs");
 const { runRealBenchmarks } = require("../../benchmarks/answer-detective/real-run.cjs");
 

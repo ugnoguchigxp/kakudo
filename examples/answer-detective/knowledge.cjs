@@ -7,8 +7,8 @@ const { tmpdir } = require("node:os");
 const { modelFailure } = require("../shared/codex-status.cjs");
 const { join } = require("node:path");
 const themes = require("./catalog.js");
-const { candidateKey, minSearchClues, maxSearchClues, maxPlayerHints, cleanPlayerHint, questionFor, fitsClues, measureOf, measurementLimits, questionTextKey, readLearnedQuestion, readIdentification } = require("./engine.js");
-const { SEARCH_TIMEOUT_MS } = require("./session.js");
+const { candidateKey, minSearchClues, maxSearchClues, maxPlayerHints, cleanPlayerHint, questionFor, fitsClues, measureOf, measurementLimits, questionTextKey, readLearnedQuestion, readIdentification } = require("../../src/kakudo/js/identification/engine.js");
+const { SEARCH_TIMEOUT_MS } = require("../../src/kakudo/js/identification/session.js");
 
 const DEFAULT_MODEL = "gpt-6-luna";
 const resultLimit = 8;

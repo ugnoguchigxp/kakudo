@@ -1,8 +1,8 @@
 (() => {
   "use strict";
 
-  const { ranges, bounds, maxima, calibrationFields, basisLabels, presetKeys, defaults, metrics, apiRoutes } = WorkloadAnalysis;
-  const { parseMeasurements, readMeasurementCsv, measurementRecords } = WorkloadMeasurements;
+  const { ranges, bounds, maxima, calibrationFields, basisLabels, presetKeys, defaults, metrics, apiRoutes } = globalThis.Kakudo.workload.simulation;
+  const { parseMeasurements, readMeasurementCsv, measurementRecords } = globalThis.Kakudo.workload.measurements;
   const { SLO_MAX_FILE_BYTES, directoryReasonLabel, excludedFileLabel } = WorkloadProfileEvidence;
   const { byId: $, numberFormat, showError } = globalThis.KakudoFormat;
   const { el, download: downloadBlob } = globalThis.KakudoDom;
@@ -828,7 +828,7 @@
     alert("profile-error");
     alert("profile-status", "保存済みJSONを読み込んでいます…");
     try {
-      const saved = WorkloadProfileFile.read(JSON.parse(await file.text()));
+      const saved = globalThis.Kakudo.workload.profile.read(JSON.parse(await file.text()));
       restoreSavedProfile(saved);
       records?.clearOpened();
       records?.setResolved(null);
@@ -1192,7 +1192,7 @@
   }
 
   $("export-scan").addEventListener("click", () => {
-    if (scan) download(WorkloadProfileFile.fromScan(scan, $("deployment-service").value), "workload-scan.json");
+    if (scan) download(globalThis.Kakudo.workload.profile.fromScan(scan, $("deployment-service").value), "workload-scan.json");
   });
   $("export-conditions").addEventListener("click", ({ currentTarget }) => {
     if (!scan || currentTarget.disabled) return;
@@ -1200,7 +1200,7 @@
     alert("profile-error");
     try {
       const filename = "workload-conditions.json";
-      download(WorkloadProfileFile.fromConditions(scan, readInput()), filename);
+      download(globalThis.Kakudo.workload.profile.fromConditions(scan, readInput()), filename);
       alert("profile-status", `${filename} を保存しました。`);
     } catch (error) {
       alert("profile-error", error instanceof RangeError ? error.message : "条件JSONを保存できませんでした。");
@@ -1246,7 +1246,7 @@
       label: "記録から開く",
       async onOpen(artifact) {
         if (busyNow()) throw new Error("処理が完了してから開いてください。");
-        restoreSavedProfile(WorkloadProfileFile.read(artifact.payload));
+        restoreSavedProfile(globalThis.Kakudo.workload.profile.read(artifact.payload));
         records.setResolved(null);
         // A profile keeps its scan as input, so a re-estimate saved later links to the same scan.
         const scanId = artifact.kind === "workload_scan" ? artifact.id : artifact.inputs[0];
@@ -1258,7 +1258,7 @@
     save: [
       {
         kind: "workload_scan", label: "スキャンを記録", ready: () => Boolean(scan) && !busyNow(),
-        build: () => ({ payload: withReview(WorkloadProfileFile.fromScan(scan, $("deployment-service").value)) }),
+        build: () => ({ payload: withReview(globalThis.Kakudo.workload.profile.fromScan(scan, $("deployment-service").value)) }),
         onSaved: meta => { savedScan = { id: meta.id, project_id: meta.project_id }; },
       },
       {

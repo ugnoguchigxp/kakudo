@@ -1,4 +1,4 @@
-(function (ledger) {
+(function (ledger, core) {
   "use strict";
 
   const fields = {
@@ -80,33 +80,17 @@
   ];
 
   function settings(overrides = {}) {
-    const config = { ...defaults, ...overrides };
-    for (const [key, [id, label, step]] of Object.entries(fields)) {
+    const bounds = Object.fromEntries(Object.entries(fields).map(([key, [id, label, step]]) => {
       const { low, high } = ledger.estimates[id];
-      const number = config[key];
-      if (!Number.isFinite(number) || number < low || number > high || (step === 1 && !Number.isInteger(number))) {
-        throw new RangeError(`${label}は${low}〜${high}の範囲で入力してください。`);
-      }
-    }
-    config.groupSize = Math.min(config.groupSize, config.maxPool);
-    if (!Object.hasOwn(defectModels, config.defectModel)) throw new RangeError("不良発生モデルを選んでください。");
-    if (config.defectiveCountMode === "known") {
-      const known = config.knownDefectives;
-      if (!Number.isInteger(known) || known < 0 || known > config.count) {
-        throw new RangeError(`既知の不良品数は0〜${config.count}の整数で入力してください。`);
-      }
-    } else if (config.defectiveCountMode === "unknown") {
-      config.knownDefectives = null;
-    } else {
-      throw new RangeError("不良品数の前提を選んでください。");
-    }
-    if (!["exponential", "hyperbolic", "none"].includes(config.dilutionModel)) throw new RangeError("希釈モデルを選んでください。");
-    if (![1, 3, 5].includes(config.repeats)) throw new RangeError("測定回数は1、3、5から選んでください。");
-    if (!["cost", "time"].includes(config.objective)) throw new RangeError("比較する目的を選んでください。");
-    return config;
+      return [key, { low, high, label, integer: step === 1 }];
+    }));
+    return core.normalizeSettings({ ...defaults, assumptions, ...overrides }, bounds);
   }
 
   const api = { assumptions, defaults, defectModels, fields, ledger, presets, settings };
   if (typeof module === "object" && module.exports) module.exports = api;
   else globalThis.GroupTestingConfig = api;
-})(typeof module === "object" && module.exports ? require("./ledger-data.js") : globalThis.groupTestingLedger);
+})(
+  typeof module === "object" && module.exports ? require("./ledger-data.js") : globalThis.groupTestingLedger,
+  typeof module === "object" && module.exports ? require("../../src/kakudo/js/group-testing/config.js") : globalThis.Kakudo.groupTesting.config,
+);

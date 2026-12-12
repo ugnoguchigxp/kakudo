@@ -6,7 +6,7 @@
   const { createTable } = globalThis.KakudoTable;
   const { createPathView } = globalThis.KakudoInvestigationPathView;
   const { VERSION, NOW, analyze, validatePlan, measurementDraft, draftsFromComparison, draftPlan, draftStudy,
-    remainingProbability } = globalThis.KakudoInvestigationPlan;
+    remainingProbability } = globalThis.Kakudo.informationValue.plan;
   const { logistics, infrastructure, orderShipping, deliveryCapacity, inspection, integrationMigration } = globalThis.KakudoInvestigationScenarios;
   const cases = { logistics: logistics(), infrastructure: infrastructure(), orderShipping: orderShipping(),
     deliveryCapacity: deliveryCapacity(), inspection: inspection(), integrationMigration: integrationMigration() };

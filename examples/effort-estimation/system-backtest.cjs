@@ -1,8 +1,8 @@
 "use strict";
 
-const { timestamp, GROUPS } = require("./system-input.js");
+const { timestamp, GROUPS } = require("../../src/kakudo/js/effort/system-input.js");
 const { readSnapshot } = require("./system-report.js");
-const { dateNumber } = require("../shared/effort-schedule.js");
+const { dateNumber } = require("../../src/kakudo/js/effort/schedule.js");
 
 const METRICS = {
   hours: "hours", inputTokens: "inputTokens", outputTokens: "outputTokens", equipmentHours: "equipmentHours",

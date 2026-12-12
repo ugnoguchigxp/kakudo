@@ -2,8 +2,8 @@
 
 const assert = require("node:assert/strict");
 const test = require("node:test");
-const { plan } = require("./securing.js");
-const grouped = require("./group-securing.js");
+const { plan } = require("../../src/kakudo/js/shipping/securing.js");
+const grouped = require("../../src/kakudo/js/shipping/group-securing.js");
 const { normalize, sample } = require("./scenario.js");
 
 const type = normalize(sample("individual")).containers[0];

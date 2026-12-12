@@ -2,7 +2,7 @@
 
 const assert = require("node:assert/strict");
 const test = require("node:test");
-const packing = require("./packing.js");
+const packing = require("../../src/kakudo/js/shipping/packing.js");
 const { packagedPart } = require("./scenario.js");
 
 const type = {

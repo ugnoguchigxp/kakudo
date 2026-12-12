@@ -1,7 +1,7 @@
 "use strict";
 
 const { object } = require("../fermi-estimation/luna.cjs");
-const { STAGES, GROUPS } = require("./system-input.js");
+const { STAGES, GROUPS } = require("../../src/kakudo/js/effort/system-input.js");
 
 const text = { type: "string" };
 const number = { type: "number" };

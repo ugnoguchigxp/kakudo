@@ -1,0 +1,525 @@
+{
+  "schemaVersion": 1,
+  "project": {
+    "id": "if",
+    "family": "if",
+    "title": "異種システム間のIF開発",
+    "description": "受注管理から出荷システムへ、確認済みの送付先と出荷明細を連携します。",
+    "stack": "Python/OpenAPI",
+    "start": "2026-12-07",
+    "deadline": "2027-05-31",
+    "budget": 165,
+    "quality": "必須受入ケース合格・重大欠陥ゼロ",
+    "acceptance": "受入試験全件合格、未解決の重大な指摘が0件",
+    "outside": [
+      "ERPの業務画面改修",
+      "過年度受注の移行"
+    ],
+    "constraints": [
+      "既存ERPのDBを直接更新しない",
+      "メッセージの再送は冪等に処理"
+    ],
+    "external": [
+      {
+        "id": "carrier",
+        "label": "外部出荷APIの仕様回答・ステージング利用枠",
+        "ledger": "Q-001"
+      }
+    ],
+    "counts": {
+      "gaps": 7,
+      "environments": 2,
+      "acceptanceCases": 11,
+      "controls": 6,
+      "handoffs": 2,
+      "milestones": 4,
+      "workshops": 7,
+      "releases": 1,
+      "loadCases": 2
+    },
+    "release": "単一リリース",
+    "novelty": "新規",
+    "complexity": "中",
+    "reuse": "部分再利用",
+    "people": [
+      {
+        "id": "P01",
+        "name": "設計・開発 A",
+        "skills": [
+          "design",
+          "development",
+          "review",
+          "platform"
+        ],
+        "dayRate": 96000,
+        "maxAgents": 8,
+        "external": false,
+        "availability": {
+          "low": 0.585,
+          "base": 0.78,
+          "high": 0.8580000000000001
+        },
+        "traditional": {
+          "low": 0.9544999999999999,
+          "base": 1.15,
+          "high": 1.3339999999999999
+        },
+        "skillRates": {
+          "design": 1.11,
+          "platform": 1.05
+        },
+        "aiSkills": {
+          "context": 0.91,
+          "decomposition": 1.02,
+          "toolSelection": 0.97,
+          "automation": 0.96,
+          "codebase": 0.97,
+          "debugging": 1.05,
+          "review": 1.12,
+          "errorDetection": 0.99
+        }
+      },
+      {
+        "id": "P02",
+        "name": "開発・データ B",
+        "skills": [
+          "development",
+          "review",
+          "data",
+          "platform"
+        ],
+        "dayRate": 82000,
+        "maxAgents": 16,
+        "external": false,
+        "availability": {
+          "low": 0.7124999999999999,
+          "base": 0.95,
+          "high": 1
+        },
+        "traditional": {
+          "low": 0.8632,
+          "base": 1.04,
+          "high": 1.2064
+        },
+        "skillRates": {
+          "development": 1.11,
+          "platform": 1.05
+        },
+        "aiSkills": {
+          "context": 1.04,
+          "decomposition": 1.02,
+          "toolSelection": 0.97,
+          "automation": 1.14,
+          "codebase": 0.97,
+          "debugging": 1.05,
+          "review": 1.12,
+          "errorDetection": 0.99
+        }
+      },
+      {
+        "id": "P03",
+        "name": "品質・運用 C",
+        "skills": [
+          "qa",
+          "platform",
+          "review",
+          "design"
+        ],
+        "dayRate": 83000,
+        "maxAgents": 4,
+        "external": false,
+        "availability": {
+          "low": 0.63,
+          "base": 0.84,
+          "high": 0.924
+        },
+        "traditional": {
+          "low": 0.8798,
+          "base": 1.06,
+          "high": 1.2296
+        },
+        "skillRates": {
+          "qa": 1.11,
+          "design": 1.05
+        },
+        "aiSkills": {
+          "context": 0.91,
+          "decomposition": 1.02,
+          "toolSelection": 0.97,
+          "automation": 0.96,
+          "codebase": 0.97,
+          "debugging": 1.05,
+          "review": 1.12,
+          "errorDetection": 1.13
+        }
+      },
+      {
+        "id": "P04",
+        "name": "開発・品質 D",
+        "skills": [
+          "development",
+          "qa",
+          "review",
+          "data"
+        ],
+        "dayRate": 73000,
+        "maxAgents": 4,
+        "external": false,
+        "availability": {
+          "low": 0.66,
+          "base": 0.88,
+          "high": 0.9680000000000001
+        },
+        "traditional": {
+          "low": 0.8133999999999999,
+          "base": 0.98,
+          "high": 1.1367999999999998
+        },
+        "skillRates": {
+          "development": 1.11,
+          "data": 1.05
+        },
+        "aiSkills": {
+          "context": 1.04,
+          "decomposition": 1.02,
+          "toolSelection": 0.97,
+          "automation": 1.14,
+          "codebase": 0.97,
+          "debugging": 1.05,
+          "review": 1.12,
+          "errorDetection": 1.13
+        }
+      },
+      {
+        "id": "P05",
+        "name": "開発・基盤 E",
+        "skills": [
+          "development",
+          "platform",
+          "data"
+        ],
+        "dayRate": 78000,
+        "maxAgents": 8,
+        "external": false,
+        "availability": {
+          "low": 0.54,
+          "base": 0.72,
+          "high": 0.792
+        },
+        "traditional": {
+          "low": 0.8382999999999999,
+          "base": 1.01,
+          "high": 1.1716
+        },
+        "skillRates": {
+          "development": 1.11,
+          "data": 1.05
+        },
+        "aiSkills": {
+          "context": 0.91,
+          "decomposition": 1.02,
+          "toolSelection": 0.97,
+          "automation": 0.96,
+          "codebase": 0.97,
+          "debugging": 1.05,
+          "review": 0.9,
+          "errorDetection": 0.99
+        }
+      },
+      {
+        "id": "P06",
+        "name": "業務・品質 F",
+        "skills": [
+          "design",
+          "qa",
+          "review"
+        ],
+        "dayRate": 69000,
+        "maxAgents": 2,
+        "external": false,
+        "availability": {
+          "low": 0.5625,
+          "base": 0.75,
+          "high": 0.8250000000000001
+        },
+        "traditional": {
+          "low": 0.7801999999999999,
+          "base": 0.94,
+          "high": 1.0903999999999998
+        },
+        "skillRates": {
+          "design": 1.11,
+          "review": 1.05
+        },
+        "aiSkills": {
+          "context": 1.04,
+          "decomposition": 1.02,
+          "toolSelection": 0.97,
+          "automation": 1.14,
+          "codebase": 0.97,
+          "debugging": 1.05,
+          "review": 1.12,
+          "errorDetection": 1.13
+        }
+      },
+      {
+        "id": "P07",
+        "name": "開発支援 G",
+        "skills": [
+          "design",
+          "development",
+          "review",
+          "qa",
+          "data",
+          "platform"
+        ],
+        "dayRate": 88000,
+        "maxAgents": 8,
+        "external": true,
+        "availability": {
+          "low": 0.6375,
+          "base": 0.85,
+          "high": 0.935
+        },
+        "traditional": {
+          "low": 0.8549,
+          "base": 1.03,
+          "high": 1.1947999999999999
+        },
+        "skillRates": {
+          "design": 1.11,
+          "platform": 1.05
+        },
+        "aiSkills": {
+          "context": 0.91,
+          "decomposition": 1.02,
+          "toolSelection": 0.97,
+          "automation": 0.96,
+          "codebase": 0.97,
+          "debugging": 1.05,
+          "review": 1.12,
+          "errorDetection": 1.13
+        }
+      },
+      {
+        "id": "P08",
+        "name": "開発支援 H",
+        "skills": [
+          "design",
+          "development",
+          "review",
+          "qa",
+          "data",
+          "platform"
+        ],
+        "dayRate": 91000,
+        "maxAgents": 8,
+        "external": true,
+        "availability": {
+          "low": 0.585,
+          "base": 0.78,
+          "high": 0.8580000000000001
+        },
+        "traditional": {
+          "low": 0.9047000000000001,
+          "base": 1.09,
+          "high": 1.2644
+        },
+        "skillRates": {
+          "design": 1.11,
+          "platform": 1.05
+        },
+        "aiSkills": {
+          "context": 1.04,
+          "decomposition": 1.02,
+          "toolSelection": 0.97,
+          "automation": 1.14,
+          "codebase": 0.97,
+          "debugging": 1.05,
+          "review": 1.12,
+          "errorDetection": 1.13
+        }
+      }
+    ]
+  },
+  "smallTeamSkills": [
+    "design",
+    "development",
+    "review",
+    "qa",
+    "data",
+    "platform"
+  ],
+  "ledger": {
+    "estimates": {
+      "E-001": {
+        "low": 0.65,
+        "base": 1.15,
+        "high": 1.95,
+        "unit": "人日/要求",
+        "revision": "E-001",
+        "source": "ASSUMPTION"
+      },
+      "E-002": {
+        "low": 0.55,
+        "base": 1.1,
+        "high": 2.6,
+        "unit": "人日/差異",
+        "revision": "E-002",
+        "source": "ASSUMPTION"
+      },
+      "E-003": {
+        "low": 1.4,
+        "base": 2.6,
+        "high": 4.3,
+        "unit": "人日/構成要素",
+        "revision": "E-003",
+        "source": "ASSUMPTION"
+      },
+      "E-004": {
+        "low": 0.2,
+        "base": 0.38,
+        "high": 0.8,
+        "unit": "人日/仕様ルール",
+        "revision": "E-004",
+        "source": "ASSUMPTION"
+      },
+      "E-005": {
+        "low": 0.95,
+        "base": 1.85,
+        "high": 3.25,
+        "unit": "人日/実装単位",
+        "revision": "E-005",
+        "source": "ASSUMPTION"
+      },
+      "E-006": {
+        "low": 0.25,
+        "base": 0.43,
+        "high": 0.8,
+        "unit": "人日/実装単位",
+        "revision": "E-006",
+        "source": "ASSUMPTION"
+      },
+      "E-007": {
+        "low": 0.14,
+        "base": 0.25,
+        "high": 0.47,
+        "unit": "人日/単体ケース",
+        "revision": "E-007",
+        "source": "ASSUMPTION"
+      },
+      "E-008": {
+        "low": 0.33,
+        "base": 0.68,
+        "high": 1.5,
+        "unit": "人日/結合ケース",
+        "revision": "E-008",
+        "source": "ASSUMPTION"
+      },
+      "E-009": {
+        "low": 0.43,
+        "base": 0.7,
+        "high": 1.25,
+        "unit": "人日/受入ケース",
+        "revision": "E-009",
+        "source": "ASSUMPTION"
+      },
+      "E-010": {
+        "low": 0.13,
+        "base": 0.27,
+        "high": 0.52,
+        "unit": "人日/回帰ケース",
+        "revision": "E-010",
+        "source": "ASSUMPTION"
+      },
+      "E-011": {
+        "low": 1.75,
+        "base": 3,
+        "high": 5.5,
+        "unit": "人日/負荷条件",
+        "revision": "E-011",
+        "source": "ASSUMPTION"
+      },
+      "E-012": {
+        "low": 0.42,
+        "base": 0.85,
+        "high": 1.8,
+        "unit": "人日/権限・監査項目",
+        "revision": "E-012",
+        "source": "ASSUMPTION"
+      },
+      "E-013": {
+        "low": 1.55,
+        "base": 2.7,
+        "high": 5.8,
+        "unit": "人日/エンティティ",
+        "revision": "E-013",
+        "source": "ASSUMPTION"
+      },
+      "E-014": {
+        "low": 1.9,
+        "base": 3.4,
+        "high": 6.5,
+        "unit": "人日/環境",
+        "revision": "E-014",
+        "source": "ASSUMPTION"
+      },
+      "E-015": {
+        "low": 1.1,
+        "base": 2.05,
+        "high": 3.8,
+        "unit": "人日/環境",
+        "revision": "E-015",
+        "source": "ASSUMPTION"
+      },
+      "E-016": {
+        "low": 1.15,
+        "base": 2.2,
+        "high": 4.95,
+        "unit": "人日/切替単位",
+        "revision": "E-016",
+        "source": "ASSUMPTION"
+      },
+      "E-017": {
+        "low": 0.74,
+        "base": 1.35,
+        "high": 2.9,
+        "unit": "人日/引継先",
+        "revision": "E-017",
+        "source": "ASSUMPTION"
+      },
+      "E-018": {
+        "low": 0.9,
+        "base": 1.7,
+        "high": 3.7,
+        "unit": "人日/マイルストーン",
+        "revision": "E-018",
+        "source": "ASSUMPTION"
+      },
+      "E-019": {
+        "low": 0.31,
+        "base": 0.65,
+        "high": 1.25,
+        "unit": "人日/調整会議",
+        "revision": "E-019",
+        "source": "ASSUMPTION"
+      },
+      "E-020": {
+        "low": 2,
+        "base": 6,
+        "high": 14,
+        "unit": "暦日",
+        "revision": "E-020",
+        "source": "ASSUMPTION"
+      },
+      "E-021": {
+        "low": 1,
+        "base": 1.25,
+        "high": 1.6,
+        "unit": "倍",
+        "revision": "E-021",
+        "source": "ASSUMPTION"
+      }
+    }
+  }
+}

@@ -10,3 +10,5 @@ __pycache__/
 /.env.*
 /local/
 /.venv-minimal/
+/src/kakudo/js/node_modules/
+/src/kakudo/ts/workbook/dist/

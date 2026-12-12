@@ -4,7 +4,7 @@
   const $ = globalThis.KakudoFormat.byId;
   const { number, percent, yen } = EffortReport;
   const { projects, presets, teamModes } = EffortScenarios;
-  const { settingsFor } = KakudoEffortEngine;
+  const { settingsFor } = globalThis.Kakudo.effort.simulation;
   const numerics = globalThis.KakudoFormat.numberFormat();
   const phaseNames = { prepare: "準備・指示", work: "人の作業", agent: "エージェント実行", review: "レビュー",
     rework: "再作業", extraTest: "追加テスト", integration: "統合", external: "外部環境接続", vendor: "外部回答待ち" };

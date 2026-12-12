@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 from collections import defaultdict, deque
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Iterator, Mapping
+from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
 from graphlib import CycleError, TopologicalSorter
@@ -196,6 +197,25 @@ def estimate_limits(estimate: Estimate, successors: Mapping[str, LedgerEntry]) -
             usual = current.measurement.value
             return current, (min(estimate.low, usual), usual, max(estimate.high, usual))
     raise ValueError(f"{estimate.id}: 同じ単位 {estimate.unit} の有効な推定または実測値が必要です。")
+
+
+@dataclass(frozen=True)
+class EffectiveEstimate:
+    original: Estimate
+    source: LedgerEntry
+    low: Decimal
+    typical: Decimal
+    high: Decimal
+
+
+def effective_estimates(entries: Iterable[LedgerEntry], *, skip_withdrawn: bool = True) -> Iterator[EffectiveEstimate]:
+    """Resolve the ranges in ledger order and retain the original and current evidence."""
+    entries = tuple(entries)
+    successors = replacement_index(entries)
+    for entry in entries:
+        if isinstance(entry, Estimate) and (not skip_withdrawn or entry.status != "withdrawn"):
+            source, values = estimate_limits(entry, successors)
+            yield EffectiveEstimate(entry, source, *values)
 
 
 PREFIXES = {

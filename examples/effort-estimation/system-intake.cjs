@@ -3,8 +3,8 @@
 const { randomUUID } = require("node:crypto");
 const { MODEL, WorkflowError, object, runLuna } = require("../fermi-estimation/luna.cjs");
 const { modelFailure } = require("../shared/codex-status.cjs");
-const { MAX_RFP, evidenceQuote } = require("./system-input.js");
-const { estimate } = require("./system-estimate.js");
+const { MAX_RFP, evidenceQuote } = require("../../src/kakudo/js/effort/system-input.js");
+const { estimate } = require("../../src/kakudo/js/effort/system-estimate.js");
 const { pricing } = require("./system-examples.js");
 const { compileDraft, instructions, outputSchema } = require("./system-draft.cjs");
 

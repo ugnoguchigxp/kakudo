@@ -2,7 +2,7 @@ const polymerCharts = (() => {
   "use strict";
 
   const local = typeof module === "object" && module.exports;
-  const schema = local ? require("./schema.js") : globalThis.polymerSchema;
+  const schema = local ? require("../../src/kakudo/js/polymer/schema.js") : globalThis.Kakudo.polymer.schema;
   const chart = local ? require("../shared/chart.js") : globalThis.KakudoChart;
 
   const FONT = 'system-ui, -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Yu Gothic", sans-serif';

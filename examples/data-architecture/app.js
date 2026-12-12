@@ -223,8 +223,7 @@ function run() {
   if (!profile) return;
   currentOpts = opts();
   results = E.ARCHITECTURES.map((a) => E.evaluate(profile, a.id, currentOpts));
-  const feas = results.filter((r) => r.feasible);
-  recommended = feas.length ? feas.reduce((a, b) => (a.costs.totalMonthly <= b.costs.totalMonthly ? a : b)) : null;
+  recommended = E.recommend(results);
   mc = E.monteCarlo(profile, E.ARCHITECTURES.map((a) => a.id), { trials: Math.min(100000, Math.max(100, Number($("trials").value) || 10000)), seed: Number($("seed").value) || 42, opts: currentOpts });
   renderSummary(recommended);
   if (recommended) {

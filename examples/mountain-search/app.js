@@ -43,7 +43,7 @@
 
   function setTrial() {
     state.time = 0;
-    state.run = mountainSimulation.trial(mountain, state.settings, state.result, state.plan, state.target, state.seed);
+    state.run = globalThis.Kakudo.search.simulation.trial(mountain, state.settings, state.result, state.plan, state.target, state.seed);
   }
 
   async function estimateTarget() {
@@ -53,7 +53,7 @@
     state.estimated = 0;
     if (!state.estimating) return;
     const settings = { ...state.settings, visibility: state.settings.visibility.slice() };
-    const estimate = await mountainSimulation.estimate(mountain, settings, state.result, state.plan, state.target, {
+    const estimate = await globalThis.Kakudo.search.simulation.estimate(mountain, settings, state.result, state.plan, state.target, {
       cancelled: () => token !== estimateToken,
       progress: (count) => {
         if (token !== estimateToken) return;
@@ -81,7 +81,7 @@
       (settings.dogs ? "" : "犬ありの案では1頭を想定します。");
     setText("dog-comparison-note", note);
     setText("dog-comparison-status", "同じ条件で試算中…");
-    const outcome = await mountainSimulation.compareDogs(mountain, settings, request.result, state.preset, request.target, {
+    const outcome = await globalThis.Kakudo.search.simulation.compareDogs(mountain, settings, request.result, state.preset, request.target, {
       cancelled: () => dogComparison !== request,
       progress: (count, total) => {
         if (dogComparison === request) setText("dog-comparison-status", `発見まで試算中（${count} / ${total}試行）`);
@@ -94,7 +94,7 @@
 
   function refreshDogComparison() {
     const panel = $("dog-comparison");
-    const eligible = Boolean(state.target) && mountainPlanner.staffing(state.settings).pairs >= 2;
+    const eligible = Boolean(state.target) && globalThis.Kakudo.search.planner.staffing(state.settings).pairs >= 2;
     panel.hidden = !eligible;
     $("dog-comparison-unavailable").hidden = !state.target || eligible;
     if (dogComparison?.result !== state.result || dogComparison?.target !== state.target) clearDogComparison();
@@ -117,7 +117,7 @@
       button.style.setProperty("--score", (plan ? plan.end * 100 : 0) + "%");
     }
     setText("policy-reason", state.preset.uninformed ? "入口をあらかじめ決め、捜索方法を比較します。" : "30分と60分の発見確率を重み付けして作戦を比べます。");
-    const { idlePeople } = mountainPlanner.staffing(state.settings);
+    const { idlePeople } = globalThis.Kakudo.search.planner.staffing(state.settings);
     const waitingDogs = state.settings.dogs - state.plan.scoutCount;
     const { scoutRadius, sweepRadius, speeds } = mountain;
     const areaRatio = scoutRadius * speeds.recon / (sweepRadius * speeds.sweep);
@@ -212,17 +212,17 @@
       const name = (dog ? "犬班" : "徒歩") + number + (dog ? "" : "組");
       const done = state.run.rounds.slice(0, index + 1).flatMap(({ start, end, human, scouts }) => {
         const track = dog ? scouts[number - 1] : human[number - 1];
-        return track.segments.flatMap((segment) => mountainRoutes.clip(segment, start, Math.min(end, now)) ?? []);
+        return track.segments.flatMap((segment) => globalThis.Kakudo.search.routes.clip(segment, start, Math.min(end, now)) ?? []);
       });
       const planned = dog ? current.segments.filter((segment) => segment.start <= now && now < segment.end) : current.segments;
       return {
         first: dog ? initial.scouts[number - 1] : initial.human[number - 1],
-        current, done, next: found ? [] : planned.flatMap((segment) => mountainRoutes.clip(segment, now, round.end) ?? []),
-        recent: done.flatMap((segment) => mountainRoutes.clip(segment, now - 2 * checkpoint, now) ?? []),
-        position: now < current.available ? null : mountainRoutes.positionAt(current, now),
+        current, done, next: found ? [] : planned.flatMap((segment) => globalThis.Kakudo.search.routes.clip(segment, now, round.end) ?? []),
+        recent: done.flatMap((segment) => globalThis.Kakudo.search.routes.clip(segment, now - 2 * checkpoint, now) ?? []),
+        position: now < current.available ? null : globalThis.Kakudo.search.routes.positionAt(current, now),
         color: dog ? "#a4532d" : mountainMap.colors[i],
         name: dog ? "犬" + number : String(number), heading: name,
-        radius: (method) => mountainSpatial.radius(mountain, method),
+        radius: (method) => globalThis.Kakudo.search.spatial.radius(mountain, method),
       };
     });
   }
@@ -339,7 +339,7 @@
     $("estimate-empty").hidden = Boolean(estimate);
     $("estimate-result").hidden = !estimate;
     $("clear-target").hidden = !target;
-    setText("target-location", target ? areas[mountainSpatial.areaAt(mountain, target)].name + "側の正解地点" : "");
+    setText("target-location", target ? areas[globalThis.Kakudo.search.spatial.areaAt(mountain, target)].name + "側の正解地点" : "");
     if (estimate) {
       setText("estimate-time-label", `発見時刻の中央値（${estimate.times.length}試行）`);
       setText("estimate-time", minutes(estimate.median));
@@ -368,7 +368,7 @@
     const { clock, index, round } = state.run.through(state.time);
     state.time = clock;
     const found = isFound();
-    const { prior: distributions, seen } = mountainPlanner.searchResults(mountain, state.result.grid, round, clock);
+    const { prior: distributions, seen } = globalThis.Kakudo.search.planner.searchResults(mountain, state.result.grid, round, clock);
     const areaMass = areaTotals(distributions);
     const tracks = teamTracks(round, index, found);
     const slider = $("clock");
@@ -378,7 +378,7 @@
     slider.setAttribute("aria-valuetext", minutes(clock));
     slider.style.setProperty("--position", clock / Number(slider.max) * 100 + "%");
     setText("time-readout", minutes(clock));
-    setText("visual-coverage", pct(mountainSpatial.sum(seen) / seen.length));
+    setText("visual-coverage", pct(globalThis.Kakudo.search.spatial.sum(seen) / seen.length));
     const blindStart = state.preset.uninformed && clock === 0;
     setText("map-stage", found ? "発見 ／ 発見直前までの推定" : clock ? "経過" + minutes(clock) + "時点の推定" : blindStart ? "開始時は手がかりなし" : "開始時の推定");
     setText("advance", found ? "開始時点に戻る" : minutes(nextReport()) + "の報告へ");
@@ -494,7 +494,7 @@
 
   function cancelScan() {
     scanToken += 1;
-    $("scan").disabled = !mountainPlanner.staffing(state.settings).availableDogs;
+    $("scan").disabled = !globalThis.Kakudo.search.planner.staffing(state.settings).availableDogs;
     $("sensitivity").replaceChildren();
     $("sensitivity-note").hidden = true;
     setText("sensitivity-status", $("scan").disabled ? "人の確認を担当する組と犬班を編成できる条件で試算できます。" : "");
@@ -502,7 +502,7 @@
 
   function recalculate() {
     recomputeTimer = undefined;
-    state.result = mountainPlanner.compare(mountain, state.settings, state.preset);
+    state.result = globalThis.Kakudo.search.planner.compare(mountain, state.settings, state.preset);
     state.startArea = areaTotals(state.result.grid.prior);
     state.heatScale = Math.max(...state.result.grid.prior);
     cancelScan();
@@ -542,7 +542,7 @@
         if (!labels.has(value)) {
           await new Promise((resolve) => setTimeout(resolve, 0));
           if (token === scanToken) {
-            const result = mountainPlanner.compare(mountain, { ...settings, [field]: value }, { ...preset, baseline: false });
+            const result = globalThis.Kakudo.search.planner.compare(mountain, { ...settings, [field]: value }, { ...preset, baseline: false });
             labels.set(value, summary(result));
           }
         }

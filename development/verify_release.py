@@ -21,18 +21,35 @@ def command(*args, cwd=ROOT, env=None, capture=False):
 
 
 def verify_contents(wheel: Path, archive: Path) -> None:
+    source = ROOT / "src" / "kakudo"
+    sdk_files = {
+        path.relative_to(source.parent).as_posix()
+        for domain in ("js", "ts", "workload")
+        for path in (source / domain).rglob("*")
+        if path.is_file() and path.suffix in {".js", ".cjs", ".ts", ".json", ".py"}
+        and not {"node_modules", "dist"} & set(path.parts)
+    }
+    sdk_files.update({
+        "kakudo/__main__.py", "kakudo/sdk.py", "kakudo/py.typed", "kakudo/classification.py",
+        "kakudo/cooling/thermal.py", "kakudo/polymer/solver.py",
+        "kakudo/mcp/legacy-effort-settings.json", "kakudo/project_typescript.cjs",
+    })
+
+    def check_members(artifact: Path, names: list[str], required: set[str]) -> None:
+        missing = required.difference(names)
+        if missing:
+            raise ValueError(f"{artifact.name}: missing {', '.join(sorted(missing))}")
+        if any("node_modules" in Path(name).parts for name in names):
+            raise ValueError(f"{artifact.name}: contains an installed node_modules directory")
+
     with zipfile.ZipFile(wheel) as contents:
         names = contents.namelist()
         if not any(name.endswith(".dist-info/licenses/LICENSE") for name in names):
             raise ValueError(f"{wheel.name}: wheel license is missing")
-        for required in ("kakudo/__main__.py", "kakudo/sdk.py", "kakudo/py.typed"):
-            if required not in names:
-                raise ValueError(f"{wheel.name}: {required} is missing")
+        check_members(wheel, names, sdk_files)
     with tarfile.open(archive) as contents:
-        names = contents.getnames()
-        for required in ("LICENSE", "pyproject.toml", "src/kakudo/__main__.py", "src/kakudo/sdk.py", "src/kakudo/py.typed"):
-            if not any(name.partition("/")[2] == required for name in names):
-                raise ValueError(f"{archive.name}: {required} is missing")
+        names = [name.partition("/")[2] for name in contents.getnames()]
+        check_members(archive, names, {"LICENSE", "pyproject.toml", *("src/" + file for file in sdk_files)})
 
 
 def verify_provenance() -> None:
@@ -57,13 +74,23 @@ def verify_installed_sdk(python: Path, cli: Path, directory: Path) -> None:
     result = command(str(cli), "design", "comparison.json", "--compare", "--format", "shared-json",
                      cwd=directory, capture=True)
     (directory / "shared.json").write_text(result, encoding="utf-8")
-    command(str(python), "-I", "-c", """
+    package = Path(command(str(python), "-I", "-c", "import kakudo; print(kakudo.__path__[0])",
+                           cwd=directory, capture=True).strip())
+    verify_installed_javascript(package, directory)
+    verify_installed_workbook(package, directory)
+    command(str(python), "-I", "-c", r"""
 from pathlib import Path
+from decimal import Decimal
 import json
+import numpy as np
+from kakudo.classification import classify_inquiries
+from kakudo.ledger import effective_estimates
 from kakudo.sdk import (
     BenefitAssumptions, DesignInput, MeasurementDraft, calculate_benefit, diagnose_constraints,
     evaluate_design, load_constraint_problem, reassess, record_measurement,
 )
+from kakudo.workflow_periodicity.analysis import detect_period
+from kakudo.workload import inspect_python
 
 inputs = DesignInput.from_bytes(
     Path("comparison.json").read_bytes(),
@@ -73,19 +100,72 @@ result = evaluate_design(inputs)
 assert result.to_dict(shared=True) == json.loads(Path("shared.json").read_text(encoding="utf-8"))
 assumptions = BenefitAssumptions.model_validate_json(Path("benefit-assumptions.json").read_bytes())
 assert calculate_benefit(result.comparison, assumptions).scenarios["typical"].net == 2
-estimate = next(item for item in inputs.ledger.entries if item.id == "E-007")
-measurement = MeasurementDraft.model_validate({
-    "schema_version": "kakudo.ledger-measurement.v1", "estimate_id": "E-007",
-    "expected": estimate.model_dump(mode="json", include={"low", "typical", "high", "unit", "statement", "basis"}),
-    "measurement": {"value": 8, "unit": "時間"}, "author": "設計担当", "recorded_on": "2026-12-12",
-    "evidence": [{"document": "試作記録", "location": "行8"}],
-})
+measurement = MeasurementDraft.model_validate_json(Path("measurement.json").read_bytes())
 ledger = record_measurement(inputs.ledger, measurement)
+assert record_measurement(ledger, measurement) is ledger
+assert next(item for item in effective_estimates(ledger.entries) if item.original.id == "E-007").typical == Decimal(8)
 assert any(item.decision_id == "D-004" for item in reassess(ledger))
 updated = evaluate_design(inputs.with_ledger(ledger))
 assert calculate_benefit(updated.comparison, assumptions).scenarios["typical"].net == -1
 assert diagnose_constraints(load_constraint_problem("if-throughput.yaml"))["repair"]
+assert detect_period(10 + np.cos(2 * np.pi * np.arange(2880) / 72)).period_minutes == 72
+assert inspect_python("def calculate_total(rows):\n    return sum(rows)\n")
+labels = classify_inquiries([
+    {"id": "a", "text": "invoice refund", "label": "billing"},
+    {"id": "b", "text": "tracking number", "label": "shipping"},
+], [{"id": "ticket", "text": "tracking number"}])
+assert labels[0]["label"] == "shipping"
 """, cwd=directory, env={**os.environ, "PATH": str(python.parent)})
+
+
+def verify_installed_javascript(package: Path, directory: Path) -> None:
+    js = package / "js"
+    tests = sorted((ROOT / "tests" / "sdk").glob("*.test.cjs"))
+    command("node", "--test", *map(str, tests), cwd=directory, env={**os.environ, "KAKUDO_JS_SDK_PATH": str(js)})
+    command("node", "-e", """
+const assert = require("node:assert/strict");
+const { readFileSync, writeFileSync } = require("node:fs");
+const { join } = require("node:path");
+const { analyze, draftsFromComparison, measurementDraft, recordObservation } =
+  require(join(process.argv[1], "information-value/plan.js"));
+const report = JSON.parse(readFileSync("shared.json", "utf8"));
+const draft = draftsFromComparison(report, "comparison.json").find(item => item.source.estimate?.id === "E-007");
+assert.deepEqual(draft.source.estimate.boundaries, [7]);
+assert.equal(analyze(draft).recommendation, null);
+const plan = {
+  ...draft, deadlineDays: 4, priorBasis: "試作前の合成分布",
+  states: draft.states.map((state, i) => ({ ...state, probability: [0.20, 0.55, 0.25][i] })),
+  studies: [{
+    id: "prototype", title: "試作記録を照合", cost: 0.45, days: 1, waitCost: 0,
+    group: "試作", basis: "合成の識別精度",
+    outcomes: [{ id: "within", label: "見込み内" }, { id: "above", label: "見込み超過" }],
+    likelihoods: [[0.97, 0.03], [0.97, 0.03], [0.03, 0.97]],
+  }],
+};
+const observation = {
+  studyId: "prototype", outcomeId: "above", days: 1, document: "試作記録", location: "行8",
+  measurement: { value: 8, author: "設計担当", date: "2026-12-12" },
+};
+const updated = recordObservation(plan, observation);
+assert.equal(analyze(plan).current.action, 0);
+assert.equal(analyze(updated).current.action, 1);
+writeFileSync("measurement.json", JSON.stringify(measurementDraft(updated, observation)));
+""", str(js), cwd=directory)
+
+
+def verify_installed_workbook(package: Path, directory: Path) -> None:
+    compiler = ROOT / "src" / "kakudo" / "js" / "node_modules" / "typescript" / "bin" / "tsc"
+    output = directory / "workbook"
+    command("node", str(compiler), "--project", str(package / "ts" / "workbook"), "--outDir", str(output),
+            cwd=directory)
+    command("node", "-e", """
+const assert = require("node:assert/strict");
+const { buildWorkbookState, getSheetRows, updateWorkbookCell } = require("./workbook/index.js");
+const workbook = buildWorkbookState("Orders", [{ count: 3, total: "=A1*4", sample: "=RAND()" }], { random: () => 0.25 });
+assert.deepEqual(getSheetRows(workbook, "Orders"), [{ count: 3, total: 12, sample: 0.25 }]);
+const updated = updateWorkbookCell(workbook, "Orders", 0, "count", 5);
+assert.equal(getSheetRows(updated, "Orders")[0].total, 20);
+""", cwd=directory)
 
 
 def verify_release(output: Path, tag: str | None) -> dict:

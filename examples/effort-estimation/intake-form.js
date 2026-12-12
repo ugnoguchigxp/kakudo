@@ -24,7 +24,7 @@
       byId(field + (field === "scope" ? "-title" : "-label")),
     ]));
     const defaultQuestions = Object.fromEntries(Object.entries(questionLabels).map(([field, label]) => [field, label.textContent]));
-    let draft = intake.exampleDraft();
+    let draft = globalThis.EffortIntakeExample.exampleDraft();
     let isExample = true;
     let startFresh = false;
     let bundle;
@@ -443,7 +443,7 @@
 
     byId("example").addEventListener("click", () => {
       cancelAi();
-      draft = intake.exampleDraft();
+      draft = globalThis.EffortIntakeExample.exampleDraft();
       isExample = true;
       startFresh = false;
       bundle = undefined;
@@ -613,4 +613,4 @@
   }
 
   globalThis.EffortIntakeForm = { mount };
-})(globalThis.EffortIntake, globalThis.EffortReport, globalThis.demoConnection);
+})(globalThis.Kakudo.effort.intake, globalThis.EffortReport, globalThis.demoConnection);

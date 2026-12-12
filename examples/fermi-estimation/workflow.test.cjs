@@ -2,7 +2,7 @@
 
 const assert = require("node:assert/strict");
 const test = require("node:test");
-const { evaluate, researchTargets, withObservedValue } = require("./engine.js");
+const { evaluate, researchTargets, withObservedValue } = require("../../src/kakudo/js/estimation/fermi.js");
 const { createApp } = require("./serve.cjs");
 
 const origin = "http://127.0.0.1:4178";

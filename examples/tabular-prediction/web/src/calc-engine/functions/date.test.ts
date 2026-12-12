@@ -12,7 +12,7 @@ import {
   todayFn,
   toExcelSerial,
   yearFn,
-} from './date';
+} from '@/calc-engine/functions/date';
 
 describe('date functions', () => {
   it('converts to excel serial and date components', () => {

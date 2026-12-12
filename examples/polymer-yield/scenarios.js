@@ -3,7 +3,7 @@ const polymerScenarios = (() => {
 
   const local = typeof module === "object" && module.exports;
   const ledger = local ? require("./ledger-data.js") : globalThis.polymerYieldLedger;
-  const schema = local ? require("./schema.js") : globalThis.polymerSchema;
+  const schema = local ? require("../../src/kakudo/js/polymer/schema.js") : globalThis.Kakudo.polymer.schema;
 
   function est(id, fallback) {
     const entry = ledger?.estimates?.[id];

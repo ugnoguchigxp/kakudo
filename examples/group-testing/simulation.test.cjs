@@ -3,12 +3,12 @@
 const assert = require("node:assert/strict");
 const test = require("node:test");
 const { assumptions, presets, settings } = require("./config.js");
-const { drawDay, makeLayout, mixSeed } = require("./factory.js");
-const { createAssay, majorityProbability, positiveProbability } = require("./assay.js");
-const { bestDorfman, countingBound, dorfmanMoments, riskUpper } = require("./math.js");
-const { decode, makeDesign, methodAvailable, methods, STATUS } = require("./algorithms.js");
-const { prepare, evaluate, executePlan, runDay } = require("./simulation.js");
-const { createStudy, planFor } = require("./optimization.js");
+const { drawDay, makeLayout, mixSeed } = require("../../src/kakudo/js/group-testing/factory.js");
+const { createAssay, majorityProbability, positiveProbability } = require("../../src/kakudo/js/group-testing/assay.js");
+const { bestDorfman, countingBound, dorfmanMoments, riskUpper } = require("../../src/kakudo/js/group-testing/math.js");
+const { decode, makeDesign, methodAvailable, methods, STATUS } = require("../../src/kakudo/js/group-testing/algorithms.js");
+const { prepare, evaluate, executePlan, runDay } = require("../../src/kakudo/js/group-testing/simulation.js");
+const { createStudy, planFor } = require("../../src/kakudo/js/group-testing/optimization.js");
 const { createPlayback } = require("./playback.js");
 
 function fixture(config, truth, method, record = true) {
@@ -315,7 +315,7 @@ test("最適化は見逃し上限・予算・未確定を制限し、条件に�
 });
 
 test("推奨は探索と別の試行で1案を評価し、32日では保留し299日で1%を判定する", (t) => {
-  const engine = require("./simulation.js");
+  const engine = require("../../src/kakudo/js/group-testing/simulation.js");
   const runDay = engine.runDay;
   const seen = [];
   t.mock.method(engine, "runDay", (...args) => {
@@ -348,7 +348,7 @@ test("推奨は探索と別の試行で1案を評価し、32日では保留し29
 });
 
 test("独立評価で見逃し上限・予算・未確定のいずれかが条件を超えると推奨を保留する", (t) => {
-  const engine = require("./simulation.js");
+  const engine = require("../../src/kakudo/js/group-testing/simulation.js");
   const original = engine.runDay;
   let update;
   let calls;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { randBetweenFn, randFn } from './volatile';
+import { randBetweenFn, randFn } from '@/calc-engine/functions/volatile';
 
 describe('volatile functions', () => {
   it('returns random value', () => {

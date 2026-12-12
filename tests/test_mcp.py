@@ -139,7 +139,7 @@ def test_effort_assumptions_and_public_quantiles(tmp_path, monkeypatch):
 
     actual = asyncio.run(exercise())
     reference = subprocess.run([config.node, "-e", """
-      const { toBundle } = require('./examples/effort-estimation/intake.js');
+      const { toBundle } = require('./src/kakudo/js/effort/intake.js');
       const { estimate } = require('./examples/effort-estimation/workspace.js');
       const input = JSON.parse(require('node:fs').readFileSync(0, 'utf8'));
       const bundle = { ...toBundle(input), history: [], observations: [] };

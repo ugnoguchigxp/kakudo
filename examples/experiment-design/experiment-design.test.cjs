@@ -4,12 +4,12 @@ const test = require("node:test");
 const fs = require("node:fs");
 const path = require("node:path");
 const C = require("./config.js");
-const M = require("./math.js");
-const D = require("./designs.js");
-const Mo = require("./models.js");
-const Ac = require("./acquisitions.js");
+const M = require("../../src/kakudo/js/experiment/math.js");
+const D = require("../../src/kakudo/js/experiment/designs.js");
+const Mo = require("../../src/kakudo/js/experiment/models.js");
+const Ac = require("../../src/kakudo/js/experiment/acquisitions.js");
 const P = require("./process.js");
-const S = require("./strategies.js");
+const S = require("../../src/kakudo/js/experiment/strategies.js");
 const E = require("./engine.js");
 const Measurements = require("./measurements.js");
 
@@ -104,7 +104,7 @@ test("品質制約を満たさない条件は充足と判定しない", () => {
 });
 test("正解情報が探索モジュールへ漏洩していない", () => {
   for (const f of ["strategies.js", "engine.js", "acquisitions.js", "models.js", "designs.js"]) {
-    const src = fs.readFileSync(path.join(__dirname, f), "utf-8");
+    const src = fs.readFileSync(path.join(__dirname, "../../src/kakudo/js/experiment", f), "utf-8");
     assert.ok(!src.includes("trueOptimum"), f);
     assert.ok(!src.includes("expectedOf"), f);
     assert.ok(!src.includes("createProcess"), f);

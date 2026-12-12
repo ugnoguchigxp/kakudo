@@ -10,7 +10,7 @@ import {
   manualRecalculate,
   setWorkbookPredictContext,
   updateWorkbookCell,
-} from './workbook-state';
+} from '@/calc-engine/workbook-state';
 
 describe('workbook-state', () => {
   it('evaluates formula and preserves raw input', () => {

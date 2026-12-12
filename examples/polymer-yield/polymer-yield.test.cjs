@@ -3,15 +3,15 @@
 const assert = require("node:assert/strict");
 const test = require("node:test");
 
-const schema = require("./schema.js");
-const materialBalance = require("./material-balance.js");
-const batchOpt = require("./batch-optimizer.js");
-const seqOpt = require("./sequence-optimizer.js");
-const purgeAlloc = require("./purge-allocator.js");
-const recycling = require("./recycling-blend.js");
-const spoolAlloc = require("./spool-allocator.js");
-const planner = require("./planner.js");
-const calibration = require("./calibration.js");
+const schema = require("../../src/kakudo/js/polymer/schema.js");
+const materialBalance = require("../../src/kakudo/js/polymer/material-balance.js");
+const batchOpt = require("../../src/kakudo/js/polymer/batch-optimizer.js");
+const seqOpt = require("../../src/kakudo/js/polymer/sequence-optimizer.js");
+const purgeAlloc = require("../../src/kakudo/js/polymer/purge-allocator.js");
+const recycling = require("../../src/kakudo/js/polymer/recycling-blend.js");
+const spoolAlloc = require("../../src/kakudo/js/polymer/spool-allocator.js");
+const planner = require("../../src/kakudo/js/polymer/planner.js");
+const calibration = require("../../src/kakudo/js/polymer/calibration.js");
 const scenarios = require("./scenarios.js");
 
 test("1 & 2 & 3 & 4. 材料収支: 質量保存・非負・内部循環非二重計上・余剰在庫非廃棄", () => {

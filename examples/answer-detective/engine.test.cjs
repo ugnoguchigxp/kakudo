@@ -3,7 +3,7 @@
 const assert = require("node:assert/strict");
 const test = require("node:test");
 const themes = require("./catalog.js");
-const { evaluate, questionFor, mergeCandidates, readLearnedQuestion } = require("./engine.js");
+const { evaluate, questionFor, mergeCandidates, readLearnedQuestion } = require("../../src/kakudo/js/identification/engine.js");
 
 function play({ attributes, candidates }, target) {
   const actions = [];

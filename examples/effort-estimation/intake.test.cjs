@@ -2,7 +2,7 @@
 
 const assert = require("node:assert/strict");
 const test = require("node:test");
-const intake = require("./intake.js");
+const intake = require("../../src/kakudo/js/effort/intake.js");
 const workspace = require("./workspace.js");
 const ledger = require("./ledger-data.js");
 const report = require("./report.js");
@@ -24,7 +24,7 @@ function customDraft() {
 }
 
 test("the decomposed example produces a WBS, preserves scope, and does not inherit an external wait", () => {
-  const draft = intake.exampleDraft();
+  const draft = require("./intake-example.js").exampleDraft();
   const bundle = intake.toBundle(draft);
   const { tasks } = workspace.previewWbs(bundle);
   const implementation = tasks.find(task => task.id === "S1-DEV");

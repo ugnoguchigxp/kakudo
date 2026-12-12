@@ -7,7 +7,7 @@ const test = require("node:test");
 
 const ledgerData = require("./ledger-data.js");
 const dataLib = require("./data.js");
-const modelLib = require("./model.js");
+const modelLib = require("../../src/kakudo/js/staffing/model.js");
 const optLib = require("./optimizer.js");
 
 test("180日×3シフトの生成データが同梱サンプルCSVと一致する", () => {

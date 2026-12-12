@@ -9,7 +9,7 @@ const playwright = require("playwright");
 const { createApp } = require("../../examples/fermi-estimation/serve.cjs");
 const { INTERVIEW_PATH } = require("../../examples/effort-estimation/interview.cjs");
 const samples = require("../../examples/effort-estimation/system-examples.js");
-const { estimate } = require("../../examples/effort-estimation/system-estimate.js");
+const { estimate } = require("../../src/kakudo/js/effort/system-estimate.js");
 const { snapshot } = require("../../examples/effort-estimation/system-report.js");
 const { modelFixture } = require("../../examples/effort-estimation/system-test-fixture.cjs");
 

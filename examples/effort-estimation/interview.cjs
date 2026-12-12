@@ -1,6 +1,6 @@
 "use strict";
 
-const intake = require("./intake.js");
+const intake = require("../../src/kakudo/js/effort/intake.js");
 const { MODEL, WorkflowError, object, runLuna } = require("../fermi-estimation/luna.cjs");
 const { modelFailure } = require("../shared/codex-status.cjs");
 

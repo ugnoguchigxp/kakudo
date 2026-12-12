@@ -2,7 +2,7 @@
 
 const assert = require("node:assert/strict");
 const test = require("node:test");
-const { createTraffic } = require("./traffic.js");
+const { createTraffic } = require("../../src/kakudo/js/warehouse/traffic.js");
 
 function network(edges) {
   const links = new Map();

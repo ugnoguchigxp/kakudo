@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildPredictKey, predictFn } from './predict';
+import { buildPredictKey, predictFn } from '@/calc-engine/functions/predict';
 
 describe('predict function', () => {
   it('builds deterministic key', () => {

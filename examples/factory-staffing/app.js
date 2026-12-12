@@ -7,7 +7,7 @@
   const chartLib = globalThis.KakudoChart;
   const ledgerData = globalThis.factoryStaffingLedgerData;
   const dataLib = globalThis.FactoryStaffingData;
-  const modelLib = globalThis.FactoryStaffingModel;
+  const modelLib = globalThis.Kakudo.staffing.model;
   const optLib = globalThis.FactoryStaffingOptimizer;
   const chartsLib = globalThis.FactoryStaffingCharts;
 

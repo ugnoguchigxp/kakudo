@@ -3,10 +3,10 @@
 
   const scenarios = globalThis.IncidentScenarios;
   const engine = globalThis.IncidentRecoveryEngine;
-  const { choosePlans } = globalThis.IncidentRecovery;
+  const { choosePlans } = globalThis.Kakudo.incident.recovery;
   const view = globalThis.IncidentViews;
   const { $, element, fmt, min, pct, replaceOptions } = view;
-  const { mask } = globalThis.IncidentObservations;
+  const { mask } = globalThis.Kakudo.incident.observations;
   const canvas = $("topology-canvas");
   let input, report, names, model, displayedRecovery, version = 0;
   let graphWidth = 0;

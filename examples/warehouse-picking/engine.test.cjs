@@ -2,9 +2,10 @@
 
 const assert = require("node:assert/strict");
 const test = require("node:test");
-const { createScenario, prepareScenario } = require("./scenario.js");
-const { earliestSlot, POLICIES } = require("./policies.js");
-const { simulate, snapshotAt } = require("./engine.js");
+const { createScenario } = require("./scenario.js");
+const { prepareScenario } = require("../../src/kakudo/js/warehouse/scenario.js");
+const { earliestSlot, POLICIES } = require("../../src/kakudo/js/warehouse/policies.js");
+const { simulate, snapshotAt } = require("../../src/kakudo/js/warehouse/engine.js");
 
 const s07 = (ready = 15, changes = {}) => ({ ...createScenario("s07", { replenishmentReadyAt: ready }), ...changes });
 const fixture = (changes = {}) => ({ ...createScenario("twoShelves", { robotCount: 2 }), ...changes });

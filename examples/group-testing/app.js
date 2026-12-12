@@ -391,7 +391,7 @@
   wireEvents();
   recalculate(settings(presets[0].overrides), presets[0]);
 })(
-  globalThis.GroupTestingConfig, globalThis.GroupTestingFactory, globalThis.GroupTestingAssay,
-  globalThis.GroupTestingAlgorithms, globalThis.GroupTestingSimulation, globalThis.GroupTestingOptimization,
+  globalThis.GroupTestingConfig, globalThis.Kakudo.groupTesting.factory, globalThis.Kakudo.groupTesting.assay,
+  globalThis.Kakudo.groupTesting.algorithms, globalThis.Kakudo.groupTesting.simulation, globalThis.Kakudo.groupTesting.optimization,
   globalThis.GroupTestingPlayback, globalThis.GroupTestingReplayView, globalThis.GroupTestingStudyView,
 );

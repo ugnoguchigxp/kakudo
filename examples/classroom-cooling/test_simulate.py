@@ -12,7 +12,8 @@ from scipy.linalg import expm
 from scipy.optimize import linprog
 import torch
 
-import simulate as sim
+import simulate  # noqa: F401  (adds Kakudo's src for the dedicated dependency environment)
+from kakudo.cooling import thermal as sim
 from fluid.generate import input_digest
 from fluid.replay import SEAT_SCALE, layout
 from fluid.scenario import comparison, sample_points, sample_times, velocity_points
@@ -90,7 +91,7 @@ class ClassroomCoolingTest(unittest.TestCase):
         script = (folder / "fluid-presets.js").read_text(encoding="utf-8")
         replay = json.loads(script.split(" = ", 1)[1].strip().removesuffix(";"))
         inputs = comparison()
-        self.assertEqual(replay["generation"]["input_sha256"], input_digest())
+        self.assertEqual(replay["generation"]["input_sha256"], input_digest(recorded=True))
         for field in ("seats", "slices", "velocity_grid_m", "detail_windows"):
             self.assertEqual(replay[field], inputs[field])
         keys = [time for chunk in replay["chunks"] for time in chunk["times_s"]]

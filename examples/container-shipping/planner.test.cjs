@@ -1,10 +1,10 @@
 const assert = require("node:assert/strict");
 const test = require("node:test");
 const { sample } = require("./scenario.js");
-const { planShipment, verifyShipment } = require("./planner.js");
-const { solve } = require("./schedule.js");
-const { train, onTime } = require("./prediction.js");
-const { readiness } = require("./inland.js");
+const { planShipment, verifyShipment } = require("../../src/kakudo/js/shipping/planner.js");
+const { solve } = require("../../src/kakudo/js/shipping/schedule.js");
+const { train, onTime } = require("../../src/kakudo/js/shipping/prediction.js");
+const { readiness } = require("../../src/kakudo/js/shipping/inland.js");
 
 function smallScenario() {
   return {

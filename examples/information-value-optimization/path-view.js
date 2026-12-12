@@ -5,7 +5,7 @@
   const { byId, percentLocale, showError } = globalThis.KakudoFormat;
   const { renderMetrics } = globalThis.KakudoTable;
   const { createPolicyView } = globalThis.KakudoPolicyView;
-  const { recordDecision, recordObservation, measurementValue } = globalThis.KakudoInvestigationPlan;
+  const { recordDecision, recordObservation, measurementValue } = globalThis.Kakudo.informationValue.plan;
 
   function createPathView({ money, days, onCommit, onConditions }) {
     const graph = byId("path-graph");

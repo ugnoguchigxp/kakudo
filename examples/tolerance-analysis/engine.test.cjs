@@ -1,4 +1,4 @@
-"use strict"; const assert=require("node:assert/strict"); const test=require("node:test"); const E=require("./engine.js");
+"use strict"; const assert=require("node:assert/strict"); const test=require("node:test"); const E=require("../../src/kakudo/js/tolerance/engine.js");
 // 最悪値: 初期条件で隙間 -0.20〜0.50
 const parts=[{name:"ケース",nominal:30.15,tol:0.05,sigma:0.05/3,sensitivity:1},{name:"部品A",nominal:10,tol:0.10,sigma:0.10/3,sensitivity:-1},{name:"部品B",nominal:10,tol:0.10,sigma:0.10/3,sensitivity:-1},{name:"部品C",nominal:10,tol:0.10,sigma:0.10/3,sensitivity:-1}];
 const w=E.worstCase(parts,0,0.30); assert.ok(Math.abs(w.min-(-0.20))<1e-9 && Math.abs(w.max-0.50)<1e-9); assert.equal(w.guaranteed,false);

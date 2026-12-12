@@ -8,6 +8,22 @@ const { sdkState } = require("./codex-status.cjs");
 const { demoGroups, demos, allDemos } = require("./demo-navigation.js");
 const { createApp: fermi } = require("../fermi-estimation/serve.cjs");
 const { createApp: detective } = require("../answer-detective/serve.cjs");
+const { createDemoFiles } = require("./serve-demo.cjs");
+
+test("SDK scripts are served from a fixed list", async () => {
+  const staticFile = createDemoFiles();
+  const url = "/src/kakudo/js/statistics/probability.js";
+  const response = await staticFile(url, "GET");
+  assert.equal(response.status, 200);
+  assert.match(response.headers.get("content-type"), /^text\/javascript/);
+  assert.match(await response.text(), /function randomGenerator/);
+  const head = await staticFile(url, "HEAD");
+  assert.equal(head.status, 200);
+  assert.equal(await head.text(), "");
+  assert.equal((await staticFile(url, "POST")).status, 404);
+  assert.equal((await staticFile("/src/kakudo/sdk.py", "GET")).status, 404);
+  assert.equal((await staticFile("/src/kakudo/js/package.json", "GET")).status, 404);
+});
 
 test("CommonJSエントリのないSDKを導入済みとして扱い、未導入と区別する", () => {
   const resolverFailingWith = (code) => () => { throw Object.assign(new Error(), { code }); };

@@ -3,7 +3,7 @@
 const assert = require("node:assert/strict");
 const test = require("node:test");
 const data = require("./data.js");
-const analysis = require("./analysis.js");
+const analysis = require("../../src/kakudo/js/quality/analysis.js");
 const causal = require("./causal.js");
 
 const close = (actual, expected, tolerance = 1e-12) =>
