@@ -348,6 +348,40 @@
     return issues;
   }
 
+  // Keep the recorded allocation and starts of all other work fixed. The gap to the next use
+  // of any shared resource is a conservative limit even if parallel capacity remains available.
+  function annotateSchedule(schedule, work, phaseMap) {
+    const rows = new Map(schedule.trace.map(t => [t.id, t]));
+    const nextUse = new Map();
+    for (const row of rows.values()) {
+      row.freeWorkDays = schedule.blocked ? null : Math.max(0, schedule.workDays - row.end);
+      for (const phase of row.phases) {
+        for (const resource of Object.keys(phase.resources ?? {})) {
+          if (!nextUse.has(resource)) nextUse.set(resource, []);
+          nextUse.get(resource).push({ id: row.id, start: phase.start, end: phase.end });
+        }
+      }
+    }
+    if (schedule.blocked) return;
+    for (const list of nextUse.values()) {
+      list.sort((a, b) => a.start - b.start);
+      for (let i = 0; i < list.length - 1; i++) {
+        const row = rows.get(list[i].id);
+        if (row.id !== list[i + 1].id) {
+          row.freeWorkDays = Math.min(row.freeWorkDays, Math.max(0, list[i + 1].start - list[i].end));
+        }
+      }
+    }
+    for (const task of work) {
+      const row = rows.get(task.id);
+      if (phaseMap.get(task.id).some(p => p.windows || p.name === "vendor")) row.freeWorkDays = 0;
+      for (const id of task.dependencies) {
+        const prior = rows.get(id);
+        prior.freeWorkDays = Math.min(prior.freeWorkDays, Math.max(0, row.start - prior.end));
+      }
+    }
+  }
+
   function evaluate(scenario, value, { detail = false, neutral = false, omit = null, projected = false, collectStages = false } = {}) {
     const { prepared, work, limits, calendar, reservations } = scenario;
     const total = totals();
@@ -444,6 +478,7 @@
     const tracked = detail || !projected && (reservations.size > 0 || scenario.stops.size > 0);
     const schedule = scheduling.schedule(work, phaseMap, limits, calendar, tracked, projected ? undefined : scenario.stops,
       { relaxWindows: projected });
+    if (detail) annotateSchedule(schedule, work, phaseMap);
     const blocked = schedule.blocked ?? [];
     const scheduleFeasible = blocked.length === 0;
     const gaps = testGaps(scenario, value);

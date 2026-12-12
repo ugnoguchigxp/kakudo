@@ -245,11 +245,11 @@
     const effect = before && absence ? `。 ${comparison.withoutId}の離脱で納期遵守率が ${percent(before.onTime)} → ${percent(absence.onTime)}` : "";
     set("comparison-status", `${best ? "推奨案　" + best.label : "実行できる候補がありません"}  ·  各 ${comparison.trials} 試行${effect}。`);
     const main = comparison.rows.filter(row => row.id.startsWith("team-") || ["current", "absence", "speed", "lowcost"].includes(row.id));
-    table("comparison-table", ["体制", "人数", "平均消化工数", "受入P80暦日", "開発原価", "AI利用費", "納期内で受入", "受入", "集中率", "パレート"],
+    table("comparison-table", ["体制", "人数", "平均消化工数", "受入P80暦日", "開発原価", "AI利用費", "納期内で受入", "受入", "集中率", "パレート", "今回の設定との差"],
       main.map(entry => [entry.label, entry.people, number(entry.effort), number(entry.days, 0), yen(entry.cost), yen(entry.aiCost),
-        percent(entry.onTime), percent(entry.accepted), percent(entry.concentration), comparison.teamFrontier.includes(entry.id) ? "該当" : "—"]),
+        percent(entry.onTime), percent(entry.accepted), percent(entry.concentration), comparison.teamFrontier.includes(entry.id) ? "該当" : "—", entry.changes.join("、") || "—"]),
       { numeric: [1, 2, 3, 4, 5, 6, 7, 8], highlight: i => main[i].id === comparison.best });
-    const scaling = comparison.rows.filter(row => /^(agent|count)-/.test(row.id));
+    const scaling = comparison.rows.filter(row => /^(agent|review|count)-/.test(row.id));
     const rows = scaling.map(entry => [entry.label, number(entry.effort), number(entry.days, 0), number(entry.reviews),
       number(entry.reviewWait), percent(entry.utilization), percent(entry.acceptedInBudget)]);
     for (const row of comparison.infeasible) rows.push([row.label, row.reason, "—", "—", "—", "—", "—"]);

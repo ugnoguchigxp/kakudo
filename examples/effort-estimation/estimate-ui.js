@@ -631,7 +631,9 @@
       return el("details", { className: "compact", attrs: { id: "schedule-task-" + task.id }, children: [
         node("summary", task.label + "　" + hours(task.hours) + " ／ " + money(task.cost)),
         node("p", task.acceptance),
-        node("p", [time, task.wait ? fmt(task.wait, 2) + "暦日の外部待ち" : "",
+        node("p", [time, slot?.freeWorkDays != null ? "現在の割当での保守的な余裕 " + fmt(slot.freeWorkDays, 2) + "稼働日" : "",
+          slot?.phases.some(phase => phase.queue > 0) ? "資源待ち " + fmt(slot.phases.reduce((n, phase) => n + (phase.queue ?? 0), 0), 2) + "稼働日" : "",
+          task.wait ? fmt(task.wait, 2) + "暦日の外部待ち" : "",
           dependencies.length ? "先行作業 " + dependencies.join("・") : "",
           critical.has(task.id) ? "代表試算の受入日を左右する作業" : ""].filter(Boolean).join(" ／ "), "muted"),
         ...(detail.length ? [children("div", [table(["明細", "数量の計算式", "数量の根拠", "原価"], detail,
@@ -665,7 +667,7 @@
     const checks = reports.statusLines(scenario, bundle);
     $("estimate-checks").replaceChildren(...checks.map((text, i) => node("p", text,
       i === 0 && point.budgetDelta < 0 || i === 1 && point.onTime === false || i >= 2 && scenario.assessment?.issues.includes(text) ? "alert-text" : "")),
-      node("p", "開発原価 ／ " + (selected ? "比較案 " + money(point.cost) + "・基準 " + money(result.scenarios[0].point.cost) : "基準案")
+      node("p", (bundle.progress ? "残作業の開発原価 ／ " : "開発原価 ／ ") + (selected ? "比較案 " + money(point.cost) + "・基準 " + money(result.scenarios[0].point.cost) : "基準案")
         + " ／ 第" + (report.ancestors.length + 1) + "版 ／ " + result.scenarios.length + "案を評価" + (result.exhaustive ? "" : "（全体未確定）"), "hint"),
       node("p", (point.testPlan?.sufficient === false ? "試験未算定" : "検収結果は別途確認") + " ／ " +
         (bundle.inputs.some(row => row.basis === "provisional") ? "仮定あり" : "入力条件に基づく") +

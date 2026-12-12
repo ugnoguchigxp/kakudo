@@ -35,6 +35,11 @@
       headcount: Math.min({ small: 3, specialists: 4 }[id] ?? 6, project.people.length),
     }));
     candidates.push({ id: "current", label: "今回の設定", input });
+    for (const reviewers of [1, 2, 4]) {
+      candidates.push({ id: "review-" + reviewers, label: `レビュー同時${reviewers}枠`, input: {
+        ...input, settings: { ...input.settings, resources: { ...input.settings.resources, review: reviewers } },
+      } });
+    }
     const agentCount = [1, 2, 4, 8, 16, 32];
     for (const agents of agentCount) {
       candidates.push({ id: "agent-" + agents, label: `${agents} エージェント`,
@@ -61,7 +66,19 @@
     }
     const countTrials = Math.max(1, Math.min(count, input.settings.trials));
     const comparison = engine.compare(candidates, input.settings.objective, countTrials, input.settings.seed);
-    const relevant = comparison.rows.filter(row => !/^(?:agent|absence|count)-/.test(row.id) && row.id !== "absence");
+    for (const row of comparison.rows) {
+      const other = candidates.find(c => c.id === row.id).input;
+      const changes = [];
+      for (const [key, label] of [["people", "担当者・能力"], ["fixed", "固定割当"]]) {
+        if (JSON.stringify(other[key]) !== JSON.stringify(input[key])) changes.push(label);
+      }
+      for (const [key, label] of [["ai", "AI利用"], ["agents", "エージェント数"], ["resources", "同時枠"],
+        ["environment", "開発環境"], ["costs", "単価"], ["objective", "配置目的"]]) {
+        if (JSON.stringify(other.settings[key]) !== JSON.stringify(input.settings[key])) changes.push(label);
+      }
+      row.changes = changes;
+    }
+    const relevant = comparison.rows.filter(row => !/^(?:agent|review|absence|count)-/.test(row.id) && row.id !== "absence");
     const frontier = engine.pareto(relevant).map(row => row.id);
     return { ...comparison, teamFrontier: frontier, withoutId };
   }
