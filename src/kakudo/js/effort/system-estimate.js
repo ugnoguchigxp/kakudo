@@ -649,12 +649,36 @@
         capDelta: settings.cap == null || price == null ? null : settings.cap - price } };
   }
 
-  function sensitivity(scenario, point) {
-    // Comparable endpoints hold every other input at the same representative value.
-    return scenario.inputs.filter(([, r]) => r.low !== r.high).slice(0, 80).map(([id, r]) => {
+  function pairedSensitivity(scenario, id, range, draws) {
+    if (!draws) return null;
+    // Each side starts at the same position in every input's stream. Recompute derived quantities after the intervention.
+    const endpoint = value => {
+      const reads = newReads(scenario);
+      return () => evaluate(scenario, scenarioValues(scenario, "base", reads, { id, value }));
+    };
+    const lower = endpoint(range.low), upper = endpoint(range.high);
+    let cost = 0, days = 0, acceptedPairs = 0;
+    for (let i = 0; i < draws; i++) {
+      const low = lower(), high = upper();
+      cost += high.cost - low.cost;
+      if (low.accepted && high.accepted) {
+        days += high.days - low.days;
+        acceptedPairs++;
+      }
+    }
+    return { draws, acceptedPairs, meanCostDelta: cost / draws, meanDaysDelta: acceptedPairs ? days / acceptedPairs : null };
+  }
+
+  function sensitivity(scenario, point, trials) {
+    const inputs = scenario.inputs.filter(([, r]) => r.low !== r.high).slice(0, 80);
+    if (!inputs.length) return [];
+    const size = Math.max(scenario.prepared.lines.length, scenario.work.length, 1);
+    const draws = Math.min(trials, 32, Math.max(1, Math.floor(40000 / (inputs.length * size))));
+    return inputs.map(([id, r]) => {
       const end = value => evaluate(scenario, scenarioValues(scenario, "base", null, { id, value }), { detail: true });
       const low = end(r.low), high = end(r.high);
       return { id, label: r.label, costDelta: high.cost - low.cost, daysDelta: high.accepted && low.accepted ? high.days - low.days : null,
+        paired: pairedSensitivity(scenario, id, r, draws),
         tasks: point.taskRows.filter((t, i) => low.taskRows[i].cost !== high.taskRows[i].cost ||
           low.taskRows[i].wait !== high.taskRows[i].wait).map(t => t.id) };
     }).sort((a, b) => Math.abs(b.costDelta) - Math.abs(a.costDelta));
@@ -688,7 +712,7 @@
     }
     return { id: key, answers: scenario.answers, label: priced.length
       ? priced.map(([, option]) => option.label).join(" ／ ") : "基準の前提",
-      point, assessment: review, sensitivity: first ? sensitivity(scenario, point) : [],
+      point, assessment: review, sensitivity: first ? sensitivity(scenario, point, sim.summary.draws) : [],
       sensitivityInputs: scenario.inputs.filter(([, r]) => r.low !== r.high).length,
       summary: sim.summary, neutral, neutralPoint,
       ablations, uncertain, ends, ...(uncertain.length ? { costBounds: costBounds(scenario, point.cost) } : {}),

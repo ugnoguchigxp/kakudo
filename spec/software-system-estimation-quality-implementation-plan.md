@@ -1,6 +1,6 @@
 # 開発見積もりの品質改善実装計画書
 
-2026-12-13　未着手　[計画一覧](README.md) · [当初の実装計画](software-system-estimation-implementation-plan.md) · [開発見積もりの使い方](../examples/effort-estimation/README.md) · [SDK](../docs/sdk.md)
+2026-12-13　[再評価は暫定94点、初見RFPの検証は未達](effort-estimation-validation/README.md)　[計画一覧](README.md) · [当初の実装計画](software-system-estimation-implementation-plan.md) · [開発見積もりの使い方](../examples/effort-estimation/README.md) · [SDK](../docs/sdk.md)
 
 **目標は、開発見積もりドメイン全体の再評価で95点以上を取ること。** 見積担当者が顧客の条件を落とさずに初回概算を作り、PMが変更の影響を説明し、承認者が総予算、納期、受入に必要な残作業を同じ版で確認できる状態にする。
 
@@ -10,9 +10,9 @@
 
 ## 採点基準
 
-前回の総合評価は定性評価だった。ここでは2026年12月13日に確認した機能と再現例を、以下の新しい基準で採点する。基準はコミット `9e59816` に、新規RFP向けのAstra単価と使用量補正を加えた状態。**現状の暫定評価は65点。実装と受入検証で95点、実案件での有効性の確認まで含めて100点**とする。点数は実装の到達度であり、予測的中率や予算内の完了確率を意味しない。
+前回の総合評価は定性評価だった。ここでは2026年12月13日に確認した機能と再現例を、以下の新しい基準で採点する。基準はコミット `9e59816` に、新規RFP向けのAstra単価と使用量補正を加えた状態。**着手時の暫定評価は65点。実装と受入検証で95点、実案件での有効性の確認まで含めて100点**とする。点数は実装の到達度であり、予測的中率や予算内の完了確率を意味しない。
 
-| 領域 | 保持する機能と再検証の内容 | 現状 | 追加する必須項目 | 実装後 | 実証加点 |
+| 領域 | 保持する機能と再検証の内容 | 着手時 | 追加する必須項目 | 実装後 | 実証加点 |
 | --- | --- | ---: | --- | ---: | --- |
 | R01　要求取込 | 原文、引用、対象外、暫定値を保持。不正な引用は拒否し、仮置き不可なら不足項目を返す | 5 | I01〜I04 | 9 | V01 |
 | R02　作業分解 | 成果の種類と件数を変えると対応する作業と見積量が変わる | 6 | I05〜I06 | 8 | — |
@@ -317,7 +317,7 @@ I04は分解器に渡す資料から始める。完成後の構造化入力を�
 | --- | --- | --- |
 | 部分 | [試算](../examples/effort-estimation/effort.test.cjs)、[第2版](../examples/effort-estimation/system-estimation.test.cjs)、[取込](../examples/effort-estimation/intake.test.cjs)、[聞き取り](../examples/effort-estimation/interview.test.cjs) | 単位、明細・係数、回答順、休日、分割、訂正、明示ゼロ。小規模問題の全探索と手計算を照合 |
 | 結合 | [資料取込](../tests/test_effort_intake.py)、[網羅性](../tests/test_test_optimization_math.py)、[台帳](../tests/test_demo_ledgers.py)、[SDK](../tests/sdk/domain-sdk.test.cjs)、[MCP](../tests/test_mcp.py)、[RFP提案](../tests/test_rfp_cases.py) | Python入力からJS、保存版から提案、価格・台帳の改訂、旧版から子版、実績から評価。SDK単独読込と配布物の検査 |
-| 通し | [ブラウザー](../tests/browser/effort-estimation.test.cjs)、[CLI](../examples/effort-estimation/run.cjs)、[デモのAPI](../examples/fermi-estimation/serve.cjs) | T01〜T08と初見RFP。両版の主要操作をChromium、WebKit、Firefoxで確認。固定応答を使う自動試験と実モデル検証を分離 |
+| 通し | [ブラウザー](../tests/browser/effort-estimation.test.cjs)、[CLI](../examples/effort-estimation/run.cjs)、[デモのAPI](../examples/fermi-estimation/serve.cjs) | T01〜T08と初見RFP。両版の主要操作はChromiumで確認。WebKitとFirefoxは明示依頼時のみ。固定応答を使う自動試験と実モデル検証を分離 |
 | 総合 | [開発手順](../CONTRIBUTING.md)、[第1版ベンチマーク](../examples/effort-estimation/benchmark.cjs)、[実績照合](../examples/effort-estimation/system-backtest.cjs) | 関連回帰、JS・Pythonの全体確認、台帳同期、差分全体、配布、文書と例の一致。評価対象外と未実行を明記 |
 
 既存の評価で通過した関連121テストを出発点とする。件数だけでは合格としない。すでに保証されている期待値を残し、各誤りの再現入力を加える。仕様変更による期待値の差には単位・計算式・変更理由を添える。画面の自動検証は既存のファイル読込とメモリー内のリクエスト処理を再利用する。

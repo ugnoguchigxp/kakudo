@@ -20,7 +20,7 @@
     input.timestamp(report.savedAt, "見積版の保存日時");
     const { integrity, ...contents } = report;
     const { result, config: { bundle }, modelVersion: version } = report;
-    check(["system-estimate-2.0.0", "system-estimate-2.1.0", input.VERSION].includes(version) && result.version === version);
+    check(["system-estimate-2.0.0", "system-estimate-2.0.1", "system-estimate-2.1.0", input.VERSION].includes(version) && result.version === version);
     if (integrity || version === input.VERSION) check(integrity === checksum(contents));
     const prepared = input.prepare(bundle);
     check(result.scenarios?.length > 0 && result.scenarios.length <= input.MAX_SCENARIOS);

@@ -10,6 +10,13 @@
   const tr = values => "| " + values.map(txt).join(" | ") + " |";
   const table = (head, rows) => rows.length ? [tr(head), tr(head.map(() => "---")), ...rows.map(tr), ""].join("\n") : "";
 
+  function pairedImpact(paired) {
+    if (!paired) return "—";
+    const days = paired.acceptedPairs ? fmt(paired.meanDaysDelta, 2) + "暦日差" : "期間未確定";
+    return "共通乱数" + paired.draws + "組の平均差額 " + yen(paired.meanCostDelta)
+      + " ／ 両方受入の" + paired.acceptedPairs + "組で" + days;
+  }
+
   function snapshot(bundle, result, { parent = null, reason = "初回見積もり", now = new Date() } = {}) {
     input.line(reason, "見積版の変更理由", 400);
     const savedAt = now.toISOString();
@@ -310,8 +317,8 @@
           row.status === "applied" ? JSON.stringify(row.normalized) + " " + row.unit : row.reason])),
       table(["確認範囲", "区分", "理由"], (bundle.scopeReview ?? []).map(r => [r.topic, r.status, r.reason])),
       ...(result.scenarios[0].sensitivityInputs > 80 ? ["感度は対象" + result.scenarios[0].sensitivityInputs + "件のうち先頭80件を評価。"] : []),
-      table(["仮定", "下限から上限への差額", "暦日差", "影響する作業"], (result.scenarios[0].sensitivity ?? []).map(r =>
-        [r.label, yen(r.costDelta), fmt(r.daysDelta, 2), r.tasks.join("、")])),
+      table(["仮定", "他を代表値に固定した上下限の差額", "暦日差", "他の仮定を抽選した場合", "影響する作業"], (result.scenarios[0].sensitivity ?? []).map(r =>
+        [r.label, yen(r.costDelta), fmt(r.daysDelta, 2), pairedImpact(r.paired), r.tasks.join("、")])),
       "対応する要求が複数ある作業の原価は各要求に共通です。工程別の合計では一度だけ計上します。",
       table(["要求ID", "作業ID", "試験群ID", "関連原価", "うち共通原価"], (result.scenarios[0].assessment?.traceability ?? []).map(r =>
         [r.requirement, r.tasks.join("・"), r.tests.join("・"), yen(r.linkedCost), yen(r.sharedCost)])),
@@ -361,7 +368,7 @@
     throw new Error("出力形式は md / json / yaml / csv から指定してください。");
   }
 
-  const api = { evaluationLine, rebase: recordsApi.rebase, statusLines, snapshot, versionSummary, isSnapshot, readSnapshot, unpack, encode, fmt, yen, budgetLines, mixtureLines,
+  const api = { pairedImpact, evaluationLine, rebase: recordsApi.rebase, statusLines, snapshot, versionSummary, isSnapshot, readSnapshot, unpack, encode, fmt, yen, budgetLines, mixtureLines,
     assumptions, blockerReasons, comparisonLabel, resourceFormula, tokenPricing };
   if (typeof module === "object" && module.exports) module.exports = api;
   else globalThis.KakudoSystemReport = api;

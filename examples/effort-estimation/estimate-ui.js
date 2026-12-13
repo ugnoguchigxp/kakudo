@@ -696,7 +696,8 @@
       $("risks").append(el("details", { className: "compact", children: [
         node("summary", "数量の仮定を下限から上限に変えた影響 " + scenario.sensitivity.length + "／" + scenario.sensitivityInputs + "件"),
         ...scenario.sensitivity.map(r => children("div", [
-          node("p", r.label + "　" + signed(r.costDelta) + (r.daysDelta == null ? " ／ 期間未確定" : " ／ " + fmt(r.daysDelta, 2) + "暦日差")),
+          node("p", r.label + "　他を代表値に固定　" + signed(r.costDelta) + (r.daysDelta == null ? " ／ 期間未確定" : " ／ " + fmt(r.daysDelta, 2) + "暦日差")),
+          ...(r.paired ? [node("p", reports.pairedImpact(r.paired))] : []),
           ...r.tasks.map(id => action(bundle.tasks.find(t => t.id === id).label, () => showTask(id), "small")),
         ])),
       ] }));

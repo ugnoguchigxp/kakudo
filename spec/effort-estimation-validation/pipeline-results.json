@@ -1,0 +1,116 @@
+{
+  "legacy": {
+    "single": {
+      "input": {
+        "importMode": "new",
+        "project": {
+          "id": "input-34a715f290089349",
+          "title": "在庫一覧をCSVに出力する"
+        },
+        "schemaVersion": 1,
+        "requirements": [
+          {
+            "label": "在庫一覧をCSVに出力する",
+            "stages": [
+              "detail",
+              "implementation",
+              "review",
+              "unit",
+              "integration"
+            ],
+            "metrics": {
+              "units": 1
+            },
+            "source": {
+              "kind": "structured-requirements",
+              "document": "requirements.yaml",
+              "location": "/requirements/0",
+              "certainty": "source"
+            },
+            "id": "INPUT-01"
+          }
+        ],
+        "counts": {},
+        "external": [],
+        "designEvidence": null
+      },
+      "result": {
+        "title": "在庫一覧をCSVに出力する",
+        "id": "input-34a715f290089349",
+        "requirements": [
+          "在庫一覧をCSVに出力する"
+        ],
+        "external": [],
+        "coordination": [],
+        "wbs": 17,
+        "p50": 31.489940561175757,
+        "p80Days": 39.324549359025696,
+        "counts": {}
+      }
+    },
+    "combined": {
+      "sources": [
+        "openapi",
+        "openapi",
+        "openapi",
+        "openapi",
+        "source-code",
+        "kakudo-design"
+      ],
+      "queries": 41,
+      "searchMode": "lexical-structured",
+      "historyRows": 480,
+      "linkedResults": 41,
+      "wbs": 40,
+      "p50": 71.99395810434119,
+      "confidence": {
+        "level": "参考値（合成・仮定）",
+        "actualTasks": 0,
+        "tasks": 40,
+        "actualReferences": 0,
+        "actualCalibration": 0,
+        "calibrationCount": 0,
+        "pointEvidence": {
+          "ASSUMPTION": 40
+        }
+      }
+    }
+  },
+  "system": {
+    "approval": {
+      "scenarios": 2,
+      "csvRows": 7,
+      "cost": 287690,
+      "hours": 47,
+      "checks": [
+        "frozenJSON",
+        "YAML=JSON",
+        "CSV totals",
+        "Markdown total"
+      ],
+      "afterAnswer": 239690
+    },
+    "knowledge": {
+      "scenarios": 6,
+      "csvRows": 7,
+      "cost": 542060,
+      "hours": 90,
+      "checks": [
+        "frozenJSON",
+        "YAML=JSON",
+        "CSV totals",
+        "Markdown total"
+      ],
+      "verification": {
+        "status": "complete",
+        "covered": 12,
+        "required": 12
+      },
+      "cases": [
+        8,
+        5
+      ],
+      "revisedCost": 524030
+    }
+  }
+}

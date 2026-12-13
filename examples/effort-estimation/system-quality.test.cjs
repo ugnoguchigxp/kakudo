@@ -190,6 +190,27 @@ test("joint achievement and asymmetric bounds use the correct denominator", () =
   near(row.sensitivity[0].costDelta, 126000);
 });
 
+test("I20 sensitivity compares endpoints with the same background draws and reports the sample size", () => {
+  const b = stock();
+  const read = id => b.inputs.find(i => i.id === id);
+  Object.assign(read("work_1_count"), { low: 1, high: 2, kind: "bounds" });
+  assert.equal(first(b).sensitivity.find(r => r.id === "work_1_count").paired, null);
+  b.settings.trials = 11;
+  const hours = [3, 6, 12];
+  Object.assign(read("work_1_hour"), { low: 3, high: 12, kind: "empirical", observations: hours, basis: "analog", availableAt: b.project.asOf });
+  Object.assign(read("work_2_hour"), { low: 1, high: 21, kind: "triangular" });
+  const result = estimate(b), row = result.scenarios[0].sensitivity.find(r => r.id === "work_1_count");
+  const next = require("../../src/kakudo/js/effort/model.js").stream(b.settings.seed, "system/work_1_hour");
+  const extra = Array.from({ length: 11 }, () => hours[Math.floor(next() * 3)] * 6000 + 145.35 / 2);
+  near(row.costDelta, 36000 + 145.35 / 2);
+  near(row.paired.meanCostDelta, extra.reduce((sum, n) => sum + n) / 11);
+  assert.deepEqual([row.paired.draws, row.paired.acceptedPairs], [11, 11]);
+  assert.deepEqual(first(b).sensitivity, result.scenarios[0].sensitivity);
+  assert.match(encode("md", snapshot(b, result)), /共通乱数11組/);
+  b.settings.trials = 100;
+  assert.equal(first(b).sensitivity[0].paired.draws, 32);
+});
+
 test("frozen inputs share quantity drivers and isolate requirements", () => {
   const work = draft.work.map(w => ({ ...w, countKey: "teams", count: fixed(2) }));
   const b = stock({ work });
@@ -281,6 +302,28 @@ test("T07 rebase follows the question and pricing, rejects bad parent and corrup
   const result = estimate(excluded);
   assert.equal(result.scenarios[0].answers.access, "limited");
   assert.match(encode("md", snapshot(excluded, result)), /依存先資料を確認.*?参照制限あり \|/);
+});
+
+test("T07 historical version identifiers retain frozen amounts and cannot be silently upgraded", () => {
+  const b = approval();
+  const source = snapshot(b, estimate(b), { now });
+  for (const version of ["2.0.0", "2.0.1", "2.1.0", "2.9.0"]) {
+    const report = structuredClone(source);
+    delete report.integrity;
+    delete report.submission;
+    report.modelVersion = report.result.version = "system-estimate-" + version;
+    if (version === "2.9.0") {
+      assert.throws(() => readSnapshot(report), /一致/);
+      continue;
+    }
+    const original = JSON.stringify(report);
+    const data = summary({ snapshot: readSnapshot(report), confirmed: true }).data;
+    assert.equal(data.cost, 287690);
+    assert.ok(data.reasons.some(r => r.includes("旧版")));
+    assert.equal(JSON.stringify(report), original);
+    report.result.scenarios[0].point.cost = 5;
+    assert.throws(() => readSnapshot(report), /一致/);
+  }
 });
 
 test("a changed answer invalidates proof and restores the original case count", async () => {
