@@ -2,7 +2,7 @@
   "use strict";
 
   const { requireValue: check, stream, stats, triangular } = model;
-  const { STAGES, UNITS, MAX_SCENARIOS, prepare, matchesFactor } = input;
+  const { STAGES, UNITS, MAX_SCENARIOS, prepare, matchesFactor, tokens: tokenModel } = input;
   const matches = (rule, answers) => Object.entries(rule ?? {}).every(([key, value]) => answers[key] === value);
   const answerKey = answers => JSON.stringify(Object.entries(answers).sort());
   const sortedKey = values => [...values].sort().join("/");
@@ -42,7 +42,7 @@
     }
 
     const random = [...prepared.inputs.values()].some(r => r.kind === "triangular" || r.kind === "empirical");
-    const effort = (random ? bundle.settings.trials : 1) * Math.max(prepared.lines.length, prepared.tasks.size);
+    const effort = (random ? bundle.settings.trials : 1) * Math.max(prepared.lines.length + prepared.usage.parts.length, prepared.tasks.size);
     const limit = Math.min(MAX_SCENARIOS, Math.max(2, Math.floor(3000000 / Math.max(1, effort))));
     const rows = collect(confirmed, limit + 1);
     check(rows.length, "確定した回答を同時に満たす条件がありません。");
@@ -207,10 +207,17 @@
       use(test.cases);
       use(test.reruns);
     }
-    for (const item of lines) {
+    const { usage } = prepared;
+    const tokens = [];
+    for (const item of [...lines, ...usage.parts]) {
       if (!enabledIds.has(item.task.id)) continue;
-      const factor = effectiveFactor(prepared, item, active);
-      [item.quantity, item.count, item.tokenMultiplier, factor?.coefficient].forEach(use);
+      const factor = item.usage ? null : effectiveFactor(prepared, item, active);
+      if (tokenModel.isToken(item)) {
+        tokens.push({ ...item, factor });
+        if (usage.mode === "detail" ? !item.usage && usage.byTask.has(item.task.id) : item.usage) continue;
+      }
+      [item.quantity, item.count, usage.mode === "base" ? null : item.tokenMultiplier,
+        item.usage?.runs, item.usage?.calls, factor?.coefficient].forEach(use);
       const activities = work.get(item.task.id);
       if (!activities.has(item.activity)) activities.set(item.activity, { items: [] });
       activities.get(item.activity).items.push({ ...item, factor });
@@ -226,7 +233,7 @@
     const actualCost = spent("actualCost"), actualHours = spent("actualHours");
     const budget = settings.budget == null ? null : settings.budgetMode === "remaining" ? settings.budget :
       actualCost == null ? null : settings.budget - actualCost;
-    return { prepared, answers, options, missing, actualCost, actualHours, budget, active, stops, selectedTests, limits, calendar, reservations, work: orderedWork,
+    return { prepared, tokens, allInputs: inputs, answers, options, missing, actualCost, actualHours, budget, active, stops, selectedTests, limits, calendar, reservations, work: orderedWork,
       inputs: [...inputs].filter(([key]) => references.has(key)),
       derived: prepared.derived.filter(entry => references.has(entry.id)) };
   }
@@ -307,11 +314,14 @@
         const overhead = new Map();
         for (const item of activity.items) {
           const [quantityLow, quantityHigh] = range(item.quantity);
-          const [countLow, countHigh] = range(item.count ?? 1);
-          const [usageLow, usageHigh] = range(item.tokenMultiplier ?? 1);
-          const [factorLow, factorHigh] = range(item.factor?.coefficient ?? 1);
-          low += amount(item, quantityLow * countLow * usageLow * factorLow * task.remaining, scenario.prepared).cost;
-          const max = amount(item, quantityHigh * countHigh * usageHigh * factorHigh * task.remaining, scenario.prepared);
+          const endpoint = index => {
+            const value = ref => range(ref)[index];
+            const { count, remaining } = tokenModel.repetitions(item, value, task.remaining);
+            const { mode, factor } = scenario.prepared.usage;
+            return count * remaining * tokenModel.multiplier(item, value, mode, factor) * value(item.factor?.coefficient ?? 1);
+          };
+          low += amount(item, quantityLow * endpoint(0), scenario.prepared).cost;
+          const max = amount(item, quantityHigh * endpoint(1), scenario.prepared);
           high += max.cost;
           maxHours += max.equipmentHours;
           if (task.split && scenario.prepared.resources.has(item.kind + "/" + item.owner)) {
@@ -404,8 +414,9 @@
         const portion = totals();
         const daysByResource = new Map();
         for (const item of activity.items) {
-          const tokenMultiplier = value(item.tokenMultiplier ?? 1);
-          const base = value(item.quantity) * value(item.count ?? 1) * tokenMultiplier * task.remaining;
+          const tokenMultiplier = tokenModel.multiplier(item, value, prepared.usage.mode, prepared.usage.factor);
+          const { count, remaining } = tokenModel.repetitions(item, value, task.remaining);
+          const base = value(item.quantity) * count * tokenMultiplier * remaining;
           const groups = item.factor?.conditions.map(id => prepared.conditions.get(id).group) ?? [];
           const selected = item.factor && !neutral && !(omit && groups.includes(omit)) ? item.factor : null;
           const coefficient = selected ? value(selected.coefficient) : 1;
@@ -419,11 +430,12 @@
           }
           if (detail) {
             const entry = { id: item.id, task: task.id, taskLabel: task.label, label: item.label ?? item.id,
-              kind: item.kind, owner: item.owner ?? null, unit: UNITS[item.kind], count: item.count == null ? 1 : value(item.count),
+              kind: item.kind, owner: item.owner ?? null, unit: UNITS[item.kind], count,
               countRef: typeof item.count === "string" ? item.count : null,
               quantityRef: typeof item.quantity === "string" ? item.quantity : null,
-              ...(item.tokenMultiplier == null ? {} : { tokenMultiplier }),
-              remaining: task.remaining, alreadyAdjusted: Boolean(item.alreadyAdjusted),
+              ...(item.tokenMultiplier == null && tokenMultiplier === 1 ? {} : { tokenMultiplier }),
+              ...(item.usage ? { usageId: item.usage.id, purpose: item.usage.purpose } : {}),
+              remaining, alreadyAdjusted: Boolean(item.alreadyAdjusted),
               ...(UNITS[item.kind] === "トークン" ? { requestInputTokens: item.requestInputTokens ?? null,
                 tier: item.requestInputTokens > prepared.models.get(item.owner).threshold ? "long" : "standard" } : {}),
               included: item.included ?? [], source: item.source ?? null, quantityPerUnit: value(item.quantity), base, quantity, coefficient, cost: row.cost };
@@ -534,6 +546,8 @@
       budgetProbability: budget == null ? null : completed.filter(row => row.cost <= budget).length / rows.length,
       acceptanceP50: p50, acceptanceP80: p80, reserve: p80 == null || p50 == null ? null : p80 - p50,
       cost: stats(rows.map(row => row.spent.cost)), hours: stats(rows.map(row => row.spent.hours)),
+      totalTokens: stats(rows.map(row => row.spent.inputTokens + row.spent.outputTokens)),
+      aiCost: stats(rows.map(row => row.spent.aiCost ?? 0)),
       inputTokens: stats(rows.map(row => row.spent.inputTokens)), outputTokens: stats(rows.map(row => row.spent.outputTokens)),
       equipmentHours: stats(rows.map(row => row.spent.equipmentHours)),
       writeTokens: stats(rows.map(row => row.spent.writeTokens ?? 0)), writeLongTokens: stats(rows.map(row => row.spent.writeLongTokens ?? 0)),
@@ -560,6 +574,7 @@
       for (const stage of new Set(scenario.work.map(t => t.stage))) {
         const values = sampling.map(row => row.stageUsage[stage] ?? totals());
         summary.stages[stage] = Object.fromEntries(Object.keys(totals()).map(key => [key, stats(values.map(row => row[key]))]));
+        summary.stages[stage].totalTokens = stats(values.map(row => row.inputTokens + row.outputTokens));
       }
       for (const row of sampling) delete row.stageUsage;
     }
@@ -640,7 +655,12 @@
     const { price, taxRate, reserve } = settings.offer ?? {};
     const tax = taxRate != null && price != null ? price * taxRate : null;
     const gross = tax == null ? null : price + tax;
-    const unpriced = entries.some(entry => entry.kind === "equipment" && entry.quantity > 0 &&
+    const ai = point.ai;
+    if (ai.unknown.length) issues.push("AI使用量が未確認　" + ai.unknown.join("、"));
+    if (ai.gaps.length) assumptions.push("AIの明細なし。利用の有無を確認　" + ai.gaps.join("、"));
+    if (ai.mode === "scale") assumptions.push(ai.label + "は現行の入出力量に対する仮定。補正済みの明細は固定");
+    if (ai.mode === "detail") assumptions.push("用途別に積み上げた明細は共通倍率の対象外。用途を設定していない作業は現行の明細を使用");
+    const unpriced = ai.unknown.length > 0 || (ai.mode === "detail" && ai.gaps.length > 0) || entries.some(entry => entry.kind === "equipment" && entry.quantity > 0 &&
       environments.get(entry.owner).rateBasis === "unknown" && environments.get(entry.owner).rate === 0);
     return { issues, assumptions, roleHours, traceability, unpriced,
       personDays: settings.personDayHours ? point.hours / settings.personDayHours : null,
@@ -684,9 +704,17 @@
     }).sort((a, b) => Math.abs(b.costDelta) - Math.abs(a.costDelta));
   }
 
+  function representative(scenario, values) {
+    const point = evaluate(scenario, values, { detail: true });
+    // Inactive comparison inputs never introduce randomness or sensitivity into the selected estimate.
+    const all = scenarioValues({ inputs: [...scenario.allInputs], derived: scenario.prepared.derived }, "base");
+    point.ai = tokenModel.compare(scenario, point, all, amount);
+    return point;
+  }
+
   function scenarioResult(scenario, comparison, samples, first) {
     const values = scenarioValues(scenario, "base");
-    const point = evaluate(scenario, values, { detail: true });
+    const point = representative(scenario, values);
     const uncertain = scenario.inputs.filter(([, row]) => row.kind === "bounds" && row.low !== row.high).map(([id]) => id);
     const ends = uncertain.length ? ["low", "high"].map(kind => {
       const row = evaluate(scenario, scenarioValues(scenario, kind));
@@ -708,6 +736,7 @@
     const priced = scenario.options.filter(([question]) => !question.unpriced);
     const review = assessment(scenario, point);
     if (review.unpriced) for (const summary of [sim.summary, neutral, ...Object.values(ablations)]) {
+      if (point.ai.unknown.length || (point.ai.mode === "detail" && point.ai.gaps.length)) summary.incompleteTokens = true;
       Object.assign(summary, { budgetProbability: null, jointProbability: null, acceptanceP50: null, acceptanceP80: null, reserve: null, incompleteCost: true });
     }
     return { id: key, answers: scenario.answers, label: priced.length
@@ -860,7 +889,7 @@
 
   function replayPoint(prepared, answers) {
     const scenario = prepareScenario(prepared, answers);
-    return evaluate(scenario, scenarioValues(scenario, "base"), { detail: true });
+    return representative(scenario, scenarioValues(scenario, "base"));
   }
   function compareInvestment(before, after, options) {
     const key = b => JSON.stringify([b.project.id, b.pricing.currency, b.settings.start, b.settings.deadline, b.settings.seed,
@@ -882,7 +911,14 @@
     return { available: true, basis: "同じ受入計画に対する代表原価の差を仮定", ...evidence.investment(savings, options) };
   }
 
-  const api = { estimate, updateAnswer, acceptanceQuantile, summarize, amount, replayPoint, compareInvestment };
+  function previewUsage(bundle, answers) {
+    const prepared = prepare(bundle);
+    input.validateAnswers(answers, prepared.questions, "表示中の回答");
+    check(Object.keys(answers).length === prepared.questions.size && matches(bundle.answers, answers) &&
+      !(bundle.exclusions ?? []).some(rule => matches(rule, answers)), "比較できる回答の組み合わせを指定してください。");
+    return replayPoint(prepared, answers);
+  }
+  const api = { estimate, previewUsage, updateAnswer, acceptanceQuantile, summarize, amount, replayPoint, compareInvestment };
   if (typeof module === "object" && module.exports) module.exports = api;
   else ((globalThis.Kakudo ??= {}).effort ??= {}).systemEstimate = api;
 })(...(typeof module === "object" && module.exports

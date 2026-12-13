@@ -1,0 +1,73 @@
+"use strict";
+
+const assert = require("node:assert/strict");
+const { test } = require("node:test");
+const { readFile } = require("node:fs/promises");
+const { resolve } = require("node:path");
+const { pathToFileURL } = require("node:url");
+const { chromium } = require("playwright");
+const { readSnapshot } = require("../../examples/effort-estimation/system-report.js");
+
+test("Chromium compares and edits AI calls on a copy, preserving the original estimate on cancel", async () => {
+  const browser = await chromium.launch({ headless: true });
+  try {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 900 }, locale: "ja-JP", acceptDownloads: true });
+    const failures = [];
+    page.on("pageerror", error => failures.push(error.message));
+    page.setDefaultTimeout(6000);
+    await page.goto(pathToFileURL(resolve(__dirname, "../../examples/effort-estimation/index.html")).href);
+    await page.locator('[data-sample="knowledge"]').click();
+    const prior = await page.locator("#cost").innerText();
+    const open = page.getByRole("button", { name: "AIトークンを比較・編集" });
+    await open.click();
+    const dialog = page.getByRole("dialog");
+    const mode = dialog.getByLabel("採用する計算方式");
+    await mode.selectOption("10");
+    assert.match(await dialog.locator(".usage-preview").innerText(), /39,500,000 トークン/);
+    await page.locator("#close-dialog").click();
+    assert.equal(await page.locator("#cost").innerText(), prior);
+    await open.press("Enter");
+    assert.equal(await mode.inputValue(), "legacy");
+    await mode.selectOption("detail");
+    await dialog.locator(".usage-entry summary").filter({ hasText: /リファクタリング/ }).click();
+    const panel = dialog.locator(".usage-entry[open]");
+    await panel.getByLabel("呼び出し数／実行").fill("9");
+    assert.match(await panel.innerText(), /残り 18回/);
+    await panel.getByLabel("うち読出し／回").fill("95001");
+    assert.match(await dialog.getByRole("alert").innerText(), /入力総量/);
+    assert.equal(await dialog.getByText("子版に採用").isDisabled(), true);
+    await panel.getByLabel("うち読出し／回").fill("30000");
+    await panel.locator("summary").first().click();
+    await dialog.getByRole("button", { name: "用途を追加" }).click();
+    await panel.getByLabel("対象作業").selectOption("build");
+    await panel.getByRole("combobox", { name: "用途", exact: true }).selectOption("context");
+    await panel.getByLabel("数量の根拠・理由").fill("作業再開時にコードを2回読み直す");
+    await panel.getByLabel("件数（空欄は作業に連動）").fill("1");
+    await panel.getByLabel("呼び出し数／実行").fill("2");
+    await panel.getByLabel("入力総量／回").fill("25000");
+    assert.match(await panel.innerText(), /残り 2回 ／ 入力 50,000/);
+    await dialog.getByLabel("変更理由").fill("共通化と再レビューを反映");
+    await page.setViewportSize({ width: 360, height: 840 });
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+    assert.ok(await dialog.evaluate(d => d.scrollWidth <= d.clientWidth + 1));
+    await dialog.getByText("子版に採用").click();
+    await dialog.waitFor({ state: "hidden" });
+    assert.notEqual(await page.locator("#cost").innerText(), prior);
+    assert.match(await page.locator("#key-metrics").innerText(), /90人時/);
+    assert.match(await page.locator("#brief").innerText(), /用途別の明細は呼び出し数から計算/);
+    await page.locator("#open-export").click();
+    const download = page.waitForEvent("download");
+    await dialog.getByRole("button", {name:"JSON",exact:true}).click();
+    const saved = readSnapshot(JSON.parse(await readFile(await (await download).path(), "utf8")));
+    assert.ok(saved.parent);
+    assert.equal(saved.reason, "共通化と再レビューを反映");
+    const point = saved.result.scenarios[0].point;
+    assert.equal(point.ai.mode, "detail");
+    assert.equal(point.ai.rows.find(row => row.purpose === "context").inputTokens, 50000);
+    assert.equal(point.cachedTokens, 540000);
+    assert.equal(point.hours, 90);
+    assert.deepEqual(failures, []);
+  } finally {
+    await browser.close();
+  }
+});

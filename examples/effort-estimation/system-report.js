@@ -25,7 +25,7 @@
     const id = bundle.project.id + "/" + (ancestors.length + 1) + "/" + savedAt;
     const report = { schemaVersion: 2, modelVersion: result.version, id, parent: previous?.id ?? null,
       savedAt, reason, ancestors, config: { bundle: structuredClone(bundle) }, result,
-      submission: { scenarioId: result.scenarios[0].id, state: result.questions.every(q => q.selected) ? "answered" : "conditional" } };
+      submission: { scenarioId: result.scenarios[0].id, state: !bundle.project.source.selection && result.questions.every(q => q.selected) ? "answered" : "conditional" } };
     return { ...report, integrity: recordsApi.checksum(report) };
   }
 
@@ -136,19 +136,30 @@
 
   const blockerReasons = point => [...new Set([...point.blocked.flatMap(row => row.reasons ?? [row.reason]), ...(point.testPlan?.issues ?? [])])];
 
+  function excerptLabel({ startLine, endLine }) {
+    return "原文" + startLine + (startLine === endLine ? "" : "〜" + endLine) + "行";
+  }
+
   function statusLines(scenario, bundle) {
     const { point, assessment } = scenario, { settings } = bundle;
     const notes = [];
     if (settings.budget != null) {
       const extra = point.budgetDelta ?? (point.totalCost === undefined ? settings.budget - point.cost : null);
       notes.push((settings.budgetMode === "remaining" ? "残予算 " : "総予算 ") + yen(settings.budget) + "　" +
-        (extra == null ? "既消化の金額が未確認" : assessment?.unpriced && extra >= 0 ? "単価未確認のため判定保留" : extra < 0 ? yen(-extra) + "超過" : "余裕 " + yen(extra)));
+        (extra == null ? "既消化の金額が未確認" : assessment?.unpriced && extra >= 0 ? "未算定分があるため判定保留" : extra < 0 ? yen(-extra) + "超過" : "余裕 " + yen(extra)));
     } else notes.push("予算未設定");
     if (settings.deadline) {
       const diff = point.deadlineDelta;
       const status = diff == null ? "日程未成立" : diff < 0 ? -diff + "日遅れ" : point.onTime === false ? "期限内の到達未確認" : "余裕 " + diff + "日";
       notes.push("納期 " + settings.deadline + (point.finish ? " ／ 完了見込み " + point.finish : "") + "　" + status);
     } else notes.push("納期未設定");
+    const selection = bundle.project.source.selection;
+    if (selection) {
+      const selected = selection.spans.reduce((n, span) => n + span.end - span.start, 0);
+      notes.push("抽出範囲の概算です。原文" + fmt(selection.originalLength) + "文字から" + fmt(selected)
+        + "文字を採用。除外した" + fmt(selection.originalLength - selected) + "文字は見積もりに含みません。");
+    }
+    if (bundle.intake?.usageIssue) notes.push("AI費は作業別の基準量と使用量補正で計算しました。用途別の比較は保留中です。" + bundle.intake.usageIssue);
     if (bundle.progress) notes.push("既消化 " + yen(point.actualCost) + " ／ 残作業 " + yen(point.cost) + " ／ 完了時原価 " + yen(point.totalCost));
     if (point.unbookedEquipmentHours > 1e-6) notes.push("未実施の設備占有 " + fmt(point.unbookedEquipmentHours, 2) + "時間");
     if (point.qualityProbability != null) {
@@ -177,7 +188,7 @@
       ...(summary.draws ? ["抽選 " + fmt(summary.draws) + "回。受入到達は試験計画の実行見込みで、検収結果は含みません。"] : []),
       "消化費用 P50 " + yen(summary.cost.p50) + " ／ 中央80% " + interval + when,
       "受入到達率 " + fmt(summary.acceptanceRate * 100, 1) + "%" + when,
-      "受入費用 P80 " + (summary.incompleteCost ? "算出不能（設備単価未確認）" : summary.acceptanceP80 === null ? "算出不能（受入に達する試行が80%未満）" : yen(summary.acceptanceP80))
+      "受入費用 P80 " + (summary.incompleteCost ? "算出不能（原価に未算定分あり）" : summary.acceptanceP80 === null ? "算出不能（受入に達する試行が80%未満）" : yen(summary.acceptanceP80))
         + (summary.reserve === null ? "" : " ／ 予備費 " + yen(summary.reserve)) + when,
       ...(summary.budgetProbability == null ? [] : ["予算 " + yen(settings.budget) + " 内の受入率 " + rate(summary.budgetProbability) + when]),
       ...(summary.onTimeProbability == null ? [] : ["納期内 " + rate(summary.onTimeProbability)
@@ -206,8 +217,31 @@
     ];
   }
 
+  function tokenLines(point) {
+    const ai = point.ai;
+    if (!ai) return [];
+    const price = amount => fmt(amount, 3) + "円";
+    const lines = [
+      "## 開発AIの使用量比較", "",
+      "採用方式 " + ai.label + " ／ 入出力計 " + fmt(point.inputTokens + point.outputTokens) + "トークン ／ AI利用費 " + price(point.aiCost),
+      "人時・日程・無人時間は固定。現行比は現行の入出力に対する仮定で、補正済み明細は固定。キャッシュは入力の内数。",
+      table(["方式", "入力", "うち読出し", "出力", "入出力計", "AI利用費", "開発原価", "予算差"],
+        ai.options.map(o => [o.label, fmt(o.inputTokens), fmt(o.cachedTokens), fmt(o.outputTokens), fmt(o.totalTokens),
+          price(o.aiCost), price(o.cost), o.budgetDelta == null ? "—" : price(o.budgetDelta)])),
+    ];
+    if (ai.rows.length) lines.push("### 用途別の積み上げ案", "",
+      table(["作業", "用途", "計上", "件数 × 実行 × 呼出", "残り呼出数", "入力／出力（1回）", "AI利用費", "根拠"],
+        ai.rows.map(r => [r.taskLabel, input.tokens.purposes[r.purpose] + r.label,
+          input.tokens.statuses[r.status] + (r.includedIn ? " " + r.includedIn : ""),
+          r.calls == null ? "—" : [r.count, r.runs, r.callsPerRun].join(" × "), fmt(r.calls, 2),
+          r.calls == null ? "—" : [r.inputPerCall, r.outputPerCall].join("／"), r.calls == null ? "—" : price(r.aiCost), r.source])));
+    if (ai.changes.length) lines.push(table(["採用案の作業", "現行からのAI費増減"], ai.changes.map(t => [t.label, price(t.delta)])));
+    return lines;
+  }
+
   function resourceFormula(entry) {
-    const count = entry.countRef || entry.count !== 1 ? fmt(entry.count, 2) + "件 × " : "";
+    const count = entry.usageId ? fmt(entry.count, 2) + "回 × " :
+      entry.countRef || entry.count !== 1 ? fmt(entry.count, 2) + "件 × " : "";
     const usage = entry.tokenMultiplier == null ? "" : " × " + fmt(entry.tokenMultiplier, 4) + "（使用量）";
     const coefficient = entry.coefficient === 1 ? "" : " × " + fmt(entry.coefficient, 4);
     const remaining = entry.remaining == null || entry.remaining === 1 ? "" : " × 残量" + fmt(entry.remaining, 4);
@@ -215,11 +249,15 @@
     return count || usage || coefficient || remaining ? before + " = " + fmt(entry.quantity, 2) + " " + entry.unit : before;
   }
 
-  function tokenPricing(pricing, ranges) {
+  function tokenPricing(pricing, ranges, ai) {
     return pricing.models.filter(model => model.tokenMultiplier != null).map(model => {
       const range = ranges.find(row => row.id === model.tokenMultiplier);
-      const usage = range ? "使用量は基準の" + fmt(range.base, 4) + "倍"
+      const baseline = range ? "使用量は基準の" + fmt(range.base, 4) + "倍"
         + (range.low === range.high ? "" : "（" + fmt(range.low, 4) + "〜" + fmt(range.high, 4) + "倍）") + "。 " : "";
+      const usage = ai?.mode === "detail" ? "用途別の明細は呼び出し数から計算。未設定の作業は現行方式。 "
+        : ai?.mode === "base" ? "共通補正前の使用量で計算。 "
+        : ai?.mode === "scale" ? "現行の" + baseline + "今回の仮定は現行比" + ai.factor + "倍。補正済み明細は固定。 "
+        : baseline;
       return model.label + "　" + usage + "100万トークンあたり入力" + fmt(model.inputRate, 2)
         + "円、キャッシュ入力" + fmt(model.cachedRate, 2) + "円、出力" + fmt(model.outputRate, 2) + "円。"
         + (model.threshold ? "書込み " + fmt(model.writeRate, 2) + "円、長期書込み " + fmt(model.writeLongRate, 2)
@@ -232,9 +270,13 @@
     const row = bundle.evaluation;
     if (!row) return "初回提示額の精度は未評価です。照合済み実績の集計がありません。";
     const scope = "初回提示額の評価　" + row.cohort + " ／ " + row.through + "まで　" + row.count + "件、欠測" + row.missing + "件";
+    const ai = row.tokenComparison;
+    const decision = { unevaluated: "未評価", retain: "現行を維持", candidate: "採用候補" };
+    const usage = ai ? "。全案件群のAI使用量は4方式で比較できた案件が" + ai.pairedCount + "件。用途別の積み上げは" +
+      decision[ai.decision] + (ai.median == null ? "" : "。実績の現行比は中央値" + fmt(ai.median, 2) + "倍、10倍以上が" + ai.atLeastTen + "件") : "";
     return scope + (!row.count ? "　原価実績がないため未評価" : " ／ 平均絶対誤差 " + yen(row.mae)
       + " ／ 加重絶対誤差率 " + (row.wape == null ? "算出不能" : fmt(100 * row.wape, 1) + "%")
-      + " ／ 過小見積 " + row.underestimates + "件、重大な超過 " + row.majorOverruns + "件");
+      + " ／ 過小見積 " + row.underestimates + "件、重大な超過 " + row.majorOverruns + "件") + usage;
   }
 
   function markdown(report) {
@@ -254,7 +296,7 @@
       ...statusLines(result.scenarios[0], bundle).map(txt), txt(evaluationLine(bundle)),
       ...(modelVersion !== input.VERSION ? ["旧計算版。保存時に未収集の試験計画・進捗・原価差などは照合不可。"] : []),
       "着手日 " + settings.start + " ／ 単価 " + txt(pricing.source) + "（" + pricing.date + "）",
-      ...tokenPricing(pricing, ranges).map(txt),
+      ...tokenPricing(pricing, ranges, point.ai).map(txt),
       "",
       "## 開発全体", "",
       (bundle.progress ? "残作業の原価 **" : "代表の開発総額 **") + yen(point.cost) + "**　人の工数 " + fmt(point.hours, 2) + "人時",
@@ -269,6 +311,7 @@
       ...budgetLines(result.scenarios[0], settings), ...mixtureLines(result.mixture).map(txt), "",
       ...(result.scenarios[0].assessment?.assumptions ?? []).map(txt),
       "検収実績 " + ({ pending: "未検収", passed: "合格", failed: "不合格", passedAfterRetry: "再試験後合格" }[point.inspection?.status] ?? "未収集"),
+      ...tokenLines(point),
       "## 条件別の開発総額", "",
       ...(result.search ? ["評価 " + result.search.evaluated + "案 ／ 画面表示 " + result.search.display.length + "案 ／ 成立 "
         + (result.search.feasible ?? "不明") + "　" + (result.search.reason ?? "")] : []),
@@ -287,8 +330,8 @@
           + " " + yen(change.cost) + (change.also.length ? "（他の回答も変更）" : "")).join(" ／ "),
       ])),
       "## 工程別の内訳", "",
-      table(["工程", "人時", "入力", "出力", "占有時間", "原価"], stages.map(row =>
-        [row.label, fmt(row.hours, 2), fmt(row.inputTokens), fmt(row.outputTokens), fmt(row.equipmentHours, 2), yen(row.cost)])),
+      table(["工程", "人時", "入力", "出力", "AI利用費", "占有時間", "原価"], stages.map(row =>
+        [row.label, fmt(row.hours, 2), fmt(row.inputTokens), fmt(row.outputTokens), yen(row.aiCost), fmt(row.equipmentHours, 2), yen(row.cost)])),
       "## 条件と係数", "",
       table(["条件", "作業", "対象量", "基準量 → 補正後", "係数／版", "差額", "根拠"],
         point.corrections.map(row => [row.conditions.map(id => (bundle.conditions ?? []).find(item => item.id === id)?.label ?? id).join("・"),
@@ -312,6 +355,8 @@
         task.entries.map(entry => [task.label, entry.label, resourceFormula(entry),
           [entry.countRef, entry.quantityRef, entry.source].filter(Boolean).join(" ／ "), yen(entry.cost)]))),
       "## RFPと仮定", "",
+      ...(project.source.selection ? ["採用範囲　" + txt(project.source.name) + "　"
+        + project.source.selection.spans.map(excerptLabel).join("、"), ""] : []),
       table(["原文", "行", "条件", "反映先", "以前の値", "反映状況"], (bundle.constraints ?? []).map(row =>
         [row.quote, row.citation?.startLine, row.kind, row.destinations?.join("、"), row.before?.join("、"),
           row.status === "applied" ? JSON.stringify(row.normalized) + " " + row.unit : row.reason])),
@@ -336,7 +381,7 @@
       "## 見積版", "",
       table(["保存日時", "理由", "人時", "開発総額"], versions.map(row => [row.savedAt, row.reason, fmt(row.hours, 2), yen(row.cost)])),
     ];
-    if (bundle.intake?.usage) text.push("RFPの分解に使用したAIのトークン　入力 " + fmt(bundle.intake.usage.input)
+    if (bundle.intake?.usage) text.push((project.source.selection ? "抽出と分解" : "RFPの分解") + "に使用したAIのトークン　入力 " + fmt(bundle.intake.usage.input)
       + " ／ 出力 " + fmt(bundle.intake.usage.output), "");
     return text.join("\n") + "\n";
   }
@@ -352,6 +397,15 @@
     head.push("見積版", "対象案ID", "対象案", "開発総額", "AI無人実行時間", "明細");
     rows.forEach((row, i) => row.push(report.id, current.id, current.label, current.point.cost,
       current.point.taskRows[i].agentHours, JSON.stringify(current.point.taskRows[i].entries)));
+    if (current.point.ai) {
+      const ai = current.point.ai;
+      head.push("AI計算方式", "AI用途別の比較明細", "AI単価", "AI未確認");
+      rows.forEach((row, i) => {
+        const task = current.point.taskRows[i];
+        row.push(ai.label, JSON.stringify(ai.rows.filter(r => r.task === task.id)),
+          JSON.stringify(report.config.bundle.pricing.models), [...ai.unknown, ...ai.gaps].join(" ／ "));
+      });
+    }
     const cell = value => {
       const safe = typeof value === "string" && /^[\s\u0000-\u001f]*[=+\-@]|^[\t\r\n]/.test(value) ? "'" + value : String(value ?? "");
       return '"' + safe.replaceAll('"', '""') + '"';
@@ -368,7 +422,7 @@
     throw new Error("出力形式は md / json / yaml / csv から指定してください。");
   }
 
-  const api = { pairedImpact, evaluationLine, rebase: recordsApi.rebase, statusLines, snapshot, versionSummary, isSnapshot, readSnapshot, unpack, encode, fmt, yen, budgetLines, mixtureLines,
+  const api = { excerptLabel, pairedImpact, evaluationLine, rebase: recordsApi.rebase, statusLines, snapshot, versionSummary, isSnapshot, readSnapshot, unpack, encode, fmt, yen, budgetLines, mixtureLines,
     assumptions, blockerReasons, comparisonLabel, resourceFormula, tokenPricing };
   if (typeof module === "object" && module.exports) module.exports = api;
   else globalThis.KakudoSystemReport = api;

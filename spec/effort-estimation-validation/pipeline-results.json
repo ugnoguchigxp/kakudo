@@ -78,9 +78,18 @@
   },
   "system": {
     "approval": {
+      "rateVersion": "astra-standard-2026-12-11",
+      "tokenMultiplier": [
+        2,
+        2.5,
+        3
+      ],
+      "inputTokens": 2625000,
+      "outputTokens": 400000,
+      "aiCost": 5975.5,
       "scenarios": 2,
       "csvRows": 7,
-      "cost": 287690,
+      "cost": 291975.5,
       "hours": 47,
       "checks": [
         "frozenJSON",
@@ -88,12 +97,21 @@
         "CSV totals",
         "Markdown total"
       ],
-      "afterAnswer": 239690
+      "afterAnswer": 243975.5
     },
     "knowledge": {
+      "rateVersion": "astra-standard-2026-12-11",
+      "tokenMultiplier": [
+        2,
+        2.5,
+        3
+      ],
+      "inputTokens": 3550000,
+      "outputTokens": 400000,
+      "aiCost": 7170.6,
       "scenarios": 6,
       "csvRows": 7,
-      "cost": 542060,
+      "cost": 547170.6,
       "hours": 90,
       "checks": [
         "frozenJSON",
@@ -110,7 +128,7 @@
         8,
         5
       ],
-      "revisedCost": 524030
+      "revisedCost": 529073.7
     }
   }
 }

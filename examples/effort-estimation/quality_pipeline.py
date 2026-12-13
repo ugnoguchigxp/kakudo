@@ -146,7 +146,18 @@ def check_pipeline(folder: Path):
             assert math.isclose(
                 sum(float(r[name]) for r in rows), point[keyname], abs_tol=0.00001
             )
+        bundle = src["config"]["bundle"]
+        model = bundle["pricing"]["models"][0]
+        scale = next(r for r in bundle["inputs"] if r["id"] == model["tokenMultiplier"])
+        assert (scale["low"], scale["base"], scale["high"]) == (2, 2.5, 3)
+        assert model["rateVersion"] == "astra-standard-2026-12-11"
+        assert point["outputTokens"] == 400000
         exports[key] = {
+            "rateVersion": model["rateVersion"],
+            "tokenMultiplier": [scale[k] for k in ("low", "base", "high")],
+            "inputTokens": point["inputTokens"],
+            "outputTokens": point["outputTokens"],
+            "aiCost": round(point["aiCost"], 2),
             "scenarios": len(src["result"]["scenarios"]),
             "csvRows": len(rows),
             "cost": point["cost"],
@@ -154,7 +165,8 @@ def check_pipeline(folder: Path):
             "checks": ["frozenJSON", "YAML=JSON", "CSV totals", "Markdown total"],
         }
         if key == "approval":
-            assert (point["hours"], point["cost"]) == (47, 287690)
+            assert (point["hours"], point["cost"]) == (47, 291975.5)
+            assert (point["inputTokens"], point["aiCost"]) == (2625000, 5975.5)
             answers = keep("answer.json", json.dumps({"execution": "direct"}))
             child = json.loads(
                 cli(
@@ -173,7 +185,7 @@ def check_pipeline(folder: Path):
             exports[key]["afterAnswer"] = child["result"]["scenarios"][0]["point"][
                 "cost"
             ]
-            assert exports[key]["afterAnswer"] == 239690
+            assert exports[key]["afterAnswer"] == 243975.5
         if key == "knowledge":
             check = json.loads(
                 cli(
@@ -198,8 +210,12 @@ def check_pipeline(folder: Path):
             ]
             exports[key]["revisedCost"] = verified["point"]["cost"]
             assert (
-                point["cost"] == 542060
-                and verified["point"]["cost"] == 524030
+                point["cost"] == 547170.6
+                and point["inputTokens"] == 3550000
+                and math.isclose(point["aiCost"], 7170.6)
+                and verified["point"]["cost"] == 529073.7
+                and verified["point"]["inputTokens"] == 3475000
+                and math.isclose(verified["point"]["aiCost"], 7073.7)
                 and exports[key]["cases"] == [8, 5]
                 and proof["covered"] == proof["required"] == 12
             )

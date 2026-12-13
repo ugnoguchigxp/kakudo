@@ -6,7 +6,10 @@ const { checksum } = require("../../src/kakudo/js/effort/system-record.js");
 const { readSnapshot } = require("./system-report.js");
 const { dateNumber } = require("../../src/kakudo/js/effort/schedule.js");
 
+const usage = require("./token-actuals.cjs");
+
 const METRICS = {
+  totalTokens: "totalTokens", aiCost: "aiCost", aiCostAtInitialRates: "aiCost",
   hours: "hours", inputTokens: "inputTokens", outputTokens: "outputTokens", equipmentHours: "equipmentHours",
   writeTokens: "writeTokens", writeLongTokens: "writeLongTokens", cachedTokens: "cachedTokens", agentHours: "agentHours", days: "duration", cost: "cost", costAtInitialRates: "cost",
 };
@@ -22,6 +25,7 @@ function recordMetrics(forecast, metrics, accepted) {
       ? { p10: forecast.spending[0], p50: forecast.spending[1], p90: forecast.spending[2] } : null);
     if (metrics[metric] == null || !range || metric === "days" && accepted !== true) continue;
     if (forecast.incompleteCost && metric.startsWith("cost")) continue;
+    if (forecast.incompleteTokens && (metric.endsWith("Tokens") || metric.startsWith("aiCost"))) continue;
     const actual = metrics[metric];
     const width = range.p90 - range.p10;
     errors[metric] = {
@@ -57,8 +61,7 @@ function aggregate(rows, sampleCount, majorOverrun) {
     reached: p80.length ? mean(p80, row => Number(row.reached)) : null } };
 }
 
-function reconcileActuals(record, bundle, row) {
-  const actual = { ...record.actual };
+function reconcileActuals(record, bundle, row, actual, ai) {
   const stages = {}, tasks = [], seen = new Set();
   const prepared = prepare(bundle);
   for (const measured of record.tasks ?? []) {
@@ -106,14 +109,26 @@ function reconcileActuals(record, bundle, row) {
     const missing = required - entries.length;
     const observed = {};
     if (!missing && entries.every(t => t.complete)) {
-      for (const key of [...quantities, "cost"]) {
-        observed[key === "cost" ? "costAtInitialRates" : key] = entries.reduce((n, t) => n + (t.resources[key] ?? 0), 0);
+      for (const key of [...quantities, "cost", "aiCost"]) {
+        if (ai && (key.endsWith("Tokens") || key === "aiCost" || key === "cost")) continue;
+        const field = key === "cost" ? "costAtInitialRates" : key === "aiCost" ? "aiCostAtInitialRates" : key;
+        observed[field] = entries.reduce((n, t) => n + (t.resources[key] ?? 0), 0);
+      }
+      if (!ai) observed.totalTokens = observed.inputTokens + observed.outputTokens;
+    }
+    if (ai?.complete && !ai.unallocated.totalTokens) {
+      const measurement = ai.byStage[stage.id];
+      for (const key of [...quantities.filter(k => k.endsWith("Tokens")), "totalTokens", "aiCost", "aiCostAtInitialRates"])
+        observed[key] = measurement ? measurement[key] : 0;
+      if (!missing && entries.every(t => t.complete) && observed.aiCostAtInitialRates != null) {
+        observed.costAtInitialRates = observed.aiCostAtInitialRates + entries.reduce((n, t) => n + t.resources.cost - t.resources.aiCost, 0);
       }
     }
     if (!missing && entries.every(t => t.cost != null)) observed.cost = entries.reduce((n, t) => n + t.cost, 0);
     const prices = row.summary.stages?.[stage.id];
-    const forecast = prices ?? Object.fromEntries([...quantities, "cost"].map(k =>
-      [k, { p10: stage[k], p50: stage[k], p90: stage[k] }]));
+    const totals = { ...stage, totalTokens: stage.inputTokens + stage.outputTokens };
+    const forecast = prices ?? Object.fromEntries([...quantities, "totalTokens", "aiCost", "cost"].filter(k => totals[k] != null)
+      .map(k => [k, { p10: totals[k], p50: totals[k], p90: totals[k] }]));
     stageScores[stage.id] = recordMetrics({ ...forecast, draws: prices ? row.summary.draws : 0 }, observed);
     const detail = stages[stage.id] ??= { forecast: 0, cost: 0, hours: 0, delta: 0, missing: 0 };
     detail.missing += missing;
@@ -123,11 +138,21 @@ function reconcileActuals(record, bundle, row) {
   if (tasks.length === row.point.taskRows.length && tasks.every(t => t.complete)) {
     const sum = key => tasks.reduce((s, t) => s + (t.resources[key] ?? 0), 0);
     for (const key of quantities) {
+      if (record.aiRequests && key.endsWith("Tokens")) continue;
       actual[key] ??= sum(key);
       assert(Math.abs(actual[key] - sum(key)) < 1e-5, "実測明細と総量が一致しません。");
     }
-    actual.costAtInitialRates ??= sum("cost");
-    assert(Math.abs(actual.costAtInitialRates - sum("cost")) < 1e-5, "初回単価での合計が一致しません。");
+    if (!ai) {
+      actual.aiCostAtInitialRates ??= sum("aiCost");
+      assert(Math.abs(actual.aiCostAtInitialRates - sum("aiCost")) < 1e-5, "初回単価でのAI費が一致しません。");
+      actual.totalTokens ??= actual.inputTokens + actual.outputTokens;
+      assert(Math.abs(actual.totalTokens - actual.inputTokens - actual.outputTokens) < 1e-5, "AI実績の総量が一致しません。");
+    }
+    if (actual.aiCostAtInitialRates != null) {
+      const repriced = sum("cost") - sum("aiCost") + actual.aiCostAtInitialRates;
+      actual.costAtInitialRates ??= repriced;
+      assert(Math.abs(actual.costAtInitialRates - repriced) < 1e-5, "初回単価での合計が一致しません。");
+    }
     if (tasks.every(t => t.cost != null)) {
       const billed = tasks.reduce((s, t) => s + t.cost, 0);
       actual.cost ??= billed;
@@ -153,20 +178,22 @@ function recommendCalibration(candidate, baseline) {
   return "candidate";
 }
 
-function observedSystemBacktest(records, readEstimate, { majorOverrun = 0, through, from } = {}) {
+function observedSystemBacktest(records, readEstimate, { majorOverrun = 0, majorTokens = 0, through, from } = {}) {
   assert(Array.isArray(records) && records.length, "評価する開発実績を指定してください。");
   assert(Number.isFinite(majorOverrun) && majorOverrun >= 0, "予算超過と判定する金額を指定してください。");
   if (through) timestamp(through, "評価期限");
   if (from) timestamp(from, "評価の開始日時");
   if (from && through) assert(from <= through, "評価期間の順序を確認してください。");
+  assert(Number.isFinite(majorTokens) && majorTokens >= 0, "重大なトークン超過量を指定してください。");
+  const requestIds = new Set(), tokenRows = [];
   const excluded = [];
   const cohorts = new Map(), byStage = new Map(), comparisons = new Map();
   const paired = new Map([["adjusted", []], ["neutral", []]]);
   const ablations = new Map();
   const comparable = [];
   const unique = new Map(), reports = new Map();
-  const signature = ({ actual, answers, tasks, additionalScope, state, reworkHours, baselines }) =>
-    checksum({ actual, answers, tasks, additionalScope, state, reworkHours, baselines });
+  const signature = ({ actual, answers, tasks, additionalScope, state, reworkHours, baselines, aiRequests, aiRequestsComplete }) =>
+    checksum({ actual, answers, tasks, additionalScope, state, reworkHours, baselines, aiRequests, aiRequestsComplete });
   const ordered = records.slice().sort((a, b) => String(a.observedAt).localeCompare(String(b.observedAt)));
   for (const record of ordered) {
     timestamp(record.observedAt, "実績の利用可能日時");
@@ -227,10 +254,20 @@ function observedSystemBacktest(records, readEstimate, { majorOverrun = 0, throu
     const first = result.scenarios[0];
     const row = result.scenarios.find(candidate => Object.keys(candidate.answers).length === Object.keys(answers).length
       && Object.entries(candidate.answers).every(([key, value]) => value === answers[key]));
-    const details = row ? reconcileActuals(record, config.bundle, row) : { actual };
+    const measured = { ...actual };
+    const ai = usage.reconcile(record, config.bundle, (row ?? first).point, measured, requestIds);
+    const details = row ? reconcileActuals(record, config.bundle, row, measured, ai) : { actual: measured };
+    if (ai) details.ai = ai;
     const observed = details.actual;
     const pending = observed.accepted == null || record.state === "pending";
     const final = pending ? {} : observed;
+    const tokenOptions = first.point.ai?.options;
+    tokenRows.push({ cohort, projectId: config.bundle.project.id, familyId: config.bundle.project.familyId, actual: final,
+      references: result.references.flatMap(r => [r.id, r.projectId, r.familyId, r.parentProjectId].filter(Boolean)),
+      incomplete: Boolean(first.point.ai?.unknown.length || first.point.ai?.gaps.length),
+      reconciled: Boolean(ai?.complete && ai.priceDelta != null && Math.abs(ai.priceDelta) <= .5 &&
+        ai.requests.every(request => Math.abs(request.aiCost - request.aiCostAtInitialRates) <= .5)),
+      options: tokenOptions && Object.fromEntries(tokenOptions.map(o => [o.mode === "scale" ? "scale" + o.factor : o.mode, o])) });
     const offered = recordMetrics(first.summary, final, final.accepted);
     const scope = ({ project, pricing, settings, requirements, tests }) => checksum([
       project.id, project.source.text, project.asOf, requirements, pricing, settings.start, settings.deadline, settings.budget,
@@ -262,7 +299,7 @@ function observedSystemBacktest(records, readEstimate, { majorOverrun = 0, throu
     const initial = { pending, comparedVersions, projectId: config.bundle.project.id, familyId: config.bundle.project.familyId, cohort, version: report.id, scenarioId: first.id, cost: first.point.cost, finish: first.point.finish,
       presented: offered.p80, integrated: mixture?.p80 ?? null };
     if (!row) {
-      comparable.push({ id, status: "unmatched-scenario", answers, savedAt, observedAt, initial });
+      comparable.push({ id, status: "unmatched-scenario", answers, savedAt, observedAt, initial, details });
       continue;
     }
     for (const [stage, score] of Object.entries(details.stageScores)) {
@@ -289,6 +326,7 @@ function observedSystemBacktest(records, readEstimate, { majorOverrun = 0, throu
     [key, { records: rows.length, ...aggregate(rows, rows.length, majorOverrun) }]));
   return { schemaVersion: 2, records: records.length, duplicates: submitted - excluded.length - records.length, matched, majorOverrun, cases: comparable,
     period: { from: from ?? null, through: through ?? records.map(r => r.observedAt).sort().at(-1) ?? null }, excluded,
+    tokenComparison: usage.compare(tokenRows, majorTokens, majorOverrun),
     presentedByCohort: grouped(cohorts), realizedByStage: grouped(byStage),
     comparisons: Object.fromEntries([...comparisons].map(([key, pair]) => {
       const adjusted = aggregate(pair.adjusted, pair.adjusted.length, majorOverrun);
@@ -317,7 +355,11 @@ function evaluationSummary(report, project) {
   assert(value?.metrics?.cost, "同じ案件群の評価実績がありません。");
   const { count, missing, mae, wape, majorOverruns, underestimates } = value.metrics.cost;
   return { through, cohort: project.cohort ?? "全案件群", source: checksum(report),
-    count, missing, mae, wape, majorOverruns, underestimates };
+    count, missing, mae, wape, majorOverruns, underestimates,
+    ...(report.tokenComparison ? { tokenComparison: {
+      decision: report.tokenComparison.decision, pairedCount: report.tokenComparison.pairedCount,
+      median: report.tokenComparison.ratios.median, atLeastTen: report.tokenComparison.ratios.atLeastTen,
+    } } : {}) };
 }
 
 module.exports = { observedSystemBacktest, recommendCalibration, evaluationSummary };

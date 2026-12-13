@@ -1,8 +1,8 @@
-(function (model, fermi, scheduling) {
+(function (model, fermi, scheduling, tokens) {
   "use strict";
 
   const { requireValue: check, bounded, integer, range, dependencyOrder } = model;
-  const VERSION = "system-estimate-2.2.0";
+  const VERSION = "system-estimate-2.3.0";
   const STAGES = Object.freeze({
     business: "業務要件", design: "設計", build: "実装・レビュー", environment: "環境準備",
     test: "テスト", delivery: "導入・受入",
@@ -19,6 +19,7 @@
   const BASIS = Object.freeze({
     stated: "RFPに明記", confirmed: "回答で確定", actual: "現場実測", analog: "類似実績", provisional: "暫定の仮定",
   });
+  const MAX_SOURCE = 100000;
   const MAX_RFP = 16000;
   const MAX_SCENARIOS = 128;
   const point = value => ({ low: value, base: value, high: value });
@@ -212,13 +213,41 @@
     return questions;
   }
 
-  function evidenceQuote(source, quote, label) {
+  function needsExtraction({ text, name, extract }) {
+    return extract === true || text.length > MAX_RFP || /\.(?:md|mdx|markdown)$/i.test(name) || /^ {0,3}#{1,6}\s/m.test(text);
+  }
+
+  function checkSelection({ text, selection }) {
+    if (selection == null) return;
+    const { originalLength, originalLines, originalDigest, spans } = selection;
+    integer(originalLength, text.length, MAX_SOURCE, "抽出元の文字数");
+    integer(originalLines, 1, originalLength + 1, "抽出元の行数");
+    check(/^[a-f0-9]{64}$/.test(originalDigest), "抽出元のハッシュを確認してください。");
+    let next = 0, original = 0, line = 1;
+    for (const span of list(spans, "抜粋の範囲", 128, 1)) {
+      check(span?.start === next && (!next || text[next - 1] === "\n"), "抜粋の開始位置を確認してください。");
+      integer(span.end, next + 1, text.length, "抜粋の終了位置");
+      integer(span.originalStart, original, originalLength - (span.end - next), "抜粋の原文位置");
+      integer(span.startLine, line, originalLines, "抜粋の原文行");
+      check(span.endLine === span.startLine + text.slice(next, span.end).split("\n").length - 1
+        && span.endLine <= originalLines, "抜粋の原文行を確認してください。");
+      original = span.originalStart + span.end - next + 1;
+      line = span.endLine;
+      next = span.end + 1;
+    }
+    check(next === text.length + 1, "抜粋の長さを確認してください。");
+  }
+
+  function evidenceQuote(source, quote, label, offset) {
     if (!quote) return null;
     line(quote, label + "の引用", 600);
-    const at = source.text.indexOf(quote);
-    check(at >= 0, label + "の引用がRFP原文にありません。");
-    const first = source.text.slice(0, at).split("\n").length;
-    return { name: source.name, startLine: first, endLine: first + quote.split("\n").length - 1, quote };
+    const at = offset ?? source.text.indexOf(quote);
+    check(at >= 0 && source.text.startsWith(quote, at), label + "の引用がRFP原文にありません。");
+    const span = source.selection?.spans.find(row => row.start <= at && at + quote.length <= row.end);
+    check(!source.selection || span, label + "の引用が抜粋の境界をまたいでいます。原文で連続する箇所を引用してください。");
+    const first = (span?.startLine ?? 1) + source.text.slice(span?.start ?? 0, at).split("\n").length - 1;
+    return { name: source.name, startLine: first, endLine: first + quote.split("\n").length - 1, quote,
+      ...(span ? { excerptLine: source.text.slice(0, at).split("\n").length, originalStart: span.originalStart + at - span.start } : {}) };
   }
 
   function coverageContext(bundle, test) {
@@ -268,7 +297,8 @@
     line(project.scope, "開発対象", 2400);
     if (project.outside) line(project.outside, "対象外", 2400);
     line(project.source.name, "RFPの資料名", 240);
-    line(project.source.text, "RFP・業務課題", MAX_RFP);
+    line(project.source.text, "RFP・業務課題", MAX_SOURCE);
+    checkSelection(project.source);
 
     for (const topic of list(bundle.scopeReview ?? [], "確認範囲", 100)) {
       line(topic.topic, "確認範囲");
@@ -282,6 +312,12 @@
       check(!project.cohort || project.cohort === evaluation.cohort, "実績評価の案件群が異なります。");
       line(evaluation.source, "実績評価の出典");
       for (const key of ["count", "missing"]) integer(evaluation[key], 0, 1e9, "実績件数");
+      const comparison = evaluation.tokenComparison;
+      if (comparison != null) {
+        check(["unevaluated", "retain", "candidate"].includes(comparison.decision), "AI使用量の採否を確認してください。");
+        for (const key of ["pairedCount", "atLeastTen"]) integer(comparison[key], 0, 1e9, "AI使用量の実績件数");
+        if (comparison.median != null) bounded(comparison.median, 0, Number.MAX_VALUE, "AI使用量の実績倍率");
+      }
       if (evaluation.count) {
         bounded(evaluation.mae, 0, 1e16, "平均絶対誤差");
         if (evaluation.wape != null) bounded(evaluation.wape, 0, Number.MAX_VALUE, "加重絶対誤差率");
@@ -506,7 +542,8 @@
       line(row.waiver.reason, "検証免除の理由");
       line(row.waiver.approvedBy, "検証免除の確認者");
     }
-    return { bundle, requirements, quotes, roles, models, environments, resources, inputs, bounds,
+    const usage = tokens.prepare(bundle, tasks, models, bounds, { id, list, line, wholeNumber, validateEvidence, isObject });
+    return { bundle, requirements, quotes, roles, models, environments, resources, inputs, bounds, usage,
       derived, questions, conditions, factors: [...factors.values()], tasks, lines, order, tests };
   }
 
@@ -521,10 +558,10 @@
       && (factor.part == null || factor.part === item.id) && (factor.owner == null || factor.owner === item.owner);
   }
 
-  const api = { coverageContext, VERSION, STAGES, GROUPS, UNITS, BASIS, MAX_RFP, MAX_SCENARIOS, point, prepare, matchesFactor,
-    line, id, list, isObject, readRange, optionsForAnswers, rangesForOptions, evidenceQuote, validateAnswers, timestamp };
+  const api = { tokens, coverageContext, VERSION, STAGES, GROUPS, UNITS, BASIS, MAX_SOURCE, MAX_RFP, MAX_SCENARIOS, point, prepare, matchesFactor,
+    line, id, list, isObject, readRange, optionsForAnswers, rangesForOptions, needsExtraction, evidenceQuote, validateAnswers, timestamp };
   if (typeof module === "object" && module.exports) module.exports = api;
   else ((globalThis.Kakudo ??= {}).effort ??= {}).systemInput = api;
 })(...(typeof module === "object" && module.exports
-  ? [require("./model.js"), require("../estimation/fermi.js"), require("./schedule.js")]
-  : [globalThis.Kakudo.effort.model, globalThis.Kakudo.estimation.fermi, globalThis.Kakudo.effort.schedule]));
+  ? [require("./model.js"), require("../estimation/fermi.js"), require("./schedule.js"), require("./system-tokens.js")]
+  : [globalThis.Kakudo.effort.model, globalThis.Kakudo.estimation.fermi, globalThis.Kakudo.effort.schedule, globalThis.Kakudo.effort.systemTokens]));

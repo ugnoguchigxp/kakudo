@@ -15,6 +15,7 @@
 
 | 計画 | 状態 | 日付 | 内容 | 残っていること |
 | --- | --- | --- | --- | --- |
+| [開発AIのトークン見積もり](software-system-estimation-token-implementation-plan.md) | 一部 | 2026-12-13 | 人時を固定して、調査・計画・再読・手戻り・リファクタリング・再試験の使用量と費用を比較。[17条件の検算](effort-estimation-validation/token-scenarios-89a842b.csv)と実績照合を実装 | 初見RFPの実モデル試験と、独立した20案件・2群以上での10倍の仮説と用途別の予測の検証 |
 | [開発見積もりの品質改善](software-system-estimation-quality-implementation-plan.md) | 一部 | 2026-12-13 | [12領域の再評価](effort-estimation-validation/README.md)は暫定94点。新規RFPのAstra単価、試験、日程、予算、実績、版管理、公開経路を改善 | I04は初見の実モデル試験で未達。別資料での独立評価と実案件の検証が残る |
 | [異種システムIF連携設計の残課題](semantic-integration-remaining-plan.md) | 一部 | 2026-12-13 | [前回の検証](semantic-integration-validation/2026-12-13/README.md)は総合86点・受入60点。第三者評価で総合92点、実案件で受入95点を目指す。[当初の実装計画](semantic-integration-quality-implementation-plan.md) | 出力の由来と採否判定、証明・別解の検証、3構成の比較、確信度の校正、初見の仕様・実案件での評価 |
 | [SDK 共通部品化](sdk-component-commonization-implementation-plan.md) | 未着手 | 2026-12-13 | SDK の6件の重複を小さな部品にまとめる | ドメインごとの切り替えと既存結果の照合 |

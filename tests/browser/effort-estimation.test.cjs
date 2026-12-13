@@ -57,10 +57,11 @@ test("the new workspace compares test environments, records the answer, and reop
     await page.goto(fileUrl);
     assert.equal(await page.locator("#rfp-text").inputValue(), "");
     await page.getByRole("button", { name: /社内申請・承認システム/ }).click();
-    assert.equal(await page.locator("#cost").innerText(), "¥287,690");
-    assert.match(await page.locator("#key-metrics").innerText(), /47人時[\s\S]*入力 105万 ／ 出力 16万/);
+    assert.equal(await page.locator("#cost").innerText(), "¥291,976");
+    assert.match(await page.locator("#key-metrics").innerText(), /47人時[\s\S]*入力 262\.5万 ／ 出力 40万/);
+    assert.match(await page.locator("#brief").innerText(), /GPT-6\.3 Astra Standard.*使用量は基準の2\.5倍（2〜3倍）/s);
     await page.getByRole("button", { name: /個別実行・直接照合/ }).click();
-    assert.equal(await page.locator("#cost").innerText(), "¥239,690");
+    assert.equal(await page.locator("#cost").innerText(), "¥243,976");
     assert.match(await page.locator("#tests").innerText(), /固有ケース[\s\S]*4件/);
     await page.getByRole("button", { name: "回答する", exact: true }).click();
     await page.getByRole("dialog").getByRole("button", { name: /個別実行・直接照合/ }).click();
@@ -69,13 +70,15 @@ test("the new workspace compares test environments, records the answer, and reop
     const downloaded = page.waitForEvent("download");
     await page.getByRole("button", { name: "JSON", exact: true }).click();
     const report = JSON.parse(await readFile(await (await downloaded).path(), "utf8"));
-    assert.equal(report.result.scenarios[0].point.cost, 239690);
+    assert.equal(report.result.scenarios[0].point.cost, 243975.5);
     assert.equal(report.config.bundle.answers.execution, "direct");
+    assert.equal(report.result.scenarios[0].point.aiCost, 5975.5);
+    assert.equal(report.ancestors.at(-1).cost, 291975.5);
     assert.ok(report.parent);
     await page.getByRole("button", { name: "新しい見積もり", exact: true }).click();
     await page.locator("#version-file").setInputFiles({ name: "system.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(report)) });
     await page.getByRole("heading", { name: "社内申請・承認システム", exact: true }).waitFor();
-    assert.equal(await page.locator("#cost").innerText(), "¥239,690");
+    assert.equal(await page.locator("#cost").innerText(), "¥243,976");
     await page.setViewportSize({ width: 360, height: 810 });
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
     assert.deepEqual(errors, []);
@@ -137,6 +140,77 @@ test("file imports preserve newer RFP edits and a valid estimate when the incomi
   }
 });
 
+test("opening the document search sample applies Astra once, including when changing the number of cases", async () => {
+  const browser = await playwright.chromium.launch({ headless: true });
+  try {
+    const page = await browser.newPage({ locale: "ja-JP" });
+    page.setDefaultTimeout(8000);
+    await routeLocalApp(page, async () => { throw new Error("samples must not call the model"); });
+    await page.goto(origin + "/effort-estimation/index.html");
+    await page.getByRole("button", { name: /文書検索・閲覧権限システム/ }).click();
+    assert.equal(await page.locator("#cost").innerText(), "¥547,171");
+    assert.match(await page.locator("#brief").innerText(), /GPT-6\.3 Astra Standard.*使用量は基準の2\.5倍（2〜3倍）/s);
+    assert.match(await page.locator("#key-metrics").innerText(), /90人時[\s\S]*入力 355万 ／ 出力 40万/);
+    await page.getByRole("button", { name: "組み合わせの網羅性を検証", exact: true }).click();
+    await page.getByText("網羅性を検証済み　12／12条件").waitFor();
+    assert.equal(await page.locator("#cost").innerText(), "¥529,074");
+    assert.match(await page.locator("#key-metrics").innerText(), /87人時[\s\S]*入力 347\.5万 ／ 出力 40万/);
+  } finally {
+    await browser.close();
+  }
+});
+
+test("implementation plans keep late requirements, expose selected lines and leave unsuccessful input editable", async () => {
+  const browser = await playwright.chromium.launch({ headless: true });
+  try {
+    const page = await browser.newPage({ viewport: { width: 380, height: 840 }, locale: "ja-JP" });
+    const errors = [], calls = [];
+    page.on("pageerror", error => errors.push(error.message));
+    const sample = samples.approval(), scope = sample.project.source.text;
+    const plan = "# 移行計画\n" + "今回と無関係な旧見積り\n".repeat(1600) + scope;
+    await routeLocalApp(page, async ({ input }) => {
+      calls.push(input);
+      if (!input.numberedText) return modelFixture(sample);
+      if (!input.numberedText.includes("既存の社内認証")) return modelOutput({ ranges: [] });
+      return modelOutput({ ranges: [{ start: 1602, end: 1606 }] });
+    });
+    await page.goto(origin + "/effort-estimation/index.html");
+    const file = page.locator("#rfp-file"), editor = page.locator("#rfp-text");
+    await file.setInputFiles({ name: "implementation.md", mimeType: "text/markdown", buffer: Buffer.from(plan) });
+    await page.waitForFunction(() => document.querySelector("#rfp-name").value === "implementation.md");
+    assert.equal(await editor.inputValue(), plan);
+    await page.locator("#decompose").click();
+    await page.getByRole("heading", { name: sample.project.title, exact: true }).waitFor();
+    assert.equal(calls.length, 2);
+    assert.equal(calls[1].document.text, scope);
+    assert.equal(await page.locator("#cost").innerText(), "¥291,976");
+    assert.match(await page.locator("#estimate-checks").innerText(), /抽出範囲の概算.*除外/);
+    await page.getByText("見積もりに使った抜粋を表示", { exact: true }).click();
+    assert.match(await page.locator("#brief").innerText(), /原文1602〜1606行/);
+    assert.doesNotMatch(await page.locator("#brief").innerText(), /無関係な旧見積り/);
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    await page.getByRole("button", { name: "抜粋を編集", exact: true }).click();
+    assert.equal(await editor.inputValue(), scope);
+    await page.locator("#rfp-name").fill("memo.txt");
+    await editor.fill("会議終了。");
+    await page.locator("#rfp-extract").check();
+    await page.locator("#decompose").click();
+    await page.getByText(/開発対象が見つかりませんでした/).waitFor();
+    assert.equal(await editor.inputValue(), "会議終了。");
+    assert.equal(calls.length, 3);
+    await editor.fill("a".repeat(100001));
+    await page.locator("#decompose").click();
+    assert.match(await page.locator("#notice").innerText(), /100,000文字/);
+    assert.equal((await editor.inputValue()).length, 100001);
+    assert.equal(calls.length, 3);
+    await page.locator("#back-to-estimate").click();
+    assert.equal(await page.locator("#cost").innerText(), "¥291,976");
+    assert.deepEqual(errors, []);
+  } finally {
+    await browser.close();
+  }
+});
+
 test("a second RFP reaches the fresh workspace through the application API and verified coverage changes its estimate", async () => {
   const browser = await playwright.chromium.launch({ headless: true });
   const source = samples.knowledge();
@@ -191,7 +265,7 @@ test("opening an earlier estimate prevents an outstanding RFP response from repl
     await page.getByRole("dialog").getByRole("button", { name: /社内申請・承認システム/ }).click();
     release.resolve();
     await page.getByRole("heading", { name: "社内申請・承認システム", exact: true }).waitFor();
-    assert.equal(await page.locator("#cost").innerText(), "¥287,690");
+    assert.equal(await page.locator("#cost").innerText(), "¥291,976");
     assert.equal(await page.locator("#decompose").isEnabled(), true);
   } finally {
     release.resolve();
@@ -602,16 +676,16 @@ for (const name of browserNames) {
       await page.getByRole("button", { name: /個別実行・直接照合/ }).press("Enter");
       await page.locator("#open-export").press("Enter");
       const dialog = page.getByRole("dialog");
-      assert.match(await dialog.innerText(), /239,690[\s\S]*287,690/);
+      assert.match(await dialog.innerText(), /243,976[\s\S]*291,976/);
       await dialog.getByRole("button", { name: /子版で確定/ }).press("Enter");
-      await dialog.getByText(/以下の出力対象　基準案 ¥239,690/).waitFor();
+      await dialog.getByText(/以下の出力対象　基準案 ¥243,976/).waitFor();
       assert.doesNotMatch(await dialog.innerText(), /比較中/);
       const downloaded = page.waitForEvent("download");
       await dialog.getByRole("button", { name: "JSON", exact: true }).press("Enter");
       const report = JSON.parse(await readFile(await (await downloaded).path(), "utf8"));
-      assert.equal(report.result.scenarios[0].point.cost, 239690);
+      assert.equal(report.result.scenarios[0].point.cost, 243975.5);
       assert.equal(report.submission.scenarioId, report.result.scenarios[0].id);
-      assert.equal(report.ancestors[0].cost, 287690);
+      assert.equal(report.ancestors[0].cost, 291975.5);
       assert.deepEqual(errors, []);
     } finally {
       await browser.close();
@@ -681,7 +755,7 @@ test("canceling a large calculation preserves the previous version and the edite
     const submit = page.getByRole("button", { name: "検査して再計算" });
     await submit.press("Enter");
     await page.getByRole("button", { name: "計算を中止" }).press("Enter");
-    assert.equal(await page.locator("#cost").innerText(), "¥287,690");
+    assert.equal(await page.locator("#cost").innerText(), "¥291,976");
     assert.equal(JSON.parse(await editor.inputValue()).settings.trials, 10000);
     multiplier.kind = "bounds";
     await editor.fill(JSON.stringify(bundle));

@@ -9,7 +9,9 @@
     const reaches = id => id === test.cases || (derived.get(id) ?? []).some(reaches);
     const linked = bundle.tasks.some(task => test.execution.includes(task.id) && task.items.some(row => reaches(row.count)));
     const otherUse = bundle.tasks.some(task => !test.execution.includes(task.id) &&
-      task.items.some(row => reaches(row.count) || reaches(row.quantity)));
+      task.items.some(row => reaches(row.count) || reaches(row.quantity))) ||
+      (bundle.aiUsage?.lines ?? []).some(row => !test.execution.includes(row.task) &&
+        [row.count, row.calls, row.runs].some(reaches));
     if (!old || shared || otherUse || setByAnswer || !linked) {
       throw new Error("試験群のケース数を単独の仮定にし、実行作業の件数から参照してください。");
     }

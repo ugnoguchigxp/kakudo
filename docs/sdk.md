@@ -153,7 +153,7 @@ console.log(result.status, result.p95Ms) // within, 177.336...
 | 倉庫ピッキング | `warehouse/engine.js` の `simulate(scenario, policy)` と `snapshotAt`。地点・接続、棚、在庫、注文、搬送機、秒単位の作業条件を指定 |
 | フェルミ推定 | `estimation/fermi.js` の `compile`・`evaluate` で、単位を持つ入力と計算式を評価 |
 | 調査計画 | `information-value/plan.js` の `draftsFromComparison`、`analyze`、`recordObservation`、`measurementDraft`。費用単位を揃え、事前確率と調査候補を明示する |
-| 開発見積もり | `effort/system-estimate.js` の `estimate`、`updateAnswer`、`compareInvestment`。`effort/system-record.js` の `verify`、`rebase`、`summary` で保存版の照合・再分解・円と人時の要約を行う。[入出力例](../examples/effort-estimation/README.md#sdkmcprfp提案)。従来の人日モデルは `effort/legacy-input.js` で案件・人員・台帳を渡し、`effort/simulation.js` で計算 |
+| 開発見積もり | `effort/system-estimate.js` の `estimate`、`updateAnswer`、`compareInvestment`。`previewUsage(bundle, answers)` で[用途別の呼び出し数・費用](../examples/effort-estimation/README.md#開発aiのトークンを比較する)を比較する。`effort/system-record.js` の `verify`、`rebase`、`summary` で保存版の照合・再分解・円と人時とAI使用量の要約を行う。[入出力例](../examples/effort-estimation/README.md#sdkmcprfp提案)。従来の人日モデルは `effort/legacy-input.js` で案件・人員・台帳を渡し、`effort/simulation.js` で計算 |
 | 負荷推定と実測 | `workload/simulation.js` の `simulate` と `workload/measurements.js`。解析結果、試算条件、計測記録を `kakudo.workload-profile.v1` にまとめる |
 | クラウド構成・データ配置 | `cloud/engine.js` の `assessSizing` に負荷とカタログを渡す。`data-architecture/engine.js` の `evaluateCell` は `datasets`・`queries` と `PRICE_FIELDS` の単価を受け取る |
 | バッチ計画 | `batch/analysis.js` の `evaluate`・`steps`。拠点、暦、ジョブ、共有容量と `{ catalog, ledger }` を指定。`steps` は途中経過を返す |

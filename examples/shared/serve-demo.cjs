@@ -47,6 +47,7 @@ const sdkScripts = new Set([
   "effort/system-estimate.js",
   "effort/system-record.js",
   "effort/system-input.js",
+  "effort/system-tokens.js",
   "effort/wbs.js",
   "estimation/fermi.js",
   "experiment/acquisitions.js",

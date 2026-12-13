@@ -2,6 +2,17 @@
 
 const samples = require("./system-examples.js");
 
+// Original hand-calculation examples used synthetic prices without a usage adjustment.
+function withLegacyPricing(bundle) {
+  const copy = structuredClone(bundle);
+  const [model] = copy.pricing.models;
+  copy.inputs = copy.inputs.filter(row => row.id !== model.tokenMultiplier);
+  copy.pricing.source = "検算用の合成単価";
+  copy.pricing.models = [{ id: "ai", label: "AIモデル（仮置き）", inputRate: 1000, cachedRate: 1000,
+    outputRate: 4000, dailyHours: 8, slots: 1 }];
+  return copy;
+}
+
 function asList(map) {
   return Object.entries(map ?? {}).map(([question, option]) => ({ question, option }));
 }
@@ -12,6 +23,8 @@ function spread(row) {
 
 function proposal(bundle) {
   const answered = bundle.answers ?? {};
+  // Model responses supply base quantities. The intake attaches its own pricing assumptions.
+  const multipliers = new Set(bundle.pricing.models.map(model => model.tokenMultiplier));
   const conditions = bundle.conditions
     .filter(row => Object.entries(row.when).every(([key, value]) => answered[key] == null || answered[key] === value))
     .map(row => ({ ...row, when: asList(Object.fromEntries(Object.entries(row.when).filter(([key]) => answered[key] == null))) }));
@@ -22,7 +35,7 @@ function proposal(bundle) {
   } : null;
   return {
     insufficient: "", title: bundle.project.title, scope: bundle.project.scope, outside: bundle.project.outside,
-    requirements: bundle.requirements, inputs: bundle.inputs.map(spread), derived: bundle.derived ?? [],
+    requirements: bundle.requirements, inputs: bundle.inputs.filter(row => !multipliers.has(row.id)).map(spread), derived: bundle.derived ?? [],
     tasks: bundle.tasks.map(task => ({ ...task, when: asList(task.when) })),
     questions: bundle.questions.filter(row => !answered[row.id]).map(question => ({ ...question,
       options: question.options.map(option => ({ ...option,
@@ -39,4 +52,4 @@ function modelFixture(bundle = samples.approval()) {
   return { finalResponse: JSON.stringify(proposal(bundle)), queries: [], usage: { input_tokens: 900, output_tokens: 200, cached_input_tokens: 50 } };
 }
 
-module.exports = { modelFixture, proposal };
+module.exports = { modelFixture, proposal, withLegacyPricing };

@@ -115,6 +115,15 @@ class SystemEffortData(Contract):
     totalCost: float | None
     spent: float
     hours: float
+    inputTokens: float
+    cachedTokens: float
+    outputTokens: float
+    totalTokens: float
+    aiCost: float
+    agentHours: float | None
+    tokenMode: Literal["legacy", "base", "detail", "scale"]
+    tokenFactor: Literal[3, 10, 20, 30] | None
+    tokenIssues: list[str]
     days: float | None
     finish: str | None
     feasible: bool

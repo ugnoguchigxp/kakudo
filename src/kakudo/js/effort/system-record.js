@@ -20,8 +20,10 @@
     input.timestamp(report.savedAt, "見積版の保存日時");
     const { integrity, ...contents } = report;
     const { result, config: { bundle }, modelVersion: version } = report;
-    check(["system-estimate-2.0.0", "system-estimate-2.0.1", "system-estimate-2.1.0", input.VERSION].includes(version) && result.version === version);
-    if (integrity || version === input.VERSION) check(integrity === checksum(contents));
+    check(["system-estimate-2.0.0", "system-estimate-2.0.1", "system-estimate-2.1.0", "system-estimate-2.2.0", input.VERSION].includes(version) && result.version === version);
+    const modern = version === input.VERSION || version === "system-estimate-2.2.0";
+    if (version !== input.VERSION) check(bundle.aiUsage == null);
+    if (integrity || modern) check(integrity === checksum(contents));
     const prepared = input.prepare(bundle);
     check(result.scenarios?.length > 0 && result.scenarios.length <= input.MAX_SCENARIOS);
     check(result.questions.length === prepared.questions.size && result.questions.every(q =>
@@ -30,7 +32,7 @@
     const sum = (rows, field) => rows.reduce((total, row) => total + row[field], 0);
     const fields = ["cost", "hours", "laborCost", "aiCost", "inputTokens", "cachedTokens", "outputTokens",
       "equipmentHours", "equipmentCost", "externalCost"];
-    if (version === input.VERSION) fields.push("agentHours", "writeTokens", "writeLongTokens");
+    if (modern) fields.push("agentHours", "writeTokens", "writeLongTokens");
     const compare = (totals, rows) => { for (const field of fields) near(totals[field], sum(rows, field)); };
     check(report.parent === (report.ancestors.at(-1)?.id ?? null));
     report.ancestors.forEach((row, i) => check(row.id === bundle.project.id + "/" + (i + 1) + "/" + row.savedAt));
@@ -71,9 +73,15 @@
     }
     if (report.submission) check(report.submission.scenarioId === result.scenarios[0].id);
     // Re-evaluate only the points with the matching engine. Never reprice historical formats.
-    if (version === input.VERSION) {
+    if (modern) {
+      // Early 2.3 snapshots stored these fields on the usage inputs only.
+      const added = ["basis", "availableAt", "cachedPerCall", "writePerCall", "writeLongPerCall"];
+      const earlierRows = version === "system-estimate-2.3.0" && result.scenarios.every(({ point }) =>
+        point.ai?.rows?.every(item => added.every(key => !Object.hasOwn(item, key))));
       for (const row of result.scenarios) {
         const point = engine.replayPoint(prepared, row.answers);
+        if (version !== input.VERSION) delete point.ai;
+        else if (earlierRows) for (const item of point.ai.rows) for (const key of added) delete item[key];
         check(checksum(point) === checksum(row.point));
       }
     }
@@ -156,12 +164,74 @@
         }
       }
     }
+    const usageMap = new Map();
+    if (previous.aiUsage) {
+      const oldUsage = previous.aiUsage;
+      const proposed = next.aiUsage?.lines ?? [];
+      const taskKey = (a, b) => a.label === b.label && a.stage === b.stage;
+      const remap = (ref, items) => {
+        if (typeof ref !== "string") return ref;
+        const original = [...previous.inputs, ...(previous.derived ?? [])].find(r => r.id === ref);
+        return original && unique(items, r => same(inputKey(r), inputKey(original)))?.id;
+      };
+      const carry = [];
+      for (const old of oldUsage.lines ?? []) {
+        const before = previous.tasks.find(t => t.id === old.task);
+        const target = before && unique(next.tasks, t => taskKey(before, t));
+        const matches = u => u.task === target?.id && u.purpose === old.purpose && u.label === old.label &&
+          (u.owner ?? "ai") === (old.owner ?? "ai");
+        const candidate = unique(proposed, matches);
+        if (!target || !unique(previous.tasks, t => taskKey(before, t))) {
+          issue("AI用途 " + old.id, old.source, null);
+          continue;
+        }
+        if (candidate) usageMap.set(old.id, candidate.id);
+        if (old.basis === "provisional" && candidate && !previous.progress?.[old.task]?.remainingCalls) continue;
+        if (!candidate && proposed.some(u => u.id === old.id)) {
+          issue("AI用途 " + old.id, old.source, null);
+          continue;
+        }
+        const copy = { ...old, id: candidate?.id ?? old.id, task: target.id };
+        const inputs = [...next.inputs, ...(next.derived ?? [])];
+        for (const key of ["count", "runs", "calls"]) if (old[key] != null) copy[key] = remap(old[key], inputs);
+        if (["count", "runs", "calls"].some(k => old[k] != null && copy[k] == null) ||
+            !next.pricing.models.some(m => m.id === (old.owner ?? "ai"))) {
+          issue("AI用途 " + old.id, old.source, candidate?.source ?? null);
+          continue;
+        }
+        usageMap.set(old.id, copy.id);
+        carry.push({ copy, candidate });
+      }
+      for (const { copy, candidate } of carry) {
+        if (copy.includedIn) {
+          const target = usageMap.get(copy.includedIn);
+          if (!target) { issue("AI計上先 " + copy.id, copy.includedIn, null); continue; }
+          copy.includedIn = target;
+        }
+        if (candidate) {
+          if (candidate.status !== copy.status) issue("AI用途 " + copy.id, copy.source, candidate.source);
+          proposed[proposed.indexOf(candidate)] = copy;
+        } else proposed.push(copy);
+      }
+      next.aiUsage = { ...oldUsage, lines: proposed };
+    }
     if (previous.progress) {
       next.progress = {};
       for (const [id, progress] of Object.entries(previous.progress)) {
         const old = previous.tasks.find(t => t.id === id);
         const task = unique(next.tasks, t => old && old.label === t.label && old.stage === t.stage);
-        if (task) next.progress[task.id] = structuredClone(progress);
+        if (task) {
+          const tracked = next.progress[task.id] = structuredClone(progress);
+          if (progress.remainingCalls) {
+            tracked.remainingCalls = {};
+            for (const [key, n] of Object.entries(progress.remainingCalls)) {
+              const mapped = usageMap.get(key);
+              if (mapped && next.aiUsage?.lines.some(u => u.id === mapped && u.task === task.id && u.status === "priced"))
+                tracked.remainingCalls[mapped] = n;
+              else issue("AI残回数 " + key, n, null);
+            }
+          }
+        }
         else issue(id, progress, null);
       }
     }
@@ -178,6 +248,7 @@
     const reasons = [...new Set([...point.blocked.map(b => b.reason), ...(point.testPlan?.issues ?? []),
       ...(assessment?.issues ?? []), ...(bundle.reconciliation ?? []).filter(r => r.status === "review").map(r => r.field),
       ...result.questions.filter(q => !q.selected || q.unpriced).map(q => q.label)])];
+    if (bundle.project.source.selection) reasons.push("資料から抽出した範囲のみの概算");
     if (point.inspection?.status === "failed") reasons.push("検収不合格");
     if (bundle.progress && point.totalCost == null) reasons.push("既消化額未確認");
     if (assessment?.quote?.capDelta < 0) reasons.push("契約上限超過");
@@ -193,6 +264,9 @@
       data: { projectId: bundle.project.id, versionId, engine: result.version, scenarioId: row.id, detailRef,
         asOf: bundle.project.asOf, start: bundle.settings.start, validUntil: validUntil ?? null,
         currency: "JPY", effortUnit: "人時", durationUnit: "暦日", cost: point.cost, hours: point.hours,
+        inputTokens: point.inputTokens, cachedTokens: point.cachedTokens, outputTokens: point.outputTokens,
+        totalTokens: point.inputTokens + point.outputTokens, aiCost: point.aiCost, agentHours: point.agentHours ?? null,
+        tokenMode: point.ai?.mode ?? "legacy", tokenFactor: point.ai?.factor ?? null, tokenIssues: [...(point.ai?.unknown ?? []), ...(point.ai?.gaps ?? [])],
         totalCost: point.totalCost === undefined ? point.cost : point.totalCost, spent: point.spent.cost,
         days: point.accepted ? point.days : null, finish: point.accepted ? point.finish : null,
         feasible: point.accepted, acceptance: point.inspection?.status ?? "unrecorded",

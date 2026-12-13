@@ -305,7 +305,7 @@ test("T07 rebase follows the question and pricing, rejects bad parent and corrup
 });
 
 test("T07 historical version identifiers retain frozen amounts and cannot be silently upgraded", () => {
-  const b = approval();
+  const b = require("./system-test-fixture.cjs").withLegacyPricing(approval());
   const source = snapshot(b, estimate(b), { now });
   for (const version of ["2.0.0", "2.0.1", "2.1.0", "2.9.0"]) {
     const report = structuredClone(source);

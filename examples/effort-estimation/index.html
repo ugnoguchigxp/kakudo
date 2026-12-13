@@ -19,12 +19,15 @@
   <script defer src="../../src/kakudo/js/effort/evidence.js"></script>
   <script defer src="../../src/kakudo/js/estimation/fermi.js"></script>
   <script defer src="report.js"></script>
+  <script defer src="../../src/kakudo/js/effort/system-tokens.js"></script>
   <script defer src="../../src/kakudo/js/effort/system-input.js"></script>
   <script defer src="../../src/kakudo/js/effort/system-estimate.js"></script>
   <script defer src="../../src/kakudo/js/effort/system-coverage.js"></script>
   <script defer src="../../src/kakudo/js/effort/system-record.js"></script>
   <script defer src="system-report.js"></script>
+  <script defer src="system-pricing.js"></script>
   <script defer src="system-examples.js"></script>
+  <script defer src="token-editor.js"></script>
   <script defer src="estimate-ui.js"></script>
 </head>
 <body>
@@ -77,13 +80,14 @@
         <label for="rfp-name">資料名 <span class="muted">（任意）</span></label>
         <input id="rfp-name" type="text" maxlength="240" placeholder="例　システム開発RFP">
         <div class="field-head">
-          <label for="rfp-text">RFP・業務課題</label>
+          <label for="rfp-text">RFP・実装計画・業務課題</label>
           <button id="choose-rfp" class="button small" type="button">テキストを読み込む</button>
           <input id="rfp-file" type="file" accept=".txt,.md,.text" hidden>
         </div>
-        <textarea id="rfp-text" rows="10" required maxlength="16000" aria-describedby="rfp-help"
+        <textarea id="rfp-text" rows="10" required aria-describedby="rfp-help"
           placeholder="対象業務、実現したい機能、既存システムとの連携、受入条件などを貼り付けてください。"></textarea>
-        <p class="hint" id="rfp-help">RFPの分解にCodexを使用します。 <span id="connection"></span></p>
+        <p class="hint" id="rfp-help">10万文字まで。Markdownや16,000文字を超える資料では、Codexが全文から見積もりに使う箇所を抽出します。 <span id="connection"></span></p>
+        <label class="extract-option"><input type="checkbox" id="rfp-extract">短いメモや議事録でも見積対象を抽出する</label>
         <div class="form-actions">
           <button class="button primary" id="decompose" type="submit">RFPから見積もる <span aria-hidden="true">→</span></button>
           <button class="button" id="stop-request" type="button" hidden>中止</button>
@@ -126,6 +130,7 @@
             <p class="muted cost-caption" id="cost-caption"></p>
           </div>
           <dl id="key-metrics" class="key-metrics"></dl>
+          <div class="usage-note"><button class="button small" id="edit-tokens" type="button">AIトークンを比較・編集</button><span id="usage-note"></span></div>
           <div id="estimate-checks" aria-live="polite" aria-atomic="true"></div>
           <div id="blocked" class="warning" hidden></div>
         </section>

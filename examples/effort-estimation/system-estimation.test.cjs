@@ -13,18 +13,49 @@ const { verifyCoverage } = require("./system-cover.cjs");
 const { applyCoverage } = require("../../src/kakudo/js/effort/system-coverage.js");
 const { observedSystemBacktest } = require("./system-backtest.cjs");
 const { createSystemIntake, SYSTEM_ESTIMATE_PATH } = require("./system-intake.cjs");
-const { modelFixture } = require("./system-test-fixture.cjs");
+const { modelFixture, withLegacyPricing } = require("./system-test-fixture.cjs");
 const { main } = require("./run.cjs");
 
 function fixedApproval() {
-  const bundle = approval();
+  const bundle = withLegacyPricing(approval());
   bundle.answers = { ...bundle.answers, policies: "simple", execution: "direct", access: "open" };
   return bundle;
 }
 const first = bundle => estimate(bundle).scenarios[0];
 
-test("the same four acceptance cases cost eight additional hours in the restricted test environment", () => {
-  const bundle = approval();
+test("both built-in samples use the same Astra rates and a single usage range as a new RFP", async () => {
+  for (const [name, factory, hours, input, ai, cost] of [
+    ["approval", approval, 47, 2625000, 5975.5, 291975.5],
+    ["knowledge", knowledge, 90, 3550000, 7170.6, 547170.6],
+  ]) {
+    const sample = factory();
+    const intake = createSystemIntake(async () => modelFixture(sample));
+    const { bundle } = await intake(sample.project.source);
+    const [model] = sample.pricing.models;
+    assert.deepEqual(model, bundle.pricing.models[0]);
+    const report = JSON.parse(main(["estimate", "--sample", name, "--format", "json"]));
+    const current = report.result.scenarios[0].point;
+    assert.equal(current.cost, cost);
+    assert.deepEqual(current.ai.gaps, []);
+    assert.deepEqual(current.ai.unknown, []);
+    assert.equal(current.ai.options.find(row => row.mode === "base").totalTokens, (input + 400000) / 2.5);
+    for (const b of [sample, bundle, report.config.bundle]) {
+      const scales = b.inputs.filter(r => r.id.startsWith("dev_token_multiplier"));
+      assert.deepEqual(scales.map(r => [r.id, r.low, r.base, r.high]), [[model.tokenMultiplier, 2, 2.5, 3]]);
+      const { point } = first(b);
+      assert.deepEqual([point.hours, point.inputTokens, point.outputTokens], [hours, input, 400000]);
+      assert.ok(Math.abs(point.aiCost - ai) < 1e-6);
+      assert.ok(Math.abs(point.cost - cost) < 1e-6);
+    }
+    model.inputRate = 0;
+    const multiplier = sample.inputs.find(r => r.id === model.tokenMultiplier);
+    multiplier.base = 2;
+    assert.equal(first(factory()).point.cost, cost);
+  }
+});
+
+test("the original four acceptance cases still cost eight additional hours at the frozen synthetic rates", () => {
+  const bundle = withLegacyPricing(approval());
   const result = estimate(bundle);
   const [through, direct] = result.scenarios;
   assert.equal(through.point.cost, 287690);
@@ -221,7 +252,11 @@ test("coverage proof counts mandatory scenarios only once and updates the execut
   const result = first(applyCoverage(bundle, test.id, proof));
   assert.equal(result.tests[0].cases, 5);
   assert.equal(result.tests[0].executionHours, 5);
-  assert.equal(result.point.cost, 524030);
+  assert.equal(result.point.cost, 529073.7);
+  assert.equal(result.point.inputTokens, 3475000);
+  const legacy = withLegacyPricing(bundle);
+  assert.equal(first(legacy).point.cost, 542060);
+  assert.equal(first(applyCoverage(legacy, test.id, proof)).point.cost, 524030);
   assert.throws(() => applyCoverage(bundle, test.id, { ...proof, model: { ...proof.model, strength: 3 } }), /一致しません/);
 });
 
@@ -317,7 +352,7 @@ test("new RFPs price development usage once, separately from intake, task factor
   const saved = JSON.parse(encode("json", report)).config.bundle;
   assert.deepEqual(first(saved).point, point);
   assert.equal(first(updateAnswer(saved, "execution", "direct")).point.cost, 243975.5);
-  assert.equal(first(sample).point.cost, 287690);
+  assert.equal(first(sample).point.cost, 291975.5);
 
   const build = bundle.tasks.find(row => row.id === "build");
   build.items.push({ id: "cache", kind: "cached", owner: "ai", quantity: 100000, source: "再利用する資料" },
@@ -415,17 +450,17 @@ test("saved reports keep the original result, support a child version and evalua
     writeFileSync(replies, JSON.stringify({ execution: "direct" }));
     const next = JSON.parse(main(["estimate", "--previous", saved, "--answers", replies, "--reason", "試験条件の回答", "--format", "json"]));
     assert.equal(next.parent, report.id);
-    assert.equal(next.result.scenarios[0].point.cost, 239690);
-    assert.equal(JSON.parse(readFileSync(saved, "utf8")).result.scenarios[0].point.cost, 287690);
-    assert.match(encode("md", next), /239,690円/);
-    assert.match(encode("yaml", next), /239690/);
+    assert.equal(next.result.scenarios[0].point.cost, 243975.5);
+    assert.equal(JSON.parse(readFileSync(saved, "utf8")).result.scenarios[0].point.cost, 291975.5);
+    assert.match(encode("md", next), /243,976円/);
+    assert.match(encode("yaml", next), /243975\.5/);
     assert.match(encode("csv", next), /"作業ID","工程"/);
 
     const observed = { id: "field_01", estimate: "initial.json", startedOn: "2026-12-14", observedAt: "2026-12-26T00:00:00.000Z",
-      answers: report.result.scenarios[0].answers, actual: { accepted: true, hours: 47, cost: 287690, inputTokens: 1050000 } };
+      answers: report.result.scenarios[0].answers, actual: { accepted: true, hours: 47, cost: 291975.5, inputTokens: 2625000 } };
     const evaluated = observedSystemBacktest([observed], () => report, { majorOverrun: 30000 });
     assert.equal(evaluated.models.adjusted.metrics.cost.mae, 0);
-    assert.equal(evaluated.models.neutral.metrics.cost.mae, 102150);
+    assert.equal(evaluated.models.neutral.metrics.cost.mae, 102484.5);
     assert.equal(evaluated.models.adjusted.metrics.outputTokens.missing, 1);
     assert.deepEqual(evaluated.models.adjusted.p80, { count: 0, missing: 1, reached: null });
     const sampled = structuredClone(bundle);
@@ -467,7 +502,7 @@ test("a ledger coefficient is pinned to its available revision and reopens witho
     const result = JSON.parse(await main(["estimate", "--bundle", prepared, "--ledger", ledger, "--format", "json"]));
     const pin = result.config.bundle.inputs.find(row => row.ledger?.id === "E-021");
     assert.deepEqual([pin.low, pin.base, pin.high, pin.unit, pin.ledger.revision], [1, 1.25, 1.6, "倍", "E-021"]);
-    assert.equal(result.result.scenarios[0].point.cost, 266690);
+    assert.equal(result.result.scenarios[0].point.cost, 270975.5);
     writeFileSync(prepared, JSON.stringify(result));
     assert.deepEqual(JSON.parse(main(["estimate", "--bundle", prepared, "--format", "json"])), result);
     const reloaded = JSON.parse(await main(["estimate", "--bundle", prepared, "--ledger", ledger, "--format", "json"]));

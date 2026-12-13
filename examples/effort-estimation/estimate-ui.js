@@ -61,6 +61,7 @@
     const source = edit ? active.config.bundle.project.source : null;
     if (!edit) active = null;
     $("rfp-text").value = source?.text ?? "";
+    $("rfp-extract").checked = false;
     const draft = edit && active.config.bundle.intake?.draft;
     $("fixed-draft").open = Boolean(draft);
     $("draft-json").value = draft ? JSON.stringify(draft, null, 2) : "";
@@ -70,7 +71,7 @@
     $("open-export").hidden = true;
     $("workspace").hidden = true;
     $("intake").hidden = false;
-    notice();
+    notice(source?.selection ? "前回の見積もりに使った抜粋を表示しています。範囲を選び直すには元の資料を読み込んでください。" : "");
     $("rfp-text").focus();
     window.scrollTo(0, 0);
   }
@@ -299,13 +300,16 @@
       const cost = control("既消化額（円）", "actualCost");
       const hours = control("既消化人時", "actualHours");
       const date = field("完了日", { type: "date" }, old.completedOn);
+      const residual = (next.aiUsage?.lines ?? []).filter(u => u.task === task.id && u.status === "priced")
+        .map(u => [u.id, field(input.tokens.purposes[u.purpose] + " 残り呼出数（任意）", { type: "number", step: 1, min: 0 }, old.remainingCalls?.[u.id])]);
       edits.push(() => {
         const remaining = fraction.control.valueAsNumber;
-        if (remaining === 1 && !cost.control.value && !hours.control.value && !date.control.value) return;
-        next.progress[task.id] = { remaining, actualCost: cost.control.value ? cost.control.valueAsNumber : null,
+        const remainingCalls = Object.fromEntries(residual.filter(([, f]) => f.control.value).map(([id, f]) => [id, f.control.valueAsNumber]));
+        if (remaining === 1 && !cost.control.value && !hours.control.value && !date.control.value && !Object.keys(remainingCalls).length) return;
+        next.progress[task.id] = { remaining, remainingCalls, actualCost: cost.control.value ? cost.control.valueAsNumber : null,
           actualHours: hours.control.value ? hours.control.valueAsNumber : null, completedOn: date.control.value || null };
       });
-      return children("fieldset", [node("legend", task.label), children("div", [fraction.label, cost.label, hours.label, date.label], "fields")]);
+      return children("fieldset", [node("legend", task.label), children("div", [fraction.label, cost.label, hours.label, date.label, ...residual.map(([, f]) => f.label)], "fields")]);
     });
     const restart = field("残作業の起算日", { type: "date", required: "" }, next.settings.start);
     const form = children("form", [node("p", "消化額が不明な作業は空欄にしてください。実測ゼロは0と入力します。"),
@@ -462,8 +466,15 @@
 
   function renderBrief(bundle, result, scenario) {
     const { project, pricing, settings } = bundle;
-    const source = el("details", { className: "compact", children: [node("summary", "RFP原文を表示"),
-      node("p", project.source.text, "brief-copy source-text")] });
+    const { text, selection } = project.source;
+    const label = selection ? "見積もりに使った抜粋" : "RFP原文";
+    const preview = el("div", { className: "source-preview", attrs: { tabindex: "0", role: "region", "aria-label": label },
+      children: selection ? selection.spans.flatMap(span => [
+        node("p", reports.excerptLabel(span), "brief-label"),
+        node("p", text.slice(span.start, span.end), "brief-copy source-text"),
+      ]) : [node("p", text, "brief-copy source-text")] });
+    const source = children("details", [node("summary", label + "を表示"), preview], "compact");
+    set("edit-rfp", selection ? "抜粋を編集" : "RFPを編集");
     const requirements = el("details", { className: "compact", children: [node("summary", "要求と受入条件（" + bundle.requirements.length + "件）"),
       ...bundle.requirements.map(row => {
         const quote = result.quotes[row.id];
@@ -486,7 +497,7 @@
       node("p", "試験環境", "brief-label"),
       node("p", [...new Set(scenario.tests.map(test => pricing.environments.find(row => row.id === test.environment)?.label))].join("・"), "brief-copy"),
       node("p", "着手日と単価", "brief-label"), node("p", settings.start + "着手 ／ " + pricing.source, "brief-copy"),
-      ...reports.tokenPricing(pricing, ranges).map(line => node("p", line, "brief-copy")),
+      ...reports.tokenPricing(pricing, ranges, scenario.point.ai).map(line => node("p", line, "brief-copy")),
       ...(bundle.scopeReview?.length ? [el("details", { className: "compact", children: [node("summary", "見積範囲と判断理由"),
         ...bundle.scopeReview.map(row => node("p", row.topic + "　" + ({ required: "必要", excluded: "対象外", unknown: "未確認" })[row.status]
           + " ／ " + row.reason))] })] : []),
@@ -650,7 +661,8 @@
     const { point } = scenario;
     const title = $("estimate-status");
     title.classList.toggle("amber", !point.accepted);
-    title.textContent = !point.accepted ? "受入を止める条件あり" : bundle.project.synthetic ? "サンプル · 条件付き概算" : "条件付き概算";
+    title.textContent = !point.accepted ? "受入を止める条件あり" : bundle.project.synthetic ? "サンプル · 条件付き概算"
+      : bundle.project.source.selection ? "抜粋からの条件付き概算" : "条件付き概算";
     set("project-title", bundle.project.title);
     set("project-scope", bundle.project.scope);
     const price = money(point.cost);
@@ -664,6 +676,10 @@
       ["AIトークン", tokens(point.inputTokens + point.outputTokens),
         ["入力 " + tokens(point.inputTokens) + " ／ ", "出力 " + tokens(point.outputTokens)]],
     ]));
+    const detail = point.ai?.options.find(o => o.mode === "detail");
+    set("usage-note", (point.ai?.label ?? "保存時の見積もり") + " ／ AI費 " + money(point.aiCost)
+      + (detail && point.ai.mode !== "detail" ? " ／ 用途別の案 " + tokens(detail.totalTokens) + "トークン" : "")
+      + (point.ai?.gaps.length ? " ／ AI明細なし " + point.ai.gaps.length + "作業" : ""));
     const checks = reports.statusLines(scenario, bundle);
     $("estimate-checks").replaceChildren(...checks.map((text, i) => node("p", text,
       i === 0 && point.budgetDelta < 0 || i === 1 && point.onTime === false || i >= 2 && scenario.assessment?.issues.includes(text) ? "alert-text" : "")),
@@ -687,9 +703,9 @@
         + (reservations.length ? "仮の日程では予約枠の確保を想定しています。" : ""));
     }
     set("stage-note", "AI利用費 " + money(point.aiCost));
-    const stageRow = row => [row.label, fmt(row.hours, 2), tokens(row.inputTokens), tokens(row.outputTokens), money(row.cost)];
-    $("stages").replaceChildren(table(["工程", "人時", "AI入力", "AI出力", "開発原価"], scenario.stages.map(stageRow), {
-      numeric: [1, 2, 3, 4], foot: stageRow({ ...point, label: "合計" }), label: "工程別の工数・トークン・開発原価",
+    const stageRow = row => [row.label, fmt(row.hours, 2), tokens(row.inputTokens), tokens(row.outputTokens), money(row.aiCost), money(row.cost)];
+    $("stages").replaceChildren(table(["工程", "人時", "AI入力", "AI出力", "AI費", "開発原価"], scenario.stages.map(stageRow), {
+      numeric: [1, 2, 3, 4, 5], foot: stageRow({ ...point, label: "合計" }), label: "工程別の工数・トークン・開発原価",
     }));
     $("risks").replaceChildren(...[...reports.budgetLines(scenario, bundle.settings), ...reports.mixtureLines(result.mixture)].map(text => node("p", text)));
     if (scenario.sensitivity?.length) {
@@ -756,8 +772,8 @@
   $("rfp-form").addEventListener("submit", async event => {
     event.preventDefault();
     if (pending) return;
-    const text = $("rfp-text").value.trim();
-    if (!text) { notice("RFP・業務課題を入力してください。", "error"); return; }
+    const text = $("rfp-text").value;
+    if (!text.trim() || text.length > input.MAX_SOURCE) { notice("資料を1〜100,000文字で入力してください。", "error"); return; }
     const parent = editing ? active : null;
     const cancellation = new AbortController();
     stop();
@@ -767,9 +783,11 @@
     $("stop-request").hidden = false;
     $("rfp-form").setAttribute("aria-busy", "true");
     const manual = event.submitter === $("use-draft");
-    notice(manual ? "分解案を検査しています。" : "RFPを分解し、受入までの作業を見積もっています。");
+    const body = { text, name: $("rfp-name").value.trim() || "入力したRFP" };
+    if (!manual && $("rfp-extract").checked) body.extract = true;
+    notice(manual ? "分解案を検査しています。" : input.needsExtraction(body)
+      ? "資料から開発対象と条件を抽出し、受入までの作業を見積もっています。" : "RFPを分解し、受入までの作業を見積もっています。");
     try {
-      const body = { text, name: $("rfp-name").value.trim() || "入力したRFP" };
       if (manual) {
         try { body.draft = JSON.parse($("draft-json").value); } catch { throw new Error("分解案のJSONを確認してください。"); }
       }
@@ -809,6 +827,7 @@
   $("draft-json").addEventListener("input", invalidateRequest);
   $("rfp-text").addEventListener("input", invalidateRequest);
   $("rfp-name").addEventListener("input", invalidateRequest);
+  $("rfp-extract").addEventListener("change", invalidateRequest);
   $("stop-request").addEventListener("click", () => {
     stop();
     notice("分解を中止しました。入力は編集できます。");
@@ -821,23 +840,37 @@
   });
   $("edit-progress").addEventListener("click", progressDialog);
   $("edit-settings").addEventListener("click", settingsDialog);
+  $("edit-tokens").addEventListener("click", guarded(() => {
+    const parent = active;
+    const shown = parent.result.scenarios[preview];
+    globalThis.KakudoTokenEditor.open({
+      bundle: parent.config.bundle, shown, comparing: Boolean(preview), node, children, field, action, table, showDialog,
+      save: async (next, reason, expectedCost) => {
+        if (parent !== active) throw new Error("見積版が変更されました。開き直してください。");
+        if (preview) for (const [key, value] of Object.entries(shown.answers)) {
+          if (!next.questions.find(q => q.id === key).unpriced) next = engine.updateAnswer(next, key, value);
+        }
+        if (await commit(next, reason, { parent, expectedCost, focus: false })) $("dialog").close();
+      },
+    });
+  }));
   $("open-export").addEventListener("click", exportChoice);
   $("open-history").addEventListener("click", openHistory);
   $("close-dialog").addEventListener("click", () => $("dialog").close());
   for (const button of document.querySelectorAll("[data-sample]")) {
     button.addEventListener("click", guarded(async () => {
       stop();
-      if (!await commit(samples[button.dataset.sample](), "サンプルを開く", { parent: null })) return;
+      if (!await commit(samples[button.dataset.sample]({ withUsage: true }), "サンプルを開く", { parent: null })) return;
     }));
   }
-  const rfpPicker = bindFilePicker($("rfp-file"), { trigger: $("choose-rfp"), maxBytes: input.MAX_RFP * 4,
+  const rfpPicker = bindFilePicker($("rfp-file"), { trigger: $("choose-rfp"), maxBytes: input.MAX_SOURCE * 4,
     onStart() {
       stopRequest();
       versionPicker.cancel();
       $("decompose").disabled = true;
     },
     onFile(text, file) {
-      if (text.length > input.MAX_RFP) throw new Error("RFPは16,000文字まで入力できます。");
+      if (text.length > input.MAX_SOURCE) throw new Error("資料は100,000文字まで入力できます。");
       stop();
       $("rfp-text").value = text;
       $("draft-json").value = "";

@@ -1,7 +1,7 @@
 "use strict";
 
 const { object } = require("../fermi-estimation/luna.cjs");
-const { STAGES, GROUPS } = require("../../src/kakudo/js/effort/system-input.js");
+const { STAGES, GROUPS, tokens } = require("../../src/kakudo/js/effort/system-input.js");
 
 const text = { type: "string" };
 const number = { type: "number" };
@@ -28,6 +28,12 @@ const outputSchema = object({
   })),
   scopeReview: array(object({ topic: text, status: choice(["required", "excluded", "unknown"]), reason: text })),
   requirements: array(object({ label: text, quote: text, acceptance: text })),
+  aiUses: array(object({
+    target: choice(["work", "setup", "run", "restore", "repeat", "extra"]), number: integer,
+    purpose: choice(Object.keys(tokens.purposes)), status: choice(Object.keys(tokens.statuses)),
+    shared: boolean, runs: integer, calls: integer, inputTokens: integer, cachedTokens: integer, outputTokens: integer,
+    includedIn: integer, reason: text,
+  })),
   work: array(object({ stage: choice(Object.keys(STAGES).filter(id => id !== "test")), label: text,
     requirementNumbers: array(integer), acceptance: text, countKey: text, dependsOn: array(integer),
     count: counts, hoursPerItem: hours, inputTokensPerItem: number, outputTokensPerItem: number,
@@ -54,8 +60,12 @@ const instructions = [
   "無人実行は作業1件のagentHours、試験1ケースのagentHoursPerCaseと入出力トークンを別記し、利用しない資源は0。試験ケースが作業の共通件数と常に1対1ならcaseCountKeyにcountKeyを記入し、それ以外は空文字。質問を確認する人時はcheckHours、不明ならnull。",
   "条件の組合せを試験する時だけcoverageModelを記入し、各必須ケースのassignmentに割当を記録します。他はnullと空配列。questions.affectedWorkNumbers は承認を要する同じ工程の作業番号、工程全体なら空配列。affectedTestNumber は待ちがなくても追加照合の対象群を指定します。",
   "work は受入までの作業を、同じ作業量と条件で計算できる単位にまとめたものです。業務規程の確認・合意、設計、実装、必要な環境準備、導入を見積もります。担当者とIDはアプリが付けます。試験そのものの工数は tests に入れ、work に重複させません。",
-  "work.count は件数、hoursPerItem は1件に実際に必要な人時です。固定作業は件数を1にします。単価や過去実績がRFPになくても、実施する作業の件数と1件の手間をフェルミ推定し、根拠付きの暫定値を正の人時で置きます。単価未定や実績不足だけを理由に、必要な作業やテストの人時を0にしません。AIに読む資料と生成物を見積もり、inputTokensPerItem と outputTokensPerItem を開発作業に計上します。AIを使う作業を最低一つ置き、入力と出力の見積値をそれぞれ正にしてください。",
-  "作業と回答別の追加作業のトークン数には基準量を記入します。再読、検証、修正を見込む共通の倍率はアプリが適用するため、基準量や個別係数にはこの分を含めません。",
+  "work.count は件数、hoursPerItem は1件に実際に必要な人時です。固定作業は件数を1にします。単価や過去実績がRFPになくても、実施する作業の件数と1件の手間をフェルミ推定し、根拠付きの暫定値を正の人時で置きます。単価未定や実績不足だけを理由に、必要な作業やテストの人時を0にしません。AIに読む資料と生成物を見積もり、inputTokensPerItem と outputTokensPerItem を開発作業に計上します。AI利用を明示的に禁止している案件以外は、AIを使う作業を最低一つ置き、入力と出力の見積値をそれぞれ正にしてください。",
+  "比較用の現行方式ではworkとtestsと質問のトークン欄に初回の基準量を記入します。再読、検証、修正は共通倍率で見込むため基準量や個別係数に重ねません。",
+  "aiUsesは同じ範囲を用途別に積み上げる独立した案です。targetはwork、試験群のsetup(準備)・run(初回)・restore(復旧時のみ)・repeat(再試験時のみ)、extra(追加作業ありの質問)。numberは対象のwork、tests、questions内で1始まり。全作業、準備・実行、発生する復旧・再試験・追加作業を網羅してください。",
+  "用途は" + JSON.stringify(tokens.purposes) + "。調査と影響分析、計画書の初稿と改訂、実装、ログ解析、作り直し、レビュー、リファクタリング、回帰試験、文書更新を検討し、必要な用途ごとに分けてください。人が作業する時間はAIの反復回数で増やしません。同じ対象と用途を重複させません。",
+  "status=pricedは、件あたりの実行数runs、1実行の呼び出し数calls、1呼び出しの入力合計inputTokens(うちキャッシュ読出しcachedTokens)、出力outputTokensを整数で置きます。毎回読むコード、会話履歴、ログ、失敗して捨てる試行を含め、reasonに回数と量の根拠を書く。shared=trueなら共通作業1件、falseなら作業や試験の件数を自動で掛けます。repeatは再実行件数を掛けるのでrunsに二重計上しません。",
+  "他の用途に含めた時はincludedとしてincludedInに参照するaiUsesの1始まり行番号を入れます。他はincludedIn=0。人だけの作業はnone、不明はunknownとし、理由を残します。priced以外の回数とトークンは全て0。",
   "時間やトークンの basis には想定規模と作業の内訳を一文で書きます。effortFactor は、同じ作業の人時やAIトークンを変える既知の条件がある場合に使い、基準の単位量と係数を別にします。複数条件が同じ単位量に効くときは、併存時の係数を一つにまとめて reason に説明します。人時の multiplier、AI入出力、設備占有の各係数は、影響のない量で1にします。件数が変わるだけなら係数は設定しません。",
   "tests は、受入条件と試験の実施負担を説明します。固有ケース数、初回準備人時、1回の実行・判定人時、設備占有時間、再実行件数と復旧人時を記入します。cases.low は mandatory の件数以上にしてください。同じ環境と手順の試験はまとめます。executionFactor は、たとえばミドルウェアやオンプレミスで通し試験と手動照合が要るとき、1ケースの基準人時に掛ける係数とします。ケース数の変化は別に表します。",
   "tests.requirementNumbers には検証する要求の順番を1始まりの整数で入れ、すべての要求が少なくとも一つの試験群で確認されるようにします。必須のケースと期待結果を mandatory に入れます。準備、実行、復旧の根拠は method と basis に文章で入れます。",
@@ -199,7 +209,8 @@ function compileDraft(draft) {
   for (const [index, row] of draft.questions.entries()) {
     const id = "question_" + (index + 1);
     const workId = id + "_work";
-    const changed = [row.extraHours, row.extraInputTokens, row.extraOutputTokens, row.waitDays].some(number => number !== 0);
+    const extraUsage = draft.aiUses?.some(u => u.target === "extra" && u.number === index + 1 && ["priced", "unknown"].includes(u.status));
+    const changed = extraUsage || [row.extraHours, row.extraInputTokens, row.extraOutputTokens, row.waitDays].some(number => number !== 0);
     const waiting = row.waitDays > 0 || row.cannotProceed;
     const testNumber = row.affectedTestNumber ?? 0;
     const test = row.stage === "test" ? proposal.tests[testNumber - 1] : null;
@@ -217,11 +228,12 @@ function compileDraft(draft) {
       if (row.extraHours !== 0) items.push(item("labor", "追加作業", "human", roles[row.stage], row.extraHours, quantity, row.basis));
       if (row.extraInputTokens !== 0) items.push(item("input", "追加のAI入力", "input", "ai", row.extraInputTokens, quantity, row.basis));
       if (row.extraOutputTokens !== 0) items.push(item("output", "追加のAI出力", "output", "ai", row.extraOutputTokens, quantity, row.basis));
+      if (!items.length && extraUsage) items.push(item("input", "追加作業の基準入力は未設定", "input", "ai", 0, quantity, row.basis));
       const wait = waiting ? assumed(id + "_wait", row.label + "の追加待ち", "暦日", { low: 0, base: 0, high: 0 }, row.basis) : null;
       const affected = proposal.tasks.filter(t => targets.includes(t.id));
       const requirements = [...new Set(affected.flatMap(t => t.requirements))];
       task(workId, row.alternative + "の場合の追加作業", row.stage, row.basis, items, {
-        wait, requirements: requirements.length ? requirements : allRequirements, environment: test?.environment ?? null,
+        wait, aiActivation: quantity, requirements: requirements.length ? requirements : allRequirements, environment: test?.environment ?? null,
         explicitOrder: waiting && affected.some(t => t.explicitOrder),
         localDependencies: test && !waiting ? [...test.execution] : waiting && affected.length
           ? affected[0].localDependencies.filter(key => !key.startsWith("question_") && affected.every(t => t.localDependencies.includes(key))) : [],
@@ -237,6 +249,34 @@ function compileDraft(draft) {
         { id: "alternative", label: row.alternative, changes, blocks: row.cannotProceed ? [workId] : [] },
       ] });
   }
+
+  if (draft.aiUses != null) {
+    if (!Array.isArray(draft.aiUses)) throw new Error("aiUsesは用途別の配列で指定してください。");
+    const lines = draft.aiUses.map((u, index) => {
+      const n = u.number;
+      const task = u.target === "work" ? "work_" + n : u.target === "extra" ? "question_" + n + "_work"
+        : "test_" + n + "_" + u.target;
+      const target = proposal.tasks.find(t => t.id === task);
+      if (!Number.isInteger(n) || n < 1 || !target) throw new Error("aiUses[" + index + "] の対象作業・試験・追加質問が存在しません。");
+      const { purpose, status, runs, calls, inputTokens, cachedTokens, outputTokens } = u;
+      if (status !== "priced" && [runs, calls, inputTokens, cachedTokens, outputTokens].some(v => v != null && v !== 0)) {
+        throw new Error("aiUses[" + index + "] は個別計上しないため、回数とトークンを0にしてください。");
+      }
+      if (status === "priced" && !(runs > 0 && calls > 0)) {
+        throw new Error("aiUses[" + index + "] の実行数・呼び出し数を正の整数で指定してください。");
+      }
+      return { id: "use_" + (index + 1), task, purpose, status, basis: "provisional", source: u.reason,
+        ...(u.shared && !target.aiActivation ? { count: 1 } : {}),
+        ...(u.includedIn ? { includedIn: "use_" + u.includedIn } : {}),
+        ...(status === "priced" ? { runs, calls, inputTokens, cachedTokens, outputTokens } : {}) };
+    });
+    for (const task of proposal.tasks) {
+      if (!task.items.length || task.items.some(item => item.alreadyAdjusted) || lines.some(u => u.task === task.id)) continue;
+      lines.push({ id: "missing_" + lines.length, task: task.id, purpose: "other", status: "unknown",
+        source: "分解時にAI利用の有無が示されていません" });
+    }
+    proposal.aiUsage = { mode: "legacy", lines };
+  } else if (draft.aiUsage) proposal.aiUsage = structuredClone(draft.aiUsage);
 
   let earlier = [];
   for (const stage of taskOrder) {

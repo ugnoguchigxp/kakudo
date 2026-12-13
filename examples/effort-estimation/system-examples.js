@@ -1,5 +1,7 @@
-(function () {
+(function (defaults) {
   "use strict";
+
+  const { pricing, developmentPricing } = defaults;
 
   const approvalRfp = "既存の社内認証を利用して、社員が申請し、担当者が承認または差し戻しできるシステムを開発する。\n"
     + "申請者は、処理状況と履歴を照会できる。権限外の履歴を表示しない。\n"
@@ -28,25 +30,11 @@
     id, conditions, kind, task, coefficient, reason, ...(part ? { part } : {}), version: "sample-1",
   });
 
-  function pricing(date) {
-    return {
-      currency: "JPY", date, rounding: "集計後に円単位へ四捨五入",
-      source: "暫定の時間単価とモデル従量単価。案件の契約条件で更新してください。",
-      roles: [
-        { id: "analyst", label: "業務・要件", rate: 6000, dailyHours: 6, slots: 1 },
-        { id: "engineer", label: "設計・開発", rate: 6000, dailyHours: 6, slots: 1 },
-        { id: "tester", label: "試験・受入", rate: 6000, dailyHours: 6, slots: 1 },
-      ],
-      models: [{ id: "ai", label: "AIモデル（仮置き）", inputRate: 1000, cachedRate: 1000, outputRate: 4000, dailyHours: 8, slots: 1 }],
-      environments: [{ id: "integration", label: "結合試験環境", rate: 0, dailyHours: 6, slots: 1 }],
-    };
-  }
-
-  function demo(id, title, sourceText, scope, outside) {
+  function demo(id, title, sourceText, scope, outside, inputs, derived = []) {
     return {
       schemaVersion: 2, project: { id, title, asOf: demoDate, synthetic: true, scope, outside,
         source: { name: "架空のRFP", text: sourceText } },
-      pricing: { ...pricing("2026-12-12"), source: "検算用の合成単価" },
+      inputs, derived, pricing: developmentPricing(demoDate.slice(0, 10), inputs, derived),
       settings: { start: "2026-12-14", holidays: [], trials: 400, seed: 2026, budget: null },
     };
   }
@@ -55,27 +43,50 @@
     return { id, label, stage, dependencies, requirements, acceptance, items, ...extra };
   }
 
-  function approval() {
+  // Illustrative per-call assumptions only. The saved default remains the original estimate.
+  function developmentUses(taskId, units, repairs) {
+    return [
+      ["research", 1, 6, 80000, 2200, "関連仕様・コードを探索し、影響範囲を6回照合"],
+      ["plan", 3, 4, 65000, 3200, "計画書の初稿と改訂2回を各4往復で作成"],
+      ["build", units, 10, 85000, 3500, "変更箇所ごとに10往復で実装"],
+      ["diagnose", repairs, 4, 90000, 1600, "失敗した試行ごとにログと実装を4回照合"],
+      ["repair", repairs, 6, 85000, 2800, "原因ごとに修正と再確認を6往復"],
+      ["review", 3, 5, 90000, 1800, "3つの観点で差分をレビュー"],
+      ["refactor", 2, 8, 95000, 3200, "重複排除と共通化の後に再レビュー"],
+    ].map(([purpose, runs, calls, inputTokens, outputTokens, source]) => ({
+      id: "sample_" + purpose, task: taskId, purpose, runs, calls, inputTokens, outputTokens,
+      status: "priced", basis: "provisional", source: "検算用の仮定。 " + source,
+    }));
+  }
+
+  function approval({ withUsage = false } = {}) {
+    const inputs = [
+      variable("rules", "承認規程", "1", 1), variable("fixed_cases", "共通の受入ケース", "1", 2),
+      variable("cases_per_rule", "規程ごとの許可と拒否", "1", 2), variable("reruns", "再実行する試験", "1", 0),
+    ];
+    const derived = [
+      { id: "rule_cases", label: "承認規程の受入ケース", unit: "1", op: "multiply", inputs: ["rules", "cases_per_rule"] },
+      { id: "cases", label: "固有の受入ケース", unit: "1", op: "add", inputs: ["fixed_cases", "rule_cases"] },
+      { id: "runs", label: "のべ受入試験実行", unit: "1", op: "add", inputs: ["cases", "reruns"] },
+    ];
     const bundle = demo("sample_approval", "社内申請・承認システム", approvalRfp,
-      "申請・承認・差し戻し・履歴照会と権限管理を既存の社内認証に接続し、受入テストを経て初回導入する。", "既存の申請履歴の移行");
+      "申請・承認・差し戻し・履歴照会と権限管理を既存の社内認証に接続し、受入テストを経て初回導入する。", "既存の申請履歴の移行", inputs, derived);
     // One named person can cover all roles in this worked example. The dependencies below make the work serial.
     bundle.pricing.roles = [{ id: "engineer", label: "担当者（要件・実装・試験）", rate: 6000, dailyHours: 6, slots: 1 }];
     const req = ["approval", "history"];
-    return { ...bundle,
+    const usage = [
+      ...developmentUses("build", 3, 2),
+      { id: "setup_manual", task: "setup", purpose: "test", status: "none", source: "初回の接続は担当者が手動確認" },
+      { id: "logs", task: "execution", purpose: "test", status: "priced", count: "runs", calls: 1, runs: 1,
+        inputTokens: 50000, outputTokens: 10000, source: "初回と再試験の各実行でログを読み、期待結果と照合" },
+      { id: "reset", task: "restore", purpose: "recovery", status: "none", source: "担当者が状態を復旧" },
+    ];
+    return { ...bundle, ...(withUsage ? { aiUsage: { mode: "legacy", lines: usage } } : {}),
       requirements: [
         { id: "approval", label: "申請の承認と差し戻し", acceptance: "規程に従い、許可と拒否を判定し履歴を残す。",
           basis: "stated", quote: "社員が申請し、担当者が承認または差し戻しできる" },
         { id: "history", label: "処理状況と履歴の照会", acceptance: "権限のある申請者だけに履歴が表示される。",
           basis: "stated", quote: "権限外の履歴を表示しない" },
-      ],
-      inputs: [
-        variable("rules", "承認規程", "1", 1), variable("fixed_cases", "共通の受入ケース", "1", 2),
-        variable("cases_per_rule", "規程ごとの許可と拒否", "1", 2), variable("reruns", "再実行する試験", "1", 0),
-      ],
-      derived: [
-        { id: "rule_cases", label: "承認規程の受入ケース", unit: "1", op: "multiply", inputs: ["rules", "cases_per_rule"] },
-        { id: "cases", label: "固有の受入ケース", unit: "1", op: "add", inputs: ["fixed_cases", "rule_cases"] },
-        { id: "runs", label: "のべ受入試験実行", unit: "1", op: "add", inputs: ["cases", "reruns"] },
       ],
       questions: [
         { id: "rules", label: "承認規程は全社共通ですか？", owner: "業務責任者", checkHours: 1,
@@ -150,23 +161,30 @@
     };
   }
 
-  function knowledge() {
+  function knowledge({ withUsage = false } = {}) {
+    const inputs = [
+      variable("batches", "移行対象の部署数", "1", 2),
+      variable("search_cases", "検索の固有試験ケース", "1", 8, 6, 14, "bounds"),
+      variable("curation", "受入条件の合意に必要な確認", "人時", 12, 8, 18),
+      variable("migration_hours", "文書移行と突合の一部署分", "人時", 10, 8, 16),
+      variable("wait", "検証用文書の回答待ち", "暦日", 2),
+    ];
     const bundle = demo("sample_knowledge", "文書検索・閲覧権限システム", knowledgeRfp,
-      "規程と議事録の取込・更新、部署ごとの移行、権限内の文書検索、出典表示と受入までを見積もる。", "全社共通の文書管理基盤の刷新");
+      "規程と議事録の取込・更新、部署ごとの移行、権限内の文書検索、出典表示と受入までを見積もる。", "全社共通の文書管理基盤の刷新", inputs);
     const req = ["documents", "search"];
+    if (withUsage) bundle.aiUsage = { mode: "legacy", lines: [
+      ...developmentUses("build", 8, 5),
+      { id: "setup_manual", task: "setup", purpose: "test", status: "none", source: "試験担当者が環境と検証文書を準備" },
+      { id: "search_checks", task: "search_test", purpose: "test", status: "priced", count: "search_cases",
+        runs: 1, calls: 1, inputTokens: 10000, source: "各ケースで検証文書を1回読み込み、出典と権限の判定は担当者が実施" },
+      { id: "handover", task: "delivery", purpose: "docs", status: "none", source: "業務担当者が移行報告を確認して引き継ぐ" },
+    ] };
     return { ...bundle,
       requirements: [
         { id: "documents", label: "文書の取込と更新", acceptance: "担当部署の既存文書を移し、更新履歴が確認できる。",
           basis: "stated", quote: "担当者は取り込んだ文書を更新でき" },
         { id: "search", label: "閲覧権限に従った検索", acceptance: "閲覧可能な出典が表示され、権限外の文書が結果に出ない。",
           basis: "stated", quote: "閲覧権限を守って検索できる" },
-      ],
-      inputs: [
-        variable("batches", "移行対象の部署数", "1", 2),
-        variable("search_cases", "検索の固有試験ケース", "1", 8, 6, 14, "bounds"),
-        variable("curation", "受入条件の合意に必要な確認", "人時", 12, 8, 18),
-        variable("migration_hours", "文書移行と突合の一部署分", "人時", 10, 8, 16),
-        variable("wait", "検証用文書の回答待ち", "暦日", 2),
       ],
       questions: [
         { id: "migration", label: "既存文書は何部署分を移行しますか？", owner: "情報管理担当", checkHours: 1,
@@ -219,4 +237,4 @@
   const api = { approval, knowledge, pricing };
   if (typeof module === "object" && module.exports) module.exports = api;
   else globalThis.KakudoSystemExamples = api;
-})();
+})(typeof module === "object" && module.exports ? require("./system-pricing.js") : globalThis.KakudoSystemPricing);

@@ -2060,13 +2060,27 @@ def test_v2_system_estimate_round_trip_and_expiry(tools):
         data = response.structuredContent["data"]
         assert data["versionId"] == saved["id"]
         assert data["scenarioId"] == saved["result"]["scenarios"][0]["id"]
-        assert (data["cost"], data["hours"], data["currency"], data["effortUnit"]) == (287690, 47, "JPY", "人時")
+        assert (data["cost"], data["hours"], data["currency"], data["effortUnit"]) == (291975.5, 47, "JPY", "人時")
+        assert (data["inputTokens"], data["outputTokens"], data["totalTokens"], data["aiCost"]) == (
+            2625000, 400000, 3025000, 5975.5)
         assert (await tools.raw("kakudo_estimate_system_v2", {**payload, "schemaVersion": 1})).isError
         case, observation = await tools.create_with_observation()
         source = cite(case)
         engine = {"operation": "system_effort", "input": {"schemaVersion": 2, "bundle": saved["config"]["bundle"],
                                                           "validUntil": "2026-12-13"}}
         reference = (await tools.raw("kakudo_estimate_system_v2", engine["input"])).structuredContent["data"]
+        assert (reference["cost"], reference["aiCost"]) == (data["cost"], data["aiCost"])
+        for mode, factor, total in (("scale", 10, 30250000), ("detail", None, 10091200)):
+            bundle = saved["config"]["bundle"]
+            usage = {**bundle["aiUsage"], "mode": mode, "factor": factor}
+            trial = await tools.raw("kakudo_estimate_system_v2", {
+                **engine["input"], "bundle": {**bundle, "aiUsage": usage},
+            })
+            assert not trial.isError, trial.content
+            row = trial.structuredContent["data"]
+            assert (row["tokenMode"], row["tokenFactor"], row["totalTokens"]) == (mode, factor, total)
+            assert (row["hours"], row["days"], row["agentHours"]) == (data["hours"], data["days"], data["agentHours"])
+            assert row["tokenIssues"] == []
         case = await tools.update(case, options=[{"id": "plan", "label": "plan"}],
                                   requirements=[requirement("R-IF", "observation", source)], ledger=[hypothesis()],
                                   checks=[check("obs", "plan", observed(observation, source), requirement_ids=["R-IF"]),
@@ -2103,6 +2117,8 @@ def test_legacy_effort_fixture_and_large_system_snapshot_use_distinct_units(tool
         response = await tools.raw("kakudo_estimate_system_v2", payload)
         assert not response.isError, response.content
         assert response.structuredContent["data"]["cost"] == data["result"]["scenarios"][0]["point"]["cost"]
+        assert response.structuredContent["data"]["cost"] == 547170.6
+        assert response.structuredContent["data"]["totalTokens"] == 3950000
         assert "snapshot" not in response.structuredContent["provenance"]["inputs"]
         data["result"]["scenarios"][0]["point"]["cost"] = 5
         assert (await tools.raw("kakudo_estimate_system_v2", payload)).isError

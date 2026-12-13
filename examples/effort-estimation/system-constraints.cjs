@@ -12,9 +12,10 @@ function verify(row, source) {
   if (!quote || !raw || !quote.includes(raw)) throw new Error("原文の値を含む引用が必要です");
   const citation = evidenceQuote(source, quote, kind);
   let offset = source.text.indexOf(quote);
-  if (source.text.indexOf(quote, offset + 1) < 0 && line !== citation.startLine) {
-    row.correctedLine = { from: line, to: citation.startLine };
-    line = citation.startLine;
+  const first = citation.excerptLine ?? citation.startLine;
+  if (source.text.indexOf(quote, offset + 1) < 0 && line !== first) {
+    row.correctedLine = { from: line, to: first };
+    line = first;
   }
   if (line > 0) {
     const lines = source.text.split("\n");
@@ -26,9 +27,11 @@ function verify(row, source) {
   }
   if (offset < 0 || source.text.indexOf(quote, offset + 1) >= 0 && (!line ||
       source.text.slice(0, source.text.indexOf(quote, offset + 1)).split("\n").length === line)) throw new Error("引用位置が一意ではありません");
-  row.citation = { ...citation, startLine: line || citation.startLine, endLine: (line || citation.startLine) + quote.split("\n").length - 1,
+  row.citation = { ...evidenceQuote(source, quote, kind, offset),
     start: offset, end: offset + quote.length };
-  if (!Object.hasOwn(units, kind) || units[kind] !== unit) throw new Error("単位または通貨が未対応です");
+  if (!Object.hasOwn(units, kind) || units[kind] !== unit) {
+    throw new Error(row.uncertainty || "単位または通貨が未対応です");
+  }
   const rawValue = raw.normalize("NFKC").replace(/[,\s]/g, "");
   // A tax-exclusive yen budget is compared only with pre-tax cost. Keep the qualification visible.
   if (row.uncertainty) {
