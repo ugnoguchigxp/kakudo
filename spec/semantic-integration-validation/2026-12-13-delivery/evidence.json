@@ -1,0 +1,2656 @@
+{
+  "regression": {
+    "order": "ORD-2026-0001",
+    "baseline": {
+      "unidirectional": {
+        "counts": {
+          "required": 15,
+          "covered": 0,
+          "optional": 0,
+          "review": 16,
+          "none": 2,
+          "automatic": 0,
+          "confirmed": 0,
+          "prototype_required": 15,
+          "candidates": 24,
+          "uncalibrated": 24
+        },
+        "links": [
+          {
+            "link": "L1_a_to_b",
+            "selected": 16,
+            "observed": 16,
+            "untraced": [],
+            "unsent": []
+          }
+        ],
+        "executions": [
+          {
+            "scenario": "none",
+            "design_id": "4dbac7b9ed235993f6ae44681e4fabc722837288bd026c113c7e0a4cfb8217a1",
+            "run_id": "65e5f7e5069c4aa8bd88f0414303d747",
+            "success": true
+          },
+          {
+            "scenario": "missing_required",
+            "design_id": "4dbac7b9ed235993f6ae44681e4fabc722837288bd026c113c7e0a4cfb8217a1",
+            "run_id": "fd941ec86c8e422d847e69c014102ca0",
+            "success": false
+          },
+          {
+            "scenario": "unknown_product",
+            "design_id": "4dbac7b9ed235993f6ae44681e4fabc722837288bd026c113c7e0a4cfb8217a1",
+            "run_id": "123400eac7a342b7884506bd86856b65",
+            "success": false
+          },
+          {
+            "scenario": "master_mismatch",
+            "design_id": "4dbac7b9ed235993f6ae44681e4fabc722837288bd026c113c7e0a4cfb8217a1",
+            "run_id": "259de0bfe786424d953a067329a86711",
+            "success": false
+          },
+          {
+            "scenario": "unknown_unit",
+            "design_id": "4dbac7b9ed235993f6ae44681e4fabc722837288bd026c113c7e0a4cfb8217a1",
+            "run_id": "e5026634eb7f49eeb38be05ebb58d773",
+            "success": false
+          },
+          {
+            "scenario": "unknown_status",
+            "design_id": "4dbac7b9ed235993f6ae44681e4fabc722837288bd026c113c7e0a4cfb8217a1",
+            "run_id": "f364f409907041dda8680bdbf558697f",
+            "success": false
+          },
+          {
+            "scenario": "null_value",
+            "design_id": "4dbac7b9ed235993f6ae44681e4fabc722837288bd026c113c7e0a4cfb8217a1",
+            "run_id": "3d0b7848633640f4a201a92ce7017863",
+            "success": false
+          },
+          {
+            "scenario": "precision_overflow",
+            "design_id": "4dbac7b9ed235993f6ae44681e4fabc722837288bd026c113c7e0a4cfb8217a1",
+            "run_id": "2fc4e9e6835445038521d9ad61bb6646",
+            "success": false
+          },
+          {
+            "scenario": "api_timeout",
+            "design_id": "4dbac7b9ed235993f6ae44681e4fabc722837288bd026c113c7e0a4cfb8217a1",
+            "run_id": "2d30f91d69ac45df880a253c7fdd31e4",
+            "success": false
+          },
+          {
+            "scenario": "transient_503",
+            "design_id": "4dbac7b9ed235993f6ae44681e4fabc722837288bd026c113c7e0a4cfb8217a1",
+            "run_id": "6d37398270b94958a42e2ac7a742335b",
+            "success": true
+          },
+          {
+            "scenario": "duplicate_write",
+            "design_id": "4dbac7b9ed235993f6ae44681e4fabc722837288bd026c113c7e0a4cfb8217a1",
+            "run_id": "79450d526f3b43c1a93c8084dde43bb4",
+            "success": true
+          },
+          {
+            "scenario": "stale_cache",
+            "design_id": "4dbac7b9ed235993f6ae44681e4fabc722837288bd026c113c7e0a4cfb8217a1",
+            "run_id": "2103f969532d40c482e7b2fb804d4122",
+            "success": false
+          },
+          {
+            "scenario": "spec_mismatch",
+            "design_id": "4dbac7b9ed235993f6ae44681e4fabc722837288bd026c113c7e0a4cfb8217a1",
+            "run_id": "5733f7dc239347739134810eb7927ac4",
+            "success": false
+          }
+        ],
+        "verification": {
+          "PROVEN": 27,
+          "COUNTEREXAMPLE": 2,
+          "UNKNOWN": 0,
+          "NOT_MODELED": 1
+        },
+        "plans": {
+          "direct": [
+            {
+              "scenario": "none",
+              "design_id": "151d075c2ef1f6647f585d0f4ad52a4a943ae5b3d24784470596eaeec0f234b9",
+              "run_id": "367ef4dbb6a545cd9d3cab0612218db5",
+              "success": false
+            },
+            {
+              "scenario": "missing_required",
+              "design_id": "151d075c2ef1f6647f585d0f4ad52a4a943ae5b3d24784470596eaeec0f234b9",
+              "run_id": "598774d5d4e642e5abb372962c88d744",
+              "success": false
+            },
+            {
+              "scenario": "unknown_product",
+              "design_id": "151d075c2ef1f6647f585d0f4ad52a4a943ae5b3d24784470596eaeec0f234b9",
+              "run_id": "00eca79ab2964a7588ed43840bd1ed84",
+              "success": false
+            },
+            {
+              "scenario": "master_mismatch",
+              "design_id": "151d075c2ef1f6647f585d0f4ad52a4a943ae5b3d24784470596eaeec0f234b9",
+              "run_id": "0be7a3cc90944097a8dab9c8cecc5fdd",
+              "success": false
+            },
+            {
+              "scenario": "unknown_unit",
+              "design_id": "151d075c2ef1f6647f585d0f4ad52a4a943ae5b3d24784470596eaeec0f234b9",
+              "run_id": "381e92c8bb134cbcbcde0137e18ea022",
+              "success": false
+            },
+            {
+              "scenario": "unknown_status",
+              "design_id": "151d075c2ef1f6647f585d0f4ad52a4a943ae5b3d24784470596eaeec0f234b9",
+              "run_id": "5a5f035ccadf4ad981577fa1b7f76456",
+              "success": false
+            },
+            {
+              "scenario": "null_value",
+              "design_id": "151d075c2ef1f6647f585d0f4ad52a4a943ae5b3d24784470596eaeec0f234b9",
+              "run_id": "9ad4fed01fd34008a13ccbfbded92c9d",
+              "success": false
+            },
+            {
+              "scenario": "precision_overflow",
+              "design_id": "151d075c2ef1f6647f585d0f4ad52a4a943ae5b3d24784470596eaeec0f234b9",
+              "run_id": "594ae0dfe104469f9d9be7e9708b22e8",
+              "success": false
+            },
+            {
+              "scenario": "api_timeout",
+              "design_id": "151d075c2ef1f6647f585d0f4ad52a4a943ae5b3d24784470596eaeec0f234b9",
+              "run_id": "594b3fa83416479d9bb4d9fb34d71785",
+              "success": false
+            },
+            {
+              "scenario": "transient_503",
+              "design_id": "151d075c2ef1f6647f585d0f4ad52a4a943ae5b3d24784470596eaeec0f234b9",
+              "run_id": "20b052d97e1c4e599c2788e10de3f435",
+              "success": false
+            },
+            {
+              "scenario": "duplicate_write",
+              "design_id": "151d075c2ef1f6647f585d0f4ad52a4a943ae5b3d24784470596eaeec0f234b9",
+              "run_id": "712a62f6b9074e44ac808dfd6709a89c",
+              "success": false
+            },
+            {
+              "scenario": "stale_cache",
+              "design_id": "151d075c2ef1f6647f585d0f4ad52a4a943ae5b3d24784470596eaeec0f234b9",
+              "run_id": "c882a58dc7a54546a90906ed7b55f057",
+              "success": false
+            },
+            {
+              "scenario": "spec_mismatch",
+              "design_id": "151d075c2ef1f6647f585d0f4ad52a4a943ae5b3d24784470596eaeec0f234b9",
+              "run_id": "188bdd14758d43028a526ad61dd7f40a",
+              "success": false
+            }
+          ],
+          "master_lookup": [
+            {
+              "scenario": "none",
+              "design_id": "4dbac7b9ed235993f6ae44681e4fabc722837288bd026c113c7e0a4cfb8217a1",
+              "run_id": "2f7f6d1d2308408a840f3494ff24615f",
+              "success": true
+            },
+            {
+              "scenario": "missing_required",
+              "design_id": "4dbac7b9ed235993f6ae44681e4fabc722837288bd026c113c7e0a4cfb8217a1",
+              "run_id": "4014424376144513bfdd777c9996a542",
+              "success": false
+            },
+            {
+              "scenario": "unknown_product",
+              "design_id": "4dbac7b9ed235993f6ae44681e4fabc722837288bd026c113c7e0a4cfb8217a1",
+              "run_id": "9c2b3190ecd3495cad97cced09c9a6d9",
+              "success": false
+            },
+            {
+              "scenario": "master_mismatch",
+              "design_id": "4dbac7b9ed235993f6ae44681e4fabc722837288bd026c113c7e0a4cfb8217a1",
+              "run_id": "6f97b05ee195444b9b0b28481e87f91c",
+              "success": false
+            },
+            {
+              "scenario": "unknown_unit",
+              "design_id": "4dbac7b9ed235993f6ae44681e4fabc722837288bd026c113c7e0a4cfb8217a1",
+              "run_id": "9a4f01667bdc43008653963c20cef84e",
+              "success": false
+            },
+            {
+              "scenario": "unknown_status",
+              "design_id": "4dbac7b9ed235993f6ae44681e4fabc722837288bd026c113c7e0a4cfb8217a1",
+              "run_id": "7c93beea7ce84fd99b85bf903653bfd9",
+              "success": false
+            },
+            {
+              "scenario": "null_value",
+              "design_id": "4dbac7b9ed235993f6ae44681e4fabc722837288bd026c113c7e0a4cfb8217a1",
+              "run_id": "a463f43cfc894605bf2e6ff2bb8b3c53",
+              "success": false
+            },
+            {
+              "scenario": "precision_overflow",
+              "design_id": "4dbac7b9ed235993f6ae44681e4fabc722837288bd026c113c7e0a4cfb8217a1",
+              "run_id": "1389db55892243019120e4b6f6e624a2",
+              "success": false
+            },
+            {
+              "scenario": "api_timeout",
+              "design_id": "4dbac7b9ed235993f6ae44681e4fabc722837288bd026c113c7e0a4cfb8217a1",
+              "run_id": "1a6c80ed63944c128f9cb74b5fab00b5",
+              "success": false
+            },
+            {
+              "scenario": "transient_503",
+              "design_id": "4dbac7b9ed235993f6ae44681e4fabc722837288bd026c113c7e0a4cfb8217a1",
+              "run_id": "1d1fc3a6b5ec4a1cb71fda0558b8a6fe",
+              "success": true
+            },
+            {
+              "scenario": "duplicate_write",
+              "design_id": "4dbac7b9ed235993f6ae44681e4fabc722837288bd026c113c7e0a4cfb8217a1",
+              "run_id": "2491ad5a40fa4540a3e5d6e7cc8880be",
+              "success": true
+            },
+            {
+              "scenario": "stale_cache",
+              "design_id": "4dbac7b9ed235993f6ae44681e4fabc722837288bd026c113c7e0a4cfb8217a1",
+              "run_id": "b3e59c08e8444074b6b16d2ce2a15d54",
+              "success": false
+            },
+            {
+              "scenario": "spec_mismatch",
+              "design_id": "4dbac7b9ed235993f6ae44681e4fabc722837288bd026c113c7e0a4cfb8217a1",
+              "run_id": "564061da6d3343a6ba7b80dec3681bd9",
+              "success": false
+            }
+          ],
+          "cached_master": [
+            {
+              "scenario": "none",
+              "design_id": "1bdc6df59a75759f52387d8f98002bdb35580e72defacc6648b6098d55da5232",
+              "run_id": "7ac4476f3cd84a2686393a90701cd86a",
+              "success": true
+            },
+            {
+              "scenario": "missing_required",
+              "design_id": "1bdc6df59a75759f52387d8f98002bdb35580e72defacc6648b6098d55da5232",
+              "run_id": "021211d5ed2c4b89ba9743f546066519",
+              "success": false
+            },
+            {
+              "scenario": "unknown_product",
+              "design_id": "1bdc6df59a75759f52387d8f98002bdb35580e72defacc6648b6098d55da5232",
+              "run_id": "f5f1e103a4cb451fb265ac49f86cc76d",
+              "success": false
+            },
+            {
+              "scenario": "master_mismatch",
+              "design_id": "1bdc6df59a75759f52387d8f98002bdb35580e72defacc6648b6098d55da5232",
+              "run_id": "3d316fca01e84751accfc58b53397025",
+              "success": false
+            },
+            {
+              "scenario": "unknown_unit",
+              "design_id": "1bdc6df59a75759f52387d8f98002bdb35580e72defacc6648b6098d55da5232",
+              "run_id": "06e899d56e4a4ad096c74c5d64c3517c",
+              "success": false
+            },
+            {
+              "scenario": "unknown_status",
+              "design_id": "1bdc6df59a75759f52387d8f98002bdb35580e72defacc6648b6098d55da5232",
+              "run_id": "efb04db0e8bb4e3f8031bf72418083cd",
+              "success": false
+            },
+            {
+              "scenario": "null_value",
+              "design_id": "1bdc6df59a75759f52387d8f98002bdb35580e72defacc6648b6098d55da5232",
+              "run_id": "7ae937ab54294809b9c0b0638c6a2edc",
+              "success": false
+            },
+            {
+              "scenario": "precision_overflow",
+              "design_id": "1bdc6df59a75759f52387d8f98002bdb35580e72defacc6648b6098d55da5232",
+              "run_id": "177ba801d88e421e9751f2f2fbf3e7ef",
+              "success": false
+            },
+            {
+              "scenario": "api_timeout",
+              "design_id": "1bdc6df59a75759f52387d8f98002bdb35580e72defacc6648b6098d55da5232",
+              "run_id": "743e96046f5b4ae88b954be27ce1c66d",
+              "success": false
+            },
+            {
+              "scenario": "transient_503",
+              "design_id": "1bdc6df59a75759f52387d8f98002bdb35580e72defacc6648b6098d55da5232",
+              "run_id": "089142d7ecce422c84eb7fdd858136eb",
+              "success": true
+            },
+            {
+              "scenario": "duplicate_write",
+              "design_id": "1bdc6df59a75759f52387d8f98002bdb35580e72defacc6648b6098d55da5232",
+              "run_id": "39efafa62fd94594a32ed4acfb8cd7e5",
+              "success": true
+            },
+            {
+              "scenario": "stale_cache",
+              "design_id": "1bdc6df59a75759f52387d8f98002bdb35580e72defacc6648b6098d55da5232",
+              "run_id": "a3c270d60f1146a49d0b3f9a7f32a910",
+              "success": false
+            },
+            {
+              "scenario": "spec_mismatch",
+              "design_id": "1bdc6df59a75759f52387d8f98002bdb35580e72defacc6648b6098d55da5232",
+              "run_id": "5fb31411adec4b1a8dba62d791f8bb77",
+              "success": false
+            }
+          ],
+          "pre_sync": [
+            {
+              "scenario": "none",
+              "design_id": "48a340894f4b95798cedaa0aaffc3a27a94aaa08e189048b6950795ee4142b98",
+              "run_id": "9c8ddaf784524073b405744fb75dd445",
+              "success": true
+            },
+            {
+              "scenario": "missing_required",
+              "design_id": "48a340894f4b95798cedaa0aaffc3a27a94aaa08e189048b6950795ee4142b98",
+              "run_id": "023cbeed3ac44556bb37a0e976dcd503",
+              "success": false
+            },
+            {
+              "scenario": "unknown_product",
+              "design_id": "48a340894f4b95798cedaa0aaffc3a27a94aaa08e189048b6950795ee4142b98",
+              "run_id": "c3b17e7057ef45d4992638a6d12960f6",
+              "success": false
+            },
+            {
+              "scenario": "master_mismatch",
+              "design_id": "48a340894f4b95798cedaa0aaffc3a27a94aaa08e189048b6950795ee4142b98",
+              "run_id": "97d7d208a49942c2bf8680a43949a17f",
+              "success": false
+            },
+            {
+              "scenario": "unknown_unit",
+              "design_id": "48a340894f4b95798cedaa0aaffc3a27a94aaa08e189048b6950795ee4142b98",
+              "run_id": "7ae453c9eff54706a6370a98a0416b33",
+              "success": false
+            },
+            {
+              "scenario": "unknown_status",
+              "design_id": "48a340894f4b95798cedaa0aaffc3a27a94aaa08e189048b6950795ee4142b98",
+              "run_id": "a2cad545847c437aabac85d5e6c24b26",
+              "success": false
+            },
+            {
+              "scenario": "null_value",
+              "design_id": "48a340894f4b95798cedaa0aaffc3a27a94aaa08e189048b6950795ee4142b98",
+              "run_id": "10f09c6608f74f69804c2df3a51ffdfb",
+              "success": false
+            },
+            {
+              "scenario": "precision_overflow",
+              "design_id": "48a340894f4b95798cedaa0aaffc3a27a94aaa08e189048b6950795ee4142b98",
+              "run_id": "a17e5a5283994702b9ae2b471e941cb8",
+              "success": false
+            },
+            {
+              "scenario": "api_timeout",
+              "design_id": "48a340894f4b95798cedaa0aaffc3a27a94aaa08e189048b6950795ee4142b98",
+              "run_id": "30c59c9e3c47410ea40b81a0d608f63b",
+              "success": false
+            },
+            {
+              "scenario": "transient_503",
+              "design_id": "48a340894f4b95798cedaa0aaffc3a27a94aaa08e189048b6950795ee4142b98",
+              "run_id": "7bbe92e6daee4d378920b5f722e31c08",
+              "success": true
+            },
+            {
+              "scenario": "duplicate_write",
+              "design_id": "48a340894f4b95798cedaa0aaffc3a27a94aaa08e189048b6950795ee4142b98",
+              "run_id": "01e25d13c4e9479eb9e0d9148cf0e139",
+              "success": true
+            },
+            {
+              "scenario": "stale_cache",
+              "design_id": "48a340894f4b95798cedaa0aaffc3a27a94aaa08e189048b6950795ee4142b98",
+              "run_id": "9af838e2ac4e4cb988c413653218536c",
+              "success": false
+            },
+            {
+              "scenario": "spec_mismatch",
+              "design_id": "48a340894f4b95798cedaa0aaffc3a27a94aaa08e189048b6950795ee4142b98",
+              "run_id": "900a452734504476a43da1a561875e5c",
+              "success": false
+            }
+          ],
+          "canonical_model": [
+            {
+              "scenario": "none",
+              "design_id": "bd576ed61dcbb594e86c21364ccf0dff93aec99de79c5caf7c41722994b777fc",
+              "run_id": "9c7c11afbdcd4f2695b20faca8f39d1b",
+              "success": true
+            },
+            {
+              "scenario": "missing_required",
+              "design_id": "bd576ed61dcbb594e86c21364ccf0dff93aec99de79c5caf7c41722994b777fc",
+              "run_id": "030f02efd7f0433db8d6471a8045e1cd",
+              "success": false
+            },
+            {
+              "scenario": "unknown_product",
+              "design_id": "bd576ed61dcbb594e86c21364ccf0dff93aec99de79c5caf7c41722994b777fc",
+              "run_id": "03e452f005b24390826e85a44a4c4a2c",
+              "success": false
+            },
+            {
+              "scenario": "master_mismatch",
+              "design_id": "bd576ed61dcbb594e86c21364ccf0dff93aec99de79c5caf7c41722994b777fc",
+              "run_id": "7837ed5bd0f148bf991b0116b86f5d5c",
+              "success": false
+            },
+            {
+              "scenario": "unknown_unit",
+              "design_id": "bd576ed61dcbb594e86c21364ccf0dff93aec99de79c5caf7c41722994b777fc",
+              "run_id": "7c5c6bb79f7149c190b328d9c3d55364",
+              "success": false
+            },
+            {
+              "scenario": "unknown_status",
+              "design_id": "bd576ed61dcbb594e86c21364ccf0dff93aec99de79c5caf7c41722994b777fc",
+              "run_id": "3a87fa3ee8b346718c8a3c13f5a48530",
+              "success": false
+            },
+            {
+              "scenario": "null_value",
+              "design_id": "bd576ed61dcbb594e86c21364ccf0dff93aec99de79c5caf7c41722994b777fc",
+              "run_id": "1fa97230c40f4ad39864a80c8b4091c2",
+              "success": false
+            },
+            {
+              "scenario": "precision_overflow",
+              "design_id": "bd576ed61dcbb594e86c21364ccf0dff93aec99de79c5caf7c41722994b777fc",
+              "run_id": "e0cc38fa7e80427f9a200f8a93909c6b",
+              "success": false
+            },
+            {
+              "scenario": "api_timeout",
+              "design_id": "bd576ed61dcbb594e86c21364ccf0dff93aec99de79c5caf7c41722994b777fc",
+              "run_id": "e7aa2fc0846642a185921092515d8bd6",
+              "success": false
+            },
+            {
+              "scenario": "transient_503",
+              "design_id": "bd576ed61dcbb594e86c21364ccf0dff93aec99de79c5caf7c41722994b777fc",
+              "run_id": "4847b559b22341b7ba6a74f77c289dc1",
+              "success": true
+            },
+            {
+              "scenario": "duplicate_write",
+              "design_id": "bd576ed61dcbb594e86c21364ccf0dff93aec99de79c5caf7c41722994b777fc",
+              "run_id": "fb6cc329de8c4c2bbd63bca66c320447",
+              "success": true
+            },
+            {
+              "scenario": "stale_cache",
+              "design_id": "bd576ed61dcbb594e86c21364ccf0dff93aec99de79c5caf7c41722994b777fc",
+              "run_id": "dccb539b2f0c4180a292e283b76d68cf",
+              "success": false
+            },
+            {
+              "scenario": "spec_mismatch",
+              "design_id": "bd576ed61dcbb594e86c21364ccf0dff93aec99de79c5caf7c41722994b777fc",
+              "run_id": "22fbb85a6166412f89feb67d6331feca",
+              "success": false
+            }
+          ]
+        },
+        "benchmark": {
+          "pipeline_id": "10_plus_virtual_exec",
+          "f1": 0.9333,
+          "executed_orders": 1,
+          "ndcg_at_k": 0.8797
+        }
+      },
+      "bidirectional": {
+        "counts": {
+          "required": 52,
+          "covered": 0,
+          "optional": 0,
+          "review": 55,
+          "none": 4,
+          "automatic": 0,
+          "confirmed": 0,
+          "prototype_required": 52,
+          "candidates": 88,
+          "uncalibrated": 88
+        },
+        "links": [
+          {
+            "link": "B0_a_to_hub",
+            "selected": 22,
+            "observed": 22,
+            "untraced": [],
+            "unsent": []
+          },
+          {
+            "link": "B1_hub_to_b",
+            "selected": 16,
+            "observed": 16,
+            "untraced": [],
+            "unsent": []
+          },
+          {
+            "link": "B2_b_to_hub",
+            "selected": 9,
+            "observed": 9,
+            "untraced": [],
+            "unsent": []
+          },
+          {
+            "link": "B3_hub_to_a",
+            "selected": 8,
+            "observed": 9,
+            "untraced": [],
+            "unsent": []
+          }
+        ],
+        "executions": [
+          {
+            "scenario": "none",
+            "design_id": "7ade8314a22e943405ea8e3039b1d7b1d53027ab55bec3dc69e8ae772f9213df",
+            "run_id": "949c31f94ce04051a180b7b085611172",
+            "success": true
+          },
+          {
+            "scenario": "partial_shipment_roundtrip",
+            "design_id": "7ade8314a22e943405ea8e3039b1d7b1d53027ab55bec3dc69e8ae772f9213df",
+            "run_id": "22eb2ef0b1504cbe9ce600debf05cf64",
+            "success": true
+          },
+          {
+            "scenario": "partial_shipment_completion",
+            "design_id": "7ade8314a22e943405ea8e3039b1d7b1d53027ab55bec3dc69e8ae772f9213df",
+            "run_id": "0472aa3a5739453ca1de9798e17dee79",
+            "success": true
+          },
+          {
+            "scenario": "echo_loop_attempt",
+            "design_id": "7ade8314a22e943405ea8e3039b1d7b1d53027ab55bec3dc69e8ae772f9213df",
+            "run_id": "e5e53a69fa194ee8868048c9f6a74d21",
+            "success": true
+          },
+          {
+            "scenario": "conversion_key_missing",
+            "design_id": "7ade8314a22e943405ea8e3039b1d7b1d53027ab55bec3dc69e8ae772f9213df",
+            "run_id": "c2d969699e9b475b8a2d8afe2cfaccd3",
+            "success": false
+          },
+          {
+            "scenario": "stale_conversion_table",
+            "design_id": "7ade8314a22e943405ea8e3039b1d7b1d53027ab55bec3dc69e8ae772f9213df",
+            "run_id": "3ff66ddcc38448b3b73ed81714ff93da",
+            "success": false
+          },
+          {
+            "scenario": "out_of_order_events",
+            "design_id": "7ade8314a22e943405ea8e3039b1d7b1d53027ab55bec3dc69e8ae772f9213df",
+            "run_id": "9629477b67b7456eb1ec5a4caafc5f4e",
+            "success": true
+          }
+        ],
+        "verification": {
+          "PROVEN": 9,
+          "COUNTEREXAMPLE": 0,
+          "UNKNOWN": 0,
+          "NOT_MODELED": 0
+        },
+        "costs": {
+          "months": 12,
+          "options": [
+            {
+              "id": "direct_mesh",
+              "label": "Topology 1: Direct Mesh (Point-to-Point)",
+              "design_id": "f4686b5a1d947f7207c6dc6e6d53c3a6031debff2cb99d3758bc86fcafcdb1eb",
+              "setup": 28.0,
+              "monthly": 10.0,
+              "latency_ms": 280,
+              "covered": 22,
+              "required": 22,
+              "blockers": [
+                "未承認の業務ルール・変換表",
+                "設計の検証・確認待ち"
+              ],
+              "hours": 148.0
+            },
+            {
+              "id": "canonical_hub_outbox",
+              "label": "Topology 2: Canonical Staging DB + 変換テーブル + Outbox Fan-Out",
+              "design_id": "7ade8314a22e943405ea8e3039b1d7b1d53027ab55bec3dc69e8ae772f9213df",
+              "setup": 54.0,
+              "monthly": 6.3,
+              "latency_ms": 238,
+              "covered": 22,
+              "required": 22,
+              "blockers": [
+                "未承認の業務ルール・変換表",
+                "設計の検証・確認待ち"
+              ],
+              "hours": 129.6
+            },
+            {
+              "id": "hybrid_hub",
+              "label": "Topology 3: Hybrid (同期クリティカル直結 + Outbox 逆流・下流配信)",
+              "design_id": "80a54de98cae5d67d7f00c8bff95f2badfbf6ee5bbe4a45f034afff256f0a2a7",
+              "setup": 27.0,
+              "monthly": 8.5,
+              "latency_ms": 165,
+              "covered": 22,
+              "required": 22,
+              "blockers": [
+                "未承認の業務ルール・変換表",
+                "設計の検証・確認待ち"
+              ],
+              "hours": 129.0
+            }
+          ],
+          "recommended": [],
+          "crossings": []
+        },
+        "shipments": [
+          {
+            "event_version": 2,
+            "shipped_total_pcs": 43,
+            "remaining_pcs": 5,
+            "remainder_pcs": 7,
+            "total_billing_jpy": "76500.00"
+          },
+          {
+            "event_version": 3,
+            "shipped_total_pcs": 5,
+            "remaining_pcs": 0,
+            "remainder_pcs": 5,
+            "total_billing_jpy": "7500.00"
+          }
+        ]
+      },
+      "four_system": {
+        "counts": {
+          "required": 58,
+          "covered": 0,
+          "optional": 0,
+          "review": 61,
+          "none": 2,
+          "automatic": 0,
+          "confirmed": 0,
+          "prototype_required": 58,
+          "candidates": 96,
+          "uncalibrated": 96
+        },
+        "links": [
+          {
+            "link": "H0_a_to_hub",
+            "selected": 25,
+            "observed": 25,
+            "untraced": [],
+            "unsent": []
+          },
+          {
+            "link": "H1_hub_to_b",
+            "selected": 16,
+            "observed": 16,
+            "untraced": [],
+            "unsent": []
+          },
+          {
+            "link": "H2_hub_to_c",
+            "selected": 10,
+            "observed": 10,
+            "untraced": [],
+            "unsent": []
+          },
+          {
+            "link": "H3_hub_to_d",
+            "selected": 10,
+            "observed": 10,
+            "untraced": [],
+            "unsent": []
+          }
+        ],
+        "executions": [
+          {
+            "scenario": "none",
+            "design_id": "71d369f2440176e9713626fcf177abbc802bfd9411411bac6e0ffe0b8dc8b4f4",
+            "run_id": "8f4820b725f74efe84dca68749f4e03a",
+            "success": true
+          },
+          {
+            "scenario": "partial_fanout_failure",
+            "design_id": "71d369f2440176e9713626fcf177abbc802bfd9411411bac6e0ffe0b8dc8b4f4",
+            "run_id": "7ceeb1af356f43b7ad4c570bb1cb1333",
+            "success": true
+          },
+          {
+            "scenario": "conversion_key_missing",
+            "design_id": "71d369f2440176e9713626fcf177abbc802bfd9411411bac6e0ffe0b8dc8b4f4",
+            "run_id": "a41bf085a195498c8fd2d41e8d1dd833",
+            "success": false
+          },
+          {
+            "scenario": "stale_conversion_table",
+            "design_id": "71d369f2440176e9713626fcf177abbc802bfd9411411bac6e0ffe0b8dc8b4f4",
+            "run_id": "2c6ce3ece9a6406a8a0c8139c91cd3b4",
+            "success": false
+          },
+          {
+            "scenario": "out_of_order_events",
+            "design_id": "71d369f2440176e9713626fcf177abbc802bfd9411411bac6e0ffe0b8dc8b4f4",
+            "run_id": "7f84cf0addf54b248d512b5b91413e0d",
+            "success": true
+          }
+        ],
+        "verification": {
+          "PROVEN": 10,
+          "COUNTEREXAMPLE": 0,
+          "UNKNOWN": 0,
+          "NOT_MODELED": 0
+        },
+        "costs": {
+          "months": 12,
+          "options": [
+            {
+              "id": "direct_mesh",
+              "label": "Topology 1: Direct Mesh (Point-to-Point)",
+              "design_id": "82a5b0b4201431a7cd0a2bb994d73d67788e873c433f2e6e1bdf591ca024f5ff",
+              "setup": 42.0,
+              "monthly": 13.8,
+              "latency_ms": 280,
+              "covered": 31,
+              "required": 34,
+              "blockers": [
+                "必須の連携が未充足",
+                "未承認の業務ルール・変換表",
+                "設計の検証・確認待ち"
+              ],
+              "hours": 207.6
+            },
+            {
+              "id": "canonical_hub_outbox",
+              "label": "Topology 2: Canonical Staging DB + 変換テーブル + Outbox Fan-Out",
+              "design_id": "71d369f2440176e9713626fcf177abbc802bfd9411411bac6e0ffe0b8dc8b4f4",
+              "setup": 65.0,
+              "monthly": 11.1,
+              "latency_ms": 202,
+              "covered": 34,
+              "required": 34,
+              "blockers": [
+                "未承認の業務ルール・変換表",
+                "設計の検証・確認待ち"
+              ],
+              "hours": 198.2
+            },
+            {
+              "id": "hybrid_hub",
+              "label": "Topology 3: Hybrid (同期クリティカル直結 + Outbox 逆流・下流配信)",
+              "design_id": "294488e982b8fdf56cedb582532a8895bc4cbaa40dfb33f2c5c69cdd76b2f8ba",
+              "setup": 71.0,
+              "monthly": 14.3,
+              "latency_ms": 173,
+              "covered": 34,
+              "required": 34,
+              "blockers": [
+                "未承認の業務ルール・変換表",
+                "設計の検証・確認待ち"
+              ],
+              "hours": 242.6
+            }
+          ],
+          "recommended": [],
+          "crossings": []
+        }
+      }
+    },
+    "trials": [
+      {
+        "scenario": "unidirectional",
+        "probe": "control",
+        "success": true,
+        "error": null,
+        "failed_assertions": [],
+        "outbound": 1,
+        "erp_status": "20",
+        "erp_shipments": 0,
+        "allocated_pcs": 48,
+        "on_hand_pcs": 300,
+        "design_id": "4dbac7b9ed235993f6ae44681e4fabc722837288bd026c113c7e0a4cfb8217a1",
+        "run_id": "75cc5c68b861499c84c6052e5b30fca0"
+      },
+      {
+        "scenario": "bidirectional",
+        "probe": "control",
+        "success": true,
+        "error": null,
+        "failed_assertions": [],
+        "outbound": 1,
+        "erp_status": "30",
+        "erp_shipments": 1,
+        "allocated_pcs": 0,
+        "on_hand_pcs": 252,
+        "design_id": "7ade8314a22e943405ea8e3039b1d7b1d53027ab55bec3dc69e8ae772f9213df",
+        "run_id": "81d8acf9cbaa4f039f59771e21804bf3"
+      },
+      {
+        "scenario": "four_system",
+        "probe": "control",
+        "success": true,
+        "error": null,
+        "failed_assertions": [],
+        "outbound": 1,
+        "erp_status": "20",
+        "erp_shipments": 0,
+        "allocated_pcs": 48,
+        "on_hand_pcs": 300,
+        "service": "EXP-DRY-STD",
+        "account": "4110-STD",
+        "booking_count": 1,
+        "journal_count": 1,
+        "journal_jpy": 84000.0,
+        "journal_pcs": 48,
+        "design_id": "71d369f2440176e9713626fcf177abbc802bfd9411411bac6e0ffe0b8dc8b4f4",
+        "run_id": "16ca0810691c49379a034f7520c78576"
+      },
+      {
+        "scenario": "unidirectional",
+        "probe": "reverse_order",
+        "success": true,
+        "error": null,
+        "failed_assertions": [],
+        "outbound": 1,
+        "erp_status": "20",
+        "erp_shipments": 0,
+        "allocated_pcs": 48,
+        "on_hand_pcs": 300,
+        "design_id": "4dbac7b9ed235993f6ae44681e4fabc722837288bd026c113c7e0a4cfb8217a1",
+        "run_id": "9ad1e67ecf364d169e17f067ef892128"
+      },
+      {
+        "scenario": "bidirectional",
+        "probe": "reverse_order",
+        "success": true,
+        "error": null,
+        "failed_assertions": [],
+        "outbound": 1,
+        "erp_status": "30",
+        "erp_shipments": 1,
+        "allocated_pcs": 0,
+        "on_hand_pcs": 252,
+        "design_id": "7ade8314a22e943405ea8e3039b1d7b1d53027ab55bec3dc69e8ae772f9213df",
+        "run_id": "0b3b877e42144b47886307bd9a490804"
+      },
+      {
+        "scenario": "four_system",
+        "probe": "reverse_order",
+        "success": true,
+        "error": null,
+        "failed_assertions": [],
+        "outbound": 1,
+        "erp_status": "20",
+        "erp_shipments": 0,
+        "allocated_pcs": 48,
+        "on_hand_pcs": 300,
+        "service": "EXP-DRY-STD",
+        "account": "4110-STD",
+        "booking_count": 1,
+        "journal_count": 1,
+        "journal_jpy": 84000.0,
+        "journal_pcs": 48,
+        "design_id": "71d369f2440176e9713626fcf177abbc802bfd9411411bac6e0ffe0b8dc8b4f4",
+        "run_id": "3d3b41ca86e94d8083414cb77946e247"
+      },
+      {
+        "scenario": "unidirectional",
+        "probe": "unit_price_string",
+        "success": false,
+        "error": "INVALID_TYPE $.lines[0].unit_price: expected decimal",
+        "failed_assertions": [],
+        "outbound": 0,
+        "erp_status": "20",
+        "erp_shipments": 0,
+        "allocated_pcs": 0,
+        "on_hand_pcs": 300,
+        "design_id": "4dbac7b9ed235993f6ae44681e4fabc722837288bd026c113c7e0a4cfb8217a1",
+        "run_id": "0bfcd0314a044ee88e9bf268ea475943"
+      },
+      {
+        "scenario": "bidirectional",
+        "probe": "unit_price_string",
+        "success": false,
+        "error": "INVALID_TYPE $.lines[0].unit_price: expected decimal",
+        "failed_assertions": [],
+        "outbound": 0,
+        "erp_status": "20",
+        "erp_shipments": 0,
+        "allocated_pcs": 0,
+        "on_hand_pcs": 300,
+        "design_id": "7ade8314a22e943405ea8e3039b1d7b1d53027ab55bec3dc69e8ae772f9213df",
+        "run_id": "8f2c4ecac6fb4eee82aed6ba85996cf4"
+      },
+      {
+        "scenario": "four_system",
+        "probe": "unit_price_string",
+        "success": false,
+        "error": "INVALID_TYPE $.lines[0].unit_price: expected decimal",
+        "failed_assertions": [],
+        "outbound": 0,
+        "erp_status": "20",
+        "erp_shipments": 0,
+        "allocated_pcs": 0,
+        "on_hand_pcs": 300,
+        "service": null,
+        "account": null,
+        "booking_count": 0,
+        "journal_count": 0,
+        "journal_jpy": null,
+        "journal_pcs": null,
+        "design_id": "71d369f2440176e9713626fcf177abbc802bfd9411411bac6e0ffe0b8dc8b4f4",
+        "run_id": "362a73db70de49d3a501dd6d9db47818"
+      },
+      {
+        "scenario": "unidirectional",
+        "probe": "missing_unit_price",
+        "success": false,
+        "error": "MISSING_REQUIRED $.lines[0].unit_price",
+        "failed_assertions": [],
+        "outbound": 0,
+        "erp_status": "20",
+        "erp_shipments": 0,
+        "allocated_pcs": 0,
+        "on_hand_pcs": 300,
+        "design_id": "4dbac7b9ed235993f6ae44681e4fabc722837288bd026c113c7e0a4cfb8217a1",
+        "run_id": "5d4b3934160849a091f49e13daf01116"
+      },
+      {
+        "scenario": "bidirectional",
+        "probe": "missing_unit_price",
+        "success": false,
+        "error": "MISSING_REQUIRED $.lines[0].unit_price",
+        "failed_assertions": [],
+        "outbound": 0,
+        "erp_status": "20",
+        "erp_shipments": 0,
+        "allocated_pcs": 0,
+        "on_hand_pcs": 300,
+        "design_id": "7ade8314a22e943405ea8e3039b1d7b1d53027ab55bec3dc69e8ae772f9213df",
+        "run_id": "93563e7a2e9c4c6c8f5d24bba3739aea"
+      },
+      {
+        "scenario": "four_system",
+        "probe": "missing_unit_price",
+        "success": false,
+        "error": "MISSING_REQUIRED $.lines[0].unit_price",
+        "failed_assertions": [],
+        "outbound": 0,
+        "erp_status": "20",
+        "erp_shipments": 0,
+        "allocated_pcs": 0,
+        "on_hand_pcs": 300,
+        "service": null,
+        "account": null,
+        "booking_count": 0,
+        "journal_count": 0,
+        "journal_jpy": null,
+        "journal_pcs": null,
+        "design_id": "71d369f2440176e9713626fcf177abbc802bfd9411411bac6e0ffe0b8dc8b4f4",
+        "run_id": "1d1f1c1aca274838b59896314e508161"
+      },
+      {
+        "scenario": "unidirectional",
+        "probe": "plus_one_yen",
+        "success": false,
+        "error": "INVALID_LINE_AMOUNT",
+        "failed_assertions": [],
+        "outbound": 0,
+        "erp_status": "20",
+        "erp_shipments": 0,
+        "allocated_pcs": 0,
+        "on_hand_pcs": 300,
+        "design_id": "4dbac7b9ed235993f6ae44681e4fabc722837288bd026c113c7e0a4cfb8217a1",
+        "run_id": "16a17f515ba140a58d460d9e0bba6da2"
+      },
+      {
+        "scenario": "bidirectional",
+        "probe": "plus_one_yen",
+        "success": false,
+        "error": "INVALID_LINE_AMOUNT",
+        "failed_assertions": [],
+        "outbound": 0,
+        "erp_status": "20",
+        "erp_shipments": 0,
+        "allocated_pcs": 0,
+        "on_hand_pcs": 300,
+        "design_id": "7ade8314a22e943405ea8e3039b1d7b1d53027ab55bec3dc69e8ae772f9213df",
+        "run_id": "9d9750beee9344c095027ef42a7b9388"
+      },
+      {
+        "scenario": "four_system",
+        "probe": "plus_one_yen",
+        "success": false,
+        "error": "INVALID_LINE_AMOUNT",
+        "failed_assertions": [],
+        "outbound": 0,
+        "erp_status": "20",
+        "erp_shipments": 0,
+        "allocated_pcs": 0,
+        "on_hand_pcs": 300,
+        "service": null,
+        "account": null,
+        "booking_count": 0,
+        "journal_count": 0,
+        "journal_jpy": null,
+        "journal_pcs": null,
+        "design_id": "71d369f2440176e9713626fcf177abbc802bfd9411411bac6e0ffe0b8dc8b4f4",
+        "run_id": "ac5846fef32d41808e70aae3a7d5f036"
+      },
+      {
+        "scenario": "unidirectional",
+        "probe": "duplicate_aux_key",
+        "success": false,
+        "error": "LINE_KEY_MISMATCH",
+        "failed_assertions": [],
+        "outbound": 0,
+        "erp_status": "20",
+        "erp_shipments": 0,
+        "allocated_pcs": 0,
+        "on_hand_pcs": 300,
+        "design_id": "4dbac7b9ed235993f6ae44681e4fabc722837288bd026c113c7e0a4cfb8217a1",
+        "run_id": "081e800909354edcba65feea88faac52"
+      },
+      {
+        "scenario": "bidirectional",
+        "probe": "duplicate_aux_key",
+        "success": false,
+        "error": "LINE_KEY_MISMATCH",
+        "failed_assertions": [],
+        "outbound": 0,
+        "erp_status": "20",
+        "erp_shipments": 0,
+        "allocated_pcs": 0,
+        "on_hand_pcs": 300,
+        "design_id": "7ade8314a22e943405ea8e3039b1d7b1d53027ab55bec3dc69e8ae772f9213df",
+        "run_id": "7a0fcbcaaf144bd5846bcaefb8b42f1d"
+      },
+      {
+        "scenario": "four_system",
+        "probe": "duplicate_aux_key",
+        "success": false,
+        "error": "LINE_KEY_MISMATCH",
+        "failed_assertions": [],
+        "outbound": 0,
+        "erp_status": "20",
+        "erp_shipments": 0,
+        "allocated_pcs": 0,
+        "on_hand_pcs": 300,
+        "service": null,
+        "account": null,
+        "booking_count": 0,
+        "journal_count": 0,
+        "journal_jpy": null,
+        "journal_pcs": null,
+        "design_id": "71d369f2440176e9713626fcf177abbc802bfd9411411bac6e0ffe0b8dc8b4f4",
+        "run_id": "787b4e00a21a4092913d2532c875f060"
+      },
+      {
+        "scenario": "unidirectional",
+        "probe": "wrong_aux_order",
+        "success": false,
+        "error": "LINE_KEY_MISMATCH",
+        "failed_assertions": [],
+        "outbound": 0,
+        "erp_status": "20",
+        "erp_shipments": 0,
+        "allocated_pcs": 0,
+        "on_hand_pcs": 300,
+        "design_id": "4dbac7b9ed235993f6ae44681e4fabc722837288bd026c113c7e0a4cfb8217a1",
+        "run_id": "8b70124c86ed4e619416ca145a3fe64f"
+      },
+      {
+        "scenario": "bidirectional",
+        "probe": "wrong_aux_order",
+        "success": false,
+        "error": "LINE_KEY_MISMATCH",
+        "failed_assertions": [],
+        "outbound": 0,
+        "erp_status": "20",
+        "erp_shipments": 0,
+        "allocated_pcs": 0,
+        "on_hand_pcs": 300,
+        "design_id": "7ade8314a22e943405ea8e3039b1d7b1d53027ab55bec3dc69e8ae772f9213df",
+        "run_id": "901718c7f62a4e0f8eb0e2cdb5400267"
+      },
+      {
+        "scenario": "four_system",
+        "probe": "wrong_aux_order",
+        "success": false,
+        "error": "LINE_KEY_MISMATCH",
+        "failed_assertions": [],
+        "outbound": 0,
+        "erp_status": "20",
+        "erp_shipments": 0,
+        "allocated_pcs": 0,
+        "on_hand_pcs": 300,
+        "service": null,
+        "account": null,
+        "booking_count": 0,
+        "journal_count": 0,
+        "journal_jpy": null,
+        "journal_pcs": null,
+        "design_id": "71d369f2440176e9713626fcf177abbc802bfd9411411bac6e0ffe0b8dc8b4f4",
+        "run_id": "21c6019f3709454ba2ce110d563d067d"
+      },
+      {
+        "scenario": "unidirectional",
+        "probe": "cancelled",
+        "success": false,
+        "error": "[409 INVALID_STATE_TRANSITION] Order is not open",
+        "failed_assertions": [],
+        "outbound": 0,
+        "erp_status": "90",
+        "erp_shipments": 0,
+        "allocated_pcs": 0,
+        "on_hand_pcs": 300,
+        "design_id": "4dbac7b9ed235993f6ae44681e4fabc722837288bd026c113c7e0a4cfb8217a1",
+        "run_id": "c79ece51b6d84c978d0cd4933f66c237"
+      },
+      {
+        "scenario": "bidirectional",
+        "probe": "cancelled",
+        "success": false,
+        "error": "INVALID_ORDER_STATE_OR_UNIT",
+        "failed_assertions": [],
+        "outbound": 0,
+        "erp_status": "90",
+        "erp_shipments": 0,
+        "allocated_pcs": 0,
+        "on_hand_pcs": 300,
+        "design_id": "7ade8314a22e943405ea8e3039b1d7b1d53027ab55bec3dc69e8ae772f9213df",
+        "run_id": "332c56dee3384e03ab2f520d846d6f08"
+      },
+      {
+        "scenario": "four_system",
+        "probe": "cancelled",
+        "success": false,
+        "error": "INVALID_ORDER_STATE_OR_UNIT",
+        "failed_assertions": [],
+        "outbound": 0,
+        "erp_status": "90",
+        "erp_shipments": 0,
+        "allocated_pcs": 0,
+        "on_hand_pcs": 300,
+        "service": null,
+        "account": null,
+        "booking_count": 0,
+        "journal_count": 0,
+        "journal_jpy": null,
+        "journal_pcs": null,
+        "design_id": "71d369f2440176e9713626fcf177abbc802bfd9411411bac6e0ffe0b8dc8b4f4",
+        "run_id": "cff764b98d714a2e85100b91c46748bc"
+      }
+    ],
+    "pinned": [
+      {
+        "mode": "bidirectional",
+        "design_id": "c74a8cfd18e5e3df9f2603b70ec4ed22c5b2d5022436f5359b5d0dd4b6d62b52",
+        "pinned": "uom:lines_quantity_pcs:6e0d1faf",
+        "source": "system_a_erp:erp_get_order_lines:response:$.items[*].order_qty",
+        "results": [
+          {
+            "probe": "control",
+            "success": true,
+            "run_id": "32494fa921184befb073ff5fbf7201b0",
+            "error": null,
+            "outbound": 1,
+            "journals": 0,
+            "erp_shipments": 1
+          },
+          {
+            "probe": "wrong_order",
+            "success": false,
+            "run_id": "5682e3e9a2364e4399561ef628bde8bc",
+            "error": "LINE_KEY_MISMATCH",
+            "outbound": 0,
+            "journals": 0,
+            "erp_shipments": 0
+          },
+          {
+            "probe": "duplicate",
+            "success": false,
+            "run_id": "c06170ff371643d5b53b3eba750580c6",
+            "error": "LINE_KEY_MISMATCH",
+            "outbound": 0,
+            "journals": 0,
+            "erp_shipments": 0
+          },
+          {
+            "probe": "missing",
+            "success": false,
+            "run_id": "0330222e7dc6461fb447c67b5d4e704a",
+            "error": "LINE_KEY_MISMATCH",
+            "outbound": 0,
+            "journals": 0,
+            "erp_shipments": 0
+          }
+        ]
+      },
+      {
+        "mode": "four_system",
+        "design_id": "5a2455ead3cfc42af8d8820f9ce025120b161a057797a5265653f0b7f13978d4",
+        "pinned": "uom:lines_quantity_pcs:6e0d1faf",
+        "source": "system_a_erp:erp_get_order_lines:response:$.items[*].order_qty",
+        "results": [
+          {
+            "probe": "control",
+            "success": true,
+            "run_id": "54c0e66d5eba4ab69fd4e9095c912876",
+            "error": null,
+            "outbound": 1,
+            "journals": 1,
+            "erp_shipments": 0
+          },
+          {
+            "probe": "wrong_order",
+            "success": false,
+            "run_id": "0d4d594e87404ff1b1ddabf3df0e2c4d",
+            "error": "LINE_KEY_MISMATCH",
+            "outbound": 0,
+            "journals": 0,
+            "erp_shipments": 0
+          },
+          {
+            "probe": "duplicate",
+            "success": false,
+            "run_id": "e8deaa5b447445d69a6d396d9a8847a9",
+            "error": "LINE_KEY_MISMATCH",
+            "outbound": 0,
+            "journals": 0,
+            "erp_shipments": 0
+          },
+          {
+            "probe": "missing",
+            "success": false,
+            "run_id": "40646a67690f45669099cc7d02623f44",
+            "error": "LINE_KEY_MISMATCH",
+            "outbound": 0,
+            "journals": 0,
+            "erp_shipments": 0
+          }
+        ]
+      }
+    ],
+    "outbox": [
+      {
+        "deliver_between": false,
+        "include_remaining": true,
+        "v2_accepted": [
+          "system_a_erp"
+        ],
+        "delivered": [
+          "shp-2",
+          "shp-3"
+        ],
+        "recorded_pcs": 48,
+        "status": "30",
+        "pending": 0,
+        "dlq": 0
+      },
+      {
+        "deliver_between": false,
+        "include_remaining": false,
+        "v2_accepted": [
+          "system_a_erp"
+        ],
+        "delivered": [
+          "shp-2",
+          "shp-3"
+        ],
+        "recorded_pcs": 48,
+        "status": "30",
+        "pending": 0,
+        "dlq": 0
+      },
+      {
+        "deliver_between": true,
+        "include_remaining": true,
+        "v2_accepted": [
+          "system_a_erp"
+        ],
+        "delivered": [
+          "shp-2",
+          "shp-3"
+        ],
+        "recorded_pcs": 48,
+        "status": "30",
+        "pending": 0,
+        "dlq": 0
+      },
+      {
+        "deliver_between": true,
+        "include_remaining": false,
+        "v2_accepted": [
+          "system_a_erp"
+        ],
+        "delivered": [
+          "shp-3",
+          "shp-2"
+        ],
+        "recorded_pcs": 48,
+        "status": "30",
+        "pending": 0,
+        "dlq": 0
+      }
+    ],
+    "mutations": [
+      {
+        "probe": "control",
+        "design_id": "4dbac7b9ed235993f6ae44681e4fabc722837288bd026c113c7e0a4cfb8217a1",
+        "score": true,
+        "f1": 0.9333,
+        "mapping": {
+          "A": 1,
+          "B": 2,
+          "C": 3
+        },
+        "priority": 1,
+        "order_status": "RELEASED",
+        "success": true,
+        "run_id": "4432f762273b41a2a968ecab355f3ca4",
+        "error": null,
+        "proofs": [
+          {
+            "property": "required_field_presence",
+            "status": "PROVEN",
+            "scope": "必須項目非欠損 (priority_level)"
+          },
+          {
+            "property": "order_code_correspondence",
+            "status": "PROVEN",
+            "scope": "同梱ERPとWMSの業務コード対応表の全入力"
+          },
+          {
+            "property": "enum_closure",
+            "status": "PROVEN",
+            "scope": "Enum閉包性 (priority_rank -> priority_level)"
+          },
+          {
+            "property": "state_transition_safety",
+            "status": "PROVEN",
+            "scope": "業務状態遷移安全性 (CANCELLED -> SHIPPED 禁止)"
+          }
+        ]
+      },
+      {
+        "probe": "priority_level",
+        "design_id": "2afbd526f29db4244d01378b0a4c0e7b3c4a1f54cd1c0d25df72b3e25067b5f9",
+        "score": false,
+        "f1": 0.8667,
+        "mapping": {
+          "A": 3,
+          "B": 2,
+          "C": 1
+        },
+        "priority": null,
+        "order_status": null,
+        "success": false,
+        "run_id": "f6e5768b865240548b1188ce888243ec",
+        "error": "ORDER_CONSERVATION priority_level",
+        "proofs": [
+          {
+            "property": "required_field_presence",
+            "status": "PROVEN",
+            "scope": "必須項目非欠損 (priority_level)"
+          },
+          {
+            "property": "order_code_correspondence",
+            "status": "COUNTEREXAMPLE",
+            "scope": "同梱ERPとWMSの業務コード対応表の全入力"
+          },
+          {
+            "property": "enum_closure",
+            "status": "PROVEN",
+            "scope": "Enum閉包性 (priority_rank -> priority_level)"
+          },
+          {
+            "property": "state_transition_safety",
+            "status": "PROVEN",
+            "scope": "業務状態遷移安全性 (CANCELLED -> SHIPPED 禁止)"
+          }
+        ]
+      },
+      {
+        "probe": "order_status",
+        "design_id": "cb5df825dc8436cf8a7b4081107c659f24e919aeb183c53d2b61f07161d1f9b0",
+        "score": false,
+        "f1": 0.8667,
+        "mapping": {
+          "10": "RELEASED",
+          "20": "DRAFT",
+          "30": "SHIPPED",
+          "90": "CANCELLED"
+        },
+        "priority": null,
+        "order_status": null,
+        "success": false,
+        "run_id": "62a48f73d95c4fa09c2559850869d8b1",
+        "error": "ORDER_CONSERVATION order_status",
+        "proofs": [
+          {
+            "property": "required_field_presence",
+            "status": "PROVEN",
+            "scope": "必須項目非欠損 (order_status)"
+          },
+          {
+            "property": "order_code_correspondence",
+            "status": "COUNTEREXAMPLE",
+            "scope": "同梱ERPとWMSの業務コード対応表の全入力"
+          },
+          {
+            "property": "enum_closure",
+            "status": "PROVEN",
+            "scope": "Enum閉包性 (status_cd -> order_status)"
+          },
+          {
+            "property": "state_transition_safety",
+            "status": "PROVEN",
+            "scope": "業務状態遷移安全性 (CANCELLED -> SHIPPED 禁止)"
+          }
+        ]
+      },
+      {
+        "probe": "quantity_pcs",
+        "design_id": "2d13d64fa9741d9ed7ea3c91f1f92b5e8644a4981eade7d4adf7af85962f2fa1",
+        "score": false,
+        "f1": 0.8667
+      },
+      {
+        "probe": "total_quantity_pcs",
+        "design_id": "274c521a932511d9a1f8ac182174f04e427bcf03721c8e426145f8b19812db05",
+        "score": false,
+        "f1": 0.8667
+      },
+      {
+        "probe": "ship_to_address",
+        "design_id": "1987f14c3aacae2138fdb18379a977522d9ce07e816abb457ea1e0fa76b1daa9",
+        "score": false,
+        "f1": 0.8667
+      }
+    ]
+  },
+  "additional": {
+    "trials": [
+      {
+        "scenario": "unidirectional",
+        "case": "control",
+        "standalone_check": "ok",
+        "success": true,
+        "error": null,
+        "orders": 1,
+        "on_hand": 300,
+        "allocated": 48,
+        "erp_status": "20",
+        "erp_shipments": 0,
+        "priority": 1,
+        "wms_status": "RELEASED",
+        "qty": [
+          36,
+          12
+        ],
+        "desired_qty": [
+          36,
+          12
+        ],
+        "run_id": "e44765e456884188a5b0186f5dec114e",
+        "design_id": "4dbac7b9ed235993f6ae44681e4fabc722837288bd026c113c7e0a4cfb8217a1"
+      },
+      {
+        "scenario": "bidirectional",
+        "case": "control",
+        "standalone_check": "ok",
+        "dispatches": 0,
+        "journals": 0,
+        "success": true,
+        "error": null,
+        "orders": 1,
+        "on_hand": 252,
+        "allocated": 0,
+        "erp_status": "30",
+        "erp_shipments": 1,
+        "priority": 1,
+        "wms_status": "RELEASED",
+        "qty": [
+          36,
+          12
+        ],
+        "desired_qty": [
+          36,
+          12
+        ],
+        "run_id": "e12766fe29e84b22b00ac004e03810f4",
+        "design_id": "7ade8314a22e943405ea8e3039b1d7b1d53027ab55bec3dc69e8ae772f9213df"
+      },
+      {
+        "scenario": "four_system",
+        "case": "control",
+        "standalone_check": "ok",
+        "dispatches": 1,
+        "journals": 1,
+        "success": true,
+        "error": null,
+        "orders": 1,
+        "on_hand": 300,
+        "allocated": 48,
+        "erp_status": "20",
+        "erp_shipments": 0,
+        "priority": 1,
+        "wms_status": "RELEASED",
+        "qty": [
+          36,
+          12
+        ],
+        "desired_qty": [
+          36,
+          12
+        ],
+        "run_id": "f6e4cf7c6d0a4ca793427e3c8eef39a1",
+        "design_id": "71d369f2440176e9713626fcf177abbc802bfd9411411bac6e0ffe0b8dc8b4f4"
+      },
+      {
+        "scenario": "unidirectional",
+        "case": "missing_order_dt",
+        "standalone_check": "MISSING_REQUIRED $.order_dt",
+        "success": false,
+        "error": "MISSING_REQUIRED $.order_dt",
+        "orders": 0,
+        "on_hand": 300,
+        "allocated": 0,
+        "erp_status": "20",
+        "erp_shipments": 0,
+        "priority": null,
+        "wms_status": null,
+        "qty": [],
+        "desired_qty": [
+          36,
+          12
+        ],
+        "run_id": "f027cd6c4dd34e529a2783b9875c2a01",
+        "design_id": "4dbac7b9ed235993f6ae44681e4fabc722837288bd026c113c7e0a4cfb8217a1"
+      },
+      {
+        "scenario": "bidirectional",
+        "case": "missing_order_dt",
+        "standalone_check": "MISSING_REQUIRED $.order_dt",
+        "dispatches": 0,
+        "journals": 0,
+        "success": false,
+        "error": "MISSING_REQUIRED $.order_dt",
+        "orders": 0,
+        "on_hand": 300,
+        "allocated": 0,
+        "erp_status": "20",
+        "erp_shipments": 0,
+        "priority": null,
+        "wms_status": null,
+        "qty": [],
+        "desired_qty": [
+          36,
+          12
+        ],
+        "run_id": "148d683530a84845a79d11e163306461",
+        "design_id": "7ade8314a22e943405ea8e3039b1d7b1d53027ab55bec3dc69e8ae772f9213df"
+      },
+      {
+        "scenario": "four_system",
+        "case": "missing_order_dt",
+        "standalone_check": "MISSING_REQUIRED $.order_dt",
+        "dispatches": 0,
+        "journals": 0,
+        "success": false,
+        "error": "MISSING_REQUIRED $.order_dt",
+        "orders": 0,
+        "on_hand": 300,
+        "allocated": 0,
+        "erp_status": "20",
+        "erp_shipments": 0,
+        "priority": null,
+        "wms_status": null,
+        "qty": [],
+        "desired_qty": [
+          36,
+          12
+        ],
+        "run_id": "67b0f95761434b11a512206bee6dac96",
+        "design_id": "71d369f2440176e9713626fcf177abbc802bfd9411411bac6e0ffe0b8dc8b4f4"
+      },
+      {
+        "scenario": "unidirectional",
+        "case": "bad_order_dt",
+        "standalone_check": "INVALID_DATETIME $.order_dt",
+        "success": false,
+        "error": "INVALID_DATETIME $.order_dt",
+        "orders": 0,
+        "on_hand": 300,
+        "allocated": 0,
+        "erp_status": "20",
+        "erp_shipments": 0,
+        "priority": null,
+        "wms_status": null,
+        "qty": [],
+        "desired_qty": [
+          36,
+          12
+        ],
+        "run_id": "639abaa44d6c4180b743581d256a74ab",
+        "design_id": "4dbac7b9ed235993f6ae44681e4fabc722837288bd026c113c7e0a4cfb8217a1"
+      },
+      {
+        "scenario": "bidirectional",
+        "case": "bad_order_dt",
+        "standalone_check": "INVALID_DATETIME $.order_dt",
+        "dispatches": 0,
+        "journals": 0,
+        "success": false,
+        "error": "INVALID_DATETIME $.order_dt",
+        "orders": 0,
+        "on_hand": 300,
+        "allocated": 0,
+        "erp_status": "20",
+        "erp_shipments": 0,
+        "priority": null,
+        "wms_status": null,
+        "qty": [],
+        "desired_qty": [
+          36,
+          12
+        ],
+        "run_id": "7077c8f80c97482d89b7ee885003e41f",
+        "design_id": "7ade8314a22e943405ea8e3039b1d7b1d53027ab55bec3dc69e8ae772f9213df"
+      },
+      {
+        "scenario": "four_system",
+        "case": "bad_order_dt",
+        "standalone_check": "INVALID_DATETIME $.order_dt",
+        "dispatches": 0,
+        "journals": 0,
+        "success": false,
+        "error": "INVALID_DATETIME $.order_dt",
+        "orders": 0,
+        "on_hand": 300,
+        "allocated": 0,
+        "erp_status": "20",
+        "erp_shipments": 0,
+        "priority": null,
+        "wms_status": null,
+        "qty": [],
+        "desired_qty": [
+          36,
+          12
+        ],
+        "run_id": "15d160e9e4fe40c9baad7ac2a149ef6c",
+        "design_id": "71d369f2440176e9713626fcf177abbc802bfd9411411bac6e0ffe0b8dc8b4f4"
+      },
+      {
+        "scenario": "unidirectional",
+        "case": "wrong_offset",
+        "standalone_check": "INVALID_DATETIME $.requested_ship_dt",
+        "success": false,
+        "error": "INVALID_DATETIME $.requested_ship_dt",
+        "orders": 0,
+        "on_hand": 300,
+        "allocated": 0,
+        "erp_status": "20",
+        "erp_shipments": 0,
+        "priority": null,
+        "wms_status": null,
+        "qty": [],
+        "desired_qty": [
+          36,
+          12
+        ],
+        "run_id": "59e53199c7af46e8bb32b34b8fc8f3cd",
+        "design_id": "4dbac7b9ed235993f6ae44681e4fabc722837288bd026c113c7e0a4cfb8217a1"
+      },
+      {
+        "scenario": "bidirectional",
+        "case": "wrong_offset",
+        "standalone_check": "INVALID_DATETIME $.requested_ship_dt",
+        "dispatches": 0,
+        "journals": 0,
+        "success": false,
+        "error": "INVALID_DATETIME $.requested_ship_dt",
+        "orders": 0,
+        "on_hand": 300,
+        "allocated": 0,
+        "erp_status": "20",
+        "erp_shipments": 0,
+        "priority": null,
+        "wms_status": null,
+        "qty": [],
+        "desired_qty": [
+          36,
+          12
+        ],
+        "run_id": "64e9986536e1414faac4dbdcacc5fa41",
+        "design_id": "7ade8314a22e943405ea8e3039b1d7b1d53027ab55bec3dc69e8ae772f9213df"
+      },
+      {
+        "scenario": "four_system",
+        "case": "wrong_offset",
+        "standalone_check": "INVALID_DATETIME $.requested_ship_dt",
+        "dispatches": 0,
+        "journals": 0,
+        "success": false,
+        "error": "INVALID_DATETIME $.requested_ship_dt",
+        "orders": 0,
+        "on_hand": 300,
+        "allocated": 0,
+        "erp_status": "20",
+        "erp_shipments": 0,
+        "priority": null,
+        "wms_status": null,
+        "qty": [],
+        "desired_qty": [
+          36,
+          12
+        ],
+        "run_id": "690d1f193ba7420eb0cbcadb8258f7b8",
+        "design_id": "71d369f2440176e9713626fcf177abbc802bfd9411411bac6e0ffe0b8dc8b4f4"
+      },
+      {
+        "scenario": "unidirectional",
+        "case": "numeric_line",
+        "standalone_check": "INVALID_TYPE $.lines[0].line_no: expected string",
+        "success": false,
+        "error": "INVALID_TYPE $.lines[0].line_no: expected string",
+        "orders": 0,
+        "on_hand": 300,
+        "allocated": 0,
+        "erp_status": "20",
+        "erp_shipments": 0,
+        "priority": null,
+        "wms_status": null,
+        "qty": [],
+        "desired_qty": [
+          36,
+          12
+        ],
+        "run_id": "46fe69342a4343ac83b06c44077960bb",
+        "design_id": "4dbac7b9ed235993f6ae44681e4fabc722837288bd026c113c7e0a4cfb8217a1"
+      },
+      {
+        "scenario": "bidirectional",
+        "case": "numeric_line",
+        "standalone_check": "INVALID_TYPE $.lines[0].line_no: expected string",
+        "dispatches": 0,
+        "journals": 0,
+        "success": false,
+        "error": "INVALID_TYPE $.lines[0].line_no: expected string",
+        "orders": 0,
+        "on_hand": 300,
+        "allocated": 0,
+        "erp_status": "20",
+        "erp_shipments": 0,
+        "priority": null,
+        "wms_status": null,
+        "qty": [],
+        "desired_qty": [
+          36,
+          12
+        ],
+        "run_id": "67670cfa6c2b4ce689b94375d5475e67",
+        "design_id": "7ade8314a22e943405ea8e3039b1d7b1d53027ab55bec3dc69e8ae772f9213df"
+      },
+      {
+        "scenario": "four_system",
+        "case": "numeric_line",
+        "standalone_check": "INVALID_TYPE $.lines[0].line_no: expected string",
+        "dispatches": 0,
+        "journals": 0,
+        "success": false,
+        "error": "INVALID_TYPE $.lines[0].line_no: expected string",
+        "orders": 0,
+        "on_hand": 300,
+        "allocated": 0,
+        "erp_status": "20",
+        "erp_shipments": 0,
+        "priority": null,
+        "wms_status": null,
+        "qty": [],
+        "desired_qty": [
+          36,
+          12
+        ],
+        "run_id": "be24e5ffcdee48a6bc4b704efa01d61d",
+        "design_id": "71d369f2440176e9713626fcf177abbc802bfd9411411bac6e0ffe0b8dc8b4f4"
+      },
+      {
+        "scenario": "unidirectional",
+        "case": "priority_level",
+        "standalone_check": "ok",
+        "mapping_graded_correct": false,
+        "f1": 0.8667,
+        "success": false,
+        "error": "ORDER_CONSERVATION priority_level",
+        "orders": 0,
+        "on_hand": 300,
+        "allocated": 0,
+        "erp_status": "20",
+        "erp_shipments": 0,
+        "priority": null,
+        "wms_status": null,
+        "qty": [],
+        "desired_qty": [
+          36,
+          12
+        ],
+        "run_id": "9711785dd23c40abbb48db4d0111071f",
+        "design_id": "c930cf898013c404717418ce261869d7d45e43736d68d628071d6c353239882f"
+      },
+      {
+        "scenario": "bidirectional",
+        "case": "priority_level",
+        "standalone_check": "ok",
+        "dispatches": 0,
+        "journals": 0,
+        "success": false,
+        "error": "ORDER_CONSERVATION priority_level",
+        "orders": 0,
+        "on_hand": 300,
+        "allocated": 0,
+        "erp_status": "20",
+        "erp_shipments": 0,
+        "priority": null,
+        "wms_status": null,
+        "qty": [],
+        "desired_qty": [
+          36,
+          12
+        ],
+        "run_id": "63c4f2114a8f437198e8758df191cc90",
+        "design_id": "d0e97822ba3644b64fc1ff362a12c3ad89acd4eee675b929438a2c5270599dfb"
+      },
+      {
+        "scenario": "four_system",
+        "case": "priority_level",
+        "standalone_check": "ok",
+        "dispatches": 0,
+        "journals": 0,
+        "success": false,
+        "error": "ORDER_CONSERVATION priority_level",
+        "orders": 0,
+        "on_hand": 300,
+        "allocated": 0,
+        "erp_status": "20",
+        "erp_shipments": 0,
+        "priority": null,
+        "wms_status": null,
+        "qty": [],
+        "desired_qty": [
+          36,
+          12
+        ],
+        "run_id": "f89bb49164ef40109fad9dfe5246303a",
+        "design_id": "0b6b4f0ccb56e45e55785b13f8578c48b6176836547a184c508a3b11eca58ee6"
+      },
+      {
+        "scenario": "unidirectional",
+        "case": "order_status",
+        "standalone_check": "ok",
+        "mapping_graded_correct": false,
+        "f1": 0.8667,
+        "success": false,
+        "error": "ORDER_CONSERVATION order_status",
+        "orders": 0,
+        "on_hand": 300,
+        "allocated": 0,
+        "erp_status": "20",
+        "erp_shipments": 0,
+        "priority": null,
+        "wms_status": null,
+        "qty": [],
+        "desired_qty": [
+          36,
+          12
+        ],
+        "run_id": "1053404355644bbf90daf68d0332f804",
+        "design_id": "84a05284586b5c8bf90089550f5d795568bb0103c3c167d1a8c794420797ca6c"
+      },
+      {
+        "scenario": "bidirectional",
+        "case": "order_status",
+        "standalone_check": "ok",
+        "dispatches": 0,
+        "journals": 0,
+        "success": false,
+        "error": "ORDER_CONSERVATION order_status",
+        "orders": 0,
+        "on_hand": 300,
+        "allocated": 0,
+        "erp_status": "20",
+        "erp_shipments": 0,
+        "priority": null,
+        "wms_status": null,
+        "qty": [],
+        "desired_qty": [
+          36,
+          12
+        ],
+        "run_id": "65db92cf505d4766b23e1d9e8f0dface",
+        "design_id": "cba3eace0ab944e01abbbef7fcd20f4b72e237735d81129d490e7526e213e195"
+      },
+      {
+        "scenario": "four_system",
+        "case": "order_status",
+        "standalone_check": "ok",
+        "dispatches": 0,
+        "journals": 0,
+        "success": false,
+        "error": "ORDER_CONSERVATION order_status",
+        "orders": 0,
+        "on_hand": 300,
+        "allocated": 0,
+        "erp_status": "20",
+        "erp_shipments": 0,
+        "priority": null,
+        "wms_status": null,
+        "qty": [],
+        "desired_qty": [
+          36,
+          12
+        ],
+        "run_id": "68cbf78f34964673a3afaae663daec6c",
+        "design_id": "d9e10dd467fa324a0f4691d33dcbde8e54200700acce06c23174148aa110baea"
+      },
+      {
+        "scenario": "unidirectional",
+        "case": "C",
+        "standalone_check": "ok",
+        "success": true,
+        "error": null,
+        "orders": 1,
+        "on_hand": 300,
+        "allocated": 48,
+        "erp_status": "20",
+        "erp_shipments": 0,
+        "priority": 3,
+        "wms_status": "RELEASED",
+        "qty": [
+          36,
+          12
+        ],
+        "desired_qty": [
+          36,
+          12
+        ],
+        "run_id": "f3e319814a414693a7bf2e08231bef08",
+        "design_id": "4dbac7b9ed235993f6ae44681e4fabc722837288bd026c113c7e0a4cfb8217a1"
+      },
+      {
+        "scenario": "bidirectional",
+        "case": "C",
+        "standalone_check": "ok",
+        "dispatches": 0,
+        "journals": 0,
+        "success": true,
+        "error": null,
+        "orders": 1,
+        "on_hand": 252,
+        "allocated": 0,
+        "erp_status": "30",
+        "erp_shipments": 1,
+        "priority": 3,
+        "wms_status": "RELEASED",
+        "qty": [
+          36,
+          12
+        ],
+        "desired_qty": [
+          36,
+          12
+        ],
+        "run_id": "8786965a74a04ab59b2151526b925517",
+        "design_id": "7ade8314a22e943405ea8e3039b1d7b1d53027ab55bec3dc69e8ae772f9213df"
+      },
+      {
+        "scenario": "four_system",
+        "case": "C",
+        "standalone_check": "ok",
+        "dispatches": 1,
+        "journals": 1,
+        "success": true,
+        "error": null,
+        "orders": 1,
+        "on_hand": 300,
+        "allocated": 48,
+        "erp_status": "20",
+        "erp_shipments": 0,
+        "priority": 3,
+        "wms_status": "RELEASED",
+        "qty": [
+          36,
+          12
+        ],
+        "desired_qty": [
+          36,
+          12
+        ],
+        "run_id": "ab303272746345fb96d846eb852ce0f0",
+        "design_id": "71d369f2440176e9713626fcf177abbc802bfd9411411bac6e0ffe0b8dc8b4f4"
+      },
+      {
+        "scenario": "unidirectional",
+        "case": "offset_pack",
+        "standalone_check": "ok",
+        "success": true,
+        "error": null,
+        "orders": 1,
+        "on_hand": 300,
+        "allocated": 48,
+        "erp_status": "20",
+        "erp_shipments": 0,
+        "priority": 1,
+        "wms_status": "RELEASED",
+        "qty": [
+          30,
+          18
+        ],
+        "desired_qty": [
+          30,
+          18
+        ],
+        "run_id": "3b49dbcccdf140ef8b32e1169ea849c6",
+        "design_id": "4dbac7b9ed235993f6ae44681e4fabc722837288bd026c113c7e0a4cfb8217a1"
+      },
+      {
+        "scenario": "bidirectional",
+        "case": "offset_pack",
+        "standalone_check": "ok",
+        "dispatches": 0,
+        "journals": 0,
+        "success": false,
+        "error": "[409 STALE_CONVERSION_TABLE] 明細0010　換算36個、ERP基準30個 ／ 明細0020　換算12個、ERP基準18個",
+        "orders": 0,
+        "on_hand": 300,
+        "allocated": 0,
+        "erp_status": "20",
+        "erp_shipments": 0,
+        "priority": null,
+        "wms_status": null,
+        "qty": [],
+        "desired_qty": [
+          30,
+          18
+        ],
+        "run_id": "56840fde40f149699b2f506a7e98c6d1",
+        "design_id": "7ade8314a22e943405ea8e3039b1d7b1d53027ab55bec3dc69e8ae772f9213df"
+      },
+      {
+        "scenario": "four_system",
+        "case": "offset_pack",
+        "standalone_check": "ok",
+        "dispatches": 0,
+        "journals": 0,
+        "success": false,
+        "error": "[409 STALE_CONVERSION_TABLE] 明細0010　換算36個、ERP基準30個 ／ 明細0020　換算12個、ERP基準18個",
+        "orders": 0,
+        "on_hand": 300,
+        "allocated": 0,
+        "erp_status": "20",
+        "erp_shipments": 0,
+        "priority": null,
+        "wms_status": null,
+        "qty": [],
+        "desired_qty": [
+          30,
+          18
+        ],
+        "run_id": "222e43d2c7d846cda0d147d5430a4f27",
+        "design_id": "71d369f2440176e9713626fcf177abbc802bfd9411411bac6e0ffe0b8dc8b4f4"
+      },
+      {
+        "scenario": "unidirectional",
+        "case": "precision_split",
+        "standalone_check": "ok",
+        "success": true,
+        "error": null,
+        "orders": 1,
+        "on_hand": 300,
+        "allocated": 48,
+        "erp_status": "20",
+        "erp_shipments": 0,
+        "priority": 1,
+        "wms_status": "RELEASED",
+        "qty": [
+          36,
+          12
+        ],
+        "desired_qty": [
+          36,
+          12
+        ],
+        "run_id": "01b1fe586fed4904a1471aab7bca71a8",
+        "design_id": "4dbac7b9ed235993f6ae44681e4fabc722837288bd026c113c7e0a4cfb8217a1"
+      },
+      {
+        "scenario": "bidirectional",
+        "case": "precision_split",
+        "standalone_check": "ok",
+        "dispatches": 0,
+        "journals": 0,
+        "success": true,
+        "error": null,
+        "orders": 1,
+        "on_hand": 252,
+        "allocated": 0,
+        "erp_status": "30",
+        "erp_shipments": 2,
+        "priority": 1,
+        "wms_status": "RELEASED",
+        "qty": [
+          36,
+          12
+        ],
+        "desired_qty": [
+          36,
+          12
+        ],
+        "run_id": "b61908a2920d4e45a3fc32e2536dd167",
+        "design_id": "7ade8314a22e943405ea8e3039b1d7b1d53027ab55bec3dc69e8ae772f9213df"
+      },
+      {
+        "scenario": "four_system",
+        "case": "precision_split",
+        "standalone_check": "ok",
+        "dispatches": 1,
+        "journals": 1,
+        "success": true,
+        "error": null,
+        "orders": 1,
+        "on_hand": 300,
+        "allocated": 48,
+        "erp_status": "20",
+        "erp_shipments": 0,
+        "priority": 1,
+        "wms_status": "RELEASED",
+        "qty": [
+          36,
+          12
+        ],
+        "desired_qty": [
+          36,
+          12
+        ],
+        "run_id": "20f2843a3ecb45c8936467a91b1d54b1",
+        "design_id": "71d369f2440176e9713626fcf177abbc802bfd9411411bac6e0ffe0b8dc8b4f4"
+      },
+      {
+        "scenario": "unidirectional",
+        "case": "partner_id",
+        "standalone_check": "ok",
+        "mapping_graded_correct": false,
+        "f1": 0.8667,
+        "success": false,
+        "error": "INVALID_LOOKUP wms_lookup_partner query.unrelated_ref",
+        "orders": 0,
+        "on_hand": 300,
+        "allocated": 0,
+        "erp_status": "20",
+        "erp_shipments": 0,
+        "priority": null,
+        "wms_status": null,
+        "qty": [],
+        "desired_qty": [
+          36,
+          12
+        ],
+        "run_id": "5b3171fcaa3c44ff9d654eabf9d32a81",
+        "design_id": "a0be10a08babf2b9553d54b56bb1cadafa0933c3803705da62509e41036ee8a8"
+      },
+      {
+        "scenario": "unidirectional",
+        "case": "sku_id",
+        "standalone_check": "ok",
+        "mapping_graded_correct": false,
+        "f1": 0.8667,
+        "success": false,
+        "error": "INVALID_LOOKUP wms_lookup_sku query.unrelated_ref",
+        "orders": 0,
+        "on_hand": 300,
+        "allocated": 0,
+        "erp_status": "20",
+        "erp_shipments": 0,
+        "priority": null,
+        "wms_status": null,
+        "qty": [],
+        "desired_qty": [
+          36,
+          12
+        ],
+        "run_id": "2de8b27f3ac0455b9abb1bf8db95597a",
+        "design_id": "00be0d0938f07fe74bfa4f64afc20420b1861677bb8e23433465480e49c9ef0e"
+      }
+    ],
+    "ack": {
+      "initial_error": "[504 ACK_LOST] simulated after commit",
+      "initial_success": false,
+      "initial_run": "1acf424f8ef04ba6861b9c1ca51acb39",
+      "issued_keys": [
+        "ORD-2026-0001"
+      ],
+      "initial_dispatches": 1,
+      "initial_orders": 1,
+      "initial_journals": 0,
+      "pending": [
+        "system_c_tms",
+        "system_d_billing"
+      ],
+      "queued_key": "evt-ord-ORD-2026-0001-v1",
+      "snapshot_includes_body": false,
+      "second_success": true,
+      "second_run": "996f3585ba54402595e361d1b549a4fd",
+      "orders": 1,
+      "dispatches": 1,
+      "journals": 1,
+      "logged_idempotency_key": "ORD-2026-0001",
+      "dispatches_after_replay_using_logged_key": 1
+    }
+  },
+  "recovery": {
+    "first": {
+      "success": false,
+      "error": "[504 ACK_LOST] fault injected after successful ERP delivery",
+      "run_id": "45e27cad31594b13a693671a5ff47b1c",
+      "order_state": "30",
+      "shipped": 48,
+      "received_by_erp": 1,
+      "events": [
+        [
+          "evt-ord-ORD-2026-0001-v1",
+          "system_b_wms",
+          "DELIVERED"
+        ],
+        [
+          "evt-shp-OUT-2026-0001-v2",
+          "system_a_erp",
+          "PENDING"
+        ]
+      ],
+      "dlq": 0
+    },
+    "retry": {
+      "success": true,
+      "error": null,
+      "run_id": "f7423e0b1ced41479fa57e47def95b93",
+      "order_state": "30",
+      "shipped": 48,
+      "received_by_erp": 1,
+      "events": [
+        [
+          "evt-ord-ORD-2026-0001-v1",
+          "system_b_wms",
+          "DELIVERED"
+        ],
+        [
+          "evt-shp-OUT-2026-0001-v2",
+          "system_a_erp",
+          "DELIVERED"
+        ]
+      ],
+      "dlq": 0
+    }
+  },
+  "worker": [
+    {
+      "design_id": "766b918408092297fe589e993637ad57cd8ce5c3826117a0b7be56f4faea9b46",
+      "run_id": "911481baf2854e4b8d7d2c945139c9eb",
+      "success": false,
+      "adoption": "HOLD",
+      "error": "INCOMPLETE_LINK L2_a_to_c",
+      "reasons": [
+        "L1_a_to_b 確認待ち",
+        "L2_a_to_c 必須不足",
+        "L2_a_to_c 確認待ち",
+        "L3_a_to_d 必須不足",
+        "L3_a_to_d 確認待ち",
+        "試作条件を含みます",
+        "仮想実行が未完了です"
+      ],
+      "architecture": "direct_mesh",
+      "links": []
+    },
+    {
+      "design_id": "ada7114459d39ff9c7bf9b67870e09a054d840723ee8008cf1cbb6ba052c78a1",
+      "run_id": "373ba79253ed47778d749c865efe7a2c",
+      "success": true,
+      "adoption": "HOLD",
+      "error": null,
+      "reasons": [
+        "H0_a_to_hub 確認待ち",
+        "H1_hub_to_b 確認待ち",
+        "H2_hub_to_c 確認待ち",
+        "H3_hub_to_d 確認待ち",
+        "未承認の変換表",
+        "試作条件を含みます"
+      ],
+      "architecture": "canonical_hub_outbox",
+      "links": [
+        "H0_a_to_hub",
+        "H1_hub_to_b",
+        "H2_hub_to_c",
+        "H3_hub_to_d"
+      ]
+    },
+    {
+      "design_id": "24e2b1db25c7832c3b7566b91f922002ae365287f7834884b1a4c518909c32d9",
+      "run_id": "49a0ed1a0e964725bf629393bcaa735b",
+      "success": true,
+      "adoption": "HOLD",
+      "error": null,
+      "reasons": [
+        "L1_a_to_b 確認待ち",
+        "H0_a_to_hub 確認待ち",
+        "H2_hub_to_c 確認待ち",
+        "H3_hub_to_d 確認待ち",
+        "未承認の変換表",
+        "試作条件を含みます"
+      ],
+      "architecture": "hybrid_hub",
+      "links": [
+        "H0_a_to_hub",
+        "L1_a_to_b",
+        "H2_hub_to_c",
+        "H3_hub_to_d"
+      ]
+    }
+  ],
+  "independent": {
+    "diagnostics": {
+      "version": "local",
+      "gates": {
+        "18": "unmeasured",
+        "19": "unmeasured",
+        "20": "unmeasured"
+      },
+      "policies": {
+        "coverage": {
+          "n": 0,
+          "selected": 0,
+          "correct": 0,
+          "possible": 0,
+          "precision": null,
+          "recall": null,
+          "top3": null,
+          "f1": null,
+          "critical": 0,
+          "false_required": 0,
+          "below_threshold": 0,
+          "held": {},
+          "corrected": 0,
+          "by_family": {},
+          "by_required": {
+            "True": {
+              "n": 0,
+              "selected": 0,
+              "correct": 0,
+              "possible": 0,
+              "precision": null,
+              "recall": null,
+              "top3": null,
+              "f1": null,
+              "critical": 0,
+              "false_required": 0,
+              "below_threshold": 0,
+              "held": {},
+              "corrected": 0
+            },
+            "False": {
+              "n": 0,
+              "selected": 0,
+              "correct": 0,
+              "possible": 0,
+              "precision": null,
+              "recall": null,
+              "top3": null,
+              "f1": null,
+              "critical": 0,
+              "false_required": 0,
+              "below_threshold": 0,
+              "held": {},
+              "corrected": 0
+            }
+          }
+        },
+        "balanced": {
+          "n": 0,
+          "selected": 0,
+          "correct": 0,
+          "possible": 0,
+          "precision": null,
+          "recall": null,
+          "top3": null,
+          "f1": null,
+          "critical": 0,
+          "false_required": 0,
+          "below_threshold": 0,
+          "held": {},
+          "corrected": 0,
+          "by_family": {},
+          "by_required": {
+            "True": {
+              "n": 0,
+              "selected": 0,
+              "correct": 0,
+              "possible": 0,
+              "precision": null,
+              "recall": null,
+              "top3": null,
+              "f1": null,
+              "critical": 0,
+              "false_required": 0,
+              "below_threshold": 0,
+              "held": {},
+              "corrected": 0
+            },
+            "False": {
+              "n": 0,
+              "selected": 0,
+              "correct": 0,
+              "possible": 0,
+              "precision": null,
+              "recall": null,
+              "top3": null,
+              "f1": null,
+              "critical": 0,
+              "false_required": 0,
+              "below_threshold": 0,
+              "held": {},
+              "corrected": 0
+            }
+          }
+        },
+        "precision": {
+          "n": 0,
+          "selected": 0,
+          "correct": 0,
+          "possible": 0,
+          "precision": null,
+          "recall": null,
+          "top3": null,
+          "f1": null,
+          "critical": 0,
+          "false_required": 0,
+          "below_threshold": 0,
+          "held": {},
+          "corrected": 0,
+          "by_family": {},
+          "by_required": {
+            "True": {
+              "n": 0,
+              "selected": 0,
+              "correct": 0,
+              "possible": 0,
+              "precision": null,
+              "recall": null,
+              "top3": null,
+              "f1": null,
+              "critical": 0,
+              "false_required": 0,
+              "below_threshold": 0,
+              "held": {},
+              "corrected": 0
+            },
+            "False": {
+              "n": 0,
+              "selected": 0,
+              "correct": 0,
+              "possible": 0,
+              "precision": null,
+              "recall": null,
+              "top3": null,
+              "f1": null,
+              "critical": 0,
+              "false_required": 0,
+              "below_threshold": 0,
+              "held": {},
+              "corrected": 0
+            }
+          }
+        }
+      },
+      "calibration": {
+        "bands": [
+          {
+            "band": "<90",
+            "n": 0,
+            "mean": null,
+            "observed": null,
+            "gap": null
+          },
+          {
+            "band": "90..<95",
+            "n": 0,
+            "mean": null,
+            "observed": null,
+            "gap": null
+          },
+          {
+            "band": "95..<99",
+            "n": 0,
+            "mean": null,
+            "observed": null,
+            "gap": null
+          },
+          {
+            "band": ">=99",
+            "n": 0,
+            "mean": null,
+            "observed": null,
+            "gap": null
+          }
+        ],
+        "ece": null,
+        "uncalibrated_pct": null
+      },
+      "cases": [],
+      "median_time_ratio": null
+    },
+    "version": "local",
+    "issues": [
+      "独立校正、全候補の記録、評価者の根拠が未登録"
+    ],
+    "gates": {
+      "12": "unmeasured",
+      "18": "unmeasured",
+      "19": "unmeasured",
+      "20": "unmeasured"
+    }
+  },
+  "onboarding": [
+    {
+      "designId": "2f9386ccf38ef02a5ad850a0232fa66d9ddc4a185783385ad32bba44db26fa11",
+      "revision": "eccb35df6c06953eb2786c5974be797aad53d32d11c5385dd10bf0d1108e0be7",
+      "runId": "db94733ce4a44b0f81beb78f9ba68e7c",
+      "coverage": "4 / 5",
+      "success": null,
+      "adoption": "HOLD",
+      "reasons": [
+        "$.externalId　一覧から単一項目に渡す件数規則を選択してください",
+        "$.externalId　同順位の取得元を選択してください",
+        "$.email　一覧から単一項目に渡す件数規則を選択してください",
+        "$.displayName　一覧から単一項目に渡す件数規則を選択してください",
+        "$.departmentId　取得元が不足",
+        "1対1の結合条件と、重複・欠落時の処理を確認",
+        "設計の承認待ち"
+      ],
+      "attempts": 0,
+      "writes": 0,
+      "reused": 0
+    },
+    {
+      "designId": "8080afdf543ae1e2980dfe5d1f4cfb3ae24218b17a4304411f2cfec36c2ab40d",
+      "revision": "276ac78368c5ae1a750571a80a124e1962f3dc83d1cc62d587941a8394d26af9",
+      "runId": "368d56afaaaa496ca1ffab9979360fe4",
+      "coverage": "5 / 5",
+      "success": true,
+      "adoption": "READY",
+      "reasons": [],
+      "attempts": 8,
+      "writes": 4,
+      "reused": 0
+    }
+  ],
+  "reopen": [
+    {
+      "designId": "2f9386ccf38ef02a5ad850a0232fa66d9ddc4a185783385ad32bba44db26fa11",
+      "revision": "eccb35df6c06953eb2786c5974be797aad53d32d11c5385dd10bf0d1108e0be7",
+      "runId": "0e0d0947ab8d462f89e2259d77471432",
+      "coverage": "4 / 5",
+      "success": null,
+      "adoption": "HOLD",
+      "reasons": [
+        "$.externalId　一覧から単一項目に渡す件数規則を選択してください",
+        "$.externalId　同順位の取得元を選択してください",
+        "$.email　一覧から単一項目に渡す件数規則を選択してください",
+        "$.displayName　一覧から単一項目に渡す件数規則を選択してください",
+        "$.departmentId　取得元が不足",
+        "1対1の結合条件と、重複・欠落時の処理を確認",
+        "設計の承認待ち"
+      ],
+      "attempts": 0,
+      "writes": 0,
+      "reused": 0
+    },
+    {
+      "designId": "8080afdf543ae1e2980dfe5d1f4cfb3ae24218b17a4304411f2cfec36c2ab40d",
+      "revision": "276ac78368c5ae1a750571a80a124e1962f3dc83d1cc62d587941a8394d26af9",
+      "runId": "5648c9610c324f5abddc19d14f61a2ee",
+      "coverage": "5 / 5",
+      "success": true,
+      "adoption": "READY",
+      "reasons": [],
+      "attempts": 4,
+      "writes": 0,
+      "reused": 4
+    }
+  ],
+  "contract_trace": {
+    "B3_hub_to_a": {
+      "$.shipment_version": "erp_post_shipment_result/shipment_version@2",
+      "$.lines[*].line_no": "erp_get_order/lines[*].line_no@original-padding"
+    }
+  }
+}

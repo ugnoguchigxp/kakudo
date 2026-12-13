@@ -12,6 +12,7 @@ from pydantic import TypeAdapter, ValidationError
 from kakudo.constraint_repair import diagnose
 from kakudo.design import run_design
 from kakudo.design_report import build_report
+from kakudo.integration.adoption import decision
 from kakudo.integration.simulator import IntegrationExecutor, VirtualSystemA, VirtualSystemB
 
 from .case import check_basis, fact_available, ledger_value, unconfirmed_dependencies, within
@@ -248,6 +249,8 @@ def local_check(prepared: PreparedCheck, check: Check, fetch_document) -> dict:
             and (engine.expect_output is None or _equal(result.transformed_payload, engine.expect_output))
             and (engine.expect_error is None or engine.expect_error in (result.error or ""))
         )
+        # A negative test can be verified while the design itself remains held.
+        data.update(decision(["設計の承認は別途必要です",*result.losses],run=result.success and passed))
         verdict = "verified" if passed else "failed"
     elif isinstance(engine, ObservationCheck):
         data, verdict, missing = _observation_check(engine, fetch_document)

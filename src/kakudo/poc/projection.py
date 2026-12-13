@@ -2,6 +2,7 @@
 
 import json
 
+from kakudo.integration.adoption import VIRTUAL_RESULT_FIELDS
 from kakudo.rfp.case import check_citations
 from kakudo.rfp.contracts import CaseState, Citation
 from kakudo.rfp.evidence import cited_measurement
@@ -98,7 +99,7 @@ RESULT_FIELDS = {
     "slo": ("status", "p95Ms", "sloLimitRps"),
     "effort": ("completionCalendarDays", "acceptedPersonDays"),
     "design": ("adoption", "business_checks"),
-    "virtual_if": ("design_id", "run_id", "scenario", "success", "error", "state_assertions"),
+    "virtual_if": VIRTUAL_RESULT_FIELDS,
     "observation": ("observed", "expected", "passed", "observed_at"),
     "test_plan": ("projectName", "plannedTime"),
 }

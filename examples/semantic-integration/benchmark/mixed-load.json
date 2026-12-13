@@ -1,0 +1,32 @@
+{
+  "version": "mixed-load-fixture-v1",
+  "kind": "synthetic",
+  "order": "ORD-2026-0001",
+  "split_rule": {
+    "prefecture": "東京都",
+    "routes": {
+      "AMBIENT": {"warehouse": "WH-TOKYO-01", "carrier": "EXP-DRY-STD", "account": "4110-STD"},
+      "CHILLED": {"warehouse": "WH-TOKYO-01", "carrier": "EXP-COOL-24H", "account": "4120-COLD"}
+    },
+    "tax_categories": {"JPY": "TAX-10"},
+    "revision": "synthetic-split-1",
+    "source": "synthetic",
+    "evidence": "mixed-load-fixture-v1"
+  },
+  "expected": {
+    "ambient": [{"zone": "AMBIENT", "lines": ["0010"], "quantity": 36, "amount_jpy": 54000, "carrier": "EXP-DRY-STD", "account": "4110-STD"}],
+    "chilled": [{"zone": "CHILLED", "lines": ["0020"], "quantity": 12, "amount_jpy": 30000, "carrier": "EXP-COOL-24H", "account": "4120-COLD"}],
+    "consolidated": [{"zone": "AMBIENT", "lines": ["0010", "0020"], "quantity": 48, "amount_jpy": 84000, "carrier": "EXP-DRY-STD", "account": "4110-STD"}],
+    "split": [
+      {"zone": "AMBIENT", "lines": ["0010"], "quantity": 36, "amount_jpy": 54000, "carrier": "EXP-DRY-STD", "account": "4110-STD"},
+      {"zone": "CHILLED", "lines": ["0020"], "quantity": 12, "amount_jpy": 30000, "carrier": "EXP-COOL-24H", "account": "4120-COLD"}
+    ],
+    "unresolved": [],
+    "undefined": [],
+    "missing_route": []
+  },
+  "warehouse_checks": [
+    {"key": "江東区|AMBIENT", "expected": null},
+    {"key": "東京都|AMBIENT", "expected": "WH-TOKYO-01"}
+  ]
+}

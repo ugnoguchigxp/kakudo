@@ -1,6 +1,6 @@
 {
   "name": "kakudo-browser-checks",
   "private": true,
-  "scripts": { "test": "node --test --test-concurrency=2 demos.test.cjs manufacturing-logistics.test.cjs project-value.test.cjs workflow-periodicity.test.cjs tabular-prediction.test.cjs" },
+  "scripts": { "test": "node --test --test-concurrency=2 demos.test.cjs manufacturing-logistics.test.cjs openapi.test.cjs project-value.test.cjs workflow-periodicity.test.cjs tabular-prediction.test.cjs" },
   "devDependencies": { "playwright": "1.65.2" }
 }

@@ -1,0 +1,385 @@
+{
+  "kind": "synthetic",
+  "onboarding": {
+    "integration": {
+      "first": {
+        "format": "kakudo.if-adoption-evidence.v1",
+        "inputHash": "1450ed9e61365d9e9df6b0bcfa888b864d2cf661cbbfb7d627e76dace29e444b",
+        "plans": [
+          {
+            "designId": "4fe46056eb3e42dcfc432337c51239b2ce0c4d4b767aa0a2ce2ce0cf0357310b",
+            "revision": "343df4ac203b98287fed0cca2cf92f649caaa8c429d554834a79c7cae79e93f4",
+            "runId": "36e07bd733754f0295e731008c02b71b",
+            "coverage": "4 / 5",
+            "success": null,
+            "adoption": "HOLD",
+            "pending": [
+              "[\"fb4950a66-5413-4c1c-bc73-c4f0faea4187:post:/accounts\",\"[\\\"fb4950a66-5413-4c1c-bc73-c4f0faea4187:post:/accounts\\\",\\\"in\\\",\\\"application/json\\\",\\\"$.externalId\\\"]\",\"$.externalId　一覧から単一項目に渡す件数規則を選択してください\"]",
+              "[\"fb4950a66-5413-4c1c-bc73-c4f0faea4187:post:/accounts\",\"[\\\"fb4950a66-5413-4c1c-bc73-c4f0faea4187:post:/accounts\\\",\\\"in\\\",\\\"application/json\\\",\\\"$.externalId\\\"]\",\"$.externalId　同順位の取得元を選択してください\"]",
+              "[\"fb4950a66-5413-4c1c-bc73-c4f0faea4187:post:/accounts\",\"[\\\"fb4950a66-5413-4c1c-bc73-c4f0faea4187:post:/accounts\\\",\\\"in\\\",\\\"application/json\\\",\\\"$.email\\\"]\",\"$.email　一覧から単一項目に渡す件数規則を選択してください\"]",
+              "[\"fb4950a66-5413-4c1c-bc73-c4f0faea4187:post:/accounts\",\"[\\\"fb4950a66-5413-4c1c-bc73-c4f0faea4187:post:/accounts\\\",\\\"in\\\",\\\"application/json\\\",\\\"$.displayName\\\"]\",\"$.displayName　一覧から単一項目に渡す件数規則を選択してください\"]",
+              "[\"fb4950a66-5413-4c1c-bc73-c4f0faea4187:post:/memberships\",\"[\\\"fb4950a66-5413-4c1c-bc73-c4f0faea4187:post:/memberships\\\",\\\"in\\\",\\\"application/json\\\",\\\"$.departmentId\\\"]\",\"$.departmentId　取得元が不足\"]",
+              "[\"join\",\"\",\"1対1の結合条件と、重複・欠落時の処理を確認\"]"
+            ],
+            "reasonCount": 7
+          },
+          {
+            "designId": "44aadf7547b9cfa38f1f3a350078fd18d599d54ef897ed029bce6d6b867b3558",
+            "revision": "ca00bdc1a147caaff0a0ee0414920552b48d074916d04256bcbe9dd11b9c7019",
+            "runId": "e0edc572455f4c9ab0f668df4a047663",
+            "coverage": "5 / 5",
+            "success": true,
+            "adoption": "READY",
+            "pending": [],
+            "reasonCount": 0
+          }
+        ],
+        "resultChecksum": "b793e84cf1f2d55ad44afadb6714cc8266d9b9372cd9fea0fe5a36d161eb8736",
+        "counts": [
+          {
+            "attempts": 0,
+            "writes": 0,
+            "reused": 0
+          },
+          {
+            "attempts": 8,
+            "writes": 4,
+            "reused": 0
+          }
+        ]
+      },
+      "resume": {
+        "format": "kakudo.if-adoption-evidence.v1",
+        "inputHash": "1450ed9e61365d9e9df6b0bcfa888b864d2cf661cbbfb7d627e76dace29e444b",
+        "plans": [
+          {
+            "designId": "4fe46056eb3e42dcfc432337c51239b2ce0c4d4b767aa0a2ce2ce0cf0357310b",
+            "revision": "343df4ac203b98287fed0cca2cf92f649caaa8c429d554834a79c7cae79e93f4",
+            "runId": "d9525a989ca04232950c2c38e577c3f4",
+            "coverage": "4 / 5",
+            "success": null,
+            "adoption": "HOLD",
+            "pending": [
+              "[\"fb4950a66-5413-4c1c-bc73-c4f0faea4187:post:/accounts\",\"[\\\"fb4950a66-5413-4c1c-bc73-c4f0faea4187:post:/accounts\\\",\\\"in\\\",\\\"application/json\\\",\\\"$.externalId\\\"]\",\"$.externalId　一覧から単一項目に渡す件数規則を選択してください\"]",
+              "[\"fb4950a66-5413-4c1c-bc73-c4f0faea4187:post:/accounts\",\"[\\\"fb4950a66-5413-4c1c-bc73-c4f0faea4187:post:/accounts\\\",\\\"in\\\",\\\"application/json\\\",\\\"$.externalId\\\"]\",\"$.externalId　同順位の取得元を選択してください\"]",
+              "[\"fb4950a66-5413-4c1c-bc73-c4f0faea4187:post:/accounts\",\"[\\\"fb4950a66-5413-4c1c-bc73-c4f0faea4187:post:/accounts\\\",\\\"in\\\",\\\"application/json\\\",\\\"$.email\\\"]\",\"$.email　一覧から単一項目に渡す件数規則を選択してください\"]",
+              "[\"fb4950a66-5413-4c1c-bc73-c4f0faea4187:post:/accounts\",\"[\\\"fb4950a66-5413-4c1c-bc73-c4f0faea4187:post:/accounts\\\",\\\"in\\\",\\\"application/json\\\",\\\"$.displayName\\\"]\",\"$.displayName　一覧から単一項目に渡す件数規則を選択してください\"]",
+              "[\"fb4950a66-5413-4c1c-bc73-c4f0faea4187:post:/memberships\",\"[\\\"fb4950a66-5413-4c1c-bc73-c4f0faea4187:post:/memberships\\\",\\\"in\\\",\\\"application/json\\\",\\\"$.departmentId\\\"]\",\"$.departmentId　取得元が不足\"]",
+              "[\"join\",\"\",\"1対1の結合条件と、重複・欠落時の処理を確認\"]"
+            ],
+            "reasonCount": 7
+          },
+          {
+            "designId": "44aadf7547b9cfa38f1f3a350078fd18d599d54ef897ed029bce6d6b867b3558",
+            "revision": "ca00bdc1a147caaff0a0ee0414920552b48d074916d04256bcbe9dd11b9c7019",
+            "runId": "5192b76b26044b8d8e54ef148de46801",
+            "coverage": "5 / 5",
+            "success": true,
+            "adoption": "READY",
+            "pending": [],
+            "reasonCount": 0
+          }
+        ],
+        "resultChecksum": "1887f72a9ae9f96dd8be69f5971ff56b563c3706d40d6ccdd84ba118a47f4a76",
+        "counts": [
+          {
+            "attempts": 0,
+            "writes": 0,
+            "reused": 0
+          },
+          {
+            "attempts": 4,
+            "writes": 0,
+            "reused": 4
+          }
+        ]
+      }
+    },
+    "combined": {
+      "first": {
+        "format": "kakudo.if-adoption-evidence.v1",
+        "inputHash": "1450ed9e61365d9e9df6b0bcfa888b864d2cf661cbbfb7d627e76dace29e444b",
+        "plans": [
+          {
+            "designId": "69aea769ebc0831f031ac42e0699d7efaae955569c49b838461e6e5bb4ed0ef0",
+            "revision": "643e9d2f9ada88a0efdae6b3577a0cef5dc8992041826b45606ae0b692b76c5a",
+            "runId": "e0e395500e474e82b45f87f01fec109f",
+            "coverage": "4 / 5",
+            "success": null,
+            "adoption": "HOLD",
+            "pending": [
+              "[\"f871f3957-884f-4df1-b03c-a475416074cf:post:/accounts\",\"[\\\"f871f3957-884f-4df1-b03c-a475416074cf:post:/accounts\\\",\\\"in\\\",\\\"application/json\\\",\\\"$.externalId\\\"]\",\"$.externalId　一覧から単一項目に渡す件数規則を選択してください\"]",
+              "[\"f871f3957-884f-4df1-b03c-a475416074cf:post:/accounts\",\"[\\\"f871f3957-884f-4df1-b03c-a475416074cf:post:/accounts\\\",\\\"in\\\",\\\"application/json\\\",\\\"$.externalId\\\"]\",\"$.externalId　同順位の取得元を選択してください\"]",
+              "[\"f871f3957-884f-4df1-b03c-a475416074cf:post:/accounts\",\"[\\\"f871f3957-884f-4df1-b03c-a475416074cf:post:/accounts\\\",\\\"in\\\",\\\"application/json\\\",\\\"$.email\\\"]\",\"$.email　一覧から単一項目に渡す件数規則を選択してください\"]",
+              "[\"f871f3957-884f-4df1-b03c-a475416074cf:post:/accounts\",\"[\\\"f871f3957-884f-4df1-b03c-a475416074cf:post:/accounts\\\",\\\"in\\\",\\\"application/json\\\",\\\"$.displayName\\\"]\",\"$.displayName　一覧から単一項目に渡す件数規則を選択してください\"]",
+              "[\"f871f3957-884f-4df1-b03c-a475416074cf:post:/memberships\",\"[\\\"f871f3957-884f-4df1-b03c-a475416074cf:post:/memberships\\\",\\\"in\\\",\\\"application/json\\\",\\\"$.departmentId\\\"]\",\"$.departmentId　取得元が不足\"]",
+              "[\"join\",\"\",\"1対1の結合条件と、重複・欠落時の処理を確認\"]"
+            ],
+            "reasonCount": 7
+          },
+          {
+            "designId": "7c4ac0a2abcbef77383c6ba2afc6777853f56e0b4d12a67bc33afd1dacb4172e",
+            "revision": "3804b8917b7b51fbb7ba2f8ca68225723c8b482d85fa65ebfa98fcc452055af0",
+            "runId": "a3770c505d564a2593420b323d916ae6",
+            "coverage": "5 / 5",
+            "success": true,
+            "adoption": "READY",
+            "pending": [],
+            "reasonCount": 0
+          }
+        ],
+        "resultChecksum": "6d05b448e078cefd0626c644d49b2a489bc74e04e3ccb43f25efdd57f0718348",
+        "counts": [
+          {
+            "attempts": 0,
+            "writes": 0,
+            "reused": 0
+          },
+          {
+            "attempts": 8,
+            "writes": 4,
+            "reused": 0
+          }
+        ]
+      },
+      "resume": {
+        "format": "kakudo.if-adoption-evidence.v1",
+        "inputHash": "1450ed9e61365d9e9df6b0bcfa888b864d2cf661cbbfb7d627e76dace29e444b",
+        "plans": [
+          {
+            "designId": "69aea769ebc0831f031ac42e0699d7efaae955569c49b838461e6e5bb4ed0ef0",
+            "revision": "643e9d2f9ada88a0efdae6b3577a0cef5dc8992041826b45606ae0b692b76c5a",
+            "runId": "1cd9c101a5324f4e9e065c5d856637b9",
+            "coverage": "4 / 5",
+            "success": null,
+            "adoption": "HOLD",
+            "pending": [
+              "[\"f871f3957-884f-4df1-b03c-a475416074cf:post:/accounts\",\"[\\\"f871f3957-884f-4df1-b03c-a475416074cf:post:/accounts\\\",\\\"in\\\",\\\"application/json\\\",\\\"$.externalId\\\"]\",\"$.externalId　一覧から単一項目に渡す件数規則を選択してください\"]",
+              "[\"f871f3957-884f-4df1-b03c-a475416074cf:post:/accounts\",\"[\\\"f871f3957-884f-4df1-b03c-a475416074cf:post:/accounts\\\",\\\"in\\\",\\\"application/json\\\",\\\"$.externalId\\\"]\",\"$.externalId　同順位の取得元を選択してください\"]",
+              "[\"f871f3957-884f-4df1-b03c-a475416074cf:post:/accounts\",\"[\\\"f871f3957-884f-4df1-b03c-a475416074cf:post:/accounts\\\",\\\"in\\\",\\\"application/json\\\",\\\"$.email\\\"]\",\"$.email　一覧から単一項目に渡す件数規則を選択してください\"]",
+              "[\"f871f3957-884f-4df1-b03c-a475416074cf:post:/accounts\",\"[\\\"f871f3957-884f-4df1-b03c-a475416074cf:post:/accounts\\\",\\\"in\\\",\\\"application/json\\\",\\\"$.displayName\\\"]\",\"$.displayName　一覧から単一項目に渡す件数規則を選択してください\"]",
+              "[\"f871f3957-884f-4df1-b03c-a475416074cf:post:/memberships\",\"[\\\"f871f3957-884f-4df1-b03c-a475416074cf:post:/memberships\\\",\\\"in\\\",\\\"application/json\\\",\\\"$.departmentId\\\"]\",\"$.departmentId　取得元が不足\"]",
+              "[\"join\",\"\",\"1対1の結合条件と、重複・欠落時の処理を確認\"]"
+            ],
+            "reasonCount": 7
+          },
+          {
+            "designId": "7c4ac0a2abcbef77383c6ba2afc6777853f56e0b4d12a67bc33afd1dacb4172e",
+            "revision": "3804b8917b7b51fbb7ba2f8ca68225723c8b482d85fa65ebfa98fcc452055af0",
+            "runId": "5570e92f11c948e19a31a85eb3bdeb83",
+            "coverage": "5 / 5",
+            "success": true,
+            "adoption": "READY",
+            "pending": [],
+            "reasonCount": 0
+          }
+        ],
+        "resultChecksum": "ef93ad2f29f090a4b222f46d495e5dd08722e98adf04ab1e9604ab4a46aabe19",
+        "counts": [
+          {
+            "attempts": 0,
+            "writes": 0,
+            "reused": 0
+          },
+          {
+            "attempts": 4,
+            "writes": 0,
+            "reused": 4
+          }
+        ]
+      }
+    }
+  },
+  "demo_regression": {
+    "unidirectional": {
+      "outcomes": [
+        {
+          "scenario": "none",
+          "success": true
+        },
+        {
+          "scenario": "missing_required",
+          "success": false
+        },
+        {
+          "scenario": "unknown_product",
+          "success": false
+        },
+        {
+          "scenario": "master_mismatch",
+          "success": false
+        },
+        {
+          "scenario": "unknown_unit",
+          "success": false
+        },
+        {
+          "scenario": "unknown_status",
+          "success": false
+        },
+        {
+          "scenario": "null_value",
+          "success": false
+        },
+        {
+          "scenario": "precision_overflow",
+          "success": false
+        },
+        {
+          "scenario": "api_timeout",
+          "success": false
+        },
+        {
+          "scenario": "transient_503",
+          "success": true
+        },
+        {
+          "scenario": "duplicate_write",
+          "success": true
+        },
+        {
+          "scenario": "stale_cache",
+          "success": false
+        },
+        {
+          "scenario": "spec_mismatch",
+          "success": false
+        }
+      ],
+      "proof_counts": {
+        "PROVEN": 27,
+        "COUNTEREXAMPLE": 2,
+        "UNKNOWN": 0,
+        "NOT_MODELED": 1
+      },
+      "per_plan": {
+        "direct": {
+          "trials": 13,
+          "successful": 0
+        },
+        "master_lookup": {
+          "trials": 13,
+          "successful": 3
+        },
+        "cached_master": {
+          "trials": 13,
+          "successful": 3
+        },
+        "pre_sync": {
+          "trials": 13,
+          "successful": 3
+        },
+        "canonical_model": {
+          "trials": 13,
+          "successful": 3
+        }
+      }
+    },
+    "bidirectional": {
+      "outcomes": [
+        {
+          "scenario": "none",
+          "success": true
+        },
+        {
+          "scenario": "partial_shipment_roundtrip",
+          "success": true
+        },
+        {
+          "scenario": "partial_shipment_completion",
+          "success": true
+        },
+        {
+          "scenario": "echo_loop_attempt",
+          "success": true
+        },
+        {
+          "scenario": "conversion_key_missing",
+          "success": false
+        },
+        {
+          "scenario": "stale_conversion_table",
+          "success": false
+        },
+        {
+          "scenario": "out_of_order_events",
+          "success": true
+        }
+      ],
+      "proof_counts": {
+        "PROVEN": 9,
+        "COUNTEREXAMPLE": 0,
+        "UNKNOWN": 0,
+        "NOT_MODELED": 0
+      },
+      "per_plan": {}
+    },
+    "four_system": {
+      "outcomes": [
+        {
+          "scenario": "none",
+          "success": true
+        },
+        {
+          "scenario": "partial_fanout_failure",
+          "success": true
+        },
+        {
+          "scenario": "conversion_key_missing",
+          "success": false
+        },
+        {
+          "scenario": "stale_conversion_table",
+          "success": false
+        },
+        {
+          "scenario": "out_of_order_events",
+          "success": true
+        }
+      ],
+      "proof_counts": {
+        "PROVEN": 10,
+        "COUNTEREXAMPLE": 0,
+        "UNKNOWN": 0,
+        "NOT_MODELED": 0
+      },
+      "per_plan": {}
+    }
+  },
+  "external_evidence": {
+    "02": "unmeasured",
+    "12": "unmeasured",
+    "15": "unmeasured",
+    "16": "unmeasured",
+    "17": "unmeasured",
+    "18": "unmeasured",
+    "19": "unmeasured",
+    "20": "unmeasured"
+  },
+  "inputs": {
+    "examples/semantic-integration/onboarding-input.json": "dfb4291b0fa2b2bf8fb8fed3f496392557e8e3a82e4b59482124cd92a3307776",
+    "examples/semantic-integration/benchmark/mixed-load.json": "d8a87a8867a04476bb2d826c793b858c8e9ff46afa4186e5f4385c98ef003060",
+    "examples/semantic-integration/benchmark/mapping-decisions.json": "33c0ba464424b42b6184dd6f0ebe306bd8d23ec5e20cd30518df23445a80eb65",
+    "spec/assets/semantic-integration-calibration-2026-12-13.csv": "07e83ccc0f977a765370ca5c27c3c346fab8d263b57247d33c2e32aa79d14515"
+  },
+  "implementation": {
+    "base_revision": "bcae52fbe6015ae37cb29d0325ed158f9df414bf",
+    "files_sha256": {
+      "src/kakudo/integration/hub_simulator.py": "a124255c703282d060fc65f7bdbe26216524d98536d164eb929d4a1cc27aed78",
+      "src/kakudo/integration/delivery.py": "7ccb8a486a938553fb4051e0193a37d6e912778204b3381f29f8cf4dd4d9a223",
+      "src/kakudo/integration/middleware.py": "259562b84ba039cba200ae11c86a729081896cdb482c41098f8243d609f54496",
+      "src/kakudo/integration/benchmark.py": "0b686c7dce67fff93a8611b136910ac7aa0d5d5431e6d517c32228b32374e882",
+      "src/kakudo/integration/review.py": "4ebe25323ca643d7db17b9db122d670b672b023aa01a8fe200a63023f4071746",
+      "src/kakudo/integration/openapi_project.py": "8f10f48c15cea60d56d89cc6f0a50090e7e1bd3192e9a28e8ab4e5f8b61498a2",
+      "src/kakudo/js/integration/project.js": "3cbc3cd1fff1becf17e6f6edfc6a5eeff02f10d6b72d3326a393b194e3434456",
+      "examples/semantic-integration/openapi-views.js": "0d8f380077c89a67a1f2780f14836268d772e0a4bed764ca7974486282247813",
+      "benchmarks/semantic_integration_loads.py": "48d665d22e7245a693ecaf0d308910dc60004ba4713c8a566dac8df1eb5ed552",
+      "benchmarks/semantic_integration_routes.py": "2c0a6a604d6171f3596a4b5ab48b69f7ec94fe39c8a7ae7c69513401e16a07ad",
+      "benchmarks/semantic_integration_operations.py": "ad40fc2af9c43394d26f3f8bb8ce5e32270661ac42c35b38dbfb8813e396a4a8",
+      "benchmarks/semantic_integration_quality.py": "4ea8e34f954a4f99abd31f74f72777b264310d079b3aa5f58cadfad2b6a1c8e5",
+      "benchmarks/semantic_integration_study_runs.py": "989aa195e33059af22bef934bfe8e39ca11210a3cba5f001cab5b30955eddf94"
+    },
+    "review_rules": "if-review-v1",
+    "candidate_generator": "synthesis-v2"
+  }
+}

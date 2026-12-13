@@ -11,6 +11,12 @@ from urllib.parse import urlparse
 from worker import DEMO, OPERATIONS
 
 SHARED = DEMO.parent / "shared"
+SDK = DEMO.parents[1] / "src/kakudo/js"
+DESIGN_SCRIPTS = {
+    "/src/kakudo/js/" + script: SDK / script
+    for script in ("integration/openapi.js", "integration/design.js", "integration/project.js",
+                   "data/csv.js", "vendor/js-yaml.js")
+}
 
 CONTENT_TYPES = {
     ".html": "text/html; charset=utf-8",
@@ -38,6 +44,8 @@ class DemoHandler(BaseHTTPRequestHandler):
         path = urlparse(self.path).path
         if path in {"/", "/index.html"}:
             target = DEMO / "index.html"
+        elif path in DESIGN_SCRIPTS:
+            target = DESIGN_SCRIPTS[path]
         elif path.startswith("/shared/"):
             target = (SHARED / path.removeprefix("/shared/")).resolve()
             if not target.is_relative_to(SHARED.resolve()):

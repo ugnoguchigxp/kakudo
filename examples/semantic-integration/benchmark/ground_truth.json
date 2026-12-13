@@ -93,6 +93,7 @@
       "required_apis": ["erp_get_order"]
     },
     "system_b_wms:wms_create_outbound_order:request:$.priority_level": {
+      "parameters": {"mapping": {"A": 1, "B": 2, "C": 3}},
       "level": 4,
       "expected_sources": ["system_a_erp:erp_get_order:response:$.priority_rank"],
       "forbidden_sources": [],
@@ -110,7 +111,8 @@
       "allows_info_loss": true
     },
     "system_b_wms:wms_create_outbound_order:request:$.partner_id": {
-      "parameters": {"lookup_result_field": "partner_id", "lookup_api_id": "wms_lookup_partner"},
+      "examples": [{"inputs": {"system_a_erp:erp_get_order:response:$.cust_no": "CUST-0001"}, "lookups": {"wms_lookup_partner/external_code/CUST-0001/partner_id": "PRT-9001"}, "output": "PRT-9001"}, {"inputs": {"system_a_erp:erp_get_order:response:$.cust_no": "missing"}, "reject": true}],
+      "parameters": {"lookup_result_field": "partner_id", "lookup_api_id": "wms_lookup_partner", "lookup_key": "external_code"},
       "level": 5,
       "expected_sources": ["system_a_erp:erp_get_order:response:$.cust_no"],
       "forbidden_sources": [],
@@ -119,7 +121,8 @@
       "required_apis": ["erp_get_order", "wms_lookup_partner"]
     },
     "system_b_wms:wms_create_outbound_order:request:$.lines[*].sku_id": {
-      "parameters": {"lookup_result_field": "sku_id", "lookup_api_id": "wms_lookup_sku"},
+      "examples": [{"inputs": {"system_a_erp:erp_get_order:response:$.lines[*].item_cd": "ITM-1001"}, "lookups": {"wms_lookup_sku/erp_item_code/ITM-1001/sku_id": "SKU-1001"}, "output": "SKU-1001"}, {"inputs": {"system_a_erp:erp_get_order:response:$.lines[*].item_cd": "missing"}, "reject": true}],
+      "parameters": {"lookup_result_field": "sku_id", "lookup_api_id": "wms_lookup_sku", "lookup_key": "erp_item_code"},
       "level": 5,
       "expected_sources": ["system_a_erp:erp_get_order:response:$.lines[*].item_cd"],
       "forbidden_sources": [],
@@ -144,6 +147,8 @@
       "required_apis": ["erp_get_order", "erp_get_uom_conversion"]
     },
     "system_b_wms:wms_create_outbound_order:request:$.total_quantity_pcs": {
+      "parameters": {"agg_op": "sum"},
+      "argument_op": "ConvertUnit",
       "examples": [{"inputs": {"lines": [{"system_a_erp:erp_get_order:response:$.lines[*].order_qty": 3, "system_a_erp:erp_get_order:response:$.lines[*].item_cd": "A"}, {"system_a_erp:erp_get_order:response:$.lines[*].order_qty": 3, "system_a_erp:erp_get_order:response:$.lines[*].item_cd": "A"}]}, "output": 72, "lookups": {"erp_get_uom_conversion/item_cd/A/pieces_per_box": 12}}, {"inputs": {"lines": [{"system_a_erp:erp_get_order:response:$.lines[*].order_qty": 3, "system_a_erp:erp_get_order:response:$.lines[*].item_cd": "A"}, {"system_a_erp:erp_get_order:response:$.lines[*].order_qty": 3, "system_a_erp:erp_get_order:response:$.lines[*].item_cd": "A"}]}, "reject": true}],
       "level": 5,
       "expected_sources": [

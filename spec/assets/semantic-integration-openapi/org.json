@@ -1,0 +1,40 @@
+{
+  "openapi": "3.1.0",
+  "info": {"title": "組織", "version": "1.0.0"},
+  "paths": {
+    "/departments": {
+      "get": {
+        "operationId": "findDepartments",
+        "summary": "部署検索",
+        "parameters": [
+          {
+            "name": "deptCode",
+            "in": "query",
+            "required": true,
+            "description": "人事の部署コード",
+            "schema": {"type": "string"}
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "部署コードに対応する部署の一覧",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": ["departmentId"],
+                    "properties": {
+                      "departmentId": {"type": "string", "description": "組織マスターの部署ID"}
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

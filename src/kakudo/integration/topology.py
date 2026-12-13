@@ -20,6 +20,7 @@ from .review import (
     summarize_review,
     compare_costs,
     GENERATOR,
+    REVIEW_RULES,
 )
 from .fitgap import classify_fit_gap
 from .middleware import (
@@ -115,6 +116,7 @@ class TopologyResult(IntegrationModel):
     optimality_proof: Literal["PROVEN_OPTIMAL", "UNPROVEN", "NOT_CHECKED"] = "NOT_CHECKED"
     objective_value: int | None = None
     links: list[LinkDesignSummary] = Field(default_factory=list)
+    read_contracts: dict[str, ApiSpec] = Field(default_factory=dict)
     selected_tables: list[SelectedTableUsage] = Field(default_factory=list)
     selected_staging_tables: list[str] = Field(default_factory=list)
     metrics: TopologyMetrics
@@ -124,6 +126,11 @@ class TopologyResult(IntegrationModel):
         return fingerprint(
             [
                 self.topology,
+                *(
+                    [{k: v.model_dump(mode="json") for k, v in self.read_contracts.items()}]
+                    if self.read_contracts
+                    else []
+                ),
                 [
                     link.model_dump(
                         mode="json",
@@ -384,6 +391,10 @@ def _collect_link_candidates(
         if cand.dsl.op in {"Copy", "Cast"}:
             for sid in cand.source_field_ids:
                 sf = sources.get(sid)
+                if sf and tf.semantic_role == "contact_person_name" and sf.semantic_role != tf.semantic_role:
+                    cand = cand.model_copy(
+                        update={"hard_valid": False, "rejection_reason": "荷受担当者と異なる意味の項目"}
+                    )
                 if sf and any(
                     t.kind == "id_crosswalk" and tf.name == t.output_field_name and sf.name in t.key_names
                     for t in catalog.conversion_tables
@@ -575,6 +586,9 @@ def optimize_topology_cpsat(
             "policy": rules.model_dump(mode="json"),
             "threshold": rules.threshold,
             "preview": preview,
+            "generator": GENERATOR,
+            "rules": REVIEW_RULES,
+            "family": family,
         }
         if constrained:
             forced.update((link.link_id, cid) for cid in rules.pins.values())
@@ -803,6 +817,7 @@ def optimize_topology_cpsat(
         l_fg = classify_fit_gap(link_target_fields[link.link_id], l_opt, link_all_cands[link.link_id])
 
         review = link_reviews[link.link_id]
+        review["solver"] = l_opt.solver_status
         review["counts"] = summarize_review(review["fields"], selected_map)
         link_summaries.append(
             LinkDesignSummary(
@@ -923,6 +938,12 @@ def optimize_topology_cpsat(
         optimality_proof=proof_status,
         objective_value=best_obj,
         links=link_summaries,
+        read_contracts={
+            f"{sys.system_id}:{api.api_id}": api
+            for sys in systems.values()
+            for api in sys.apis
+            if api.access_mode == "read" and api.system_id in {"system_a_erp", "system_b_wms"}
+        },
         selected_tables=selected_tables,
         selected_staging_tables=sorted(active_staging),
         metrics=TopologyMetrics(

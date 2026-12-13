@@ -2,7 +2,7 @@
 
 2026-12-13　当初の計画と採点基準　基準版 `9e59816`　[計画一覧](README.md) · [デモと仕様](../examples/semantic-integration/README.md) · [Python SDK](../src/kakudo/integration/__init__.py)
 
-> **現行の作業順は[90点超に向けた残課題の実装・検証計画](semantic-integration-remaining-plan.md)を参照。** `57d91fc` の暫定評価は総合86点・受入60点。次の目安は総合92点・受入95点。以下は基準版での課題と、最終目標までの採点条件を残した記録である。
+> **最新の作業順は[OpenAPI比較と仮想実行の実装計画書](semantic-integration-openapi-implementation-plan.md)を参照。** 試作後の総合は78点、持込画面を含む受入は30点。以下の採点基準と[前回の計画](semantic-integration-remaining-plan.md)は、最終目標までの記録として残す。
 
 **到達目標は、ドメイン全体の再評価で96点以上、実装の受入試験で20項目すべてに合格すること。** 受注・倉庫・配送・請求をつなぐ担当者が、連携できる範囲、各候補の確からしさ、追加開発の工数、顧客に確認すべき事項を、同じ設計案から説明できるようにする。
 

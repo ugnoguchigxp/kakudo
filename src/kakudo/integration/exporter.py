@@ -237,7 +237,7 @@ def _read_bundle(bundle_path: Path) -> dict:
 def network_spec_id(systems: dict[str, SystemSpec], catalog: MiddlewareCatalog) -> str:
     """Hash the system and conversion specifications independently of dictionary insertion order."""
     specs = {**systems, catalog.hub_id: catalog.to_hub_system_spec()}
-    return fingerprint([catalog.model_dump(mode="json"), {k: v.model_dump(mode="json") for k, v in specs.items()}])
+    return fingerprint([catalog.execution_spec(), {k: v.model_dump(mode="json") for k, v in specs.items()}])
 
 
 def network_design_id(data: dict, plan: TopologyResult) -> str:
@@ -260,6 +260,7 @@ def execute_network_bundle(
     order_no: str = "ORD-2026-0001",
     *,
     fault: DistributedFaultScenario = "none",
+    db_path: str = ":memory:",
 ) -> dict:
     """Replay a saved multi-system design against the matching catalog, without a solver or model."""
     data = _read_bundle(bundle) if isinstance(bundle, Path) else bundle
@@ -273,15 +274,20 @@ def execute_network_bundle(
     plan = TopologyResult.model_validate(data["network"])
     if network_spec_id(systems, catalog) != data["spec_id"] or network_design_id(data, plan) != data["design_id"]:
         raise ValueError("中継の設計・参照表の版が一致しません")
-    orch = MultiSystemOrchestrator(catalog, design=plan)
+    from .adoption import network_decision
+
+    orch = MultiSystemOrchestrator(catalog, design=plan, db_path=db_path)
     run = orch.execute_bidirectional if data["scenario"] == "bidirectional" else orch.execute_end_to_end
-    result = run(order_no, scenario=fault)
+    try:
+        result = run(order_no, scenario=fault)
+    finally:
+        orch.close()
     return {
         **result.model_dump(mode="json"),
         "schema_version": "kakudo.integration-run.v2",
         "design_id": data["design_id"],
         "topology_id": result.design_id,
-        "adoption": "HOLD",
+        **network_decision(plan, result.success, routing_source=result.routing_source),
         "preview": data["review"]["preview"],
     }
 

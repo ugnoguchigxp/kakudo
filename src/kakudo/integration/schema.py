@@ -115,6 +115,7 @@ class ApiSpec(IntegrationModel):
     request_fields: list[FieldSpec] = Field(default_factory=list)
     response_fields: list[FieldSpec] = Field(default_factory=list)
     param_fields: list[FieldSpec] = Field(default_factory=list)
+    parameter_locations: dict[str, str] = Field(default_factory=dict)
 
     @property
     def all_fields(self) -> list[FieldSpec]:
@@ -224,10 +225,11 @@ def _scale_from_node(node: dict[str, Any], data_type: DataType) -> int | None:
     if "x-scale" in node:
         return int(node["x-scale"])
     if data_type == "decimal" and "multipleOf" in node:
-        text = str(node["multipleOf"])
-        if "." in text:
-            return len(text.rstrip("0").split(".", 1)[1])
-        return 0
+        step = Decimal(str(node["multipleOf"]))
+        if not step.is_finite() or step <= 0:
+            raise ValueError("multipleOf must be positive")
+        exponent = step.normalize().as_tuple().exponent
+        return max(0, -exponent) if isinstance(exponent, int) else None
     return None
 
 
@@ -408,8 +410,12 @@ def _flatten_schema(
             direction=direction,
             name=name,
             json_path=json_path,
-            ja_definition=meta.get("ja_definition", resolved.get("x-ja-definition", resolved.get("description", ""))),
-            en_definition=meta.get("en_definition", resolved.get("x-en-definition", resolved.get("title", ""))),
+            ja_definition=meta.get(
+                "ja_definition", resolved.get("x-ja-definition", resolved.get("description", ""))
+            ),
+            en_definition=meta.get(
+                "en_definition", resolved.get("x-en-definition", resolved.get("title", ""))
+            ),
             data_type=meta.get("data_type", data_type),
             required=required,
             nullable=nullable,
@@ -433,7 +439,10 @@ def _flatten_schema(
             lifecycle_stage=meta.get("lifecycle_stage", resolved.get("x-lifecycle", lifecycle_default)),
             related_fields=meta.get("related_fields", resolved.get("x-related-fields", [])),
             sample_values=meta.get("sample_values", samples),
-            constraints=meta.get("constraints", resolved.get("x-constraints", [])),
+            constraints=[
+                *meta.get("constraints", resolved.get("x-constraints", [])),
+                *([f"multipleOf={resolved['multipleOf']}"] if "multipleOf" in resolved else []),
+            ],
             source_citation=meta.get("source_citation", f"{source_doc}{pointer}"),
             certainty=certainty,
             default_value=resolved.get("default") if has_default else None,
@@ -492,9 +501,11 @@ def load_openapi_system(openapi_path: Path, semantic_overlay_path: Path | None =
             source_doc = openapi_path.name
 
             param_fields: list[FieldSpec] = []
+            locations = {}
             for idx, raw_param in enumerate([*path_params, *op.get("parameters", [])]):
                 param, _ = _resolve_node(doc, raw_param)
                 pname = param.get("name", f"param_{idx}")
+                locations[pname] = param.get("in", "")
                 pschema = param.get("schema", {"type": "string"})
                 pointer = (f"{path_pointer}/parameters/{idx}" if idx < len(path_params)
                            else f"{operation_pointer}/parameters/{idx - len(path_params)}")
@@ -576,7 +587,9 @@ def load_openapi_system(openapi_path: Path, semantic_overlay_path: Path | None =
                     method=method.upper(),
                     path=path_str,
                     operation_id=op_id,
-                    business_purpose=api_meta.get("business_purpose", op.get("description") or op.get("summary", "")),
+                    business_purpose=api_meta.get(
+                        "business_purpose", op.get("description") or op.get("summary", "")
+                    ),
                     entity=entity_default,
                     access_mode=api_meta.get("access_mode", access_mode),
                     idempotent=bool(api_meta.get("idempotent", op.get("x-idempotent", default_idem))),
@@ -597,6 +610,7 @@ def load_openapi_system(openapi_path: Path, semantic_overlay_path: Path | None =
                     related_apis=api_meta.get("related_apis", op.get("x-related-apis", [])),
                     lookup_keys=api_meta.get("lookup_keys", op.get("x-lookup-keys", [])),
                     param_fields=param_fields,
+                    parameter_locations=locations,
                     request_fields=request_fields,
                     response_fields=response_fields,
                 )

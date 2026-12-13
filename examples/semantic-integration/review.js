@@ -103,9 +103,9 @@
 
   function mount(container,sc,link,state,renderLink) {
     const uni=sc.scenario_id==="unidirectional";
-    const live=online && (uni || state.topology==="canonical_hub_outbox");
+    const live=online && (uni || sc.scenario_id==="four_system" || state.topology==="canonical_hub_outbox");
     const scenario=uni?"uni":sc.scenario_id;
-    const networkKey="semantic-network/"+scenario;
+    const networkKey="semantic-network/"+scenario+"/"+state.topology;
     const costs=sc.comparison?.report?.cost_comparison;
     const base={...link,costs,plans:sc.comparison?.plans,design_id:uni?sc.executions[0].design_id:costs?.options.find(o=>o.id===state.topology)?.design_id};
     let focusId=state.focusId;
@@ -125,7 +125,7 @@
           }
           if (current) Object.assign(ref,refs(current));
         }
-        const result=await post(action,{...ref,scenario,link_id:link.link_id,
+        const result=await post(action,{...ref,scenario,...(uni?{}:{architecture:state.topology}),link_id:link.link_id,
           ...(action==="reoptimize"?{policy:policy(),preview:state.preview!==false}:{}),...extra});
         if (!container.isConnected || state.serial!==serial) return;
         if (action==="execute") {
@@ -347,10 +347,18 @@
         reasons:o.blockers.concat(o.latency_ms>ms?["許容時間超過"]:[])}));
       const ok=rows.filter(o=>!o.reasons.length);
       const best=Math.min(...ok.map(o=>o.hours));
-      output.innerHTML=`<p><b>${ok.length?"推奨　"+ok.filter(o=>o.hours===best).map(o=>h(o.label)).join(" / "):"全案保留"}</b> · 中継内部を除く必須項目で比較</p>
+      const crossings=[];
+      for(const [i,a] of ok.entries())for(const b of ok.slice(i+1)){
+        const diff=a.monthly-b.monthly;
+        if (!diff) continue;
+        const m=(b.setup-a.setup)/diff;
+        if(m>=0 && ok.every(r=>a.setup+m*a.monthly<=r.setup+m*r.monthly+1e-9))
+          crossings.push({a:a.label,b:b.label,months:Number(m.toFixed(3))});
+      }
+      output.innerHTML=`<p><b>${ok.length?"参考試算で最小　"+ok.filter(o=>o.hours===best).map(o=>h(o.label)).join(" / "):"全案保留"}</b> · 中継内部を除く必須項目で比較。工数と時間は合成条件による試算です。</p>
         <div class="table-scroll" tabindex="0"><table class="data-table"><thead><tr><th>構成</th><th>試作の必須</th><th>導入＋月次 × 月数</th><th>合計</th><th>遅延</th><th>保留理由</th></tr></thead>
         <tbody>${rows.map(o=>`<tr><td>${h(o.label)}</td><td>${o.covered}/${o.required}</td><td>${o.setup} ＋ ${o.monthly} × ${months}</td><td>${o.hours} h</td><td>${o.latency_ms} ms</td><td>${h(o.reasons.join("、")||"なし")}</td></tr>`).join("")}</tbody></table></div>
-        <p class="hint">同じ工数になる時期　${report.cost_comparison.crossings.map(r=>`${h(r.a)} / ${h(r.b)} は ${r.months}か月`).join("、")||"なし"}</p>`;
+        <p class="hint">同じ工数になる時期　${crossings.map(r=>`${h(r.a)} / ${h(r.b)} は ${r.months}か月`).join("、")||"なし"}</p>`;
     }
     section.addEventListener("input",recalc);
     recalc();

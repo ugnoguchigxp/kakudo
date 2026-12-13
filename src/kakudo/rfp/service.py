@@ -10,6 +10,7 @@ from typing import cast
 
 from pydantic import JsonValue, ValidationError
 
+from kakudo.integration.adoption import VIRTUAL_RESULT_FIELDS
 from kakudo.mcp.contracts import TestPlanInput, ToolFailure
 from kakudo.project_store import ArtifactPayloadError, StoreError, open_store
 from kakudo.test_optimization.project import changed_plan_inputs, same_plan_inputs
@@ -401,7 +402,7 @@ def _check_summary(operation: str, data: dict | None) -> dict | None:
     fields = {
         "constraint": ("status", "proof", "conflicts", "repair", "confirmations"),
         "design": ("adoption", "solve", "candidate_shortages", "confirmations", "business_checks"),
-        "virtual_if": ("design_id", "run_id", "scenario", "success", "error", "state_assertions"),
+        "virtual_if": VIRTUAL_RESULT_FIELDS,
         "effort": ("acceptedPersonDays", "completionCalendarDays", "acceptanceRate"),
         "test_plan": ("projectId", "projectName", "plannedTime"),
     }.get(operation)

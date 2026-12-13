@@ -1,0 +1,7588 @@
+{
+  "synthetic": true,
+  "assumption": "All mapping tables supplied locally for all three routes. No approval or real cost data.",
+  "routes": {
+    "direct_mesh": {
+      "design_id": "3d5029145e80f49342e7ea0d87a6966547d9a63b1158ea3b8e6b05e4212bb6cd",
+      "p50_ms": 13.714,
+      "p95_ms": 17.658,
+      "raw": [
+        {
+          "case": "normal",
+          "ms": 18.878,
+          "pass": true,
+          "error": null,
+          "before_retry": null,
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            1
+          ],
+          "recovery_ms": null,
+          "unconfirmed_ms": null,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 0
+        },
+        {
+          "case": "duplicate",
+          "ms": 32.216,
+          "pass": true,
+          "error": null,
+          "before_retry": null,
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            1
+          ],
+          "recovery_ms": 15.084,
+          "unconfirmed_ms": null,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 0
+        },
+        {
+          "case": "lost_ack",
+          "ms": 27.692,
+          "pass": true,
+          "error": null,
+          "before_retry": "ACK_LOST",
+          "backlog": 2,
+          "waiting": [
+            "system_c_tms",
+            "system_d_billing"
+          ],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            0
+          ],
+          "recovery_ms": 13.634,
+          "unconfirmed_ms": 18.488,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 0
+        },
+        {
+          "case": "offline",
+          "ms": 30.699,
+          "pass": true,
+          "error": null,
+          "before_retry": "OFFLINE",
+          "backlog": 2,
+          "waiting": [
+            "system_c_tms",
+            "system_d_billing"
+          ],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            0,
+            0
+          ],
+          "recovery_ms": 13.169,
+          "unconfirmed_ms": 19.759,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 0
+        },
+        {
+          "case": "stale",
+          "ms": 11.911,
+          "pass": true,
+          "error": "[409 STALE_CONVERSION_TABLE] 明細0010　換算297個、ERP基準36個",
+          "before_retry": "[409 STALE_CONVERSION_TABLE] 明細0010　換算297個、ERP基準36個",
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            0,
+            0,
+            0
+          ],
+          "recovery_ms": null,
+          "unconfirmed_ms": null,
+          "updates": [
+            0,
+            0,
+            0
+          ],
+          "outcome": "2df628e08a0a52da0ffe50d36d33d6176cd4b7f167842b7863bc5b03a32b1c5b",
+          "staged": 0
+        },
+        {
+          "case": "normal",
+          "ms": 12.188,
+          "pass": true,
+          "error": null,
+          "before_retry": null,
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            1
+          ],
+          "recovery_ms": null,
+          "unconfirmed_ms": null,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 0
+        },
+        {
+          "case": "duplicate",
+          "ms": 29.105,
+          "pass": true,
+          "error": null,
+          "before_retry": null,
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            1
+          ],
+          "recovery_ms": 12.232,
+          "unconfirmed_ms": null,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 0
+        },
+        {
+          "case": "lost_ack",
+          "ms": 31.321,
+          "pass": true,
+          "error": null,
+          "before_retry": "ACK_LOST",
+          "backlog": 2,
+          "waiting": [
+            "system_c_tms",
+            "system_d_billing"
+          ],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            0
+          ],
+          "recovery_ms": 14.841,
+          "unconfirmed_ms": 22.639,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 0
+        },
+        {
+          "case": "offline",
+          "ms": 27.457,
+          "pass": true,
+          "error": null,
+          "before_retry": "OFFLINE",
+          "backlog": 2,
+          "waiting": [
+            "system_c_tms",
+            "system_d_billing"
+          ],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            0,
+            0
+          ],
+          "recovery_ms": 14.026,
+          "unconfirmed_ms": 19.984,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 0
+        },
+        {
+          "case": "stale",
+          "ms": 11.328,
+          "pass": true,
+          "error": "[409 STALE_CONVERSION_TABLE] 明細0010　換算297個、ERP基準36個",
+          "before_retry": "[409 STALE_CONVERSION_TABLE] 明細0010　換算297個、ERP基準36個",
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            0,
+            0,
+            0
+          ],
+          "recovery_ms": null,
+          "unconfirmed_ms": null,
+          "updates": [
+            0,
+            0,
+            0
+          ],
+          "outcome": "2df628e08a0a52da0ffe50d36d33d6176cd4b7f167842b7863bc5b03a32b1c5b",
+          "staged": 0
+        },
+        {
+          "case": "normal",
+          "ms": 14.471,
+          "pass": true,
+          "error": null,
+          "before_retry": null,
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            1
+          ],
+          "recovery_ms": null,
+          "unconfirmed_ms": null,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 0
+        },
+        {
+          "case": "duplicate",
+          "ms": 27.25,
+          "pass": true,
+          "error": null,
+          "before_retry": null,
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            1
+          ],
+          "recovery_ms": 12.836,
+          "unconfirmed_ms": null,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 0
+        },
+        {
+          "case": "lost_ack",
+          "ms": 27.284,
+          "pass": true,
+          "error": null,
+          "before_retry": "ACK_LOST",
+          "backlog": 2,
+          "waiting": [
+            "system_c_tms",
+            "system_d_billing"
+          ],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            0
+          ],
+          "recovery_ms": 13.438,
+          "unconfirmed_ms": 18.564,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 0
+        },
+        {
+          "case": "offline",
+          "ms": 26.322,
+          "pass": true,
+          "error": null,
+          "before_retry": "OFFLINE",
+          "backlog": 2,
+          "waiting": [
+            "system_c_tms",
+            "system_d_billing"
+          ],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            0,
+            0
+          ],
+          "recovery_ms": 12.37,
+          "unconfirmed_ms": 17.036,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 0
+        },
+        {
+          "case": "stale",
+          "ms": 12.449,
+          "pass": true,
+          "error": "[409 STALE_CONVERSION_TABLE] 明細0010　換算297個、ERP基準36個",
+          "before_retry": "[409 STALE_CONVERSION_TABLE] 明細0010　換算297個、ERP基準36個",
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            0,
+            0,
+            0
+          ],
+          "recovery_ms": null,
+          "unconfirmed_ms": null,
+          "updates": [
+            0,
+            0,
+            0
+          ],
+          "outcome": "2df628e08a0a52da0ffe50d36d33d6176cd4b7f167842b7863bc5b03a32b1c5b",
+          "staged": 0
+        },
+        {
+          "case": "normal",
+          "ms": 11.759,
+          "pass": true,
+          "error": null,
+          "before_retry": null,
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            1
+          ],
+          "recovery_ms": null,
+          "unconfirmed_ms": null,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 0
+        },
+        {
+          "case": "duplicate",
+          "ms": 23.585,
+          "pass": true,
+          "error": null,
+          "before_retry": null,
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            1
+          ],
+          "recovery_ms": 12.255,
+          "unconfirmed_ms": null,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 0
+        },
+        {
+          "case": "lost_ack",
+          "ms": 23.238,
+          "pass": true,
+          "error": null,
+          "before_retry": "ACK_LOST",
+          "backlog": 2,
+          "waiting": [
+            "system_c_tms",
+            "system_d_billing"
+          ],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            0
+          ],
+          "recovery_ms": 11.043,
+          "unconfirmed_ms": 15.671,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 0
+        },
+        {
+          "case": "offline",
+          "ms": 25.783,
+          "pass": true,
+          "error": null,
+          "before_retry": "OFFLINE",
+          "backlog": 2,
+          "waiting": [
+            "system_c_tms",
+            "system_d_billing"
+          ],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            0,
+            0
+          ],
+          "recovery_ms": 11.319,
+          "unconfirmed_ms": 16.437,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 0
+        },
+        {
+          "case": "stale",
+          "ms": 11.859,
+          "pass": true,
+          "error": "[409 STALE_CONVERSION_TABLE] 明細0010　換算297個、ERP基準36個",
+          "before_retry": "[409 STALE_CONVERSION_TABLE] 明細0010　換算297個、ERP基準36個",
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            0,
+            0,
+            0
+          ],
+          "recovery_ms": null,
+          "unconfirmed_ms": null,
+          "updates": [
+            0,
+            0,
+            0
+          ],
+          "outcome": "2df628e08a0a52da0ffe50d36d33d6176cd4b7f167842b7863bc5b03a32b1c5b",
+          "staged": 0
+        },
+        {
+          "case": "normal",
+          "ms": 13.109,
+          "pass": true,
+          "error": null,
+          "before_retry": null,
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            1
+          ],
+          "recovery_ms": null,
+          "unconfirmed_ms": null,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 0
+        },
+        {
+          "case": "duplicate",
+          "ms": 27.835,
+          "pass": true,
+          "error": null,
+          "before_retry": null,
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            1
+          ],
+          "recovery_ms": 14.245,
+          "unconfirmed_ms": null,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 0
+        },
+        {
+          "case": "lost_ack",
+          "ms": 23.336,
+          "pass": true,
+          "error": null,
+          "before_retry": "ACK_LOST",
+          "backlog": 2,
+          "waiting": [
+            "system_c_tms",
+            "system_d_billing"
+          ],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            0
+          ],
+          "recovery_ms": 10.726,
+          "unconfirmed_ms": 15.257,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 0
+        },
+        {
+          "case": "offline",
+          "ms": 23.587,
+          "pass": true,
+          "error": null,
+          "before_retry": "OFFLINE",
+          "backlog": 2,
+          "waiting": [
+            "system_c_tms",
+            "system_d_billing"
+          ],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            0,
+            0
+          ],
+          "recovery_ms": 10.783,
+          "unconfirmed_ms": 15.227,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 0
+        },
+        {
+          "case": "stale",
+          "ms": 10.824,
+          "pass": true,
+          "error": "[409 STALE_CONVERSION_TABLE] 明細0010　換算297個、ERP基準36個",
+          "before_retry": "[409 STALE_CONVERSION_TABLE] 明細0010　換算297個、ERP基準36個",
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            0,
+            0,
+            0
+          ],
+          "recovery_ms": null,
+          "unconfirmed_ms": null,
+          "updates": [
+            0,
+            0,
+            0
+          ],
+          "outcome": "2df628e08a0a52da0ffe50d36d33d6176cd4b7f167842b7863bc5b03a32b1c5b",
+          "staged": 0
+        },
+        {
+          "case": "normal",
+          "ms": 13.505,
+          "pass": true,
+          "error": null,
+          "before_retry": null,
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            1
+          ],
+          "recovery_ms": null,
+          "unconfirmed_ms": null,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 0
+        },
+        {
+          "case": "duplicate",
+          "ms": 24.455,
+          "pass": true,
+          "error": null,
+          "before_retry": null,
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            1
+          ],
+          "recovery_ms": 11.751,
+          "unconfirmed_ms": null,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 0
+        },
+        {
+          "case": "lost_ack",
+          "ms": 23.229,
+          "pass": true,
+          "error": null,
+          "before_retry": "ACK_LOST",
+          "backlog": 2,
+          "waiting": [
+            "system_c_tms",
+            "system_d_billing"
+          ],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            0
+          ],
+          "recovery_ms": 11.437,
+          "unconfirmed_ms": 16.051,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 0
+        },
+        {
+          "case": "offline",
+          "ms": 23.925,
+          "pass": true,
+          "error": null,
+          "before_retry": "OFFLINE",
+          "backlog": 2,
+          "waiting": [
+            "system_c_tms",
+            "system_d_billing"
+          ],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            0,
+            0
+          ],
+          "recovery_ms": 11.204,
+          "unconfirmed_ms": 15.697,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 0
+        },
+        {
+          "case": "stale",
+          "ms": 11.441,
+          "pass": true,
+          "error": "[409 STALE_CONVERSION_TABLE] 明細0010　換算297個、ERP基準36個",
+          "before_retry": "[409 STALE_CONVERSION_TABLE] 明細0010　換算297個、ERP基準36個",
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            0,
+            0,
+            0
+          ],
+          "recovery_ms": null,
+          "unconfirmed_ms": null,
+          "updates": [
+            0,
+            0,
+            0
+          ],
+          "outcome": "2df628e08a0a52da0ffe50d36d33d6176cd4b7f167842b7863bc5b03a32b1c5b",
+          "staged": 0
+        },
+        {
+          "case": "normal",
+          "ms": 13.481,
+          "pass": true,
+          "error": null,
+          "before_retry": null,
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            1
+          ],
+          "recovery_ms": null,
+          "unconfirmed_ms": null,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 0
+        },
+        {
+          "case": "duplicate",
+          "ms": 27.416,
+          "pass": true,
+          "error": null,
+          "before_retry": null,
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            1
+          ],
+          "recovery_ms": 13.57,
+          "unconfirmed_ms": null,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 0
+        },
+        {
+          "case": "lost_ack",
+          "ms": 24.364,
+          "pass": true,
+          "error": null,
+          "before_retry": "ACK_LOST",
+          "backlog": 2,
+          "waiting": [
+            "system_c_tms",
+            "system_d_billing"
+          ],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            0
+          ],
+          "recovery_ms": 12.418,
+          "unconfirmed_ms": 17.057,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 0
+        },
+        {
+          "case": "offline",
+          "ms": 25.607,
+          "pass": true,
+          "error": null,
+          "before_retry": "OFFLINE",
+          "backlog": 2,
+          "waiting": [
+            "system_c_tms",
+            "system_d_billing"
+          ],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            0,
+            0
+          ],
+          "recovery_ms": 11.438,
+          "unconfirmed_ms": 16.103,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 0
+        },
+        {
+          "case": "stale",
+          "ms": 12.296,
+          "pass": true,
+          "error": "[409 STALE_CONVERSION_TABLE] 明細0010　換算297個、ERP基準36個",
+          "before_retry": "[409 STALE_CONVERSION_TABLE] 明細0010　換算297個、ERP基準36個",
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            0,
+            0,
+            0
+          ],
+          "recovery_ms": null,
+          "unconfirmed_ms": null,
+          "updates": [
+            0,
+            0,
+            0
+          ],
+          "outcome": "2df628e08a0a52da0ffe50d36d33d6176cd4b7f167842b7863bc5b03a32b1c5b",
+          "staged": 0
+        },
+        {
+          "case": "normal",
+          "ms": 12.517,
+          "pass": true,
+          "error": null,
+          "before_retry": null,
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            1
+          ],
+          "recovery_ms": null,
+          "unconfirmed_ms": null,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 0
+        },
+        {
+          "case": "duplicate",
+          "ms": 23.739,
+          "pass": true,
+          "error": null,
+          "before_retry": null,
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            1
+          ],
+          "recovery_ms": 12.051,
+          "unconfirmed_ms": null,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 0
+        },
+        {
+          "case": "lost_ack",
+          "ms": 24.117,
+          "pass": true,
+          "error": null,
+          "before_retry": "ACK_LOST",
+          "backlog": 2,
+          "waiting": [
+            "system_c_tms",
+            "system_d_billing"
+          ],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            0
+          ],
+          "recovery_ms": 11.533,
+          "unconfirmed_ms": 16.206,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 0
+        },
+        {
+          "case": "offline",
+          "ms": 25.381,
+          "pass": true,
+          "error": null,
+          "before_retry": "OFFLINE",
+          "backlog": 2,
+          "waiting": [
+            "system_c_tms",
+            "system_d_billing"
+          ],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            0,
+            0
+          ],
+          "recovery_ms": 10.743,
+          "unconfirmed_ms": 15.62,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 0
+        },
+        {
+          "case": "stale",
+          "ms": 9.93,
+          "pass": true,
+          "error": "[409 STALE_CONVERSION_TABLE] 明細0010　換算297個、ERP基準36個",
+          "before_retry": "[409 STALE_CONVERSION_TABLE] 明細0010　換算297個、ERP基準36個",
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            0,
+            0,
+            0
+          ],
+          "recovery_ms": null,
+          "unconfirmed_ms": null,
+          "updates": [
+            0,
+            0,
+            0
+          ],
+          "outcome": "2df628e08a0a52da0ffe50d36d33d6176cd4b7f167842b7863bc5b03a32b1c5b",
+          "staged": 0
+        },
+        {
+          "case": "normal",
+          "ms": 13.967,
+          "pass": true,
+          "error": null,
+          "before_retry": null,
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            1
+          ],
+          "recovery_ms": null,
+          "unconfirmed_ms": null,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 0
+        },
+        {
+          "case": "duplicate",
+          "ms": 24.067,
+          "pass": true,
+          "error": null,
+          "before_retry": null,
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            1
+          ],
+          "recovery_ms": 12.027,
+          "unconfirmed_ms": null,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 0
+        },
+        {
+          "case": "lost_ack",
+          "ms": 24.294,
+          "pass": true,
+          "error": null,
+          "before_retry": "ACK_LOST",
+          "backlog": 2,
+          "waiting": [
+            "system_c_tms",
+            "system_d_billing"
+          ],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            0
+          ],
+          "recovery_ms": 12.112,
+          "unconfirmed_ms": 16.443,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 0
+        },
+        {
+          "case": "offline",
+          "ms": 27.364,
+          "pass": true,
+          "error": null,
+          "before_retry": "OFFLINE",
+          "backlog": 2,
+          "waiting": [
+            "system_c_tms",
+            "system_d_billing"
+          ],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            0,
+            0
+          ],
+          "recovery_ms": 13.229,
+          "unconfirmed_ms": 18.305,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 0
+        },
+        {
+          "case": "stale",
+          "ms": 14.84,
+          "pass": true,
+          "error": "[409 STALE_CONVERSION_TABLE] 明細0010　換算297個、ERP基準36個",
+          "before_retry": "[409 STALE_CONVERSION_TABLE] 明細0010　換算297個、ERP基準36個",
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            0,
+            0,
+            0
+          ],
+          "recovery_ms": null,
+          "unconfirmed_ms": null,
+          "updates": [
+            0,
+            0,
+            0
+          ],
+          "outcome": "2df628e08a0a52da0ffe50d36d33d6176cd4b7f167842b7863bc5b03a32b1c5b",
+          "staged": 0
+        },
+        {
+          "case": "normal",
+          "ms": 12.531,
+          "pass": true,
+          "error": null,
+          "before_retry": null,
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            1
+          ],
+          "recovery_ms": null,
+          "unconfirmed_ms": null,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 0
+        },
+        {
+          "case": "duplicate",
+          "ms": 25.536,
+          "pass": true,
+          "error": null,
+          "before_retry": null,
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            1
+          ],
+          "recovery_ms": 12.633,
+          "unconfirmed_ms": null,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 0
+        },
+        {
+          "case": "lost_ack",
+          "ms": 25.069,
+          "pass": true,
+          "error": null,
+          "before_retry": "ACK_LOST",
+          "backlog": 2,
+          "waiting": [
+            "system_c_tms",
+            "system_d_billing"
+          ],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            0
+          ],
+          "recovery_ms": 12.747,
+          "unconfirmed_ms": 17.657,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 0
+        },
+        {
+          "case": "offline",
+          "ms": 25.231,
+          "pass": true,
+          "error": null,
+          "before_retry": "OFFLINE",
+          "backlog": 2,
+          "waiting": [
+            "system_c_tms",
+            "system_d_billing"
+          ],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            0,
+            0
+          ],
+          "recovery_ms": 12.77,
+          "unconfirmed_ms": 17.121,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 0
+        },
+        {
+          "case": "stale",
+          "ms": 12.513,
+          "pass": true,
+          "error": "[409 STALE_CONVERSION_TABLE] 明細0010　換算297個、ERP基準36個",
+          "before_retry": "[409 STALE_CONVERSION_TABLE] 明細0010　換算297個、ERP基準36個",
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            0,
+            0,
+            0
+          ],
+          "recovery_ms": null,
+          "unconfirmed_ms": null,
+          "updates": [
+            0,
+            0,
+            0
+          ],
+          "outcome": "2df628e08a0a52da0ffe50d36d33d6176cd4b7f167842b7863bc5b03a32b1c5b",
+          "staged": 0
+        },
+        {
+          "case": "normal",
+          "ms": 13.332,
+          "pass": true,
+          "error": null,
+          "before_retry": null,
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            1
+          ],
+          "recovery_ms": null,
+          "unconfirmed_ms": null,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 0
+        },
+        {
+          "case": "duplicate",
+          "ms": 26.222,
+          "pass": true,
+          "error": null,
+          "before_retry": null,
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            1
+          ],
+          "recovery_ms": 13.637,
+          "unconfirmed_ms": null,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 0
+        },
+        {
+          "case": "lost_ack",
+          "ms": 26.527,
+          "pass": true,
+          "error": null,
+          "before_retry": "ACK_LOST",
+          "backlog": 2,
+          "waiting": [
+            "system_c_tms",
+            "system_d_billing"
+          ],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            0
+          ],
+          "recovery_ms": 12.65,
+          "unconfirmed_ms": 17.266,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 0
+        },
+        {
+          "case": "offline",
+          "ms": 27.26,
+          "pass": true,
+          "error": null,
+          "before_retry": "OFFLINE",
+          "backlog": 2,
+          "waiting": [
+            "system_c_tms",
+            "system_d_billing"
+          ],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            0,
+            0
+          ],
+          "recovery_ms": 12.682,
+          "unconfirmed_ms": 18.093,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 0
+        },
+        {
+          "case": "stale",
+          "ms": 14.417,
+          "pass": true,
+          "error": "[409 STALE_CONVERSION_TABLE] 明細0010　換算297個、ERP基準36個",
+          "before_retry": "[409 STALE_CONVERSION_TABLE] 明細0010　換算297個、ERP基準36個",
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            0,
+            0,
+            0
+          ],
+          "recovery_ms": null,
+          "unconfirmed_ms": null,
+          "updates": [
+            0,
+            0,
+            0
+          ],
+          "outcome": "2df628e08a0a52da0ffe50d36d33d6176cd4b7f167842b7863bc5b03a32b1c5b",
+          "staged": 0
+        },
+        {
+          "case": "normal",
+          "ms": 17.616,
+          "pass": true,
+          "error": null,
+          "before_retry": null,
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            1
+          ],
+          "recovery_ms": null,
+          "unconfirmed_ms": null,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 0
+        },
+        {
+          "case": "duplicate",
+          "ms": 27.927,
+          "pass": true,
+          "error": null,
+          "before_retry": null,
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            1
+          ],
+          "recovery_ms": 12.719,
+          "unconfirmed_ms": null,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 0
+        },
+        {
+          "case": "lost_ack",
+          "ms": 62.518,
+          "pass": true,
+          "error": null,
+          "before_retry": "ACK_LOST",
+          "backlog": 2,
+          "waiting": [
+            "system_c_tms",
+            "system_d_billing"
+          ],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            0
+          ],
+          "recovery_ms": 46.598,
+          "unconfirmed_ms": 51.611,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 0
+        },
+        {
+          "case": "offline",
+          "ms": 25.486,
+          "pass": true,
+          "error": null,
+          "before_retry": "OFFLINE",
+          "backlog": 2,
+          "waiting": [
+            "system_c_tms",
+            "system_d_billing"
+          ],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            0,
+            0
+          ],
+          "recovery_ms": 11.96,
+          "unconfirmed_ms": 17.927,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 0
+        },
+        {
+          "case": "stale",
+          "ms": 10.669,
+          "pass": true,
+          "error": "[409 STALE_CONVERSION_TABLE] 明細0010　換算297個、ERP基準36個",
+          "before_retry": "[409 STALE_CONVERSION_TABLE] 明細0010　換算297個、ERP基準36個",
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            0,
+            0,
+            0
+          ],
+          "recovery_ms": null,
+          "unconfirmed_ms": null,
+          "updates": [
+            0,
+            0,
+            0
+          ],
+          "outcome": "2df628e08a0a52da0ffe50d36d33d6176cd4b7f167842b7863bc5b03a32b1c5b",
+          "staged": 0
+        },
+        {
+          "case": "normal",
+          "ms": 14.068,
+          "pass": true,
+          "error": null,
+          "before_retry": null,
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            1
+          ],
+          "recovery_ms": null,
+          "unconfirmed_ms": null,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 0
+        },
+        {
+          "case": "duplicate",
+          "ms": 27.576,
+          "pass": true,
+          "error": null,
+          "before_retry": null,
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            1
+          ],
+          "recovery_ms": 13.66,
+          "unconfirmed_ms": null,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 0
+        },
+        {
+          "case": "lost_ack",
+          "ms": 24.812,
+          "pass": true,
+          "error": null,
+          "before_retry": "ACK_LOST",
+          "backlog": 2,
+          "waiting": [
+            "system_c_tms",
+            "system_d_billing"
+          ],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            0
+          ],
+          "recovery_ms": 11.44,
+          "unconfirmed_ms": 16.311,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 0
+        },
+        {
+          "case": "offline",
+          "ms": 24.991,
+          "pass": true,
+          "error": null,
+          "before_retry": "OFFLINE",
+          "backlog": 2,
+          "waiting": [
+            "system_c_tms",
+            "system_d_billing"
+          ],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            0,
+            0
+          ],
+          "recovery_ms": 12.337,
+          "unconfirmed_ms": 16.907,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 0
+        },
+        {
+          "case": "stale",
+          "ms": 10.801,
+          "pass": true,
+          "error": "[409 STALE_CONVERSION_TABLE] 明細0010　換算297個、ERP基準36個",
+          "before_retry": "[409 STALE_CONVERSION_TABLE] 明細0010　換算297個、ERP基準36個",
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            0,
+            0,
+            0
+          ],
+          "recovery_ms": null,
+          "unconfirmed_ms": null,
+          "updates": [
+            0,
+            0,
+            0
+          ],
+          "outcome": "2df628e08a0a52da0ffe50d36d33d6176cd4b7f167842b7863bc5b03a32b1c5b",
+          "staged": 0
+        },
+        {
+          "case": "normal",
+          "ms": 14.561,
+          "pass": true,
+          "error": null,
+          "before_retry": null,
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            1
+          ],
+          "recovery_ms": null,
+          "unconfirmed_ms": null,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 0
+        },
+        {
+          "case": "duplicate",
+          "ms": 24.534,
+          "pass": true,
+          "error": null,
+          "before_retry": null,
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            1
+          ],
+          "recovery_ms": 11.914,
+          "unconfirmed_ms": null,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 0
+        },
+        {
+          "case": "lost_ack",
+          "ms": 24.176,
+          "pass": true,
+          "error": null,
+          "before_retry": "ACK_LOST",
+          "backlog": 2,
+          "waiting": [
+            "system_c_tms",
+            "system_d_billing"
+          ],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            0
+          ],
+          "recovery_ms": 11.753,
+          "unconfirmed_ms": 16.413,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 0
+        },
+        {
+          "case": "offline",
+          "ms": 25.763,
+          "pass": true,
+          "error": null,
+          "before_retry": "OFFLINE",
+          "backlog": 2,
+          "waiting": [
+            "system_c_tms",
+            "system_d_billing"
+          ],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            0,
+            0
+          ],
+          "recovery_ms": 11.165,
+          "unconfirmed_ms": 15.89,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 0
+        },
+        {
+          "case": "stale",
+          "ms": 12.245,
+          "pass": true,
+          "error": "[409 STALE_CONVERSION_TABLE] 明細0010　換算297個、ERP基準36個",
+          "before_retry": "[409 STALE_CONVERSION_TABLE] 明細0010　換算297個、ERP基準36個",
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            0,
+            0,
+            0
+          ],
+          "recovery_ms": null,
+          "unconfirmed_ms": null,
+          "updates": [
+            0,
+            0,
+            0
+          ],
+          "outcome": "2df628e08a0a52da0ffe50d36d33d6176cd4b7f167842b7863bc5b03a32b1c5b",
+          "staged": 0
+        },
+        {
+          "case": "normal",
+          "ms": 13.923,
+          "pass": true,
+          "error": null,
+          "before_retry": null,
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            1
+          ],
+          "recovery_ms": null,
+          "unconfirmed_ms": null,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 0
+        },
+        {
+          "case": "duplicate",
+          "ms": 23.995,
+          "pass": true,
+          "error": null,
+          "before_retry": null,
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            1
+          ],
+          "recovery_ms": 11.402,
+          "unconfirmed_ms": null,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 0
+        },
+        {
+          "case": "lost_ack",
+          "ms": 23.971,
+          "pass": true,
+          "error": null,
+          "before_retry": "ACK_LOST",
+          "backlog": 2,
+          "waiting": [
+            "system_c_tms",
+            "system_d_billing"
+          ],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            0
+          ],
+          "recovery_ms": 11.802,
+          "unconfirmed_ms": 16.847,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 0
+        },
+        {
+          "case": "offline",
+          "ms": 23.857,
+          "pass": true,
+          "error": null,
+          "before_retry": "OFFLINE",
+          "backlog": 2,
+          "waiting": [
+            "system_c_tms",
+            "system_d_billing"
+          ],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            0,
+            0
+          ],
+          "recovery_ms": 11.002,
+          "unconfirmed_ms": 15.572,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 0
+        },
+        {
+          "case": "stale",
+          "ms": 10.459,
+          "pass": true,
+          "error": "[409 STALE_CONVERSION_TABLE] 明細0010　換算297個、ERP基準36個",
+          "before_retry": "[409 STALE_CONVERSION_TABLE] 明細0010　換算297個、ERP基準36個",
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            0,
+            0,
+            0
+          ],
+          "recovery_ms": null,
+          "unconfirmed_ms": null,
+          "updates": [
+            0,
+            0,
+            0
+          ],
+          "outcome": "2df628e08a0a52da0ffe50d36d33d6176cd4b7f167842b7863bc5b03a32b1c5b",
+          "staged": 0
+        },
+        {
+          "case": "normal",
+          "ms": 14.014,
+          "pass": true,
+          "error": null,
+          "before_retry": null,
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            1
+          ],
+          "recovery_ms": null,
+          "unconfirmed_ms": null,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 0
+        },
+        {
+          "case": "duplicate",
+          "ms": 29.428,
+          "pass": true,
+          "error": null,
+          "before_retry": null,
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            1
+          ],
+          "recovery_ms": 13.962,
+          "unconfirmed_ms": null,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 0
+        },
+        {
+          "case": "lost_ack",
+          "ms": 28.295,
+          "pass": true,
+          "error": null,
+          "before_retry": "ACK_LOST",
+          "backlog": 2,
+          "waiting": [
+            "system_c_tms",
+            "system_d_billing"
+          ],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            0
+          ],
+          "recovery_ms": 13.135,
+          "unconfirmed_ms": 18.872,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 0
+        },
+        {
+          "case": "offline",
+          "ms": 27.796,
+          "pass": true,
+          "error": null,
+          "before_retry": "OFFLINE",
+          "backlog": 2,
+          "waiting": [
+            "system_c_tms",
+            "system_d_billing"
+          ],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            0,
+            0
+          ],
+          "recovery_ms": 14.418,
+          "unconfirmed_ms": 19.571,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 0
+        },
+        {
+          "case": "stale",
+          "ms": 14.399,
+          "pass": true,
+          "error": "[409 STALE_CONVERSION_TABLE] 明細0010　換算297個、ERP基準36個",
+          "before_retry": "[409 STALE_CONVERSION_TABLE] 明細0010　換算297個、ERP基準36個",
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            0,
+            0,
+            0
+          ],
+          "recovery_ms": null,
+          "unconfirmed_ms": null,
+          "updates": [
+            0,
+            0,
+            0
+          ],
+          "outcome": "2df628e08a0a52da0ffe50d36d33d6176cd4b7f167842b7863bc5b03a32b1c5b",
+          "staged": 0
+        },
+        {
+          "case": "normal",
+          "ms": 14.123,
+          "pass": true,
+          "error": null,
+          "before_retry": null,
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            1
+          ],
+          "recovery_ms": null,
+          "unconfirmed_ms": null,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 0
+        },
+        {
+          "case": "duplicate",
+          "ms": 31.053,
+          "pass": true,
+          "error": null,
+          "before_retry": null,
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            1
+          ],
+          "recovery_ms": 13.959,
+          "unconfirmed_ms": null,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 0
+        },
+        {
+          "case": "lost_ack",
+          "ms": 26.186,
+          "pass": true,
+          "error": null,
+          "before_retry": "ACK_LOST",
+          "backlog": 2,
+          "waiting": [
+            "system_c_tms",
+            "system_d_billing"
+          ],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            0
+          ],
+          "recovery_ms": 11.815,
+          "unconfirmed_ms": 17.188,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 0
+        },
+        {
+          "case": "offline",
+          "ms": 22.884,
+          "pass": true,
+          "error": null,
+          "before_retry": "OFFLINE",
+          "backlog": 2,
+          "waiting": [
+            "system_c_tms",
+            "system_d_billing"
+          ],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            0,
+            0
+          ],
+          "recovery_ms": 11.338,
+          "unconfirmed_ms": 15.532,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 0
+        },
+        {
+          "case": "stale",
+          "ms": 12.076,
+          "pass": true,
+          "error": "[409 STALE_CONVERSION_TABLE] 明細0010　換算297個、ERP基準36個",
+          "before_retry": "[409 STALE_CONVERSION_TABLE] 明細0010　換算297個、ERP基準36個",
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            0,
+            0,
+            0
+          ],
+          "recovery_ms": null,
+          "unconfirmed_ms": null,
+          "updates": [
+            0,
+            0,
+            0
+          ],
+          "outcome": "2df628e08a0a52da0ffe50d36d33d6176cd4b7f167842b7863bc5b03a32b1c5b",
+          "staged": 0
+        },
+        {
+          "case": "normal",
+          "ms": 11.319,
+          "pass": true,
+          "error": null,
+          "before_retry": null,
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            1
+          ],
+          "recovery_ms": null,
+          "unconfirmed_ms": null,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 0
+        },
+        {
+          "case": "duplicate",
+          "ms": 30.494,
+          "pass": true,
+          "error": null,
+          "before_retry": null,
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            1
+          ],
+          "recovery_ms": 14.125,
+          "unconfirmed_ms": null,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 0
+        },
+        {
+          "case": "lost_ack",
+          "ms": 29.449,
+          "pass": true,
+          "error": null,
+          "before_retry": "ACK_LOST",
+          "backlog": 2,
+          "waiting": [
+            "system_c_tms",
+            "system_d_billing"
+          ],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            0
+          ],
+          "recovery_ms": 11.689,
+          "unconfirmed_ms": 17.585,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 0
+        },
+        {
+          "case": "offline",
+          "ms": 29.047,
+          "pass": true,
+          "error": null,
+          "before_retry": "OFFLINE",
+          "backlog": 2,
+          "waiting": [
+            "system_c_tms",
+            "system_d_billing"
+          ],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            0,
+            0
+          ],
+          "recovery_ms": 14.637,
+          "unconfirmed_ms": 21.418,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 0
+        },
+        {
+          "case": "stale",
+          "ms": 12.8,
+          "pass": true,
+          "error": "[409 STALE_CONVERSION_TABLE] 明細0010　換算297個、ERP基準36個",
+          "before_retry": "[409 STALE_CONVERSION_TABLE] 明細0010　換算297個、ERP基準36個",
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            0,
+            0,
+            0
+          ],
+          "recovery_ms": null,
+          "unconfirmed_ms": null,
+          "updates": [
+            0,
+            0,
+            0
+          ],
+          "outcome": "2df628e08a0a52da0ffe50d36d33d6176cd4b7f167842b7863bc5b03a32b1c5b",
+          "staged": 0
+        },
+        {
+          "case": "normal",
+          "ms": 17.658,
+          "pass": true,
+          "error": null,
+          "before_retry": null,
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            1
+          ],
+          "recovery_ms": null,
+          "unconfirmed_ms": null,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 0
+        },
+        {
+          "case": "duplicate",
+          "ms": 25.896,
+          "pass": true,
+          "error": null,
+          "before_retry": null,
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            1
+          ],
+          "recovery_ms": 12.852,
+          "unconfirmed_ms": null,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 0
+        },
+        {
+          "case": "lost_ack",
+          "ms": 28.655,
+          "pass": true,
+          "error": null,
+          "before_retry": "ACK_LOST",
+          "backlog": 2,
+          "waiting": [
+            "system_c_tms",
+            "system_d_billing"
+          ],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            0
+          ],
+          "recovery_ms": 14.209,
+          "unconfirmed_ms": 19.98,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 0
+        },
+        {
+          "case": "offline",
+          "ms": 25.025,
+          "pass": true,
+          "error": null,
+          "before_retry": "OFFLINE",
+          "backlog": 2,
+          "waiting": [
+            "system_c_tms",
+            "system_d_billing"
+          ],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            0,
+            0
+          ],
+          "recovery_ms": 11.232,
+          "unconfirmed_ms": 15.838,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 0
+        },
+        {
+          "case": "stale",
+          "ms": 12.751,
+          "pass": true,
+          "error": "[409 STALE_CONVERSION_TABLE] 明細0010　換算297個、ERP基準36個",
+          "before_retry": "[409 STALE_CONVERSION_TABLE] 明細0010　換算297個、ERP基準36個",
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            0,
+            0,
+            0
+          ],
+          "recovery_ms": null,
+          "unconfirmed_ms": null,
+          "updates": [
+            0,
+            0,
+            0
+          ],
+          "outcome": "2df628e08a0a52da0ffe50d36d33d6176cd4b7f167842b7863bc5b03a32b1c5b",
+          "staged": 0
+        },
+        {
+          "case": "normal",
+          "ms": 11.106,
+          "pass": true,
+          "error": null,
+          "before_retry": null,
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            1
+          ],
+          "recovery_ms": null,
+          "unconfirmed_ms": null,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 0
+        },
+        {
+          "case": "duplicate",
+          "ms": 24.337,
+          "pass": true,
+          "error": null,
+          "before_retry": null,
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            1
+          ],
+          "recovery_ms": 13.181,
+          "unconfirmed_ms": null,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 0
+        },
+        {
+          "case": "lost_ack",
+          "ms": 26.57,
+          "pass": true,
+          "error": null,
+          "before_retry": "ACK_LOST",
+          "backlog": 2,
+          "waiting": [
+            "system_c_tms",
+            "system_d_billing"
+          ],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            0
+          ],
+          "recovery_ms": 12.622,
+          "unconfirmed_ms": 17.276,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 0
+        },
+        {
+          "case": "offline",
+          "ms": 22.54,
+          "pass": true,
+          "error": null,
+          "before_retry": "OFFLINE",
+          "backlog": 2,
+          "waiting": [
+            "system_c_tms",
+            "system_d_billing"
+          ],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            0,
+            0
+          ],
+          "recovery_ms": 10.19,
+          "unconfirmed_ms": 15.055,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 0
+        },
+        {
+          "case": "stale",
+          "ms": 12.761,
+          "pass": true,
+          "error": "[409 STALE_CONVERSION_TABLE] 明細0010　換算297個、ERP基準36個",
+          "before_retry": "[409 STALE_CONVERSION_TABLE] 明細0010　換算297個、ERP基準36個",
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            0,
+            0,
+            0
+          ],
+          "recovery_ms": null,
+          "unconfirmed_ms": null,
+          "updates": [
+            0,
+            0,
+            0
+          ],
+          "outcome": "2df628e08a0a52da0ffe50d36d33d6176cd4b7f167842b7863bc5b03a32b1c5b",
+          "staged": 0
+        }
+      ]
+    },
+    "canonical_hub_outbox": {
+      "design_id": "31e6f11c583dee760020002063ff51e84d60dd177a9f423434fa8f70bd45ba2b",
+      "p50_ms": 9.876999999999999,
+      "p95_ms": 13.722,
+      "raw": [
+        {
+          "case": "normal",
+          "ms": 11.449,
+          "pass": true,
+          "error": null,
+          "before_retry": null,
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            1
+          ],
+          "recovery_ms": null,
+          "unconfirmed_ms": null,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 1
+        },
+        {
+          "case": "duplicate",
+          "ms": 39.125,
+          "pass": true,
+          "error": null,
+          "before_retry": null,
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            1
+          ],
+          "recovery_ms": 29.654,
+          "unconfirmed_ms": null,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 1
+        },
+        {
+          "case": "lost_ack",
+          "ms": 17.922,
+          "pass": true,
+          "error": null,
+          "before_retry": "ACK_LOST",
+          "backlog": 2,
+          "waiting": [
+            "system_c_tms",
+            "system_d_billing"
+          ],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            0
+          ],
+          "recovery_ms": 8.762,
+          "unconfirmed_ms": 12.415,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 1
+        },
+        {
+          "case": "offline",
+          "ms": 18.138,
+          "pass": true,
+          "error": null,
+          "before_retry": "OFFLINE",
+          "backlog": 2,
+          "waiting": [
+            "system_c_tms",
+            "system_d_billing"
+          ],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            0,
+            0
+          ],
+          "recovery_ms": 8.528,
+          "unconfirmed_ms": 12.476,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 1
+        },
+        {
+          "case": "stale",
+          "ms": 8.235,
+          "pass": true,
+          "error": "[409 STALE_CONVERSION_TABLE] 明細0010　換算297個、ERP基準36個",
+          "before_retry": "[409 STALE_CONVERSION_TABLE] 明細0010　換算297個、ERP基準36個",
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            0,
+            0,
+            0
+          ],
+          "recovery_ms": null,
+          "unconfirmed_ms": null,
+          "updates": [
+            0,
+            0,
+            0
+          ],
+          "outcome": "2df628e08a0a52da0ffe50d36d33d6176cd4b7f167842b7863bc5b03a32b1c5b",
+          "staged": 0
+        },
+        {
+          "case": "normal",
+          "ms": 9.98,
+          "pass": true,
+          "error": null,
+          "before_retry": null,
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            1
+          ],
+          "recovery_ms": null,
+          "unconfirmed_ms": null,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 1
+        },
+        {
+          "case": "duplicate",
+          "ms": 17.776,
+          "pass": true,
+          "error": null,
+          "before_retry": null,
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            1
+          ],
+          "recovery_ms": 8.417,
+          "unconfirmed_ms": null,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 1
+        },
+        {
+          "case": "lost_ack",
+          "ms": 18.523,
+          "pass": true,
+          "error": null,
+          "before_retry": "ACK_LOST",
+          "backlog": 2,
+          "waiting": [
+            "system_c_tms",
+            "system_d_billing"
+          ],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            0
+          ],
+          "recovery_ms": 8.981,
+          "unconfirmed_ms": 12.721,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 1
+        },
+        {
+          "case": "offline",
+          "ms": 18.198,
+          "pass": true,
+          "error": null,
+          "before_retry": "OFFLINE",
+          "backlog": 2,
+          "waiting": [
+            "system_c_tms",
+            "system_d_billing"
+          ],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            0,
+            0
+          ],
+          "recovery_ms": 9.046,
+          "unconfirmed_ms": 12.469,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 1
+        },
+        {
+          "case": "stale",
+          "ms": 8.861,
+          "pass": true,
+          "error": "[409 STALE_CONVERSION_TABLE] 明細0010　換算297個、ERP基準36個",
+          "before_retry": "[409 STALE_CONVERSION_TABLE] 明細0010　換算297個、ERP基準36個",
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            0,
+            0,
+            0
+          ],
+          "recovery_ms": null,
+          "unconfirmed_ms": null,
+          "updates": [
+            0,
+            0,
+            0
+          ],
+          "outcome": "2df628e08a0a52da0ffe50d36d33d6176cd4b7f167842b7863bc5b03a32b1c5b",
+          "staged": 0
+        },
+        {
+          "case": "normal",
+          "ms": 9.259,
+          "pass": true,
+          "error": null,
+          "before_retry": null,
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            1
+          ],
+          "recovery_ms": null,
+          "unconfirmed_ms": null,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 1
+        },
+        {
+          "case": "duplicate",
+          "ms": 17.451,
+          "pass": true,
+          "error": null,
+          "before_retry": null,
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            1
+          ],
+          "recovery_ms": 8.466,
+          "unconfirmed_ms": null,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 1
+        },
+        {
+          "case": "lost_ack",
+          "ms": 18.088,
+          "pass": true,
+          "error": null,
+          "before_retry": "ACK_LOST",
+          "backlog": 2,
+          "waiting": [
+            "system_c_tms",
+            "system_d_billing"
+          ],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            0
+          ],
+          "recovery_ms": 8.528,
+          "unconfirmed_ms": 12.274,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 1
+        },
+        {
+          "case": "offline",
+          "ms": 17.622,
+          "pass": true,
+          "error": null,
+          "before_retry": "OFFLINE",
+          "backlog": 2,
+          "waiting": [
+            "system_c_tms",
+            "system_d_billing"
+          ],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            0,
+            0
+          ],
+          "recovery_ms": 8.752,
+          "unconfirmed_ms": 12.358,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 1
+        },
+        {
+          "case": "stale",
+          "ms": 9.501,
+          "pass": true,
+          "error": "[409 STALE_CONVERSION_TABLE] 明細0010　換算297個、ERP基準36個",
+          "before_retry": "[409 STALE_CONVERSION_TABLE] 明細0010　換算297個、ERP基準36個",
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            0,
+            0,
+            0
+          ],
+          "recovery_ms": null,
+          "unconfirmed_ms": null,
+          "updates": [
+            0,
+            0,
+            0
+          ],
+          "outcome": "2df628e08a0a52da0ffe50d36d33d6176cd4b7f167842b7863bc5b03a32b1c5b",
+          "staged": 0
+        },
+        {
+          "case": "normal",
+          "ms": 8.982,
+          "pass": true,
+          "error": null,
+          "before_retry": null,
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            1
+          ],
+          "recovery_ms": null,
+          "unconfirmed_ms": null,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 1
+        },
+        {
+          "case": "duplicate",
+          "ms": 19.905,
+          "pass": true,
+          "error": null,
+          "before_retry": null,
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            1
+          ],
+          "recovery_ms": 9.313,
+          "unconfirmed_ms": null,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 1
+        },
+        {
+          "case": "lost_ack",
+          "ms": 17.462,
+          "pass": true,
+          "error": null,
+          "before_retry": "ACK_LOST",
+          "backlog": 2,
+          "waiting": [
+            "system_c_tms",
+            "system_d_billing"
+          ],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            0
+          ],
+          "recovery_ms": 8.341,
+          "unconfirmed_ms": 11.928,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 1
+        },
+        {
+          "case": "offline",
+          "ms": 18.055,
+          "pass": true,
+          "error": null,
+          "before_retry": "OFFLINE",
+          "backlog": 2,
+          "waiting": [
+            "system_c_tms",
+            "system_d_billing"
+          ],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            0,
+            0
+          ],
+          "recovery_ms": 8.952,
+          "unconfirmed_ms": 12.518,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 1
+        },
+        {
+          "case": "stale",
+          "ms": 8.136,
+          "pass": true,
+          "error": "[409 STALE_CONVERSION_TABLE] 明細0010　換算297個、ERP基準36個",
+          "before_retry": "[409 STALE_CONVERSION_TABLE] 明細0010　換算297個、ERP基準36個",
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            0,
+            0,
+            0
+          ],
+          "recovery_ms": null,
+          "unconfirmed_ms": null,
+          "updates": [
+            0,
+            0,
+            0
+          ],
+          "outcome": "2df628e08a0a52da0ffe50d36d33d6176cd4b7f167842b7863bc5b03a32b1c5b",
+          "staged": 0
+        },
+        {
+          "case": "normal",
+          "ms": 9.04,
+          "pass": true,
+          "error": null,
+          "before_retry": null,
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            1
+          ],
+          "recovery_ms": null,
+          "unconfirmed_ms": null,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 1
+        },
+        {
+          "case": "duplicate",
+          "ms": 18.6,
+          "pass": true,
+          "error": null,
+          "before_retry": null,
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            1
+          ],
+          "recovery_ms": 9.552,
+          "unconfirmed_ms": null,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 1
+        },
+        {
+          "case": "lost_ack",
+          "ms": 18.917,
+          "pass": true,
+          "error": null,
+          "before_retry": "ACK_LOST",
+          "backlog": 2,
+          "waiting": [
+            "system_c_tms",
+            "system_d_billing"
+          ],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            0
+          ],
+          "recovery_ms": 9.328,
+          "unconfirmed_ms": 13.104,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 1
+        },
+        {
+          "case": "offline",
+          "ms": 18.598,
+          "pass": true,
+          "error": null,
+          "before_retry": "OFFLINE",
+          "backlog": 2,
+          "waiting": [
+            "system_c_tms",
+            "system_d_billing"
+          ],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            0,
+            0
+          ],
+          "recovery_ms": 8.928,
+          "unconfirmed_ms": 12.918,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 1
+        },
+        {
+          "case": "stale",
+          "ms": 8.318,
+          "pass": true,
+          "error": "[409 STALE_CONVERSION_TABLE] 明細0010　換算297個、ERP基準36個",
+          "before_retry": "[409 STALE_CONVERSION_TABLE] 明細0010　換算297個、ERP基準36個",
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            0,
+            0,
+            0
+          ],
+          "recovery_ms": null,
+          "unconfirmed_ms": null,
+          "updates": [
+            0,
+            0,
+            0
+          ],
+          "outcome": "2df628e08a0a52da0ffe50d36d33d6176cd4b7f167842b7863bc5b03a32b1c5b",
+          "staged": 0
+        },
+        {
+          "case": "normal",
+          "ms": 9.785,
+          "pass": true,
+          "error": null,
+          "before_retry": null,
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            1
+          ],
+          "recovery_ms": null,
+          "unconfirmed_ms": null,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 1
+        },
+        {
+          "case": "duplicate",
+          "ms": 18.365,
+          "pass": true,
+          "error": null,
+          "before_retry": null,
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            1
+          ],
+          "recovery_ms": 8.373,
+          "unconfirmed_ms": null,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 1
+        },
+        {
+          "case": "lost_ack",
+          "ms": 17.633,
+          "pass": true,
+          "error": null,
+          "before_retry": "ACK_LOST",
+          "backlog": 2,
+          "waiting": [
+            "system_c_tms",
+            "system_d_billing"
+          ],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            0
+          ],
+          "recovery_ms": 8.639,
+          "unconfirmed_ms": 12.308,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 1
+        },
+        {
+          "case": "offline",
+          "ms": 16.688,
+          "pass": true,
+          "error": null,
+          "before_retry": "OFFLINE",
+          "backlog": 2,
+          "waiting": [
+            "system_c_tms",
+            "system_d_billing"
+          ],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            0,
+            0
+          ],
+          "recovery_ms": 7.928,
+          "unconfirmed_ms": 11.235,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 1
+        },
+        {
+          "case": "stale",
+          "ms": 7.542,
+          "pass": true,
+          "error": "[409 STALE_CONVERSION_TABLE] 明細0010　換算297個、ERP基準36個",
+          "before_retry": "[409 STALE_CONVERSION_TABLE] 明細0010　換算297個、ERP基準36個",
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            0,
+            0,
+            0
+          ],
+          "recovery_ms": null,
+          "unconfirmed_ms": null,
+          "updates": [
+            0,
+            0,
+            0
+          ],
+          "outcome": "2df628e08a0a52da0ffe50d36d33d6176cd4b7f167842b7863bc5b03a32b1c5b",
+          "staged": 0
+        },
+        {
+          "case": "normal",
+          "ms": 8.84,
+          "pass": true,
+          "error": null,
+          "before_retry": null,
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            1
+          ],
+          "recovery_ms": null,
+          "unconfirmed_ms": null,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 1
+        },
+        {
+          "case": "duplicate",
+          "ms": 38.283,
+          "pass": true,
+          "error": null,
+          "before_retry": null,
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            1
+          ],
+          "recovery_ms": 29.358,
+          "unconfirmed_ms": null,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 1
+        },
+        {
+          "case": "lost_ack",
+          "ms": 18.842,
+          "pass": true,
+          "error": null,
+          "before_retry": "ACK_LOST",
+          "backlog": 2,
+          "waiting": [
+            "system_c_tms",
+            "system_d_billing"
+          ],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            0
+          ],
+          "recovery_ms": 9.115,
+          "unconfirmed_ms": 12.86,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 1
+        },
+        {
+          "case": "offline",
+          "ms": 21.403,
+          "pass": true,
+          "error": null,
+          "before_retry": "OFFLINE",
+          "backlog": 2,
+          "waiting": [
+            "system_c_tms",
+            "system_d_billing"
+          ],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            0,
+            0
+          ],
+          "recovery_ms": 10.22,
+          "unconfirmed_ms": 14.941,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 1
+        },
+        {
+          "case": "stale",
+          "ms": 9.323,
+          "pass": true,
+          "error": "[409 STALE_CONVERSION_TABLE] 明細0010　換算297個、ERP基準36個",
+          "before_retry": "[409 STALE_CONVERSION_TABLE] 明細0010　換算297個、ERP基準36個",
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            0,
+            0,
+            0
+          ],
+          "recovery_ms": null,
+          "unconfirmed_ms": null,
+          "updates": [
+            0,
+            0,
+            0
+          ],
+          "outcome": "2df628e08a0a52da0ffe50d36d33d6176cd4b7f167842b7863bc5b03a32b1c5b",
+          "staged": 0
+        },
+        {
+          "case": "normal",
+          "ms": 11.764,
+          "pass": true,
+          "error": null,
+          "before_retry": null,
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            1
+          ],
+          "recovery_ms": null,
+          "unconfirmed_ms": null,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 1
+        },
+        {
+          "case": "duplicate",
+          "ms": 19.379,
+          "pass": true,
+          "error": null,
+          "before_retry": null,
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            1
+          ],
+          "recovery_ms": 8.422,
+          "unconfirmed_ms": null,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 1
+        },
+        {
+          "case": "lost_ack",
+          "ms": 21.138,
+          "pass": true,
+          "error": null,
+          "before_retry": "ACK_LOST",
+          "backlog": 2,
+          "waiting": [
+            "system_c_tms",
+            "system_d_billing"
+          ],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            0
+          ],
+          "recovery_ms": 11.949,
+          "unconfirmed_ms": 15.543,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 1
+        },
+        {
+          "case": "offline",
+          "ms": 18.3,
+          "pass": true,
+          "error": null,
+          "before_retry": "OFFLINE",
+          "backlog": 2,
+          "waiting": [
+            "system_c_tms",
+            "system_d_billing"
+          ],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            0,
+            0
+          ],
+          "recovery_ms": 9.023,
+          "unconfirmed_ms": 12.714,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 1
+        },
+        {
+          "case": "stale",
+          "ms": 9.511,
+          "pass": true,
+          "error": "[409 STALE_CONVERSION_TABLE] 明細0010　換算297個、ERP基準36個",
+          "before_retry": "[409 STALE_CONVERSION_TABLE] 明細0010　換算297個、ERP基準36個",
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            0,
+            0,
+            0
+          ],
+          "recovery_ms": null,
+          "unconfirmed_ms": null,
+          "updates": [
+            0,
+            0,
+            0
+          ],
+          "outcome": "2df628e08a0a52da0ffe50d36d33d6176cd4b7f167842b7863bc5b03a32b1c5b",
+          "staged": 0
+        },
+        {
+          "case": "normal",
+          "ms": 9.969,
+          "pass": true,
+          "error": null,
+          "before_retry": null,
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            1
+          ],
+          "recovery_ms": null,
+          "unconfirmed_ms": null,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 1
+        },
+        {
+          "case": "duplicate",
+          "ms": 17.72,
+          "pass": true,
+          "error": null,
+          "before_retry": null,
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            1
+          ],
+          "recovery_ms": 8.839,
+          "unconfirmed_ms": null,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 1
+        },
+        {
+          "case": "lost_ack",
+          "ms": 25.168,
+          "pass": true,
+          "error": null,
+          "before_retry": "ACK_LOST",
+          "backlog": 2,
+          "waiting": [
+            "system_c_tms",
+            "system_d_billing"
+          ],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            0
+          ],
+          "recovery_ms": 12.127,
+          "unconfirmed_ms": 16.733,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 1
+        },
+        {
+          "case": "offline",
+          "ms": 23.992,
+          "pass": true,
+          "error": null,
+          "before_retry": "OFFLINE",
+          "backlog": 2,
+          "waiting": [
+            "system_c_tms",
+            "system_d_billing"
+          ],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            0,
+            0
+          ],
+          "recovery_ms": 10.577,
+          "unconfirmed_ms": 17.106,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 1
+        },
+        {
+          "case": "stale",
+          "ms": 9.682,
+          "pass": true,
+          "error": "[409 STALE_CONVERSION_TABLE] 明細0010　換算297個、ERP基準36個",
+          "before_retry": "[409 STALE_CONVERSION_TABLE] 明細0010　換算297個、ERP基準36個",
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            0,
+            0,
+            0
+          ],
+          "recovery_ms": null,
+          "unconfirmed_ms": null,
+          "updates": [
+            0,
+            0,
+            0
+          ],
+          "outcome": "2df628e08a0a52da0ffe50d36d33d6176cd4b7f167842b7863bc5b03a32b1c5b",
+          "staged": 0
+        },
+        {
+          "case": "normal",
+          "ms": 14.287,
+          "pass": true,
+          "error": null,
+          "before_retry": null,
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            1
+          ],
+          "recovery_ms": null,
+          "unconfirmed_ms": null,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 1
+        },
+        {
+          "case": "duplicate",
+          "ms": 22.829,
+          "pass": true,
+          "error": null,
+          "before_retry": null,
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            1
+          ],
+          "recovery_ms": 10.606,
+          "unconfirmed_ms": null,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 1
+        },
+        {
+          "case": "lost_ack",
+          "ms": 26.918,
+          "pass": true,
+          "error": null,
+          "before_retry": "ACK_LOST",
+          "backlog": 2,
+          "waiting": [
+            "system_c_tms",
+            "system_d_billing"
+          ],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            0
+          ],
+          "recovery_ms": 10.844,
+          "unconfirmed_ms": 17.141,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 1
+        },
+        {
+          "case": "offline",
+          "ms": 25.231,
+          "pass": true,
+          "error": null,
+          "before_retry": "OFFLINE",
+          "backlog": 2,
+          "waiting": [
+            "system_c_tms",
+            "system_d_billing"
+          ],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            0,
+            0
+          ],
+          "recovery_ms": 12.459,
+          "unconfirmed_ms": 17.339,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 1
+        },
+        {
+          "case": "stale",
+          "ms": 10.468,
+          "pass": true,
+          "error": "[409 STALE_CONVERSION_TABLE] 明細0010　換算297個、ERP基準36個",
+          "before_retry": "[409 STALE_CONVERSION_TABLE] 明細0010　換算297個、ERP基準36個",
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            0,
+            0,
+            0
+          ],
+          "recovery_ms": null,
+          "unconfirmed_ms": null,
+          "updates": [
+            0,
+            0,
+            0
+          ],
+          "outcome": "2df628e08a0a52da0ffe50d36d33d6176cd4b7f167842b7863bc5b03a32b1c5b",
+          "staged": 0
+        },
+        {
+          "case": "normal",
+          "ms": 13.722,
+          "pass": true,
+          "error": null,
+          "before_retry": null,
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            1
+          ],
+          "recovery_ms": null,
+          "unconfirmed_ms": null,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 1
+        },
+        {
+          "case": "duplicate",
+          "ms": 21.507,
+          "pass": true,
+          "error": null,
+          "before_retry": null,
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            1
+          ],
+          "recovery_ms": 9.697,
+          "unconfirmed_ms": null,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 1
+        },
+        {
+          "case": "lost_ack",
+          "ms": 21.289,
+          "pass": true,
+          "error": null,
+          "before_retry": "ACK_LOST",
+          "backlog": 2,
+          "waiting": [
+            "system_c_tms",
+            "system_d_billing"
+          ],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            0
+          ],
+          "recovery_ms": 10.803,
+          "unconfirmed_ms": 15.588,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 1
+        },
+        {
+          "case": "offline",
+          "ms": 23.827,
+          "pass": true,
+          "error": null,
+          "before_retry": "OFFLINE",
+          "backlog": 2,
+          "waiting": [
+            "system_c_tms",
+            "system_d_billing"
+          ],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            0,
+            0
+          ],
+          "recovery_ms": 11.989,
+          "unconfirmed_ms": 17.47,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 1
+        },
+        {
+          "case": "stale",
+          "ms": 10.669,
+          "pass": true,
+          "error": "[409 STALE_CONVERSION_TABLE] 明細0010　換算297個、ERP基準36個",
+          "before_retry": "[409 STALE_CONVERSION_TABLE] 明細0010　換算297個、ERP基準36個",
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            0,
+            0,
+            0
+          ],
+          "recovery_ms": null,
+          "unconfirmed_ms": null,
+          "updates": [
+            0,
+            0,
+            0
+          ],
+          "outcome": "2df628e08a0a52da0ffe50d36d33d6176cd4b7f167842b7863bc5b03a32b1c5b",
+          "staged": 0
+        },
+        {
+          "case": "normal",
+          "ms": 10.318,
+          "pass": true,
+          "error": null,
+          "before_retry": null,
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            1
+          ],
+          "recovery_ms": null,
+          "unconfirmed_ms": null,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 1
+        },
+        {
+          "case": "duplicate",
+          "ms": 24.336,
+          "pass": true,
+          "error": null,
+          "before_retry": null,
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            1
+          ],
+          "recovery_ms": 11.673,
+          "unconfirmed_ms": null,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 1
+        },
+        {
+          "case": "lost_ack",
+          "ms": 20.637,
+          "pass": true,
+          "error": null,
+          "before_retry": "ACK_LOST",
+          "backlog": 2,
+          "waiting": [
+            "system_c_tms",
+            "system_d_billing"
+          ],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            0
+          ],
+          "recovery_ms": 10.101,
+          "unconfirmed_ms": 14.029,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 1
+        },
+        {
+          "case": "offline",
+          "ms": 23.122,
+          "pass": true,
+          "error": null,
+          "before_retry": "OFFLINE",
+          "backlog": 2,
+          "waiting": [
+            "system_c_tms",
+            "system_d_billing"
+          ],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            0,
+            0
+          ],
+          "recovery_ms": 10.377,
+          "unconfirmed_ms": 14.627,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 1
+        },
+        {
+          "case": "stale",
+          "ms": 10.986,
+          "pass": true,
+          "error": "[409 STALE_CONVERSION_TABLE] 明細0010　換算297個、ERP基準36個",
+          "before_retry": "[409 STALE_CONVERSION_TABLE] 明細0010　換算297個、ERP基準36個",
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            0,
+            0,
+            0
+          ],
+          "recovery_ms": null,
+          "unconfirmed_ms": null,
+          "updates": [
+            0,
+            0,
+            0
+          ],
+          "outcome": "2df628e08a0a52da0ffe50d36d33d6176cd4b7f167842b7863bc5b03a32b1c5b",
+          "staged": 0
+        },
+        {
+          "case": "normal",
+          "ms": 9.648,
+          "pass": true,
+          "error": null,
+          "before_retry": null,
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            1
+          ],
+          "recovery_ms": null,
+          "unconfirmed_ms": null,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 1
+        },
+        {
+          "case": "duplicate",
+          "ms": 20.028,
+          "pass": true,
+          "error": null,
+          "before_retry": null,
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            1
+          ],
+          "recovery_ms": 9.372,
+          "unconfirmed_ms": null,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 1
+        },
+        {
+          "case": "lost_ack",
+          "ms": 16.513,
+          "pass": true,
+          "error": null,
+          "before_retry": "ACK_LOST",
+          "backlog": 2,
+          "waiting": [
+            "system_c_tms",
+            "system_d_billing"
+          ],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            0
+          ],
+          "recovery_ms": 8.03,
+          "unconfirmed_ms": 11.318,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 1
+        },
+        {
+          "case": "offline",
+          "ms": 17.491,
+          "pass": true,
+          "error": null,
+          "before_retry": "OFFLINE",
+          "backlog": 2,
+          "waiting": [
+            "system_c_tms",
+            "system_d_billing"
+          ],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            0,
+            0
+          ],
+          "recovery_ms": 8.61,
+          "unconfirmed_ms": 12.322,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 1
+        },
+        {
+          "case": "stale",
+          "ms": 7.418,
+          "pass": true,
+          "error": "[409 STALE_CONVERSION_TABLE] 明細0010　換算297個、ERP基準36個",
+          "before_retry": "[409 STALE_CONVERSION_TABLE] 明細0010　換算297個、ERP基準36個",
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            0,
+            0,
+            0
+          ],
+          "recovery_ms": null,
+          "unconfirmed_ms": null,
+          "updates": [
+            0,
+            0,
+            0
+          ],
+          "outcome": "2df628e08a0a52da0ffe50d36d33d6176cd4b7f167842b7863bc5b03a32b1c5b",
+          "staged": 0
+        },
+        {
+          "case": "normal",
+          "ms": 8.331,
+          "pass": true,
+          "error": null,
+          "before_retry": null,
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            1
+          ],
+          "recovery_ms": null,
+          "unconfirmed_ms": null,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 1
+        },
+        {
+          "case": "duplicate",
+          "ms": 17.229,
+          "pass": true,
+          "error": null,
+          "before_retry": null,
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            1
+          ],
+          "recovery_ms": 8.541,
+          "unconfirmed_ms": null,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 1
+        },
+        {
+          "case": "lost_ack",
+          "ms": 16.46,
+          "pass": true,
+          "error": null,
+          "before_retry": "ACK_LOST",
+          "backlog": 2,
+          "waiting": [
+            "system_c_tms",
+            "system_d_billing"
+          ],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            0
+          ],
+          "recovery_ms": 8.078,
+          "unconfirmed_ms": 11.331,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 1
+        },
+        {
+          "case": "offline",
+          "ms": 17.556,
+          "pass": true,
+          "error": null,
+          "before_retry": "OFFLINE",
+          "backlog": 2,
+          "waiting": [
+            "system_c_tms",
+            "system_d_billing"
+          ],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            0,
+            0
+          ],
+          "recovery_ms": 9.07,
+          "unconfirmed_ms": 12.531,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 1
+        },
+        {
+          "case": "stale",
+          "ms": 8.447,
+          "pass": true,
+          "error": "[409 STALE_CONVERSION_TABLE] 明細0010　換算297個、ERP基準36個",
+          "before_retry": "[409 STALE_CONVERSION_TABLE] 明細0010　換算297個、ERP基準36個",
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            0,
+            0,
+            0
+          ],
+          "recovery_ms": null,
+          "unconfirmed_ms": null,
+          "updates": [
+            0,
+            0,
+            0
+          ],
+          "outcome": "2df628e08a0a52da0ffe50d36d33d6176cd4b7f167842b7863bc5b03a32b1c5b",
+          "staged": 0
+        },
+        {
+          "case": "normal",
+          "ms": 8.986,
+          "pass": true,
+          "error": null,
+          "before_retry": null,
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            1
+          ],
+          "recovery_ms": null,
+          "unconfirmed_ms": null,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 1
+        },
+        {
+          "case": "duplicate",
+          "ms": 21.575,
+          "pass": true,
+          "error": null,
+          "before_retry": null,
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            1
+          ],
+          "recovery_ms": 11.632,
+          "unconfirmed_ms": null,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 1
+        },
+        {
+          "case": "lost_ack",
+          "ms": 18.595,
+          "pass": true,
+          "error": null,
+          "before_retry": "ACK_LOST",
+          "backlog": 2,
+          "waiting": [
+            "system_c_tms",
+            "system_d_billing"
+          ],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            0
+          ],
+          "recovery_ms": 8.654,
+          "unconfirmed_ms": 12.567,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 1
+        },
+        {
+          "case": "offline",
+          "ms": 19.82,
+          "pass": true,
+          "error": null,
+          "before_retry": "OFFLINE",
+          "backlog": 2,
+          "waiting": [
+            "system_c_tms",
+            "system_d_billing"
+          ],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            0,
+            0
+          ],
+          "recovery_ms": 9.663,
+          "unconfirmed_ms": 13.384,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 1
+        },
+        {
+          "case": "stale",
+          "ms": 8.752,
+          "pass": true,
+          "error": "[409 STALE_CONVERSION_TABLE] 明細0010　換算297個、ERP基準36個",
+          "before_retry": "[409 STALE_CONVERSION_TABLE] 明細0010　換算297個、ERP基準36個",
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            0,
+            0,
+            0
+          ],
+          "recovery_ms": null,
+          "unconfirmed_ms": null,
+          "updates": [
+            0,
+            0,
+            0
+          ],
+          "outcome": "2df628e08a0a52da0ffe50d36d33d6176cd4b7f167842b7863bc5b03a32b1c5b",
+          "staged": 0
+        },
+        {
+          "case": "normal",
+          "ms": 12.254,
+          "pass": true,
+          "error": null,
+          "before_retry": null,
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            1
+          ],
+          "recovery_ms": null,
+          "unconfirmed_ms": null,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 1
+        },
+        {
+          "case": "duplicate",
+          "ms": 22.256,
+          "pass": true,
+          "error": null,
+          "before_retry": null,
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            1
+          ],
+          "recovery_ms": 11.001,
+          "unconfirmed_ms": null,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 1
+        },
+        {
+          "case": "lost_ack",
+          "ms": 20.434,
+          "pass": true,
+          "error": null,
+          "before_retry": "ACK_LOST",
+          "backlog": 2,
+          "waiting": [
+            "system_c_tms",
+            "system_d_billing"
+          ],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            0
+          ],
+          "recovery_ms": 8.624,
+          "unconfirmed_ms": 13.055,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 1
+        },
+        {
+          "case": "offline",
+          "ms": 16.831,
+          "pass": true,
+          "error": null,
+          "before_retry": "OFFLINE",
+          "backlog": 2,
+          "waiting": [
+            "system_c_tms",
+            "system_d_billing"
+          ],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            0,
+            0
+          ],
+          "recovery_ms": 8.154,
+          "unconfirmed_ms": 11.843,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 1
+        },
+        {
+          "case": "stale",
+          "ms": 7.701,
+          "pass": true,
+          "error": "[409 STALE_CONVERSION_TABLE] 明細0010　換算297個、ERP基準36個",
+          "before_retry": "[409 STALE_CONVERSION_TABLE] 明細0010　換算297個、ERP基準36個",
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            0,
+            0,
+            0
+          ],
+          "recovery_ms": null,
+          "unconfirmed_ms": null,
+          "updates": [
+            0,
+            0,
+            0
+          ],
+          "outcome": "2df628e08a0a52da0ffe50d36d33d6176cd4b7f167842b7863bc5b03a32b1c5b",
+          "staged": 0
+        },
+        {
+          "case": "normal",
+          "ms": 8.133,
+          "pass": true,
+          "error": null,
+          "before_retry": null,
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            1
+          ],
+          "recovery_ms": null,
+          "unconfirmed_ms": null,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 1
+        },
+        {
+          "case": "duplicate",
+          "ms": 15.601,
+          "pass": true,
+          "error": null,
+          "before_retry": null,
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            1
+          ],
+          "recovery_ms": 7.516,
+          "unconfirmed_ms": null,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 1
+        },
+        {
+          "case": "lost_ack",
+          "ms": 16.659,
+          "pass": true,
+          "error": null,
+          "before_retry": "ACK_LOST",
+          "backlog": 2,
+          "waiting": [
+            "system_c_tms",
+            "system_d_billing"
+          ],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            0
+          ],
+          "recovery_ms": 7.804,
+          "unconfirmed_ms": 11.526,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 1
+        },
+        {
+          "case": "offline",
+          "ms": 15.894,
+          "pass": true,
+          "error": null,
+          "before_retry": "OFFLINE",
+          "backlog": 2,
+          "waiting": [
+            "system_c_tms",
+            "system_d_billing"
+          ],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            0,
+            0
+          ],
+          "recovery_ms": 7.816,
+          "unconfirmed_ms": 10.98,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 1
+        },
+        {
+          "case": "stale",
+          "ms": 7.733,
+          "pass": true,
+          "error": "[409 STALE_CONVERSION_TABLE] 明細0010　換算297個、ERP基準36個",
+          "before_retry": "[409 STALE_CONVERSION_TABLE] 明細0010　換算297個、ERP基準36個",
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            0,
+            0,
+            0
+          ],
+          "recovery_ms": null,
+          "unconfirmed_ms": null,
+          "updates": [
+            0,
+            0,
+            0
+          ],
+          "outcome": "2df628e08a0a52da0ffe50d36d33d6176cd4b7f167842b7863bc5b03a32b1c5b",
+          "staged": 0
+        },
+        {
+          "case": "normal",
+          "ms": 10.295,
+          "pass": true,
+          "error": null,
+          "before_retry": null,
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            1
+          ],
+          "recovery_ms": null,
+          "unconfirmed_ms": null,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 1
+        },
+        {
+          "case": "duplicate",
+          "ms": 19.569,
+          "pass": true,
+          "error": null,
+          "before_retry": null,
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            1
+          ],
+          "recovery_ms": 10.33,
+          "unconfirmed_ms": null,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 1
+        },
+        {
+          "case": "lost_ack",
+          "ms": 19.103,
+          "pass": true,
+          "error": null,
+          "before_retry": "ACK_LOST",
+          "backlog": 2,
+          "waiting": [
+            "system_c_tms",
+            "system_d_billing"
+          ],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            0
+          ],
+          "recovery_ms": 9.36,
+          "unconfirmed_ms": 12.537,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 1
+        },
+        {
+          "case": "offline",
+          "ms": 23.155,
+          "pass": true,
+          "error": null,
+          "before_retry": "OFFLINE",
+          "backlog": 2,
+          "waiting": [
+            "system_c_tms",
+            "system_d_billing"
+          ],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            0,
+            0
+          ],
+          "recovery_ms": 14.093,
+          "unconfirmed_ms": 17.904,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 1
+        },
+        {
+          "case": "stale",
+          "ms": 23.851,
+          "pass": true,
+          "error": "[409 STALE_CONVERSION_TABLE] 明細0010　換算297個、ERP基準36個",
+          "before_retry": "[409 STALE_CONVERSION_TABLE] 明細0010　換算297個、ERP基準36個",
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            0,
+            0,
+            0
+          ],
+          "recovery_ms": null,
+          "unconfirmed_ms": null,
+          "updates": [
+            0,
+            0,
+            0
+          ],
+          "outcome": "2df628e08a0a52da0ffe50d36d33d6176cd4b7f167842b7863bc5b03a32b1c5b",
+          "staged": 0
+        },
+        {
+          "case": "normal",
+          "ms": 9.21,
+          "pass": true,
+          "error": null,
+          "before_retry": null,
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            1
+          ],
+          "recovery_ms": null,
+          "unconfirmed_ms": null,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 1
+        },
+        {
+          "case": "duplicate",
+          "ms": 16.809,
+          "pass": true,
+          "error": null,
+          "before_retry": null,
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            1
+          ],
+          "recovery_ms": 8.402,
+          "unconfirmed_ms": null,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 1
+        },
+        {
+          "case": "lost_ack",
+          "ms": 20.364,
+          "pass": true,
+          "error": null,
+          "before_retry": "ACK_LOST",
+          "backlog": 2,
+          "waiting": [
+            "system_c_tms",
+            "system_d_billing"
+          ],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            0
+          ],
+          "recovery_ms": 11.229,
+          "unconfirmed_ms": 15.114,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 1
+        },
+        {
+          "case": "offline",
+          "ms": 20.675,
+          "pass": true,
+          "error": null,
+          "before_retry": "OFFLINE",
+          "backlog": 2,
+          "waiting": [
+            "system_c_tms",
+            "system_d_billing"
+          ],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            0,
+            0
+          ],
+          "recovery_ms": 9.953,
+          "unconfirmed_ms": 13.895,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 1
+        },
+        {
+          "case": "stale",
+          "ms": 11.933,
+          "pass": true,
+          "error": "[409 STALE_CONVERSION_TABLE] 明細0010　換算297個、ERP基準36個",
+          "before_retry": "[409 STALE_CONVERSION_TABLE] 明細0010　換算297個、ERP基準36個",
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            0,
+            0,
+            0
+          ],
+          "recovery_ms": null,
+          "unconfirmed_ms": null,
+          "updates": [
+            0,
+            0,
+            0
+          ],
+          "outcome": "2df628e08a0a52da0ffe50d36d33d6176cd4b7f167842b7863bc5b03a32b1c5b",
+          "staged": 0
+        },
+        {
+          "case": "normal",
+          "ms": 11.149,
+          "pass": true,
+          "error": null,
+          "before_retry": null,
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            1
+          ],
+          "recovery_ms": null,
+          "unconfirmed_ms": null,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 1
+        },
+        {
+          "case": "duplicate",
+          "ms": 19.891,
+          "pass": true,
+          "error": null,
+          "before_retry": null,
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            1
+          ],
+          "recovery_ms": 9.225,
+          "unconfirmed_ms": null,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 1
+        },
+        {
+          "case": "lost_ack",
+          "ms": 16.451,
+          "pass": true,
+          "error": null,
+          "before_retry": "ACK_LOST",
+          "backlog": 2,
+          "waiting": [
+            "system_c_tms",
+            "system_d_billing"
+          ],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            0
+          ],
+          "recovery_ms": 7.913,
+          "unconfirmed_ms": 11.127,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 1
+        },
+        {
+          "case": "offline",
+          "ms": 17.044,
+          "pass": true,
+          "error": null,
+          "before_retry": "OFFLINE",
+          "backlog": 2,
+          "waiting": [
+            "system_c_tms",
+            "system_d_billing"
+          ],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            0,
+            0
+          ],
+          "recovery_ms": 8.646,
+          "unconfirmed_ms": 12.211,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 1
+        },
+        {
+          "case": "stale",
+          "ms": 8.934,
+          "pass": true,
+          "error": "[409 STALE_CONVERSION_TABLE] 明細0010　換算297個、ERP基準36個",
+          "before_retry": "[409 STALE_CONVERSION_TABLE] 明細0010　換算297個、ERP基準36個",
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            0,
+            0,
+            0
+          ],
+          "recovery_ms": null,
+          "unconfirmed_ms": null,
+          "updates": [
+            0,
+            0,
+            0
+          ],
+          "outcome": "2df628e08a0a52da0ffe50d36d33d6176cd4b7f167842b7863bc5b03a32b1c5b",
+          "staged": 0
+        }
+      ]
+    },
+    "hybrid_hub": {
+      "design_id": "1381e72589982bd72ab5209462ad53c77b71ab8a60ca512958a9f459c86eced3",
+      "p50_ms": 16.024,
+      "p95_ms": 19.003,
+      "raw": [
+        {
+          "case": "normal",
+          "ms": 12.841,
+          "pass": true,
+          "error": null,
+          "before_retry": null,
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            1
+          ],
+          "recovery_ms": null,
+          "unconfirmed_ms": null,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 1
+        },
+        {
+          "case": "duplicate",
+          "ms": 18.658,
+          "pass": true,
+          "error": null,
+          "before_retry": null,
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            1
+          ],
+          "recovery_ms": 8.991,
+          "unconfirmed_ms": null,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 1
+        },
+        {
+          "case": "lost_ack",
+          "ms": 21.084,
+          "pass": true,
+          "error": null,
+          "before_retry": "ACK_LOST",
+          "backlog": 2,
+          "waiting": [
+            "system_c_tms",
+            "system_d_billing"
+          ],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            0
+          ],
+          "recovery_ms": 9.099,
+          "unconfirmed_ms": 14.271,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 1
+        },
+        {
+          "case": "offline",
+          "ms": 56.86,
+          "pass": true,
+          "error": null,
+          "before_retry": "OFFLINE",
+          "backlog": 2,
+          "waiting": [
+            "system_c_tms",
+            "system_d_billing"
+          ],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            0,
+            0
+          ],
+          "recovery_ms": 44.42,
+          "unconfirmed_ms": 50.232,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 1
+        },
+        {
+          "case": "stale",
+          "ms": 13.529,
+          "pass": true,
+          "error": "[409 STALE_CONVERSION_TABLE] 明細0010　換算297個、ERP基準36個",
+          "before_retry": "[409 STALE_CONVERSION_TABLE] 明細0010　換算297個、ERP基準36個",
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            0,
+            0,
+            0
+          ],
+          "recovery_ms": null,
+          "unconfirmed_ms": null,
+          "updates": [
+            0,
+            0,
+            0
+          ],
+          "outcome": "2df628e08a0a52da0ffe50d36d33d6176cd4b7f167842b7863bc5b03a32b1c5b",
+          "staged": 0
+        },
+        {
+          "case": "normal",
+          "ms": 11.616,
+          "pass": true,
+          "error": null,
+          "before_retry": null,
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            1
+          ],
+          "recovery_ms": null,
+          "unconfirmed_ms": null,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 1
+        },
+        {
+          "case": "duplicate",
+          "ms": 27.365,
+          "pass": true,
+          "error": null,
+          "before_retry": null,
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            1
+          ],
+          "recovery_ms": 13.576,
+          "unconfirmed_ms": null,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 1
+        },
+        {
+          "case": "lost_ack",
+          "ms": 29.0,
+          "pass": true,
+          "error": null,
+          "before_retry": "ACK_LOST",
+          "backlog": 2,
+          "waiting": [
+            "system_c_tms",
+            "system_d_billing"
+          ],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            0
+          ],
+          "recovery_ms": 14.913,
+          "unconfirmed_ms": 21.826,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 1
+        },
+        {
+          "case": "offline",
+          "ms": 20.279,
+          "pass": true,
+          "error": null,
+          "before_retry": "OFFLINE",
+          "backlog": 2,
+          "waiting": [
+            "system_c_tms",
+            "system_d_billing"
+          ],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            0,
+            0
+          ],
+          "recovery_ms": 9.583,
+          "unconfirmed_ms": 13.246,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 1
+        },
+        {
+          "case": "stale",
+          "ms": 8.422,
+          "pass": true,
+          "error": "[409 STALE_CONVERSION_TABLE] 明細0010　換算297個、ERP基準36個",
+          "before_retry": "[409 STALE_CONVERSION_TABLE] 明細0010　換算297個、ERP基準36個",
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            0,
+            0,
+            0
+          ],
+          "recovery_ms": null,
+          "unconfirmed_ms": null,
+          "updates": [
+            0,
+            0,
+            0
+          ],
+          "outcome": "2df628e08a0a52da0ffe50d36d33d6176cd4b7f167842b7863bc5b03a32b1c5b",
+          "staged": 0
+        },
+        {
+          "case": "normal",
+          "ms": 11.958,
+          "pass": true,
+          "error": null,
+          "before_retry": null,
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            1
+          ],
+          "recovery_ms": null,
+          "unconfirmed_ms": null,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 1
+        },
+        {
+          "case": "duplicate",
+          "ms": 23.933,
+          "pass": true,
+          "error": null,
+          "before_retry": null,
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            1
+          ],
+          "recovery_ms": 10.527,
+          "unconfirmed_ms": null,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 1
+        },
+        {
+          "case": "lost_ack",
+          "ms": 22.148,
+          "pass": true,
+          "error": null,
+          "before_retry": "ACK_LOST",
+          "backlog": 2,
+          "waiting": [
+            "system_c_tms",
+            "system_d_billing"
+          ],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            0
+          ],
+          "recovery_ms": 10.396,
+          "unconfirmed_ms": 14.757,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 1
+        },
+        {
+          "case": "offline",
+          "ms": 21.856,
+          "pass": true,
+          "error": null,
+          "before_retry": "OFFLINE",
+          "backlog": 2,
+          "waiting": [
+            "system_c_tms",
+            "system_d_billing"
+          ],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            0,
+            0
+          ],
+          "recovery_ms": 10.59,
+          "unconfirmed_ms": 15.06,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 1
+        },
+        {
+          "case": "stale",
+          "ms": 9.712,
+          "pass": true,
+          "error": "[409 STALE_CONVERSION_TABLE] 明細0010　換算297個、ERP基準36個",
+          "before_retry": "[409 STALE_CONVERSION_TABLE] 明細0010　換算297個、ERP基準36個",
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            0,
+            0,
+            0
+          ],
+          "recovery_ms": null,
+          "unconfirmed_ms": null,
+          "updates": [
+            0,
+            0,
+            0
+          ],
+          "outcome": "2df628e08a0a52da0ffe50d36d33d6176cd4b7f167842b7863bc5b03a32b1c5b",
+          "staged": 0
+        },
+        {
+          "case": "normal",
+          "ms": 12.875,
+          "pass": true,
+          "error": null,
+          "before_retry": null,
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            1
+          ],
+          "recovery_ms": null,
+          "unconfirmed_ms": null,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 1
+        },
+        {
+          "case": "duplicate",
+          "ms": 22.456,
+          "pass": true,
+          "error": null,
+          "before_retry": null,
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            1
+          ],
+          "recovery_ms": 11.139,
+          "unconfirmed_ms": null,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 1
+        },
+        {
+          "case": "lost_ack",
+          "ms": 22.17,
+          "pass": true,
+          "error": null,
+          "before_retry": "ACK_LOST",
+          "backlog": 2,
+          "waiting": [
+            "system_c_tms",
+            "system_d_billing"
+          ],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            0
+          ],
+          "recovery_ms": 11.351,
+          "unconfirmed_ms": 15.49,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 1
+        },
+        {
+          "case": "offline",
+          "ms": 26.186,
+          "pass": true,
+          "error": null,
+          "before_retry": "OFFLINE",
+          "backlog": 2,
+          "waiting": [
+            "system_c_tms",
+            "system_d_billing"
+          ],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            0,
+            0
+          ],
+          "recovery_ms": 12.809,
+          "unconfirmed_ms": 17.453,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 1
+        },
+        {
+          "case": "stale",
+          "ms": 14.364,
+          "pass": true,
+          "error": "[409 STALE_CONVERSION_TABLE] 明細0010　換算297個、ERP基準36個",
+          "before_retry": "[409 STALE_CONVERSION_TABLE] 明細0010　換算297個、ERP基準36個",
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            0,
+            0,
+            0
+          ],
+          "recovery_ms": null,
+          "unconfirmed_ms": null,
+          "updates": [
+            0,
+            0,
+            0
+          ],
+          "outcome": "2df628e08a0a52da0ffe50d36d33d6176cd4b7f167842b7863bc5b03a32b1c5b",
+          "staged": 0
+        },
+        {
+          "case": "normal",
+          "ms": 17.394,
+          "pass": true,
+          "error": null,
+          "before_retry": null,
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            1
+          ],
+          "recovery_ms": null,
+          "unconfirmed_ms": null,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 1
+        },
+        {
+          "case": "duplicate",
+          "ms": 30.659,
+          "pass": true,
+          "error": null,
+          "before_retry": null,
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            1
+          ],
+          "recovery_ms": 12.437,
+          "unconfirmed_ms": null,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 1
+        },
+        {
+          "case": "lost_ack",
+          "ms": 29.767,
+          "pass": true,
+          "error": null,
+          "before_retry": "ACK_LOST",
+          "backlog": 2,
+          "waiting": [
+            "system_c_tms",
+            "system_d_billing"
+          ],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            0
+          ],
+          "recovery_ms": 14.62,
+          "unconfirmed_ms": 20.594,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 1
+        },
+        {
+          "case": "offline",
+          "ms": 30.257,
+          "pass": true,
+          "error": null,
+          "before_retry": "OFFLINE",
+          "backlog": 2,
+          "waiting": [
+            "system_c_tms",
+            "system_d_billing"
+          ],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            0,
+            0
+          ],
+          "recovery_ms": 15.824,
+          "unconfirmed_ms": 21.518,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 1
+        },
+        {
+          "case": "stale",
+          "ms": 16.43,
+          "pass": true,
+          "error": "[409 STALE_CONVERSION_TABLE] 明細0010　換算297個、ERP基準36個",
+          "before_retry": "[409 STALE_CONVERSION_TABLE] 明細0010　換算297個、ERP基準36個",
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            0,
+            0,
+            0
+          ],
+          "recovery_ms": null,
+          "unconfirmed_ms": null,
+          "updates": [
+            0,
+            0,
+            0
+          ],
+          "outcome": "2df628e08a0a52da0ffe50d36d33d6176cd4b7f167842b7863bc5b03a32b1c5b",
+          "staged": 0
+        },
+        {
+          "case": "normal",
+          "ms": 18.031,
+          "pass": true,
+          "error": null,
+          "before_retry": null,
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            1
+          ],
+          "recovery_ms": null,
+          "unconfirmed_ms": null,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 1
+        },
+        {
+          "case": "duplicate",
+          "ms": 33.361,
+          "pass": true,
+          "error": null,
+          "before_retry": null,
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            1
+          ],
+          "recovery_ms": 16.167,
+          "unconfirmed_ms": null,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 1
+        },
+        {
+          "case": "lost_ack",
+          "ms": 36.665,
+          "pass": true,
+          "error": null,
+          "before_retry": "ACK_LOST",
+          "backlog": 2,
+          "waiting": [
+            "system_c_tms",
+            "system_d_billing"
+          ],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            0
+          ],
+          "recovery_ms": 20.119,
+          "unconfirmed_ms": 27.196,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 1
+        },
+        {
+          "case": "offline",
+          "ms": 29.382,
+          "pass": true,
+          "error": null,
+          "before_retry": "OFFLINE",
+          "backlog": 2,
+          "waiting": [
+            "system_c_tms",
+            "system_d_billing"
+          ],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            0,
+            0
+          ],
+          "recovery_ms": 13.744,
+          "unconfirmed_ms": 19.188,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 1
+        },
+        {
+          "case": "stale",
+          "ms": 12.981,
+          "pass": true,
+          "error": "[409 STALE_CONVERSION_TABLE] 明細0010　換算297個、ERP基準36個",
+          "before_retry": "[409 STALE_CONVERSION_TABLE] 明細0010　換算297個、ERP基準36個",
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            0,
+            0,
+            0
+          ],
+          "recovery_ms": null,
+          "unconfirmed_ms": null,
+          "updates": [
+            0,
+            0,
+            0
+          ],
+          "outcome": "2df628e08a0a52da0ffe50d36d33d6176cd4b7f167842b7863bc5b03a32b1c5b",
+          "staged": 0
+        },
+        {
+          "case": "normal",
+          "ms": 16.423,
+          "pass": true,
+          "error": null,
+          "before_retry": null,
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            1
+          ],
+          "recovery_ms": null,
+          "unconfirmed_ms": null,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 1
+        },
+        {
+          "case": "duplicate",
+          "ms": 37.272,
+          "pass": true,
+          "error": null,
+          "before_retry": null,
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            1
+          ],
+          "recovery_ms": 17.719,
+          "unconfirmed_ms": null,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 1
+        },
+        {
+          "case": "lost_ack",
+          "ms": 26.004,
+          "pass": true,
+          "error": null,
+          "before_retry": "ACK_LOST",
+          "backlog": 2,
+          "waiting": [
+            "system_c_tms",
+            "system_d_billing"
+          ],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            0
+          ],
+          "recovery_ms": 11.318,
+          "unconfirmed_ms": 16.633,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 1
+        },
+        {
+          "case": "offline",
+          "ms": 45.766,
+          "pass": true,
+          "error": null,
+          "before_retry": "OFFLINE",
+          "backlog": 2,
+          "waiting": [
+            "system_c_tms",
+            "system_d_billing"
+          ],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            0,
+            0
+          ],
+          "recovery_ms": 33.91,
+          "unconfirmed_ms": 38.757,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 1
+        },
+        {
+          "case": "stale",
+          "ms": 11.014,
+          "pass": true,
+          "error": "[409 STALE_CONVERSION_TABLE] 明細0010　換算297個、ERP基準36個",
+          "before_retry": "[409 STALE_CONVERSION_TABLE] 明細0010　換算297個、ERP基準36個",
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            0,
+            0,
+            0
+          ],
+          "recovery_ms": null,
+          "unconfirmed_ms": null,
+          "updates": [
+            0,
+            0,
+            0
+          ],
+          "outcome": "2df628e08a0a52da0ffe50d36d33d6176cd4b7f167842b7863bc5b03a32b1c5b",
+          "staged": 0
+        },
+        {
+          "case": "normal",
+          "ms": 17.661,
+          "pass": true,
+          "error": null,
+          "before_retry": null,
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            1
+          ],
+          "recovery_ms": null,
+          "unconfirmed_ms": null,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 1
+        },
+        {
+          "case": "duplicate",
+          "ms": 25.599,
+          "pass": true,
+          "error": null,
+          "before_retry": null,
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            1
+          ],
+          "recovery_ms": 13.67,
+          "unconfirmed_ms": null,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 1
+        },
+        {
+          "case": "lost_ack",
+          "ms": 24.444,
+          "pass": true,
+          "error": null,
+          "before_retry": "ACK_LOST",
+          "backlog": 2,
+          "waiting": [
+            "system_c_tms",
+            "system_d_billing"
+          ],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            0
+          ],
+          "recovery_ms": 11.862,
+          "unconfirmed_ms": 17.097,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 1
+        },
+        {
+          "case": "offline",
+          "ms": 25.661,
+          "pass": true,
+          "error": null,
+          "before_retry": "OFFLINE",
+          "backlog": 2,
+          "waiting": [
+            "system_c_tms",
+            "system_d_billing"
+          ],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            0,
+            0
+          ],
+          "recovery_ms": 11.865,
+          "unconfirmed_ms": 16.733,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 1
+        },
+        {
+          "case": "stale",
+          "ms": 12.061,
+          "pass": true,
+          "error": "[409 STALE_CONVERSION_TABLE] 明細0010　換算297個、ERP基準36個",
+          "before_retry": "[409 STALE_CONVERSION_TABLE] 明細0010　換算297個、ERP基準36個",
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            0,
+            0,
+            0
+          ],
+          "recovery_ms": null,
+          "unconfirmed_ms": null,
+          "updates": [
+            0,
+            0,
+            0
+          ],
+          "outcome": "2df628e08a0a52da0ffe50d36d33d6176cd4b7f167842b7863bc5b03a32b1c5b",
+          "staged": 0
+        },
+        {
+          "case": "normal",
+          "ms": 12.933,
+          "pass": true,
+          "error": null,
+          "before_retry": null,
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            1
+          ],
+          "recovery_ms": null,
+          "unconfirmed_ms": null,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 1
+        },
+        {
+          "case": "duplicate",
+          "ms": 27.015,
+          "pass": true,
+          "error": null,
+          "before_retry": null,
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            1
+          ],
+          "recovery_ms": 13.56,
+          "unconfirmed_ms": null,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 1
+        },
+        {
+          "case": "lost_ack",
+          "ms": 25.744,
+          "pass": true,
+          "error": null,
+          "before_retry": "ACK_LOST",
+          "backlog": 2,
+          "waiting": [
+            "system_c_tms",
+            "system_d_billing"
+          ],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            0
+          ],
+          "recovery_ms": 13.293,
+          "unconfirmed_ms": 18.235,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 1
+        },
+        {
+          "case": "offline",
+          "ms": 25.412,
+          "pass": true,
+          "error": null,
+          "before_retry": "OFFLINE",
+          "backlog": 2,
+          "waiting": [
+            "system_c_tms",
+            "system_d_billing"
+          ],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            0,
+            0
+          ],
+          "recovery_ms": 12.729,
+          "unconfirmed_ms": 17.569,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 1
+        },
+        {
+          "case": "stale",
+          "ms": 16.338,
+          "pass": true,
+          "error": "[409 STALE_CONVERSION_TABLE] 明細0010　換算297個、ERP基準36個",
+          "before_retry": "[409 STALE_CONVERSION_TABLE] 明細0010　換算297個、ERP基準36個",
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            0,
+            0,
+            0
+          ],
+          "recovery_ms": null,
+          "unconfirmed_ms": null,
+          "updates": [
+            0,
+            0,
+            0
+          ],
+          "outcome": "2df628e08a0a52da0ffe50d36d33d6176cd4b7f167842b7863bc5b03a32b1c5b",
+          "staged": 0
+        },
+        {
+          "case": "normal",
+          "ms": 16.847,
+          "pass": true,
+          "error": null,
+          "before_retry": null,
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            1
+          ],
+          "recovery_ms": null,
+          "unconfirmed_ms": null,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 1
+        },
+        {
+          "case": "duplicate",
+          "ms": 34.961,
+          "pass": true,
+          "error": null,
+          "before_retry": null,
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            1
+          ],
+          "recovery_ms": 16.546,
+          "unconfirmed_ms": null,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 1
+        },
+        {
+          "case": "lost_ack",
+          "ms": 42.396,
+          "pass": true,
+          "error": null,
+          "before_retry": "ACK_LOST",
+          "backlog": 2,
+          "waiting": [
+            "system_c_tms",
+            "system_d_billing"
+          ],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            0
+          ],
+          "recovery_ms": 22.498,
+          "unconfirmed_ms": 29.756,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 1
+        },
+        {
+          "case": "offline",
+          "ms": 43.3,
+          "pass": true,
+          "error": null,
+          "before_retry": "OFFLINE",
+          "backlog": 2,
+          "waiting": [
+            "system_c_tms",
+            "system_d_billing"
+          ],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            0,
+            0
+          ],
+          "recovery_ms": 25.1,
+          "unconfirmed_ms": 32.262,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 1
+        },
+        {
+          "case": "stale",
+          "ms": 19.472,
+          "pass": true,
+          "error": "[409 STALE_CONVERSION_TABLE] 明細0010　換算297個、ERP基準36個",
+          "before_retry": "[409 STALE_CONVERSION_TABLE] 明細0010　換算297個、ERP基準36個",
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            0,
+            0,
+            0
+          ],
+          "recovery_ms": null,
+          "unconfirmed_ms": null,
+          "updates": [
+            0,
+            0,
+            0
+          ],
+          "outcome": "2df628e08a0a52da0ffe50d36d33d6176cd4b7f167842b7863bc5b03a32b1c5b",
+          "staged": 0
+        },
+        {
+          "case": "normal",
+          "ms": 23.657,
+          "pass": true,
+          "error": null,
+          "before_retry": null,
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            1
+          ],
+          "recovery_ms": null,
+          "unconfirmed_ms": null,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 1
+        },
+        {
+          "case": "duplicate",
+          "ms": 59.011,
+          "pass": true,
+          "error": null,
+          "before_retry": null,
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            1
+          ],
+          "recovery_ms": 26.25,
+          "unconfirmed_ms": null,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 1
+        },
+        {
+          "case": "lost_ack",
+          "ms": 56.0,
+          "pass": true,
+          "error": null,
+          "before_retry": "ACK_LOST",
+          "backlog": 2,
+          "waiting": [
+            "system_c_tms",
+            "system_d_billing"
+          ],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            0
+          ],
+          "recovery_ms": 33.339,
+          "unconfirmed_ms": 44.195,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 1
+        },
+        {
+          "case": "offline",
+          "ms": 50.107,
+          "pass": true,
+          "error": null,
+          "before_retry": "OFFLINE",
+          "backlog": 2,
+          "waiting": [
+            "system_c_tms",
+            "system_d_billing"
+          ],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            0,
+            0
+          ],
+          "recovery_ms": 20.418,
+          "unconfirmed_ms": 30.866,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 1
+        },
+        {
+          "case": "stale",
+          "ms": 16.046,
+          "pass": true,
+          "error": "[409 STALE_CONVERSION_TABLE] 明細0010　換算297個、ERP基準36個",
+          "before_retry": "[409 STALE_CONVERSION_TABLE] 明細0010　換算297個、ERP基準36個",
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            0,
+            0,
+            0
+          ],
+          "recovery_ms": null,
+          "unconfirmed_ms": null,
+          "updates": [
+            0,
+            0,
+            0
+          ],
+          "outcome": "2df628e08a0a52da0ffe50d36d33d6176cd4b7f167842b7863bc5b03a32b1c5b",
+          "staged": 0
+        },
+        {
+          "case": "normal",
+          "ms": 14.891,
+          "pass": true,
+          "error": null,
+          "before_retry": null,
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            1
+          ],
+          "recovery_ms": null,
+          "unconfirmed_ms": null,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 1
+        },
+        {
+          "case": "duplicate",
+          "ms": 28.572,
+          "pass": true,
+          "error": null,
+          "before_retry": null,
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            1
+          ],
+          "recovery_ms": 13.005,
+          "unconfirmed_ms": null,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 1
+        },
+        {
+          "case": "lost_ack",
+          "ms": 29.201,
+          "pass": true,
+          "error": null,
+          "before_retry": "ACK_LOST",
+          "backlog": 2,
+          "waiting": [
+            "system_c_tms",
+            "system_d_billing"
+          ],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            0
+          ],
+          "recovery_ms": 13.625,
+          "unconfirmed_ms": 19.907,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 1
+        },
+        {
+          "case": "offline",
+          "ms": 27.609,
+          "pass": true,
+          "error": null,
+          "before_retry": "OFFLINE",
+          "backlog": 2,
+          "waiting": [
+            "system_c_tms",
+            "system_d_billing"
+          ],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            0,
+            0
+          ],
+          "recovery_ms": 13.368,
+          "unconfirmed_ms": 18.689,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 1
+        },
+        {
+          "case": "stale",
+          "ms": 12.642,
+          "pass": true,
+          "error": "[409 STALE_CONVERSION_TABLE] 明細0010　換算297個、ERP基準36個",
+          "before_retry": "[409 STALE_CONVERSION_TABLE] 明細0010　換算297個、ERP基準36個",
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            0,
+            0,
+            0
+          ],
+          "recovery_ms": null,
+          "unconfirmed_ms": null,
+          "updates": [
+            0,
+            0,
+            0
+          ],
+          "outcome": "2df628e08a0a52da0ffe50d36d33d6176cd4b7f167842b7863bc5b03a32b1c5b",
+          "staged": 0
+        },
+        {
+          "case": "normal",
+          "ms": 15.149,
+          "pass": true,
+          "error": null,
+          "before_retry": null,
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            1
+          ],
+          "recovery_ms": null,
+          "unconfirmed_ms": null,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 1
+        },
+        {
+          "case": "duplicate",
+          "ms": 27.445,
+          "pass": true,
+          "error": null,
+          "before_retry": null,
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            1
+          ],
+          "recovery_ms": 14.055,
+          "unconfirmed_ms": null,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 1
+        },
+        {
+          "case": "lost_ack",
+          "ms": 27.442,
+          "pass": true,
+          "error": null,
+          "before_retry": "ACK_LOST",
+          "backlog": 2,
+          "waiting": [
+            "system_c_tms",
+            "system_d_billing"
+          ],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            0
+          ],
+          "recovery_ms": 13.562,
+          "unconfirmed_ms": 18.928,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 1
+        },
+        {
+          "case": "offline",
+          "ms": 26.804,
+          "pass": true,
+          "error": null,
+          "before_retry": "OFFLINE",
+          "backlog": 2,
+          "waiting": [
+            "system_c_tms",
+            "system_d_billing"
+          ],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            0,
+            0
+          ],
+          "recovery_ms": 13.042,
+          "unconfirmed_ms": 18.203,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 1
+        },
+        {
+          "case": "stale",
+          "ms": 12.73,
+          "pass": true,
+          "error": "[409 STALE_CONVERSION_TABLE] 明細0010　換算297個、ERP基準36個",
+          "before_retry": "[409 STALE_CONVERSION_TABLE] 明細0010　換算297個、ERP基準36個",
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            0,
+            0,
+            0
+          ],
+          "recovery_ms": null,
+          "unconfirmed_ms": null,
+          "updates": [
+            0,
+            0,
+            0
+          ],
+          "outcome": "2df628e08a0a52da0ffe50d36d33d6176cd4b7f167842b7863bc5b03a32b1c5b",
+          "staged": 0
+        },
+        {
+          "case": "normal",
+          "ms": 13.63,
+          "pass": true,
+          "error": null,
+          "before_retry": null,
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            1
+          ],
+          "recovery_ms": null,
+          "unconfirmed_ms": null,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 1
+        },
+        {
+          "case": "duplicate",
+          "ms": 28.526,
+          "pass": true,
+          "error": null,
+          "before_retry": null,
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            1
+          ],
+          "recovery_ms": 13.701,
+          "unconfirmed_ms": null,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 1
+        },
+        {
+          "case": "lost_ack",
+          "ms": 28.568,
+          "pass": true,
+          "error": null,
+          "before_retry": "ACK_LOST",
+          "backlog": 2,
+          "waiting": [
+            "system_c_tms",
+            "system_d_billing"
+          ],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            0
+          ],
+          "recovery_ms": 13.943,
+          "unconfirmed_ms": 19.756,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 1
+        },
+        {
+          "case": "offline",
+          "ms": 29.948,
+          "pass": true,
+          "error": null,
+          "before_retry": "OFFLINE",
+          "backlog": 2,
+          "waiting": [
+            "system_c_tms",
+            "system_d_billing"
+          ],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            0,
+            0
+          ],
+          "recovery_ms": 15.768,
+          "unconfirmed_ms": 21.605,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 1
+        },
+        {
+          "case": "stale",
+          "ms": 12.355,
+          "pass": true,
+          "error": "[409 STALE_CONVERSION_TABLE] 明細0010　換算297個、ERP基準36個",
+          "before_retry": "[409 STALE_CONVERSION_TABLE] 明細0010　換算297個、ERP基準36個",
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            0,
+            0,
+            0
+          ],
+          "recovery_ms": null,
+          "unconfirmed_ms": null,
+          "updates": [
+            0,
+            0,
+            0
+          ],
+          "outcome": "2df628e08a0a52da0ffe50d36d33d6176cd4b7f167842b7863bc5b03a32b1c5b",
+          "staged": 0
+        },
+        {
+          "case": "normal",
+          "ms": 16.681,
+          "pass": true,
+          "error": null,
+          "before_retry": null,
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            1
+          ],
+          "recovery_ms": null,
+          "unconfirmed_ms": null,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 1
+        },
+        {
+          "case": "duplicate",
+          "ms": 34.233,
+          "pass": true,
+          "error": null,
+          "before_retry": null,
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            1
+          ],
+          "recovery_ms": 16.952,
+          "unconfirmed_ms": null,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 1
+        },
+        {
+          "case": "lost_ack",
+          "ms": 28.828,
+          "pass": true,
+          "error": null,
+          "before_retry": "ACK_LOST",
+          "backlog": 2,
+          "waiting": [
+            "system_c_tms",
+            "system_d_billing"
+          ],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            0
+          ],
+          "recovery_ms": 14.216,
+          "unconfirmed_ms": 20.085,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 1
+        },
+        {
+          "case": "offline",
+          "ms": 29.632,
+          "pass": true,
+          "error": null,
+          "before_retry": "OFFLINE",
+          "backlog": 2,
+          "waiting": [
+            "system_c_tms",
+            "system_d_billing"
+          ],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            0,
+            0
+          ],
+          "recovery_ms": 14.182,
+          "unconfirmed_ms": 20.39,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 1
+        },
+        {
+          "case": "stale",
+          "ms": 14.142,
+          "pass": true,
+          "error": "[409 STALE_CONVERSION_TABLE] 明細0010　換算297個、ERP基準36個",
+          "before_retry": "[409 STALE_CONVERSION_TABLE] 明細0010　換算297個、ERP基準36個",
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            0,
+            0,
+            0
+          ],
+          "recovery_ms": null,
+          "unconfirmed_ms": null,
+          "updates": [
+            0,
+            0,
+            0
+          ],
+          "outcome": "2df628e08a0a52da0ffe50d36d33d6176cd4b7f167842b7863bc5b03a32b1c5b",
+          "staged": 0
+        },
+        {
+          "case": "normal",
+          "ms": 17.421,
+          "pass": true,
+          "error": null,
+          "before_retry": null,
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            1
+          ],
+          "recovery_ms": null,
+          "unconfirmed_ms": null,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 1
+        },
+        {
+          "case": "duplicate",
+          "ms": 29.39,
+          "pass": true,
+          "error": null,
+          "before_retry": null,
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            1
+          ],
+          "recovery_ms": 13.356,
+          "unconfirmed_ms": null,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 1
+        },
+        {
+          "case": "lost_ack",
+          "ms": 30.007,
+          "pass": true,
+          "error": null,
+          "before_retry": "ACK_LOST",
+          "backlog": 2,
+          "waiting": [
+            "system_c_tms",
+            "system_d_billing"
+          ],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            0
+          ],
+          "recovery_ms": 14.025,
+          "unconfirmed_ms": 21.32,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 1
+        },
+        {
+          "case": "offline",
+          "ms": 30.61,
+          "pass": true,
+          "error": null,
+          "before_retry": "OFFLINE",
+          "backlog": 2,
+          "waiting": [
+            "system_c_tms",
+            "system_d_billing"
+          ],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            0,
+            0
+          ],
+          "recovery_ms": 14.539,
+          "unconfirmed_ms": 20.566,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 1
+        },
+        {
+          "case": "stale",
+          "ms": 13.504,
+          "pass": true,
+          "error": "[409 STALE_CONVERSION_TABLE] 明細0010　換算297個、ERP基準36個",
+          "before_retry": "[409 STALE_CONVERSION_TABLE] 明細0010　換算297個、ERP基準36個",
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            0,
+            0,
+            0
+          ],
+          "recovery_ms": null,
+          "unconfirmed_ms": null,
+          "updates": [
+            0,
+            0,
+            0
+          ],
+          "outcome": "2df628e08a0a52da0ffe50d36d33d6176cd4b7f167842b7863bc5b03a32b1c5b",
+          "staged": 0
+        },
+        {
+          "case": "normal",
+          "ms": 19.003,
+          "pass": true,
+          "error": null,
+          "before_retry": null,
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            1
+          ],
+          "recovery_ms": null,
+          "unconfirmed_ms": null,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 1
+        },
+        {
+          "case": "duplicate",
+          "ms": 32.782,
+          "pass": true,
+          "error": null,
+          "before_retry": null,
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            1
+          ],
+          "recovery_ms": 15.016,
+          "unconfirmed_ms": null,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 1
+        },
+        {
+          "case": "lost_ack",
+          "ms": 30.649,
+          "pass": true,
+          "error": null,
+          "before_retry": "ACK_LOST",
+          "backlog": 2,
+          "waiting": [
+            "system_c_tms",
+            "system_d_billing"
+          ],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            0
+          ],
+          "recovery_ms": 16.408,
+          "unconfirmed_ms": 21.924,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 1
+        },
+        {
+          "case": "offline",
+          "ms": 30.457,
+          "pass": true,
+          "error": null,
+          "before_retry": "OFFLINE",
+          "backlog": 2,
+          "waiting": [
+            "system_c_tms",
+            "system_d_billing"
+          ],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            0,
+            0
+          ],
+          "recovery_ms": 14.592,
+          "unconfirmed_ms": 21.023,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 1
+        },
+        {
+          "case": "stale",
+          "ms": 14.465,
+          "pass": true,
+          "error": "[409 STALE_CONVERSION_TABLE] 明細0010　換算297個、ERP基準36個",
+          "before_retry": "[409 STALE_CONVERSION_TABLE] 明細0010　換算297個、ERP基準36個",
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            0,
+            0,
+            0
+          ],
+          "recovery_ms": null,
+          "unconfirmed_ms": null,
+          "updates": [
+            0,
+            0,
+            0
+          ],
+          "outcome": "2df628e08a0a52da0ffe50d36d33d6176cd4b7f167842b7863bc5b03a32b1c5b",
+          "staged": 0
+        },
+        {
+          "case": "normal",
+          "ms": 17.201,
+          "pass": true,
+          "error": null,
+          "before_retry": null,
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            1
+          ],
+          "recovery_ms": null,
+          "unconfirmed_ms": null,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 1
+        },
+        {
+          "case": "duplicate",
+          "ms": 27.621,
+          "pass": true,
+          "error": null,
+          "before_retry": null,
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            1
+          ],
+          "recovery_ms": 13.24,
+          "unconfirmed_ms": null,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 1
+        },
+        {
+          "case": "lost_ack",
+          "ms": 28.814,
+          "pass": true,
+          "error": null,
+          "before_retry": "ACK_LOST",
+          "backlog": 2,
+          "waiting": [
+            "system_c_tms",
+            "system_d_billing"
+          ],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            0
+          ],
+          "recovery_ms": 14.194,
+          "unconfirmed_ms": 19.956,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 1
+        },
+        {
+          "case": "offline",
+          "ms": 31.34,
+          "pass": true,
+          "error": null,
+          "before_retry": "OFFLINE",
+          "backlog": 2,
+          "waiting": [
+            "system_c_tms",
+            "system_d_billing"
+          ],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            0,
+            0
+          ],
+          "recovery_ms": 15.346,
+          "unconfirmed_ms": 21.596,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 1
+        },
+        {
+          "case": "stale",
+          "ms": 15.156,
+          "pass": true,
+          "error": "[409 STALE_CONVERSION_TABLE] 明細0010　換算297個、ERP基準36個",
+          "before_retry": "[409 STALE_CONVERSION_TABLE] 明細0010　換算297個、ERP基準36個",
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            0,
+            0,
+            0
+          ],
+          "recovery_ms": null,
+          "unconfirmed_ms": null,
+          "updates": [
+            0,
+            0,
+            0
+          ],
+          "outcome": "2df628e08a0a52da0ffe50d36d33d6176cd4b7f167842b7863bc5b03a32b1c5b",
+          "staged": 0
+        },
+        {
+          "case": "normal",
+          "ms": 15.625,
+          "pass": true,
+          "error": null,
+          "before_retry": null,
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            1
+          ],
+          "recovery_ms": null,
+          "unconfirmed_ms": null,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 1
+        },
+        {
+          "case": "duplicate",
+          "ms": 34.481,
+          "pass": true,
+          "error": null,
+          "before_retry": null,
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            1
+          ],
+          "recovery_ms": 16.645,
+          "unconfirmed_ms": null,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 1
+        },
+        {
+          "case": "lost_ack",
+          "ms": 60.866,
+          "pass": true,
+          "error": null,
+          "before_retry": "ACK_LOST",
+          "backlog": 2,
+          "waiting": [
+            "system_c_tms",
+            "system_d_billing"
+          ],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            0
+          ],
+          "recovery_ms": 13.452,
+          "unconfirmed_ms": 49.776,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 1
+        },
+        {
+          "case": "offline",
+          "ms": 26.629,
+          "pass": true,
+          "error": null,
+          "before_retry": "OFFLINE",
+          "backlog": 2,
+          "waiting": [
+            "system_c_tms",
+            "system_d_billing"
+          ],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            0,
+            0
+          ],
+          "recovery_ms": 13.096,
+          "unconfirmed_ms": 18.736,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 1
+        },
+        {
+          "case": "stale",
+          "ms": 13.15,
+          "pass": true,
+          "error": "[409 STALE_CONVERSION_TABLE] 明細0010　換算297個、ERP基準36個",
+          "before_retry": "[409 STALE_CONVERSION_TABLE] 明細0010　換算297個、ERP基準36個",
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            0,
+            0,
+            0
+          ],
+          "recovery_ms": null,
+          "unconfirmed_ms": null,
+          "updates": [
+            0,
+            0,
+            0
+          ],
+          "outcome": "2df628e08a0a52da0ffe50d36d33d6176cd4b7f167842b7863bc5b03a32b1c5b",
+          "staged": 0
+        },
+        {
+          "case": "normal",
+          "ms": 15.529,
+          "pass": true,
+          "error": null,
+          "before_retry": null,
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            1
+          ],
+          "recovery_ms": null,
+          "unconfirmed_ms": null,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 1
+        },
+        {
+          "case": "duplicate",
+          "ms": 27.228,
+          "pass": true,
+          "error": null,
+          "before_retry": null,
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            1
+          ],
+          "recovery_ms": 12.71,
+          "unconfirmed_ms": null,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 1
+        },
+        {
+          "case": "lost_ack",
+          "ms": 28.26,
+          "pass": true,
+          "error": null,
+          "before_retry": "ACK_LOST",
+          "backlog": 2,
+          "waiting": [
+            "system_c_tms",
+            "system_d_billing"
+          ],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            1,
+            0
+          ],
+          "recovery_ms": 13.937,
+          "unconfirmed_ms": 19.767,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 1
+        },
+        {
+          "case": "offline",
+          "ms": 26.997,
+          "pass": true,
+          "error": null,
+          "before_retry": "OFFLINE",
+          "backlog": 2,
+          "waiting": [
+            "system_c_tms",
+            "system_d_billing"
+          ],
+          "after_retry": 0,
+          "initial_updates": [
+            1,
+            0,
+            0
+          ],
+          "recovery_ms": 13.939,
+          "unconfirmed_ms": 19.076,
+          "updates": [
+            1,
+            1,
+            1
+          ],
+          "outcome": "e8ca54039c9f6596c7295ad7c9a4eb884b1226ef4af2c62ffdc301db1ab62a4c",
+          "staged": 1
+        },
+        {
+          "case": "stale",
+          "ms": 13.945,
+          "pass": true,
+          "error": "[409 STALE_CONVERSION_TABLE] 明細0010　換算297個、ERP基準36個",
+          "before_retry": "[409 STALE_CONVERSION_TABLE] 明細0010　換算297個、ERP基準36個",
+          "backlog": 0,
+          "waiting": [],
+          "after_retry": 0,
+          "initial_updates": [
+            0,
+            0,
+            0
+          ],
+          "recovery_ms": null,
+          "unconfirmed_ms": null,
+          "updates": [
+            0,
+            0,
+            0
+          ],
+          "outcome": "2df628e08a0a52da0ffe50d36d33d6176cd4b7f167842b7863bc5b03a32b1c5b",
+          "staged": 0
+        }
+      ]
+    }
+  },
+  "equivalent": true
+}

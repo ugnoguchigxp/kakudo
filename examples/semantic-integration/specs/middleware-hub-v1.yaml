@@ -2,6 +2,11 @@ hub_id: middleware_hub
 name: Canonical Integration Middleware Hub (中間DB・変換テーブル・Outbox)
 version: "1.0.0"
 
+# Synthetic demo only. A different catalog must explicitly define its own route.
+routing_revision: "demo-consolidated-v1"
+mixed_load_rules:
+  "AMBIENT+CHILLED": AMBIENT
+
 scopes:
   bidirectional:
     conversion_tables: [mw_tbl_partner_crosswalk, mw_tbl_sku_crosswalk, mw_tbl_uom_pack_cache, mw_tbl_warehouse_routing]

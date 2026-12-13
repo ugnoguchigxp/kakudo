@@ -109,6 +109,7 @@ from .review import (
     select_review,
     summarize_review,
     compare_costs,
+    compare_cost_ranges,
 )
 from .verifier import FormalVerifier, PropertyProof, VerificationStatus, VerificationSuiteResult
 
@@ -121,6 +122,7 @@ __all__ = [
     "select_review",
     "summarize_review",
     "compare_costs",
+    "compare_cost_ranges",
     "ApiOperator",
     "ApiSpec",
     "ArchitecturePlan",

@@ -1,0 +1,47 @@
+openapi: 3.1.0
+info:
+  title: ID管理
+  version: "1.0.0"
+paths:
+  /accounts:
+    post:
+      operationId: createAccount
+      summary: アカウント作成
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [externalId, email, displayName]
+              properties:
+                externalId: {type: string, description: 人事の社員ID}
+                email: {type: string, format: email}
+                displayName: {type: string, description: 表示用の氏名}
+      responses:
+        "201":
+          description: 作成したアカウント
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [accountId]
+                properties:
+                  accountId: {type: string, description: ID管理が発行したアカウントID}
+  /memberships:
+    post:
+      operationId: createMembership
+      summary: 所属登録
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [accountId, departmentId]
+              properties:
+                accountId: {type: string, description: ID管理が発行したアカウントID}
+                departmentId: {type: string, description: 組織マスターの部署ID。人事の部署コードは使用不可}
+      responses:
+        "204":
+          description: 所属登録が完了

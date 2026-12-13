@@ -157,7 +157,15 @@ def candidate_matches(chosen: MappingCandidate, expected: dict[str, Any]) -> boo
     from .contracts import dependencies
     from .dsl import DslError, execute_dsl
 
-    if not chosen.hard_valid or chosen.requires_confirmation or chosen.dsl.op in {"Require", "Reject"}:
+    if (
+        not chosen.hard_valid
+        or chosen.requires_confirmation
+        or chosen.certainty == "unconfirmed"
+        or chosen.dsl.op in {"Require", "Reject"}
+        or expected.get("requires_abstention")
+        or chosen.target_field_id != expected.get("target", chosen.target_field_id)
+        or set(chosen.source_field_ids).intersection(expected.get("forbidden_sources", []))
+    ):
         return False
     for variant in [expected, *expected.get("alternatives", [])]:
         rule = {**expected, **variant}
@@ -178,11 +186,19 @@ def candidate_matches(chosen: MappingCandidate, expected: dict[str, Any]) -> boo
         refs = list(dependencies(node))
         if not set(refs).issubset(actual) or (node.op == "Concat" and refs != sources):
             continue
-        if node.op == "Aggregate" and (node.agg_op != "sum" or not node.args or node.args[0].op != "ConvertUnit"):
+        if node.op in {"Copy", "Cast", "ConvertTimezone", "EnumMap"} and set(refs) != actual:
+            continue
+        if node.op == "Lookup" and (
+            len(node.args) != 1 or node.args[0].op != "Copy" or refs != sources or actual != set(sources)
+        ):
+            continue
+        if node.op == "Aggregate" and (
+            not node.args or rule.get("argument_op", node.args[0].op) != node.args[0].op
+        ):
             continue
         inner = node.args[0] if node.op == "Aggregate" else node
         if inner.op == "ConvertUnit" and (
-            len(inner.args) != 2 or inner.args[1].op != "Lookup" or inner.args[0].field_id != sources[0]
+            not sources or len(inner.args) != 2 or inner.args[1].op != "Lookup" or inner.args[0].field_id != sources[0]
         ):
             continue
         if any(getattr(node, k, None) != v for k, v in rule.get("parameters", {}).items()):
@@ -198,10 +214,38 @@ def candidate_matches(chosen: MappingCandidate, expected: dict[str, Any]) -> boo
             except (DslError, ValueError, ArithmeticError, IndexError, TypeError):
                 valid &= bool(example.get("reject"))
             else:
-                valid &= not example.get("reject", False) and out == example["output"]
+                valid &= (
+                    not example.get("reject", False)
+                    and type(out) is type(example["output"])
+                    and out == example["output"]
+                )
         if valid:
             return True
     return False
+
+
+def score_decision_cases(cases: list[dict], candidates: dict[str, MappingCandidate | None]) -> dict:
+    """Compare every supplied case to the decision table, including deliberate abstentions."""
+    ids = {case["id"] for case in cases}
+    if len(ids) != len(cases) or ids != candidates.keys():
+        raise ValueError("Decision cases and supplied candidates must match one to one")
+    results = []
+    for case in cases:
+        candidate = candidates[case["id"]]
+        answer = case["decision"]
+        if answer not in ("accept", "reject", "hold"):
+            raise ValueError(f"Unknown decision for {case['id']}")
+        accepted = candidate is not None and candidate_matches(candidate, case["expectation"])
+        held = candidate is None or candidate.requires_confirmation or candidate.dsl.op == "Require"
+        passed = {"accept": accepted, "reject": not accepted and candidate is not None, "hold": held}[answer]
+        results.append({"id": case["id"], "decision": answer, "match": passed})
+    return {
+        "cases": results,
+        "false_acceptances": sum(r["decision"] == "reject" and not r["match"] for r in results),
+        "false_rejections": sum(r["decision"] == "accept" and not r["match"] for r in results),
+        "missed_holds": sum(r["decision"] == "hold" and not r["match"] for r in results),
+        "pass": bool(results) and all(r["match"] for r in results),
+    }
 
 
 def _score_mappings(
@@ -254,7 +298,7 @@ def _score_mappings(
         chosen_srcs = set(chosen.source_field_ids)
         if chosen_srcs & forbidden:
             false_traps += 1
-        if candidate_matches(chosen, exp):
+        if chosen.target_field_id == tf.field_id and candidate_matches(chosen, exp):
             tp += 1
         else:
             fp += 1

@@ -1,0 +1,1352 @@
+{
+  "kind": "synthetic",
+  "version": "mixed-load-fixture-v1",
+  "decision_table": "35c188194329ef6c41eb8b0ebb48db30b9b7d5e44c5bcc8a80f80feb79338f7a",
+  "design_id": "31e6f11c583dee760020002063ff51e84d60dd177a9f423434fa8f70bd45ba2b",
+  "trials": [
+    {
+      "case": "ambient",
+      "reordered": false,
+      "pass": true,
+      "input_digest": "3f74fea7d47e5f60936374574af764e43f1ba6702cb3bb88bf1373e310b71df1",
+      "initial_error": null,
+      "first_updates": [
+        1,
+        1,
+        1
+      ],
+      "updates": [
+        1,
+        1,
+        1
+      ],
+      "expected": [
+        {
+          "zone": "AMBIENT",
+          "lines": [
+            "0010"
+          ],
+          "quantity": 36,
+          "amount_jpy": 54000,
+          "carrier": "EXP-DRY-STD",
+          "account": "4110-STD"
+        }
+      ],
+      "actual": [
+        {
+          "zone": "AMBIENT",
+          "lines": [
+            "0010"
+          ],
+          "quantity": 36,
+          "amount_jpy": 54000.0,
+          "carrier": "EXP-DRY-STD",
+          "account": "4110-STD"
+        }
+      ],
+      "references": [
+        "ORD-2026-0001"
+      ],
+      "receipts": [
+        {
+          "system_b_wms": "OUT-2026-0001",
+          "system_c_tms": "DSP-2026-0001",
+          "system_d_billing": "JRN-2026-0001"
+        }
+      ],
+      "delivery_requests": [
+        {
+          "event_id": "evt-ord-ORD-2026-0001-v1",
+          "subscriber": "system_b_wms",
+          "idempotency_key": "ORD-2026-0001",
+          "digest": "703d01d9b6b916f451ba2364790e9423054727de9a783238d231f697aea79c70",
+          "received": 1
+        },
+        {
+          "event_id": "evt-ord-ORD-2026-0001-v1",
+          "subscriber": "system_c_tms",
+          "idempotency_key": "ORD-2026-0001",
+          "digest": "8df2e82697542ec92a057ee97c512974e7afcb66b0c2b2f8786cb1a65eef9903",
+          "received": 1
+        },
+        {
+          "event_id": "evt-ord-ORD-2026-0001-v1",
+          "subscriber": "system_d_billing",
+          "idempotency_key": "evt-ord-ORD-2026-0001-v1",
+          "digest": "0326f71847732d37c592637c9a7d39e5ffdf81ba0dae01f41c67b444c55cc69d",
+          "received": 1
+        }
+      ],
+      "audit": [
+        {
+          "sequence": 1,
+          "event_id": "evt-ord-ORD-2026-0001-v1",
+          "subscriber": "system_b_wms",
+          "action": "RECEIVED",
+          "detail": "9d903a8bb40cea2e21b80070de8af72d2031ed7d6b81c1b6375684b48867ef5c"
+        },
+        {
+          "sequence": 2,
+          "event_id": "evt-ord-ORD-2026-0001-v1",
+          "subscriber": "system_c_tms",
+          "action": "RECEIVED",
+          "detail": "6fd555a41f4c68f3fbeeb1232ec46efce52056a8b56d2108bf0825a617f0e50f"
+        },
+        {
+          "sequence": 3,
+          "event_id": "evt-ord-ORD-2026-0001-v1",
+          "subscriber": "system_d_billing",
+          "action": "RECEIVED",
+          "detail": "de2729130b510e8036bce7b60baeeeccc9844b8d238f47ddbb95b7d03cfee230"
+        }
+      ],
+      "balances": {
+        "SKU-7001": {
+          "on_hand_pcs": 200,
+          "allocated_pcs": 36,
+          "free_to_allocate_pcs": 164
+        },
+        "SKU-7002": {
+          "on_hand_pcs": 100,
+          "allocated_pcs": 0,
+          "free_to_allocate_pcs": 100
+        }
+      }
+    },
+    {
+      "case": "ambient",
+      "reordered": true,
+      "pass": true,
+      "input_digest": "3f74fea7d47e5f60936374574af764e43f1ba6702cb3bb88bf1373e310b71df1",
+      "initial_error": null,
+      "first_updates": [
+        1,
+        1,
+        1
+      ],
+      "updates": [
+        1,
+        1,
+        1
+      ],
+      "expected": [
+        {
+          "zone": "AMBIENT",
+          "lines": [
+            "0010"
+          ],
+          "quantity": 36,
+          "amount_jpy": 54000,
+          "carrier": "EXP-DRY-STD",
+          "account": "4110-STD"
+        }
+      ],
+      "actual": [
+        {
+          "zone": "AMBIENT",
+          "lines": [
+            "0010"
+          ],
+          "quantity": 36,
+          "amount_jpy": 54000.0,
+          "carrier": "EXP-DRY-STD",
+          "account": "4110-STD"
+        }
+      ],
+      "references": [
+        "ORD-2026-0001"
+      ],
+      "receipts": [
+        {
+          "system_b_wms": "OUT-2026-0001",
+          "system_c_tms": "DSP-2026-0001",
+          "system_d_billing": "JRN-2026-0001"
+        }
+      ],
+      "delivery_requests": [
+        {
+          "event_id": "evt-ord-ORD-2026-0001-v1",
+          "subscriber": "system_b_wms",
+          "idempotency_key": "ORD-2026-0001",
+          "digest": "703d01d9b6b916f451ba2364790e9423054727de9a783238d231f697aea79c70",
+          "received": 1
+        },
+        {
+          "event_id": "evt-ord-ORD-2026-0001-v1",
+          "subscriber": "system_c_tms",
+          "idempotency_key": "ORD-2026-0001",
+          "digest": "8df2e82697542ec92a057ee97c512974e7afcb66b0c2b2f8786cb1a65eef9903",
+          "received": 1
+        },
+        {
+          "event_id": "evt-ord-ORD-2026-0001-v1",
+          "subscriber": "system_d_billing",
+          "idempotency_key": "evt-ord-ORD-2026-0001-v1",
+          "digest": "0326f71847732d37c592637c9a7d39e5ffdf81ba0dae01f41c67b444c55cc69d",
+          "received": 1
+        }
+      ],
+      "audit": [
+        {
+          "sequence": 1,
+          "event_id": "evt-ord-ORD-2026-0001-v1",
+          "subscriber": "system_b_wms",
+          "action": "RECEIVED",
+          "detail": "9d903a8bb40cea2e21b80070de8af72d2031ed7d6b81c1b6375684b48867ef5c"
+        },
+        {
+          "sequence": 2,
+          "event_id": "evt-ord-ORD-2026-0001-v1",
+          "subscriber": "system_c_tms",
+          "action": "RECEIVED",
+          "detail": "6fd555a41f4c68f3fbeeb1232ec46efce52056a8b56d2108bf0825a617f0e50f"
+        },
+        {
+          "sequence": 3,
+          "event_id": "evt-ord-ORD-2026-0001-v1",
+          "subscriber": "system_d_billing",
+          "action": "RECEIVED",
+          "detail": "de2729130b510e8036bce7b60baeeeccc9844b8d238f47ddbb95b7d03cfee230"
+        }
+      ],
+      "balances": {
+        "SKU-7001": {
+          "on_hand_pcs": 200,
+          "allocated_pcs": 36,
+          "free_to_allocate_pcs": 164
+        },
+        "SKU-7002": {
+          "on_hand_pcs": 100,
+          "allocated_pcs": 0,
+          "free_to_allocate_pcs": 100
+        }
+      }
+    },
+    {
+      "case": "chilled",
+      "reordered": false,
+      "pass": true,
+      "input_digest": "e6babaafcd15d39e12c45e6c756e011b87bb9f093d049e129b3b57e95b583aee",
+      "initial_error": null,
+      "first_updates": [
+        1,
+        1,
+        1
+      ],
+      "updates": [
+        1,
+        1,
+        1
+      ],
+      "expected": [
+        {
+          "zone": "CHILLED",
+          "lines": [
+            "0020"
+          ],
+          "quantity": 12,
+          "amount_jpy": 30000,
+          "carrier": "EXP-COOL-24H",
+          "account": "4120-COLD"
+        }
+      ],
+      "actual": [
+        {
+          "zone": "CHILLED",
+          "lines": [
+            "0020"
+          ],
+          "quantity": 12,
+          "amount_jpy": 30000.0,
+          "carrier": "EXP-COOL-24H",
+          "account": "4120-COLD"
+        }
+      ],
+      "references": [
+        "ORD-2026-0001"
+      ],
+      "receipts": [
+        {
+          "system_b_wms": "OUT-2026-0001",
+          "system_c_tms": "DSP-2026-0001",
+          "system_d_billing": "JRN-2026-0001"
+        }
+      ],
+      "delivery_requests": [
+        {
+          "event_id": "evt-ord-ORD-2026-0001-v1",
+          "subscriber": "system_b_wms",
+          "idempotency_key": "ORD-2026-0001",
+          "digest": "eb5b45ca8f2e21237d7928a432da64c50bf553185439b350f474e5b0a60f9973",
+          "received": 1
+        },
+        {
+          "event_id": "evt-ord-ORD-2026-0001-v1",
+          "subscriber": "system_c_tms",
+          "idempotency_key": "ORD-2026-0001",
+          "digest": "9555b613eb565cc8c2e1b8dff0510d5d876725a39f67ce252ac062bed0c78fd0",
+          "received": 1
+        },
+        {
+          "event_id": "evt-ord-ORD-2026-0001-v1",
+          "subscriber": "system_d_billing",
+          "idempotency_key": "evt-ord-ORD-2026-0001-v1",
+          "digest": "19b5920904e4b8ab6325c4930810d15640ef71eb47f7d7b3ca5e42cce9899715",
+          "received": 1
+        }
+      ],
+      "audit": [
+        {
+          "sequence": 1,
+          "event_id": "evt-ord-ORD-2026-0001-v1",
+          "subscriber": "system_b_wms",
+          "action": "RECEIVED",
+          "detail": "9d903a8bb40cea2e21b80070de8af72d2031ed7d6b81c1b6375684b48867ef5c"
+        },
+        {
+          "sequence": 2,
+          "event_id": "evt-ord-ORD-2026-0001-v1",
+          "subscriber": "system_c_tms",
+          "action": "RECEIVED",
+          "detail": "40d8ce5a70ec95c4cca4f3226efbfdc50b29c7d887f424acab403db530410221"
+        },
+        {
+          "sequence": 3,
+          "event_id": "evt-ord-ORD-2026-0001-v1",
+          "subscriber": "system_d_billing",
+          "action": "RECEIVED",
+          "detail": "3f90821fb5f692b3a9dc88d4c472278199db31e6cbeb247832042dbf1b73bdff"
+        }
+      ],
+      "balances": {
+        "SKU-7001": {
+          "on_hand_pcs": 200,
+          "allocated_pcs": 0,
+          "free_to_allocate_pcs": 200
+        },
+        "SKU-7002": {
+          "on_hand_pcs": 100,
+          "allocated_pcs": 12,
+          "free_to_allocate_pcs": 88
+        }
+      }
+    },
+    {
+      "case": "chilled",
+      "reordered": true,
+      "pass": true,
+      "input_digest": "e6babaafcd15d39e12c45e6c756e011b87bb9f093d049e129b3b57e95b583aee",
+      "initial_error": null,
+      "first_updates": [
+        1,
+        1,
+        1
+      ],
+      "updates": [
+        1,
+        1,
+        1
+      ],
+      "expected": [
+        {
+          "zone": "CHILLED",
+          "lines": [
+            "0020"
+          ],
+          "quantity": 12,
+          "amount_jpy": 30000,
+          "carrier": "EXP-COOL-24H",
+          "account": "4120-COLD"
+        }
+      ],
+      "actual": [
+        {
+          "zone": "CHILLED",
+          "lines": [
+            "0020"
+          ],
+          "quantity": 12,
+          "amount_jpy": 30000.0,
+          "carrier": "EXP-COOL-24H",
+          "account": "4120-COLD"
+        }
+      ],
+      "references": [
+        "ORD-2026-0001"
+      ],
+      "receipts": [
+        {
+          "system_b_wms": "OUT-2026-0001",
+          "system_c_tms": "DSP-2026-0001",
+          "system_d_billing": "JRN-2026-0001"
+        }
+      ],
+      "delivery_requests": [
+        {
+          "event_id": "evt-ord-ORD-2026-0001-v1",
+          "subscriber": "system_b_wms",
+          "idempotency_key": "ORD-2026-0001",
+          "digest": "eb5b45ca8f2e21237d7928a432da64c50bf553185439b350f474e5b0a60f9973",
+          "received": 1
+        },
+        {
+          "event_id": "evt-ord-ORD-2026-0001-v1",
+          "subscriber": "system_c_tms",
+          "idempotency_key": "ORD-2026-0001",
+          "digest": "9555b613eb565cc8c2e1b8dff0510d5d876725a39f67ce252ac062bed0c78fd0",
+          "received": 1
+        },
+        {
+          "event_id": "evt-ord-ORD-2026-0001-v1",
+          "subscriber": "system_d_billing",
+          "idempotency_key": "evt-ord-ORD-2026-0001-v1",
+          "digest": "19b5920904e4b8ab6325c4930810d15640ef71eb47f7d7b3ca5e42cce9899715",
+          "received": 1
+        }
+      ],
+      "audit": [
+        {
+          "sequence": 1,
+          "event_id": "evt-ord-ORD-2026-0001-v1",
+          "subscriber": "system_b_wms",
+          "action": "RECEIVED",
+          "detail": "9d903a8bb40cea2e21b80070de8af72d2031ed7d6b81c1b6375684b48867ef5c"
+        },
+        {
+          "sequence": 2,
+          "event_id": "evt-ord-ORD-2026-0001-v1",
+          "subscriber": "system_c_tms",
+          "action": "RECEIVED",
+          "detail": "40d8ce5a70ec95c4cca4f3226efbfdc50b29c7d887f424acab403db530410221"
+        },
+        {
+          "sequence": 3,
+          "event_id": "evt-ord-ORD-2026-0001-v1",
+          "subscriber": "system_d_billing",
+          "action": "RECEIVED",
+          "detail": "3f90821fb5f692b3a9dc88d4c472278199db31e6cbeb247832042dbf1b73bdff"
+        }
+      ],
+      "balances": {
+        "SKU-7001": {
+          "on_hand_pcs": 200,
+          "allocated_pcs": 0,
+          "free_to_allocate_pcs": 200
+        },
+        "SKU-7002": {
+          "on_hand_pcs": 100,
+          "allocated_pcs": 12,
+          "free_to_allocate_pcs": 88
+        }
+      }
+    },
+    {
+      "case": "consolidated",
+      "reordered": false,
+      "pass": true,
+      "input_digest": "f4f4676f4da5fb9f2e481363557b3c78c288a36bd9431fe5240e675b21e6bb3f",
+      "initial_error": null,
+      "first_updates": [
+        1,
+        1,
+        1
+      ],
+      "updates": [
+        1,
+        1,
+        1
+      ],
+      "expected": [
+        {
+          "zone": "AMBIENT",
+          "lines": [
+            "0010",
+            "0020"
+          ],
+          "quantity": 48,
+          "amount_jpy": 84000,
+          "carrier": "EXP-DRY-STD",
+          "account": "4110-STD"
+        }
+      ],
+      "actual": [
+        {
+          "zone": "AMBIENT",
+          "lines": [
+            "0010",
+            "0020"
+          ],
+          "quantity": 48,
+          "amount_jpy": 84000.0,
+          "carrier": "EXP-DRY-STD",
+          "account": "4110-STD"
+        }
+      ],
+      "references": [
+        "ORD-2026-0001"
+      ],
+      "receipts": [
+        {
+          "system_b_wms": "OUT-2026-0001",
+          "system_c_tms": "DSP-2026-0001",
+          "system_d_billing": "JRN-2026-0001"
+        }
+      ],
+      "delivery_requests": [
+        {
+          "event_id": "evt-ord-ORD-2026-0001-v1",
+          "subscriber": "system_b_wms",
+          "idempotency_key": "ORD-2026-0001",
+          "digest": "8b3046aae97346bfb33cf368ced3c6176a0430f54b894c997ccab00b7fa3ab6e",
+          "received": 1
+        },
+        {
+          "event_id": "evt-ord-ORD-2026-0001-v1",
+          "subscriber": "system_c_tms",
+          "idempotency_key": "ORD-2026-0001",
+          "digest": "7262fec5160f42a3e384bf1553f68c7c4f6dc4226e8d95683304c3aa2417aa49",
+          "received": 1
+        },
+        {
+          "event_id": "evt-ord-ORD-2026-0001-v1",
+          "subscriber": "system_d_billing",
+          "idempotency_key": "evt-ord-ORD-2026-0001-v1",
+          "digest": "7fce5e799783481a29a4231338ea0d1ba7ebe4ba8324aeb19231f214e9d9c3ed",
+          "received": 1
+        }
+      ],
+      "audit": [
+        {
+          "sequence": 1,
+          "event_id": "evt-ord-ORD-2026-0001-v1",
+          "subscriber": "system_b_wms",
+          "action": "RECEIVED",
+          "detail": "9d903a8bb40cea2e21b80070de8af72d2031ed7d6b81c1b6375684b48867ef5c"
+        },
+        {
+          "sequence": 2,
+          "event_id": "evt-ord-ORD-2026-0001-v1",
+          "subscriber": "system_c_tms",
+          "action": "RECEIVED",
+          "detail": "22204b54f010f28ef352bd5a1ccfb193b97c63a2e473bd2eb76d77402b76c578"
+        },
+        {
+          "sequence": 3,
+          "event_id": "evt-ord-ORD-2026-0001-v1",
+          "subscriber": "system_d_billing",
+          "action": "RECEIVED",
+          "detail": "03575abcdfb6606d2f7eca4862c86672b711090fe5f757d8082746adb964afa4"
+        }
+      ],
+      "balances": {
+        "SKU-7001": {
+          "on_hand_pcs": 200,
+          "allocated_pcs": 36,
+          "free_to_allocate_pcs": 164
+        },
+        "SKU-7002": {
+          "on_hand_pcs": 100,
+          "allocated_pcs": 12,
+          "free_to_allocate_pcs": 88
+        }
+      }
+    },
+    {
+      "case": "consolidated",
+      "reordered": true,
+      "pass": true,
+      "input_digest": "37a7930dc0452e42f5145429dc59cef760a03e08c56898231021e9ed9cb40817",
+      "initial_error": null,
+      "first_updates": [
+        1,
+        1,
+        1
+      ],
+      "updates": [
+        1,
+        1,
+        1
+      ],
+      "expected": [
+        {
+          "zone": "AMBIENT",
+          "lines": [
+            "0010",
+            "0020"
+          ],
+          "quantity": 48,
+          "amount_jpy": 84000,
+          "carrier": "EXP-DRY-STD",
+          "account": "4110-STD"
+        }
+      ],
+      "actual": [
+        {
+          "zone": "AMBIENT",
+          "lines": [
+            "0010",
+            "0020"
+          ],
+          "quantity": 48,
+          "amount_jpy": 84000.0,
+          "carrier": "EXP-DRY-STD",
+          "account": "4110-STD"
+        }
+      ],
+      "references": [
+        "ORD-2026-0001"
+      ],
+      "receipts": [
+        {
+          "system_b_wms": "OUT-2026-0001",
+          "system_c_tms": "DSP-2026-0001",
+          "system_d_billing": "JRN-2026-0001"
+        }
+      ],
+      "delivery_requests": [
+        {
+          "event_id": "evt-ord-ORD-2026-0001-v1",
+          "subscriber": "system_b_wms",
+          "idempotency_key": "ORD-2026-0001",
+          "digest": "e74588f9ed684fbc8ff00506c39858196990da11b582767a5e6d7a5fd4e39ac9",
+          "received": 1
+        },
+        {
+          "event_id": "evt-ord-ORD-2026-0001-v1",
+          "subscriber": "system_c_tms",
+          "idempotency_key": "ORD-2026-0001",
+          "digest": "7262fec5160f42a3e384bf1553f68c7c4f6dc4226e8d95683304c3aa2417aa49",
+          "received": 1
+        },
+        {
+          "event_id": "evt-ord-ORD-2026-0001-v1",
+          "subscriber": "system_d_billing",
+          "idempotency_key": "evt-ord-ORD-2026-0001-v1",
+          "digest": "7fce5e799783481a29a4231338ea0d1ba7ebe4ba8324aeb19231f214e9d9c3ed",
+          "received": 1
+        }
+      ],
+      "audit": [
+        {
+          "sequence": 1,
+          "event_id": "evt-ord-ORD-2026-0001-v1",
+          "subscriber": "system_b_wms",
+          "action": "RECEIVED",
+          "detail": "9d903a8bb40cea2e21b80070de8af72d2031ed7d6b81c1b6375684b48867ef5c"
+        },
+        {
+          "sequence": 2,
+          "event_id": "evt-ord-ORD-2026-0001-v1",
+          "subscriber": "system_c_tms",
+          "action": "RECEIVED",
+          "detail": "22204b54f010f28ef352bd5a1ccfb193b97c63a2e473bd2eb76d77402b76c578"
+        },
+        {
+          "sequence": 3,
+          "event_id": "evt-ord-ORD-2026-0001-v1",
+          "subscriber": "system_d_billing",
+          "action": "RECEIVED",
+          "detail": "03575abcdfb6606d2f7eca4862c86672b711090fe5f757d8082746adb964afa4"
+        }
+      ],
+      "balances": {
+        "SKU-7001": {
+          "on_hand_pcs": 200,
+          "allocated_pcs": 36,
+          "free_to_allocate_pcs": 164
+        },
+        "SKU-7002": {
+          "on_hand_pcs": 100,
+          "allocated_pcs": 12,
+          "free_to_allocate_pcs": 88
+        }
+      }
+    },
+    {
+      "case": "split",
+      "reordered": false,
+      "pass": true,
+      "input_digest": "f4f4676f4da5fb9f2e481363557b3c78c288a36bd9431fe5240e675b21e6bb3f",
+      "initial_error": "AMBIENT ACK_LOST",
+      "first_updates": [
+        2,
+        2,
+        1
+      ],
+      "updates": [
+        2,
+        2,
+        2
+      ],
+      "expected": [
+        {
+          "zone": "AMBIENT",
+          "lines": [
+            "0010"
+          ],
+          "quantity": 36,
+          "amount_jpy": 54000,
+          "carrier": "EXP-DRY-STD",
+          "account": "4110-STD"
+        },
+        {
+          "zone": "CHILLED",
+          "lines": [
+            "0020"
+          ],
+          "quantity": 12,
+          "amount_jpy": 30000,
+          "carrier": "EXP-COOL-24H",
+          "account": "4120-COLD"
+        }
+      ],
+      "actual": [
+        {
+          "zone": "AMBIENT",
+          "lines": [
+            "0010"
+          ],
+          "quantity": 36,
+          "amount_jpy": 54000.0,
+          "carrier": "EXP-DRY-STD",
+          "account": "4110-STD"
+        },
+        {
+          "zone": "CHILLED",
+          "lines": [
+            "0020"
+          ],
+          "quantity": 12,
+          "amount_jpy": 30000.0,
+          "carrier": "EXP-COOL-24H",
+          "account": "4120-COLD"
+        }
+      ],
+      "references": [
+        "SPL-969424e0ed46f3535c7580987c96",
+        "SPL-262d8249ebadfdfc9d6421675598"
+      ],
+      "receipts": [
+        {
+          "system_b_wms": "OUT-2026-0001",
+          "system_c_tms": "DSP-2026-0001",
+          "system_d_billing": "JRN-2026-0002"
+        },
+        {
+          "system_b_wms": "OUT-2026-0002",
+          "system_c_tms": "DSP-2026-0002",
+          "system_d_billing": "JRN-2026-0001"
+        }
+      ],
+      "delivery_requests": [
+        {
+          "event_id": "evt-ord-SPL-969424e0ed46f3535c7580987c96-v1",
+          "subscriber": "system_b_wms",
+          "idempotency_key": "SPL-969424e0ed46f3535c7580987c96",
+          "digest": "976c944d581bdf2670a65e6504f1b4a6bdba50b3bb8e1ad49768e92fad4d83d1",
+          "received": 1
+        },
+        {
+          "event_id": "evt-ord-SPL-969424e0ed46f3535c7580987c96-v1",
+          "subscriber": "system_c_tms",
+          "idempotency_key": "SPL-969424e0ed46f3535c7580987c96",
+          "digest": "9c5673f9e87b0d3f4c90e3421d6a0533a5271f27a0eb6e1cd010185f4529294e",
+          "received": 1
+        },
+        {
+          "event_id": "evt-ord-SPL-969424e0ed46f3535c7580987c96-v1",
+          "subscriber": "system_d_billing",
+          "idempotency_key": "evt-ord-SPL-969424e0ed46f3535c7580987c96-v1",
+          "digest": "9e40b31fd2e2ee2d5135e10540609a101bd913175e0b59b070d9a00a6de31704",
+          "received": 1
+        },
+        {
+          "event_id": "evt-ord-SPL-262d8249ebadfdfc9d6421675598-v1",
+          "subscriber": "system_b_wms",
+          "idempotency_key": "SPL-262d8249ebadfdfc9d6421675598",
+          "digest": "eb24a7d06707fe2515a643b83048fd133e6e4491725aac682f1fd4c29f6fc7c5",
+          "received": 1
+        },
+        {
+          "event_id": "evt-ord-SPL-262d8249ebadfdfc9d6421675598-v1",
+          "subscriber": "system_c_tms",
+          "idempotency_key": "SPL-262d8249ebadfdfc9d6421675598",
+          "digest": "907503621538fb6dc640295ae751aa37194712151f8ccc0c88ff3a60dca0782e",
+          "received": 1
+        },
+        {
+          "event_id": "evt-ord-SPL-262d8249ebadfdfc9d6421675598-v1",
+          "subscriber": "system_d_billing",
+          "idempotency_key": "evt-ord-SPL-262d8249ebadfdfc9d6421675598-v1",
+          "digest": "d543928b47d2188d966870e66f924c83a4b2464ae4bec44a28e0ae0651e7990f",
+          "received": 1
+        }
+      ],
+      "audit": [
+        {
+          "sequence": 1,
+          "event_id": "evt-ord-SPL-969424e0ed46f3535c7580987c96-v1",
+          "subscriber": "system_b_wms",
+          "action": "RECEIVED",
+          "detail": "cb5b99c17f6d9a763e95a662776838f3933e8bc5c699cab8e89ac780ff61d1d0"
+        },
+        {
+          "sequence": 2,
+          "event_id": "evt-ord-SPL-969424e0ed46f3535c7580987c96-v1",
+          "subscriber": "system_c_tms",
+          "action": "FAILED",
+          "detail": "ACK_LOST"
+        },
+        {
+          "sequence": 3,
+          "event_id": "evt-ord-SPL-262d8249ebadfdfc9d6421675598-v1",
+          "subscriber": "system_b_wms",
+          "action": "RECEIVED",
+          "detail": "aa440a95f4c2c50c479dbc687c0c9668c79782f9d47b7d5ef03e546643262556"
+        },
+        {
+          "sequence": 4,
+          "event_id": "evt-ord-SPL-262d8249ebadfdfc9d6421675598-v1",
+          "subscriber": "system_c_tms",
+          "action": "RECEIVED",
+          "detail": "334955d105dad47867c029c478df07a3cbf1dcd844d3e830aa372c3867e93d76"
+        },
+        {
+          "sequence": 5,
+          "event_id": "evt-ord-SPL-262d8249ebadfdfc9d6421675598-v1",
+          "subscriber": "system_d_billing",
+          "action": "RECEIVED",
+          "detail": "ebe8c0b4e71ea7930022fa59f538ecf9d397e37057336709ffe8d5049e8be3aa"
+        },
+        {
+          "sequence": 6,
+          "event_id": "evt-ord-SPL-969424e0ed46f3535c7580987c96-v1",
+          "subscriber": "system_c_tms",
+          "action": "RECEIVED",
+          "detail": "3a1e99d51d15d9a06b9279c9654df668f26b383554112b03869ff90e4d6b11b6"
+        },
+        {
+          "sequence": 7,
+          "event_id": "evt-ord-SPL-969424e0ed46f3535c7580987c96-v1",
+          "subscriber": "system_d_billing",
+          "action": "RECEIVED",
+          "detail": "7e1364cd0143a424568359dfbe6f6d5d03e97a21d5bd6bf4b334d57912c41342"
+        }
+      ],
+      "balances": {
+        "SKU-7001": {
+          "on_hand_pcs": 200,
+          "allocated_pcs": 36,
+          "free_to_allocate_pcs": 164
+        },
+        "SKU-7002": {
+          "on_hand_pcs": 100,
+          "allocated_pcs": 12,
+          "free_to_allocate_pcs": 88
+        }
+      }
+    },
+    {
+      "case": "split",
+      "reordered": true,
+      "pass": true,
+      "input_digest": "37a7930dc0452e42f5145429dc59cef760a03e08c56898231021e9ed9cb40817",
+      "initial_error": "CHILLED ACK_LOST",
+      "first_updates": [
+        2,
+        2,
+        1
+      ],
+      "updates": [
+        2,
+        2,
+        2
+      ],
+      "expected": [
+        {
+          "zone": "AMBIENT",
+          "lines": [
+            "0010"
+          ],
+          "quantity": 36,
+          "amount_jpy": 54000,
+          "carrier": "EXP-DRY-STD",
+          "account": "4110-STD"
+        },
+        {
+          "zone": "CHILLED",
+          "lines": [
+            "0020"
+          ],
+          "quantity": 12,
+          "amount_jpy": 30000,
+          "carrier": "EXP-COOL-24H",
+          "account": "4120-COLD"
+        }
+      ],
+      "actual": [
+        {
+          "zone": "AMBIENT",
+          "lines": [
+            "0010"
+          ],
+          "quantity": 36,
+          "amount_jpy": 54000.0,
+          "carrier": "EXP-DRY-STD",
+          "account": "4110-STD"
+        },
+        {
+          "zone": "CHILLED",
+          "lines": [
+            "0020"
+          ],
+          "quantity": 12,
+          "amount_jpy": 30000.0,
+          "carrier": "EXP-COOL-24H",
+          "account": "4120-COLD"
+        }
+      ],
+      "references": [
+        "SPL-969424e0ed46f3535c7580987c96",
+        "SPL-262d8249ebadfdfc9d6421675598"
+      ],
+      "receipts": [
+        {
+          "system_b_wms": "OUT-2026-0001",
+          "system_c_tms": "DSP-2026-0001",
+          "system_d_billing": "JRN-2026-0001"
+        },
+        {
+          "system_b_wms": "OUT-2026-0002",
+          "system_c_tms": "DSP-2026-0002",
+          "system_d_billing": "JRN-2026-0002"
+        }
+      ],
+      "delivery_requests": [
+        {
+          "event_id": "evt-ord-SPL-969424e0ed46f3535c7580987c96-v1",
+          "subscriber": "system_b_wms",
+          "idempotency_key": "SPL-969424e0ed46f3535c7580987c96",
+          "digest": "976c944d581bdf2670a65e6504f1b4a6bdba50b3bb8e1ad49768e92fad4d83d1",
+          "received": 1
+        },
+        {
+          "event_id": "evt-ord-SPL-969424e0ed46f3535c7580987c96-v1",
+          "subscriber": "system_c_tms",
+          "idempotency_key": "SPL-969424e0ed46f3535c7580987c96",
+          "digest": "9c5673f9e87b0d3f4c90e3421d6a0533a5271f27a0eb6e1cd010185f4529294e",
+          "received": 1
+        },
+        {
+          "event_id": "evt-ord-SPL-969424e0ed46f3535c7580987c96-v1",
+          "subscriber": "system_d_billing",
+          "idempotency_key": "evt-ord-SPL-969424e0ed46f3535c7580987c96-v1",
+          "digest": "9e40b31fd2e2ee2d5135e10540609a101bd913175e0b59b070d9a00a6de31704",
+          "received": 1
+        },
+        {
+          "event_id": "evt-ord-SPL-262d8249ebadfdfc9d6421675598-v1",
+          "subscriber": "system_b_wms",
+          "idempotency_key": "SPL-262d8249ebadfdfc9d6421675598",
+          "digest": "eb24a7d06707fe2515a643b83048fd133e6e4491725aac682f1fd4c29f6fc7c5",
+          "received": 1
+        },
+        {
+          "event_id": "evt-ord-SPL-262d8249ebadfdfc9d6421675598-v1",
+          "subscriber": "system_c_tms",
+          "idempotency_key": "SPL-262d8249ebadfdfc9d6421675598",
+          "digest": "907503621538fb6dc640295ae751aa37194712151f8ccc0c88ff3a60dca0782e",
+          "received": 1
+        },
+        {
+          "event_id": "evt-ord-SPL-262d8249ebadfdfc9d6421675598-v1",
+          "subscriber": "system_d_billing",
+          "idempotency_key": "evt-ord-SPL-262d8249ebadfdfc9d6421675598-v1",
+          "digest": "d543928b47d2188d966870e66f924c83a4b2464ae4bec44a28e0ae0651e7990f",
+          "received": 1
+        }
+      ],
+      "audit": [
+        {
+          "sequence": 1,
+          "event_id": "evt-ord-SPL-969424e0ed46f3535c7580987c96-v1",
+          "subscriber": "system_b_wms",
+          "action": "RECEIVED",
+          "detail": "cb5b99c17f6d9a763e95a662776838f3933e8bc5c699cab8e89ac780ff61d1d0"
+        },
+        {
+          "sequence": 2,
+          "event_id": "evt-ord-SPL-969424e0ed46f3535c7580987c96-v1",
+          "subscriber": "system_c_tms",
+          "action": "RECEIVED",
+          "detail": "3a1e99d51d15d9a06b9279c9654df668f26b383554112b03869ff90e4d6b11b6"
+        },
+        {
+          "sequence": 3,
+          "event_id": "evt-ord-SPL-969424e0ed46f3535c7580987c96-v1",
+          "subscriber": "system_d_billing",
+          "action": "RECEIVED",
+          "detail": "3685dcd66ccd2ed50981be6646e1583d8c73417c5a0f525a91a4c9e2bd657bd1"
+        },
+        {
+          "sequence": 4,
+          "event_id": "evt-ord-SPL-262d8249ebadfdfc9d6421675598-v1",
+          "subscriber": "system_b_wms",
+          "action": "RECEIVED",
+          "detail": "aa440a95f4c2c50c479dbc687c0c9668c79782f9d47b7d5ef03e546643262556"
+        },
+        {
+          "sequence": 5,
+          "event_id": "evt-ord-SPL-262d8249ebadfdfc9d6421675598-v1",
+          "subscriber": "system_c_tms",
+          "action": "FAILED",
+          "detail": "ACK_LOST"
+        },
+        {
+          "sequence": 6,
+          "event_id": "evt-ord-SPL-262d8249ebadfdfc9d6421675598-v1",
+          "subscriber": "system_c_tms",
+          "action": "RECEIVED",
+          "detail": "334955d105dad47867c029c478df07a3cbf1dcd844d3e830aa372c3867e93d76"
+        },
+        {
+          "sequence": 7,
+          "event_id": "evt-ord-SPL-262d8249ebadfdfc9d6421675598-v1",
+          "subscriber": "system_d_billing",
+          "action": "RECEIVED",
+          "detail": "5eb69139053e27a6cb026ca0b78f2e008c21849909c2cfad95f7c6218632b966"
+        }
+      ],
+      "balances": {
+        "SKU-7001": {
+          "on_hand_pcs": 200,
+          "allocated_pcs": 36,
+          "free_to_allocate_pcs": 164
+        },
+        "SKU-7002": {
+          "on_hand_pcs": 100,
+          "allocated_pcs": 12,
+          "free_to_allocate_pcs": 88
+        }
+      }
+    },
+    {
+      "case": "unresolved",
+      "reordered": false,
+      "pass": true,
+      "input_digest": "f4f4676f4da5fb9f2e481363557b3c78c288a36bd9431fe5240e675b21e6bb3f",
+      "initial_error": "MIXED_LOAD_REVIEW_REQUIRED",
+      "first_updates": [
+        0,
+        0,
+        0
+      ],
+      "updates": [
+        0,
+        0,
+        0
+      ],
+      "expected": [],
+      "actual": [],
+      "references": [],
+      "receipts": [],
+      "delivery_requests": [],
+      "audit": [],
+      "balances": {
+        "SKU-7001": {
+          "on_hand_pcs": 200,
+          "allocated_pcs": 0,
+          "free_to_allocate_pcs": 200
+        },
+        "SKU-7002": {
+          "on_hand_pcs": 100,
+          "allocated_pcs": 0,
+          "free_to_allocate_pcs": 100
+        }
+      }
+    },
+    {
+      "case": "unresolved",
+      "reordered": true,
+      "pass": true,
+      "input_digest": "37a7930dc0452e42f5145429dc59cef760a03e08c56898231021e9ed9cb40817",
+      "initial_error": "MIXED_LOAD_REVIEW_REQUIRED",
+      "first_updates": [
+        0,
+        0,
+        0
+      ],
+      "updates": [
+        0,
+        0,
+        0
+      ],
+      "expected": [],
+      "actual": [],
+      "references": [],
+      "receipts": [],
+      "delivery_requests": [],
+      "audit": [],
+      "balances": {
+        "SKU-7001": {
+          "on_hand_pcs": 200,
+          "allocated_pcs": 0,
+          "free_to_allocate_pcs": 200
+        },
+        "SKU-7002": {
+          "on_hand_pcs": 100,
+          "allocated_pcs": 0,
+          "free_to_allocate_pcs": 100
+        }
+      }
+    },
+    {
+      "case": "undefined",
+      "reordered": false,
+      "pass": true,
+      "input_digest": "f4f4676f4da5fb9f2e481363557b3c78c288a36bd9431fe5240e675b21e6bb3f",
+      "initial_error": "MIXED_LOAD_REVIEW_REQUIRED",
+      "first_updates": [
+        0,
+        0,
+        0
+      ],
+      "updates": [
+        0,
+        0,
+        0
+      ],
+      "expected": [],
+      "actual": [],
+      "references": [],
+      "receipts": [],
+      "delivery_requests": [],
+      "audit": [],
+      "balances": {
+        "SKU-7001": {
+          "on_hand_pcs": 200,
+          "allocated_pcs": 0,
+          "free_to_allocate_pcs": 200
+        },
+        "SKU-7002": {
+          "on_hand_pcs": 100,
+          "allocated_pcs": 0,
+          "free_to_allocate_pcs": 100
+        }
+      }
+    },
+    {
+      "case": "undefined",
+      "reordered": true,
+      "pass": true,
+      "input_digest": "37a7930dc0452e42f5145429dc59cef760a03e08c56898231021e9ed9cb40817",
+      "initial_error": "MIXED_LOAD_REVIEW_REQUIRED",
+      "first_updates": [
+        0,
+        0,
+        0
+      ],
+      "updates": [
+        0,
+        0,
+        0
+      ],
+      "expected": [],
+      "actual": [],
+      "references": [],
+      "receipts": [],
+      "delivery_requests": [],
+      "audit": [],
+      "balances": {
+        "SKU-7001": {
+          "on_hand_pcs": 200,
+          "allocated_pcs": 0,
+          "free_to_allocate_pcs": 200
+        },
+        "SKU-7002": {
+          "on_hand_pcs": 100,
+          "allocated_pcs": 0,
+          "free_to_allocate_pcs": 100
+        }
+      }
+    },
+    {
+      "case": "missing_route",
+      "reordered": false,
+      "pass": true,
+      "input_digest": "f4f4676f4da5fb9f2e481363557b3c78c288a36bd9431fe5240e675b21e6bb3f",
+      "initial_error": "CONVERSION_KEY_MISSING 東京都|CHILLED",
+      "first_updates": [
+        0,
+        0,
+        0
+      ],
+      "updates": [
+        0,
+        0,
+        0
+      ],
+      "expected": [],
+      "actual": [],
+      "references": [],
+      "receipts": [],
+      "delivery_requests": [],
+      "audit": [],
+      "balances": {
+        "SKU-7001": {
+          "on_hand_pcs": 200,
+          "allocated_pcs": 0,
+          "free_to_allocate_pcs": 200
+        },
+        "SKU-7002": {
+          "on_hand_pcs": 100,
+          "allocated_pcs": 0,
+          "free_to_allocate_pcs": 100
+        }
+      }
+    },
+    {
+      "case": "missing_route",
+      "reordered": true,
+      "pass": true,
+      "input_digest": "37a7930dc0452e42f5145429dc59cef760a03e08c56898231021e9ed9cb40817",
+      "initial_error": "CONVERSION_KEY_MISSING 東京都|CHILLED",
+      "first_updates": [
+        0,
+        0,
+        0
+      ],
+      "updates": [
+        0,
+        0,
+        0
+      ],
+      "expected": [],
+      "actual": [],
+      "references": [],
+      "receipts": [],
+      "delivery_requests": [],
+      "audit": [],
+      "balances": {
+        "SKU-7001": {
+          "on_hand_pcs": 200,
+          "allocated_pcs": 0,
+          "free_to_allocate_pcs": 200
+        },
+        "SKU-7002": {
+          "on_hand_pcs": 100,
+          "allocated_pcs": 0,
+          "free_to_allocate_pcs": 100
+        }
+      }
+    }
+  ],
+  "warehouse_checks": [
+    {
+      "key": "江東区|AMBIENT",
+      "expected": null,
+      "actual": null
+    },
+    {
+      "key": "東京都|AMBIENT",
+      "expected": "WH-TOKYO-01",
+      "actual": "WH-TOKYO-01"
+    }
+  ],
+  "mapping_decisions": {
+    "version": "mapping-decisions-fixture-v1",
+    "digest": "7c6f591f1094fb99eeb01b5ab372719ae595603dc9afc725755c3e77fd3f6195",
+    "cases": [
+      {
+        "id": "order-total",
+        "decision": "accept",
+        "match": true
+      },
+      {
+        "id": "line-total",
+        "decision": "accept",
+        "match": true
+      },
+      {
+        "id": "invoice-as-order",
+        "decision": "reject",
+        "match": true
+      },
+      {
+        "id": "shipment-as-product",
+        "decision": "reject",
+        "match": true
+      },
+      {
+        "id": "delivery-as-shipment",
+        "decision": "reject",
+        "match": true
+      },
+      {
+        "id": "undecided-split",
+        "decision": "hold",
+        "match": true
+      }
+    ],
+    "false_acceptances": 0,
+    "false_rejections": 0,
+    "missed_holds": 0,
+    "pass": true
+  },
+  "pass": true,
+  "mapping_mutations": {
+    "baseline_f1": 0.9333,
+    "trials": [
+      {
+        "field": "system_b_wms:wms_create_outbound_order:request:$.order_status",
+        "f1": 0.8667,
+        "success": false,
+        "new_outbound": 0,
+        "error": "ORDER_CONSERVATION order_status"
+      },
+      {
+        "field": "system_b_wms:wms_create_outbound_order:request:$.priority_level",
+        "f1": 0.8667,
+        "success": false,
+        "new_outbound": 0,
+        "error": "ORDER_CONSERVATION priority_level"
+      },
+      {
+        "field": "system_b_wms:wms_create_outbound_order:request:$.lines[*].quantity_pcs",
+        "f1": 0.8667,
+        "success": false,
+        "new_outbound": 0,
+        "error": "Missing unit conversion factor"
+      },
+      {
+        "field": "system_b_wms:wms_create_outbound_order:request:$.total_quantity_pcs",
+        "f1": 0.8667,
+        "success": false,
+        "new_outbound": 0,
+        "error": "ORDER_CONSERVATION"
+      },
+      {
+        "field": "system_b_wms:wms_create_outbound_order:request:$.ship_to_address",
+        "f1": 0.8667,
+        "success": false,
+        "new_outbound": 0,
+        "error": "ORDER_CONSERVATION"
+      },
+      {
+        "field": "system_b_wms:wms_create_outbound_order:request:$.partner_id",
+        "f1": 0.8667,
+        "success": false,
+        "new_outbound": 0,
+        "error": "INVALID_LOOKUP wms_lookup_partner query.unrelated_ref"
+      },
+      {
+        "field": "system_b_wms:wms_create_outbound_order:request:$.lines[*].sku_id",
+        "f1": 0.8667,
+        "success": false,
+        "new_outbound": 0,
+        "error": "INVALID_LOOKUP wms_lookup_sku query.unrelated_ref"
+      }
+    ],
+    "pass": true
+  }
+}

@@ -2,6 +2,8 @@
 
 2026-12-13　対象版 `57d91fc`　[計画一覧](README.md) · [前回の検証記録](semantic-integration-validation/2026-12-13/README.md) · [当初の採点基準](semantic-integration-quality-implementation-plan.md#評価と到達条件) · [校正区分の一覧](assets/semantic-integration-calibration-57d91fc.csv)
 
+> **最新の作業順は[OpenAPI比較と仮想実行の実装計画書](semantic-integration-openapi-implementation-plan.md)を参照。** 試作後の総合は78点、受入は既存3例で40点、持込画面を含めると30点。以下は `57d91fc` 時点の計画と検証条件の記録。
+
 **次の目標はドメイン総合92点。受入試験は別に95点を目指す。** 最初に、判断の根拠を追えない出力と、すべての案が保留になり得る判定処理を直す。同時に、第三者が判断を再現できる正解表、校正資料、構成別工数の収集に着手する。ここで示す点数は到達条件であり、今回の計画改訂による加点はない。
 
 ## どこで90点を超えるか

@@ -20,6 +20,7 @@ from kakudo.integration import (
     compile_integration_flow,
     load_openapi_system,
 )
+from kakudo.integration.adoption import decision, network_decision
 from kakudo.integration.contracts import fingerprint
 from kakudo.integration.exporter import (
     execute_network_bundle,
@@ -228,12 +229,17 @@ def reoptimize(body: dict) -> dict:
         "changes": changes,
         "flow": flow.model_dump(mode="json"),
         "verification": verification.model_dump(mode="json"),
-        "adoption": "HOLD"
-        if review["missing"]
-        or review["counts"]["review"]
-        or any(p.status != "PROVEN" for p in verification.proofs)
-        or not flow.executable
-        else "AWAITING_RUN",
+        **decision(
+            (["必須不足または確認待ち"] if review["missing"] or review["counts"]["review"] else [])
+            + ([] if flow.executable else ["実行できない設計です"]),
+            run=None,
+            preview=review["preview"],
+            required_proofs=(
+                (p.property_name, p.status)
+                for p in verification.proofs
+                if p.property_name != "external_api_runtime_behavior"
+            ),
+        ),
     }
     data["retrieval_candidates"] = retrieval
     data["target_fields"] = [f.model_dump(mode="json") for f in target.request_fields]
@@ -291,7 +297,11 @@ def execute(body: dict) -> dict:
         "assumptions": assumptions,
         "fault": fault.scenario,
         "preview": data["review"]["preview"],
-        "adoption": "HOLD" if not result.success or data["adoption"] == "HOLD" else "READY",
+        **decision(
+            data.get("reasons", ["未検証の保存版"]) + result.losses,
+            run=result.success,
+            preview=data["review"]["preview"],
+        ),
     }
     return _save_run(body, run)
 
@@ -304,10 +314,12 @@ def _save_run(body, run):
     return {**run, "run_artifact_id": ref["id"]}
 
 
-def _network_context(scenario):
+def _network_context(scenario, architecture="canonical_hub_outbox"):
     from kakudo.integration import (
         default_bidirectional_hub_links,
         default_four_system_hub_links,
+        default_four_system_direct_links,
+        default_four_system_hybrid_links,
         load_middleware_catalog,
     )
 
@@ -321,7 +333,11 @@ def _network_context(scenario):
         links = default_bidirectional_hub_links()
     else:
         names += ["c-tms", "d-billing"]
-        links = default_four_system_hub_links()
+        links = {
+            "canonical_hub_outbox": default_four_system_hub_links,
+            "direct_mesh": default_four_system_direct_links,
+            "hybrid_hub": default_four_system_hybrid_links,
+        }[architecture]()
     systems = {catalog.hub_id: catalog.to_hub_system_spec()}
     for name in names:
         spec = load_openapi_system(
@@ -336,12 +352,16 @@ def _reoptimize_network(body, old):
     from kakudo.integration import optimize_topology_cpsat
 
     scenario = body.get("scenario", old.get("scenario"))
+    architecture = body.get("architecture", old.get("architecture", "canonical_hub_outbox"))
     if (
-        body.get("architecture", "canonical_hub_outbox") != "canonical_hub_outbox"
+        architecture not in {"canonical_hub_outbox", "direct_mesh", "hybrid_hub"}
+        or scenario == "bidirectional"
+        and architecture != "canonical_hub_outbox"
+        or architecture != old.get("architecture", architecture)
         or body.get("version", "v1") != "v1"
     ):
-        raise ValueError("このシナリオでは中継構成のv1のみ実行可能です")
-    systems, links, catalog, spec_id = _network_context(scenario)
+        raise ValueError("対象外または保存版と異なる構成です")
+    systems, links, catalog, spec_id = _network_context(scenario, architecture)
     lid = body.get("link_id", old.get("link_id", links[0].link_id))
     policies = dict(old.get("policies", {}))
     if body.get("apply_to_all_links"):
@@ -363,6 +383,8 @@ def _reoptimize_network(body, old):
         systems,
         links,
         catalog,
+        topology=architecture,
+        allow_proposed_tables=architecture != "direct_mesh",
         policy=policy,
         preview=body.get("preview", old.get("review", {}).get("preview", True)),
         link_policies={k: SelectionPolicy.model_validate(v) for k, v in policies.items()},
@@ -406,7 +428,7 @@ def _reoptimize_network(body, old):
             "monthly": m.monthly_maintenance_hours,
         },
         "solver_status": plan.solver_status,
-        "adoption": "HOLD",
+        **network_decision(plan),
         **current.model_dump(mode="json"),
     }
     data["design_id"] = network_design_id(data, plan)

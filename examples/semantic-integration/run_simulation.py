@@ -48,7 +48,6 @@ from kakudo.integration.retrieval import build_rerank_document, build_semantic_d
 DEMO = Path(__file__).resolve().parent
 SPECS = DEMO / "specs"
 BENCHMARK = DEMO / "benchmark"
-ARTIFACTS = DEMO / "artifacts"
 SNAPSHOT_PATH = BENCHMARK / "ruri-snapshot.json"
 
 
@@ -59,6 +58,7 @@ def _capture_ruri_snapshot(
     api_index: dict,
     *,
     shortlist_k: int = 25,
+    output: Path = SNAPSHOT_PATH,
 ) -> Path:
     """Capture authentic Ruri cosine & reranker scores (for both embedding and RRF shortlists) to benchmark/ruri-snapshot.json."""
     src_docs = [build_semantic_document(f, api_index.get(f.api_id), "full_context") for f in source_fields]
@@ -120,8 +120,9 @@ def _capture_ruri_snapshot(
         "embedding_cosines": emb_map,
         "reranker_scores": rer_map,
     }
-    SNAPSHOT_PATH.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    return SNAPSHOT_PATH
+    output.parent.mkdir(parents=True, exist_ok=True)
+    output.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    return output
 
 
 def run_all(
@@ -131,8 +132,10 @@ def run_all(
     local_files_only: bool = True,
     use_snapshot: bool = False,
     skip_benchmark: bool = False,
+    output_dir: Path = DEMO,
 ) -> dict[str, Any]:
-    ARTIFACTS.mkdir(parents=True, exist_ok=True)
+    artifacts = output_dir / "artifacts"
+    artifacts.mkdir(parents=True, exist_ok=True)
     sys_a = load_openapi_system(SPECS / "system-a-erp-v1.openapi.yaml", SPECS / "system-a-erp-v1.semantics.yaml")
     sys_b = load_openapi_system(SPECS / "system-b-wms-v1.openapi.yaml", SPECS / "system-b-wms-v1.semantics.yaml")
     sys_b_v2 = load_openapi_system(SPECS / "system-b-wms-v2.openapi.yaml", SPECS / "system-b-wms-v2.semantics.yaml")
@@ -152,10 +155,13 @@ def run_all(
             ruri_provider = RuriProvider(
                 embedding_model=embedding_model,
                 reranker_model=reranker_model,
-                cache_dir=DEMO / ".cache" / "ruri",
+                cache_dir=output_dir / ".cache" / "ruri",
                 local_files_only=local_files_only,
             )
-            _capture_ruri_snapshot(ruri_provider, source_fields, target_fields, api_index, shortlist_k=15)
+            _capture_ruri_snapshot(
+                ruri_provider, source_fields, target_fields, api_index, shortlist_k=15,
+                output=output_dir / "benchmark/ruri-snapshot.json",
+            )
         elif SNAPSHOT_PATH.is_file():
             ruri_provider = RuriSnapshotProvider(SNAPSHOT_PATH)
 
@@ -327,7 +333,7 @@ def run_all(
         "z3_proofs": [p.model_dump(mode="json") for p in ms_z3_proofs],
         "executions": ms_scenarios,
     }
-    (ARTIFACTS / "multi-system-topology.json").write_text(
+    (artifacts / "multi-system-topology.json").write_text(
         json.dumps(multi_payload, ensure_ascii=False, separators=(",", ":")) + "\n",
         encoding="utf-8",
     )
@@ -481,9 +487,9 @@ def run_all(
                 ],
                 "counts": _build_topo_z3_counts(bidi_z3_proofs),
                 "all_modeled_proven": all(
-                    (p.status if hasattr(p, "status") else p.get("status")) == "PROVEN"
+                    p.status == "PROVEN"
                     for p in bidi_z3_proofs
-                    if (p.status if hasattr(p, "status") else p.get("status")) != "NOT_MODELED"
+                    if p.status != "NOT_MODELED"
                 ),
             },
             "fit_gap_counts": _agg_fg_counts(bidi_hub_topo.links),
@@ -525,9 +531,9 @@ def run_all(
                 ],
                 "counts": _build_topo_z3_counts(ms_z3_proofs),
                 "all_modeled_proven": all(
-                    (p.status if hasattr(p, "status") else p.get("status")) == "PROVEN"
+                    p.status == "PROVEN"
                     for p in ms_z3_proofs
-                    if (p.status if hasattr(p, "status") else p.get("status")) != "NOT_MODELED"
+                    if p.status != "NOT_MODELED"
                 ),
             },
             "fit_gap_counts": _agg_fg_counts(four_hub_topo.links),
@@ -542,7 +548,7 @@ def run_all(
             "evolution": evolution.model_dump(mode="json"),
         },
     }
-    (ARTIFACTS / "scenarios-summary.json").write_text(
+    (artifacts / "scenarios-summary.json").write_text(
         json.dumps(
             {"scenario_order": ["unidirectional", "bidirectional", "four_system"], "scenarios": scenarios_bundle},
             ensure_ascii=False,
@@ -580,7 +586,7 @@ def run_all(
         test_samples=[va.get_order("ORD-2026-0001")],
         evolution=evolution,
     )
-    exported = export_design_bundle(bundle, ARTIFACTS)
+    exported = export_design_bundle(bundle, artifacts)
 
     def _serialize_system(sys_spec: Any) -> dict[str, Any]:
         return {
@@ -631,7 +637,7 @@ def run_all(
         "evolution": evolution.model_dump(mode="json"),
         "question_map": question_map,
         "benchmark": benchmark_res.model_dump(mode="json") if benchmark_res else None,
-        "exported_files": {k: str(v.relative_to(DEMO)) for k, v in exported.items()},
+        "exported_files": {k: str(v.relative_to(output_dir)) for k, v in exported.items()},
     }
     # Compact machine-consumed records while keeping the human-readable SDK export indented.
     browser_json = json.dumps(ui_payload, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
@@ -641,7 +647,7 @@ def run_all(
         'if (typeof module === "object" && module.exports) module.exports = semanticIntegrationData;\n'
         "else globalThis.semanticIntegrationData = semanticIntegrationData;\n"
     )
-    (DEMO / "simulation-data.js").write_text(js_text, encoding="utf-8")
+    (output_dir / "simulation-data.js").write_text(js_text, encoding="utf-8")
     return ui_payload
 
 
@@ -652,6 +658,7 @@ def main() -> None:
     parser.add_argument("--local-files-only", action=argparse.BooleanOptionalAction, default=True)
     parser.add_argument("--use-snapshot", action="store_true")
     parser.add_argument("--skip-benchmark", action="store_true")
+    parser.add_argument("--output-dir", type=Path, default=DEMO)
     args = parser.parse_args()
 
     res = run_all(
@@ -660,6 +667,7 @@ def main() -> None:
         local_files_only=args.local_files_only,
         use_snapshot=args.use_snapshot,
         skip_benchmark=args.skip_benchmark,
+        output_dir=args.output_dir,
     )
     print("Ruri status:", res["retrieval"]["ruri_status"])
     print("Optimization (prototype):", res["optimization"]["status"], "selected:", len(res["optimization"]["selected_mappings"]))

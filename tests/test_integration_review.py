@@ -911,3 +911,171 @@ def test_restart_after_lost_ack_for_dispatch_billing_and_erp(tmp_path):
     assert len(erp.shipments_by_ref) == 2 and erp.orders[ORDER]["status_cd"] == "30"
     assert len(carrier.dispatches) == len(billing.journals) == 1
     assert billing.duplicate_blocked == 1
+
+
+@pytest.mark.parametrize("mode", ["bidirectional", "four_system"])
+def test_hub_checks_inputs_before_writes(mode, monkeypatch):
+    from kakudo.integration import MultiSystemOrchestrator, load_middleware_catalog
+    from kakudo.integration.topology import TopologyResult
+
+    recorded = json.loads((DEMO / "artifacts/scenarios-summary.json").read_text())["scenarios"][mode]
+    plan = TopologyResult.model_validate(
+        next(p for p in recorded["comparison"]["report"]["topologies"] if p["topology"] == "canonical_hub_outbox")
+    )
+    catalog = load_middleware_catalog(
+        DEMO / "specs/middleware-hub-v1.yaml", scope="bidirectional" if mode == "bidirectional" else None
+    )
+    for fault in ("reordered", "missing_price", "string_price", "extra_yen", "other_order", "duplicate", "missing"):
+        a, b = VirtualSystemA(), VirtualSystemB()
+        order = a.orders[ORDER]
+        line = order["lines"][0]
+        if fault == "missing_price":
+            del line["unit_price"]
+        elif fault == "string_price":
+            line["unit_price"] = "18000"
+        elif fault == "extra_yen":
+            line["line_amount"] += 1
+            order["total_amount"] += 1
+        extra = a.get_order_lines(ORDER)
+        if fault == "other_order":
+            extra["order_no"] = "another"
+        elif fault == "duplicate":
+            extra["items"].append(deepcopy(extra["items"][0]))
+        elif fault == "missing":
+            extra["items"].pop()
+        elif fault == "reordered":
+            extra["items"].reverse()
+        monkeypatch.setattr(a, "get_order_lines", lambda _, data=extra: deepcopy(data))
+        before = deepcopy(b.balances)
+        orch = MultiSystemOrchestrator(catalog, a, b, design=plan)
+        result = orch.execute_bidirectional() if mode == "bidirectional" else orch.execute_end_to_end()
+        if fault == "reordered":
+            assert result.success, result.error
+            continue
+        assert not result.success, fault
+        assert before == b.balances and not b.outbound_orders, fault
+        assert order["status_cd"] == "20" and not a.shipments_by_ref, fault
+        assert not orch.sys_c.dispatches and not orch.sys_d.journals, fault
+
+
+@pytest.mark.parametrize("remaining", [False, True])
+@pytest.mark.parametrize("deliver_early", [False, True])
+def test_late_partial_shipment_survives_checkpoint(tmp_path, remaining, deliver_early):
+    from kakudo.integration import VirtualMiddlewareHub, load_middleware_catalog
+
+    runs = json.loads((DEMO / "artifacts/scenarios-summary.json").read_text())["scenarios"]["bidirectional"]["executions"]
+    run = next(r for r in runs if r["scenario"] == "partial_shipment_completion")
+    parts = [s["payload"] for s in run["steps"] if s["stage"] == "reverse_sync"]
+    if not remaining:
+        for part in parts:
+            del part["remaining_pcs"]
+    catalog = load_middleware_catalog(DEMO / "specs/middleware-hub-v1.yaml", scope="bidirectional")
+    db = str(tmp_path / "shipment.db")
+    erp = VirtualSystemA()
+    subscriber = "system_a_erp"
+
+    def send(_, payload):
+        erp.post_shipment_result(payload)
+
+    def enqueue(hub, version):
+        return hub.enqueue_outbox(
+            topic_id="topic.shipment.confirmed", origin_system="system_b_wms", subscribers=[subscriber],
+            aggregate_key=ORDER, event_id=f"shipment-{version}", event_version=version, payload=parts[version - 2],
+        )
+
+    with VirtualMiddlewareHub(catalog, db) as hub:
+        assert enqueue(hub, 3) == [subscriber]
+        if deliver_early:
+            hub.deliver_pending(subscriber, send)
+    with VirtualMiddlewareHub(catalog, db) as hub:
+        assert enqueue(hub, 2) == [subscriber]
+        for _ in range(2):
+            hub.deliver_pending(subscriber, send)
+        assert not enqueue(hub, 2)
+        with pytest.raises(VirtualApiError, match="REPLAY_CONFLICT"):
+            hub.enqueue_outbox(
+                topic_id="topic.shipment.confirmed", origin_system="system_b_wms", subscribers=[subscriber],
+                aggregate_key=ORDER, event_id="other-shipment", event_version=2, payload=parts[0],
+            )
+        assert not hub.pending(subscriber)
+        assert not hub.snapshot_tables()["dead_letter_queue"]
+    assert sum(erp._shipped.values()) == 48
+    assert len(erp.shipments_by_ref) == 2 and erp.orders[ORDER]["status_cd"] == "30"
+
+
+@pytest.mark.parametrize("target,wrong", [("priority_level", {"A": 3, "C": 1}), ("order_status", {"10": "RELEASED", "20": "DRAFT"})])
+def test_wrong_code_table_fails_scoring_and_registration(design, target, wrong):
+    from kakudo.integration.benchmark import candidate_matches
+
+    mappings = deepcopy(design[-2].selected_mappings)
+    flow = deepcopy(design[-1][1].flow)
+    truth = json.loads((DEMO / "benchmark/ground_truth.json").read_text())["target_expectations"]
+    key = next(k for k in mappings if k.endswith("." + target))
+    assert candidate_matches(mappings[key], truth[key])
+    mappings[key].dsl.mapping.update(wrong)
+    flow.design_id = flow.signature(mappings)
+    assert not candidate_matches(mappings[key], truth[key])
+    warehouse = VirtualSystemB()
+    result = IntegrationExecutor(VirtualSystemA(), warehouse).execute_order_to_outbound(
+        flow, mappings, ORDER, accepted_assumptions=WAREHOUSE,
+    )
+    assert not result.success and not warehouse.outbound_orders
+
+
+@pytest.mark.parametrize("name,api", [("partner_id", "wms_lookup_partner"), ("sku_id", "wms_lookup_sku")])
+def test_lookup_contract_is_checked_before_call_and_scoring(design, name, api):
+    from kakudo.integration.benchmark import candidate_matches, _score_mappings
+
+    truth = json.loads((DEMO / "benchmark/ground_truth.json").read_text())["target_expectations"]
+    original = design[-2].selected_mappings
+    key = next(k for k in original if k.endswith("." + name))
+    assert candidate_matches(original[key], truth[key])
+    for fault in ("name", "location", "type", "method", "path", "required"):
+        mappings = deepcopy(original)
+        flow = deepcopy(design[-1][1].flow)
+        parameter = flow.parameter_contracts[api][0]
+        step = next(st for st in flow.steps if st.api_id == api)
+        if fault == "name":
+            mappings[key].dsl.lookup_key = "unrelated_ref"
+            assert not candidate_matches(mappings[key], truth[key])
+            assert (
+                _score_mappings(design[1].request_fields, mappings, truth)["f1"]
+                < _score_mappings(design[1].request_fields, original, truth)["f1"]
+            )
+        elif fault == "type":
+            parameter.data_type = "integer"
+        elif fault == "location":
+            flow.parameter_locations[api][parameter.name] = "header"
+        elif fault == "method":
+            step.method = "POST"
+        elif fault == "path":
+            step.path += "/other"
+        elif fault == "required":
+            parameter.required = False
+        flow.design_id = flow.signature(mappings)
+        warehouse = VirtualSystemB()
+        result = IntegrationExecutor(VirtualSystemA(), warehouse).execute_order_to_outbound(
+            flow, mappings, ORDER, accepted_assumptions=WAREHOUSE
+        )
+        assert not result.success and "INVALID_LOOKUP" in result.error
+        assert not any(s.api_id == api for s in result.steps) and not warehouse.outbound_orders
+
+
+@pytest.mark.parametrize("name", ["priority_level", "order_status"])
+def test_exhaustive_correspondence_is_not_enum_closure(design, name):
+    from kakudo.integration import FormalVerifier
+
+    a, t, _, _, opt, _ = design
+    opt = deepcopy(opt)
+    key = next(k for k in opt.selected_mappings if k.endswith("." + name))
+
+    def statuses():
+        proofs = FormalVerifier().verify_design(a.field_index(), t.request_fields, opt).proofs
+        return {p.property_name: p.status for p in proofs if p.target_field_id == key}
+
+    assert statuses()["order_code_correspondence"] == "PROVEN"
+    opt.selected_mappings[key].dsl.mapping.update(
+        {"B": 3, "C": 2} if name == "priority_level" else {"10": "SHIPPED", "30": "DRAFT"}
+    )
+    observed = statuses()
+    assert observed["enum_closure"] == "PROVEN" and observed["order_code_correspondence"] == "COUNTEREXAMPLE"

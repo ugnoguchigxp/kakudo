@@ -1,3 +1,22 @@
+.openapi-entry {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+  margin: 14px auto;
+  font-size: .92rem;
+  color: var(--muted);
+}
+.openapi-entry a { color: var(--demo-accent); font-weight: 650; }
+.openapi-entry a:first-child {
+  background: var(--demo-accent);
+  color: white;
+  text-decoration: none;
+  padding: 10px 16px;
+  border-radius: 8px;
+}
+.openapi-entry a:first-child:hover { background: var(--demo-accent-dark); }
+
 .kpi-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));

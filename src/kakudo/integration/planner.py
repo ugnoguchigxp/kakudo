@@ -79,13 +79,20 @@ class IntegrationFlow(IntegrationModel):
     source_contract: list[FieldSpec] = Field(default_factory=list)
     target_contract: list[FieldSpec] = Field(default_factory=list)
     response_contracts: dict[str, list[FieldSpec]] = Field(default_factory=dict)
+    parameter_contracts: dict[str, list[FieldSpec]] = Field(default_factory=dict)
+    parameter_locations: dict[str, dict[str, str]] = Field(default_factory=dict)
     design_id: str = ""
     basis_id: str = ""
 
     def signature(self, mappings: dict[str, MappingCandidate]) -> str:
         return fingerprint(
             {
-                "flow": self.model_dump(mode="json", exclude={"design_id"}),
+                "flow": self.model_dump(
+                    mode="json",
+                    exclude={"design_id"}
+                    if self.parameter_contracts or self.parameter_locations
+                    else {"design_id", "parameter_contracts", "parameter_locations"},
+                ),
                 "selection": {k: c.model_dump(mode="json") for k, c in mappings.items()},
             }
         )
@@ -426,6 +433,16 @@ def compile_integration_flow(
     flow = IntegrationFlow(
         unmet_preconditions=sorted(missing),
         source_contract=source_api.response_fields,
+        parameter_contracts={
+            step.api_id: api_index[step.api_id].param_fields
+            for step in ordered_steps
+            if step.api_id in api_index
+        },
+        parameter_locations={
+            step.api_id: api_index[step.api_id].parameter_locations
+            for step in ordered_steps
+            if step.api_id in api_index
+        },
         response_contracts={
             s.api_id: api_index[s.api_id].response_fields
             for s in ordered_steps

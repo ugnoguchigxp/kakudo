@@ -1,0 +1,56 @@
+openapi: 3.1.0
+info:
+  title: 人事
+  version: "1.0.0"
+paths:
+  /employees:
+    get:
+      operationId: listEmployees
+      summary: 社員一覧
+      responses:
+        "200":
+          description: 入社予定の社員
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Employee"
+  /assignments:
+    get:
+      operationId: listAssignments
+      summary: 所属一覧
+      responses:
+        "200":
+          description: 社員の所属予定
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  required: [employeeId, deptCode]
+                  properties:
+                    employeeId: {type: string, description: 社員ID}
+                    deptCode: {type: string, description: 人事の部署コード}
+  /jobs:
+    get:
+      operationId: listJobs
+      summary: 職種一覧
+      responses:
+        "200":
+          description: 職種コードの一覧
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {type: string}
+components:
+  schemas:
+    Employee:
+      type: object
+      required: [employeeId, email, fullName]
+      properties:
+        employeeId: {type: string, description: 社員ID}
+        email: {type: string, format: email}
+        fullName: {type: string, description: 表示用の氏名}

@@ -1,0 +1,33 @@
+{
+  "batch": "synthetic-onboarding-1",
+  "keys": {
+    "POST /accounts": ["$.externalId"],
+    "POST /memberships": ["$.accountId", "$.departmentId"]
+  },
+  "samples": {
+    "GET /employees": [
+      {"request": {}, "status": 200, "body": [
+        {"employeeId":"E1", "email":"a@example.test", "fullName":"社員 一"},
+        {"employeeId":"E2", "email":"b@example.test", "fullName":"社員 二"}
+      ]}
+    ],
+    "GET /assignments": [
+      {"request": {}, "status": 200, "body": [
+        {"employeeId":"E2", "deptCode":"S2"},
+        {"employeeId":"E1", "deptCode":"S1"}
+      ]}
+    ],
+    "GET /departments": [
+      {"request":{"query.deptCode":"S1"}, "status":200, "body":[{"departmentId":"D1"}]},
+      {"request":{"query.deptCode":"S2"}, "status":200, "body":[{"departmentId":"D2"}]}
+    ],
+    "POST /accounts": [
+      {"request":{"$.externalId":"E1","$.email":"a@example.test","$.displayName":"社員 一"}, "status":201, "body":{"accountId":"A1"}},
+      {"request":{"$.externalId":"E2","$.email":"b@example.test","$.displayName":"社員 二"}, "status":201, "body":{"accountId":"A2"}}
+    ],
+    "POST /memberships": [
+      {"request":{"$.accountId":"A1","$.departmentId":"D1"}, "status":204},
+      {"request":{"$.accountId":"A2","$.departmentId":"D2"}, "status":204}
+    ]
+  }
+}

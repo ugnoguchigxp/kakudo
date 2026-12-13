@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 import yaml
-from pydantic import Field
+from pydantic import Field, model_validator
 
 from .dsl import DslNode
 from .schema import ApiSpec, DataType, FieldSpec, IntegrationModel, SystemSpec
@@ -73,6 +73,33 @@ class OutboxTopicSpec(IntegrationModel):
     delivery_latency_ms: int = 25
 
 
+class SplitDestination(IntegrationModel):
+    warehouse: str = Field(min_length=1)
+    carrier: str = Field(min_length=1)
+    account: str = Field(min_length=1)
+
+
+class SplitLoadRule(IntegrationModel):
+    """Whole-line split, with one dispatch and journal per temperature band."""
+
+    prefecture: str = Field(min_length=1)
+    routes: dict[str, SplitDestination] = Field(min_length=2)
+    tax_categories: dict[str, str] = Field(min_length=1)
+    revision: str = Field(min_length=1)
+    source: Literal["synthetic", "approved"]
+    evidence: str = Field(min_length=1)
+    reviewer: str = ""
+    unresolved: list[str] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def validate_scope(self):
+        if set(self.routes) - {"AMBIENT", "CHILLED", "FROZEN"}:
+            raise ValueError("Unknown temperature band in split rule")
+        if not self.evidence.strip() or (self.source == "approved" and not self.reviewer.strip()):
+            raise ValueError("The split rule needs an evidence reference and an approver for approved use")
+        return self
+
+
 class MiddlewareCatalog(IntegrationModel):
     """Machine-readable catalog of intermediate DB tables, conversion tables, and outbox topics."""
 
@@ -82,6 +109,20 @@ class MiddlewareCatalog(IntegrationModel):
     conversion_tables: list[ConversionTableSpec] = Field(default_factory=list)
     staging_tables: list[StagingTableSpec] = Field(default_factory=list)
     outbox_topics: list[OutboxTopicSpec] = Field(default_factory=list)
+    mixed_load_rules: dict[str, str] = Field(default_factory=dict)
+    routing_revision: str = ""
+    split_load_rules: list[SplitLoadRule] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def unique_split_scopes(self):
+        scopes = {(r.prefecture, frozenset(r.routes)) for r in self.split_load_rules}
+        if len(scopes) != len(self.split_load_rules):
+            raise ValueError("Multiple split rules apply to the same order")
+        return self
+
+    def execution_spec(self) -> dict:
+        # Keep identities of catalogs saved before split rules were introduced.
+        return self.model_dump(mode="json", exclude=set() if self.split_load_rules else {"split_load_rules"})
 
     def get_table(self, table_id: str) -> ConversionTableSpec:
         for t in self.conversion_tables:
@@ -275,6 +316,9 @@ def load_middleware_catalog(path: Path, *, scope: str | None = None) -> Middlewa
         conversion_tables=tables,
         staging_tables=stagings,
         outbox_topics=topics,
+        mixed_load_rules=raw.get("mixed_load_rules", {}),
+        routing_revision=raw.get("routing_revision", ""),
+        split_load_rules=raw.get("split_load_rules", []),
     )
 
 

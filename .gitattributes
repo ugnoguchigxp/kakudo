@@ -20,6 +20,7 @@ examples/classroom-cooling/fluid-data-*.js linguist-generated=true -diff
 # Third-party bundles (licenses are in the files and in README.md)
 examples/disaster-response/highs-runtime.js linguist-vendored=true -diff
 examples/container-shipping/three-bundle.js linguist-vendored=true -diff
+src/kakudo/js/vendor/js-yaml.js linguist-vendored=true -diff
 
 # Lock files
 uv.lock linguist-generated=true

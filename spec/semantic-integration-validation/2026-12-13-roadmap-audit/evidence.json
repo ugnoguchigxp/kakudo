@@ -1,0 +1,504 @@
+{
+  "kind": "synthetic",
+  "acceptance_credit": 0,
+  "independent_probe": {
+    "before": {
+      "false_shapes_accepted": [
+        "bidirectional",
+        "four_system"
+      ],
+      "18_after_label_swap": "pass",
+      "19_with_swapped_reused_results": "pass",
+      "19_with_contradiction": "pass"
+    },
+    "after": {
+      "false_shapes_accepted": [],
+      "18_after_label_swap_with_legacy_evidence": "blocked",
+      "19_with_swapped_reused_results": "blocked",
+      "19_with_contradiction": "fail"
+    }
+  },
+  "complete_positive_test": {
+    "held_out_targets": 108,
+    "policy_count": 3,
+    "case_results": 3,
+    "checked_gates": {
+      "12": "pass",
+      "18": "pass",
+      "19": "pass",
+      "20": "pass"
+    },
+    "acceptance_gates": {
+      "12": "blocked",
+      "18": "blocked",
+      "19": "blocked",
+      "20": "blocked"
+    }
+  },
+  "demo_regression": {
+    "unidirectional": {
+      "outcomes": [
+        {
+          "scenario": "none",
+          "success": true
+        },
+        {
+          "scenario": "missing_required",
+          "success": false
+        },
+        {
+          "scenario": "unknown_product",
+          "success": false
+        },
+        {
+          "scenario": "master_mismatch",
+          "success": false
+        },
+        {
+          "scenario": "unknown_unit",
+          "success": false
+        },
+        {
+          "scenario": "unknown_status",
+          "success": false
+        },
+        {
+          "scenario": "null_value",
+          "success": false
+        },
+        {
+          "scenario": "precision_overflow",
+          "success": false
+        },
+        {
+          "scenario": "api_timeout",
+          "success": false
+        },
+        {
+          "scenario": "transient_503",
+          "success": true
+        },
+        {
+          "scenario": "duplicate_write",
+          "success": true
+        },
+        {
+          "scenario": "stale_cache",
+          "success": false
+        },
+        {
+          "scenario": "spec_mismatch",
+          "success": false
+        }
+      ],
+      "per_plan": {
+        "direct": {
+          "trials": 13,
+          "successful": 0
+        },
+        "master_lookup": {
+          "trials": 13,
+          "successful": 3
+        },
+        "cached_master": {
+          "trials": 13,
+          "successful": 3
+        },
+        "pre_sync": {
+          "trials": 13,
+          "successful": 3
+        },
+        "canonical_model": {
+          "trials": 13,
+          "successful": 3
+        }
+      }
+    },
+    "bidirectional": {
+      "outcomes": [
+        {
+          "scenario": "none",
+          "success": true
+        },
+        {
+          "scenario": "partial_shipment_roundtrip",
+          "success": true
+        },
+        {
+          "scenario": "partial_shipment_completion",
+          "success": true
+        },
+        {
+          "scenario": "echo_loop_attempt",
+          "success": true
+        },
+        {
+          "scenario": "conversion_key_missing",
+          "success": false
+        },
+        {
+          "scenario": "stale_conversion_table",
+          "success": false
+        },
+        {
+          "scenario": "out_of_order_events",
+          "success": true
+        }
+      ],
+      "per_plan": {}
+    },
+    "four_system": {
+      "outcomes": [
+        {
+          "scenario": "none",
+          "success": true
+        },
+        {
+          "scenario": "partial_fanout_failure",
+          "success": true
+        },
+        {
+          "scenario": "conversion_key_missing",
+          "success": false
+        },
+        {
+          "scenario": "stale_conversion_table",
+          "success": false
+        },
+        {
+          "scenario": "out_of_order_events",
+          "success": true
+        }
+      ],
+      "per_plan": {}
+    }
+  },
+  "causal_delivery": {
+    "bidirectional": {
+      "design_id": "7ade8314a22e943405ea8e3039b1d7b1d53027ab55bec3dc69e8ae772f9213df",
+      "delivery_audit": [
+        {
+          "sequence": 1,
+          "event_id": "evt-ord-ORD-2026-0001-v1",
+          "subscriber": "system_b_wms",
+          "action": "FAILED",
+          "detail": "WMS accepted the order before its acknowledgement"
+        },
+        {
+          "sequence": 2,
+          "event_id": "evt-shp-OUT-2026-0001-v2",
+          "subscriber": "system_a_erp",
+          "action": "DEFERRED",
+          "detail": "WAITING_FOR_RECEIPT system_b_wms"
+        },
+        {
+          "sequence": 3,
+          "event_id": "evt-ord-ORD-2026-0001-v1",
+          "subscriber": "system_b_wms",
+          "action": "RECEIVED",
+          "detail": "a01dc530f0235959db22eaebdfb19d1e01165d24fc3933928464be959339ce49"
+        },
+        {
+          "sequence": 4,
+          "event_id": "evt-shp-OUT-2026-0001-v2",
+          "subscriber": "system_a_erp",
+          "action": "RECEIVED",
+          "detail": "d81a119d9eeceb0e1aa6161218f2c4a0ba95b90cfe174d849ca19c017c177261"
+        }
+      ],
+      "outbox_events": [
+        {
+          "event_id": "evt-ord-ORD-2026-0001-v1",
+          "subscriber": "system_b_wms",
+          "topic_id": "topic.order.normalized",
+          "aggregate_key": "ORD-2026-0001",
+          "origin_system": "system_a_erp",
+          "event_version": 1,
+          "status": "DELIVERED",
+          "attempts": 2
+        },
+        {
+          "event_id": "evt-shp-OUT-2026-0001-v2",
+          "subscriber": "system_a_erp",
+          "topic_id": "topic.shipment.confirmed",
+          "aggregate_key": "ORD-2026-0001",
+          "origin_system": "system_b_wms",
+          "event_version": 2,
+          "status": "DELIVERED",
+          "attempts": 1
+        }
+      ],
+      "assertions": [
+        {
+          "name": "causal_order_guard_enforced",
+          "passed": true,
+          "expected": "shipment deferred until upstream receipt, then committed exactly once",
+          "actual": "checked in delivery audit"
+        },
+        {
+          "name": "erp_status_synced",
+          "passed": true,
+          "expected": "30, 残 0個",
+          "actual": "30, 残 0個"
+        },
+        {
+          "name": "roundtrip_pcs_conservation",
+          "passed": true,
+          "expected": "48 PCS",
+          "actual": "48 PCS"
+        },
+        {
+          "name": "roundtrip_amount_conservation",
+          "passed": true,
+          "expected": "84000.0",
+          "actual": "84000.00"
+        }
+      ]
+    },
+    "four_system": {
+      "design_id": "71d369f2440176e9713626fcf177abbc802bfd9411411bac6e0ffe0b8dc8b4f4",
+      "delivery_audit": [
+        {
+          "sequence": 1,
+          "event_id": "evt-ord-ORD-2026-0001-v1",
+          "subscriber": "system_d_billing",
+          "action": "DEFERRED",
+          "detail": "WAITING_FOR_RECEIPT system_b_wms, system_c_tms"
+        },
+        {
+          "sequence": 2,
+          "event_id": "evt-ord-ORD-2026-0001-v1",
+          "subscriber": "system_b_wms",
+          "action": "RECEIVED",
+          "detail": "9d903a8bb40cea2e21b80070de8af72d2031ed7d6b81c1b6375684b48867ef5c"
+        },
+        {
+          "sequence": 3,
+          "event_id": "evt-ord-ORD-2026-0001-v1",
+          "subscriber": "system_c_tms",
+          "action": "RECEIVED",
+          "detail": "22204b54f010f28ef352bd5a1ccfb193b97c63a2e473bd2eb76d77402b76c578"
+        },
+        {
+          "sequence": 4,
+          "event_id": "evt-ord-ORD-2026-0001-v1",
+          "subscriber": "system_d_billing",
+          "action": "RECEIVED",
+          "detail": "03575abcdfb6606d2f7eca4862c86672b711090fe5f757d8082746adb964afa4"
+        }
+      ],
+      "outbox_events": [
+        {
+          "event_id": "evt-ord-ORD-2026-0001-v1",
+          "subscriber": "system_b_wms",
+          "topic_id": "topic.order.normalized",
+          "aggregate_key": "ORD-2026-0001",
+          "origin_system": "system_a_erp",
+          "event_version": 1,
+          "status": "DELIVERED",
+          "attempts": 1
+        },
+        {
+          "event_id": "evt-ord-ORD-2026-0001-v1",
+          "subscriber": "system_c_tms",
+          "topic_id": "topic.order.normalized",
+          "aggregate_key": "ORD-2026-0001",
+          "origin_system": "system_a_erp",
+          "event_version": 1,
+          "status": "DELIVERED",
+          "attempts": 1
+        },
+        {
+          "event_id": "evt-ord-ORD-2026-0001-v1",
+          "subscriber": "system_d_billing",
+          "topic_id": "topic.order.normalized",
+          "aggregate_key": "ORD-2026-0001",
+          "origin_system": "system_a_erp",
+          "event_version": 1,
+          "status": "DELIVERED",
+          "attempts": 1
+        }
+      ],
+      "assertions": [
+        {
+          "name": "fanout_all_3_targets_created",
+          "passed": true,
+          "expected": "B + C + D per partition",
+          "actual": "(1, 1, 1)"
+        },
+        {
+          "name": "physical_pcs_conservation",
+          "passed": true,
+          "expected": "48 PCS across Hub/B/D",
+          "actual": "B=48, D=48"
+        },
+        {
+          "name": "merchandise_conservation",
+          "passed": true,
+          "expected": "84000.0 JPY across Hub/B/D",
+          "actual": "B=84000.0, D=84000.0"
+        },
+        {
+          "name": "idempotent_no_duplicates",
+          "passed": true,
+          "expected": "1 WMS, TMS, and journals",
+          "actual": "(1, 1, 1)"
+        },
+        {
+          "name": "causal_order_guard_enforced",
+          "passed": true,
+          "expected": "billing deferred until upstream receipt, then committed exactly once",
+          "actual": "checked in delivery audit"
+        }
+      ]
+    }
+  },
+  "route_regression": {
+    "trials": 360,
+    "passed": 360,
+    "equivalent": true
+  },
+  "sdk_case_cli": {
+    "registration": {
+      "input_hash": "1450ed9e61365d9e9df6b0bcfa888b864d2cf661cbbfb7d627e76dace29e444b",
+      "plans": [
+        {
+          "name": "直接連携",
+          "design_id": "2fde1afaa6d0ee2b57ef5dcac7c121def4becd218cd0b5c2762a7d54a9bf6185",
+          "revision": "1f5bd19f7fc10a964c3e2d63ab72fbb8ae0ffc460a8d1350d468e1fe71ae9af6"
+        },
+        {
+          "name": "参照を追加",
+          "design_id": "0c8690f57b166ba7cddebcf1581c57ad85c59d59f5e40e11a36b560516c6c4ce",
+          "revision": "bc9da4b0674ec4e3c7e05a5fcf83913eb8f9cfe614a66cbc1f2736fd47e20cbc"
+        }
+      ]
+    },
+    "review_case": {
+      "case_id": "synthetic-cli-case",
+      "material_digest": "1b34800e7496ee8cb6ae52b176b4404bcabd8ab9d09eb16760ac1fd3fa4b3b06"
+    },
+    "proof": {
+      "format": "kakudo.if-adoption-evidence.v1",
+      "inputHash": "1450ed9e61365d9e9df6b0bcfa888b864d2cf661cbbfb7d627e76dace29e444b",
+      "plans": [
+        {
+          "designId": "2fde1afaa6d0ee2b57ef5dcac7c121def4becd218cd0b5c2762a7d54a9bf6185",
+          "revision": "1f5bd19f7fc10a964c3e2d63ab72fbb8ae0ffc460a8d1350d468e1fe71ae9af6",
+          "runId": "5ca56b0271384b6e8dcc64a0c99a2b16",
+          "coverage": "4 / 5",
+          "success": null,
+          "adoption": "HOLD",
+          "pending": [
+            "[\"f297ba2c1-9c63-4e2f-a34c-647f84657a38:post:/accounts\",\"[\\\"f297ba2c1-9c63-4e2f-a34c-647f84657a38:post:/accounts\\\",\\\"in\\\",\\\"application/json\\\",\\\"$.externalId\\\"]\",\"$.externalId　一覧から単一項目に渡す件数規則を選択してください\"]",
+            "[\"f297ba2c1-9c63-4e2f-a34c-647f84657a38:post:/accounts\",\"[\\\"f297ba2c1-9c63-4e2f-a34c-647f84657a38:post:/accounts\\\",\\\"in\\\",\\\"application/json\\\",\\\"$.externalId\\\"]\",\"$.externalId　同順位の取得元を選択してください\"]",
+            "[\"f297ba2c1-9c63-4e2f-a34c-647f84657a38:post:/accounts\",\"[\\\"f297ba2c1-9c63-4e2f-a34c-647f84657a38:post:/accounts\\\",\\\"in\\\",\\\"application/json\\\",\\\"$.email\\\"]\",\"$.email　一覧から単一項目に渡す件数規則を選択してください\"]",
+            "[\"f297ba2c1-9c63-4e2f-a34c-647f84657a38:post:/accounts\",\"[\\\"f297ba2c1-9c63-4e2f-a34c-647f84657a38:post:/accounts\\\",\\\"in\\\",\\\"application/json\\\",\\\"$.displayName\\\"]\",\"$.displayName　一覧から単一項目に渡す件数規則を選択してください\"]",
+            "[\"f297ba2c1-9c63-4e2f-a34c-647f84657a38:post:/memberships\",\"[\\\"f297ba2c1-9c63-4e2f-a34c-647f84657a38:post:/memberships\\\",\\\"in\\\",\\\"application/json\\\",\\\"$.departmentId\\\"]\",\"$.departmentId　取得元が不足\"]",
+            "[\"join\",\"\",\"1対1の結合条件と、重複・欠落時の処理を確認\"]"
+          ],
+          "reasonCount": 7
+        },
+        {
+          "designId": "0c8690f57b166ba7cddebcf1581c57ad85c59d59f5e40e11a36b560516c6c4ce",
+          "revision": "bc9da4b0674ec4e3c7e05a5fcf83913eb8f9cfe614a66cbc1f2736fd47e20cbc",
+          "runId": "a5fabc66468f4b8d9362dada7d650943",
+          "coverage": "5 / 5",
+          "success": true,
+          "adoption": "READY",
+          "pending": [],
+          "reasonCount": 0
+        }
+      ]
+    },
+    "seal": {
+      "case_runs": [
+        {
+          "case_id": "synthetic-cli-case",
+          "result_digest": "a30c63434abe7a924fd871e31775447687e7d202ffd3350a183442aa7866d9db"
+        }
+      ]
+    }
+  },
+  "source_sha256": {
+    "benchmarks/semantic_integration_study_inputs.py": "2d9d5cb44c44d2d0ca4e57739fe233ae495154bc09f595a5a6ebeb1f99dfcef7",
+    "benchmarks/semantic_integration_study_runs.py": "9f8fa20650c77be282ca0f8c96be7f70b63ebca39165ee2b54358e28e9933abd",
+    "benchmarks/semantic_integration_quality.py": "3159c0bc5a0425bdb023bf89778869541ea800ecf9cc2885e604ba525cb32fb9",
+    "src/kakudo/integration/openapi_project.py": "b957d06496600ddab8798dd4757829b81af3f961262d6a86a728ba858ce6d27d",
+    "src/kakudo/integration/delivery.py": "60bdfdd83086c37fcc63c7feb68a49fe73ce77fb121f369a835ade8396255d68",
+    "src/kakudo/integration/hub_simulator.py": "f25b7c19b91f2c7d4d4256e6f2d187257075fba8424f26c5b8fa02c75c75c135"
+  },
+  "acceptance_19_boundary": {
+    "questions_per_reviewer": 20,
+    "general_questions": 19,
+    "before_fix": {
+      "manual_accuracy_pct": 95,
+      "kakudo_accuracy_pct": 95,
+      "quality": false
+    },
+    "after_fix": [
+      {
+        "condition": "exactly-95",
+        "manual_accuracy_pct": 95,
+        "kakudo_accuracy_pct": 95,
+        "quality": true
+      },
+      {
+        "condition": "unanswered-general-counts-as-incorrect",
+        "manual_accuracy_pct": 95,
+        "kakudo_accuracy_pct": 95,
+        "quality": true
+      },
+      {
+        "condition": "below-95",
+        "manual_accuracy_pct": 90,
+        "kakudo_accuracy_pct": 90,
+        "quality": false
+      },
+      {
+        "condition": "manual-is-higher",
+        "manual_accuracy_pct": 100,
+        "kakudo_accuracy_pct": 95,
+        "quality": false
+      },
+      {
+        "condition": "contradictory-adoption-answer",
+        "manual_accuracy_pct": 95,
+        "kakudo_accuracy_pct": 95,
+        "quality": false
+      },
+      {
+        "condition": "missing-adoption-answer",
+        "manual_accuracy_pct": 95,
+        "kakudo_accuracy_pct": 95,
+        "quality": false
+      },
+      {
+        "condition": "missing-confirmation",
+        "manual_accuracy_pct": 95,
+        "kakudo_accuracy_pct": 95,
+        "quality": false
+      },
+      {
+        "condition": "incorrect-confirmation",
+        "manual_accuracy_pct": 95,
+        "kakudo_accuracy_pct": 95,
+        "quality": false
+      },
+      {
+        "condition": "adoption-answer-differs-from-key-with-multiple-acceptable-options",
+        "manual_accuracy_pct": 95,
+        "kakudo_accuracy_pct": 95,
+        "quality": false
+      }
+    ],
+    "passed_tests": {
+      "unit": 9,
+      "integration": 2,
+      "end_to_end": 1
+    },
+    "test_sha256": {
+      "tests/test_if_openapi_project.py": "1305cdd8fc21e8f1924d281516579b3111b83b5e8c5fe053c37fa5267a257920"
+    }
+  }
+}

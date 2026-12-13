@@ -1,0 +1,73 @@
+{
+  "version": "mapping-decisions-fixture-v1",
+  "kind": "synthetic",
+  "cases": [
+    {
+      "id": "order-total",
+      "decision": "accept",
+      "expectation": {
+        "target": "declared_value_jpy",
+        "expected_op": "Copy",
+        "expected_sources": ["order.total_amount"],
+        "forbidden_sources": ["invoice.amount"],
+        "examples": [{"inputs": {"order.total_amount": 84000}, "output": 84000}]
+      }
+    },
+    {
+      "id": "line-total",
+      "decision": "accept",
+      "expectation": {
+        "target": "declared_value_jpy",
+        "expected_op": "Copy",
+        "expected_sources": ["order.total_amount"],
+        "forbidden_sources": ["invoice.amount"],
+        "alternatives": [{
+          "expected_op": "Aggregate",
+          "argument_op": "Copy",
+          "parameters": {"agg_op": "sum", "target_type": "integer"},
+          "expected_sources": ["order.lines.amount"],
+          "examples": [
+            {"inputs": {"lines": [{"order.lines.amount": 54000}, {"order.lines.amount": 30000}]}, "output": 84000},
+            {"inputs": {"lines": [{"order.lines.amount": 30000}, {"order.lines.amount": 54000}]}, "output": 84000},
+            {"inputs": {"lines": []}, "reject": true}
+          ]
+        }]
+      }
+    },
+    {
+      "id": "invoice-as-order",
+      "decision": "reject",
+      "expectation": {
+        "target": "declared_value_jpy",
+        "expected_op": "Copy",
+        "expected_sources": ["order.total_amount"],
+        "forbidden_sources": ["invoice.amount"]
+      }
+    },
+    {
+      "id": "shipment-as-product",
+      "decision": "reject",
+      "expectation": {
+        "target": "item_cd",
+        "expected_op": "Copy",
+        "expected_sources": ["shipment.lines.item_cd"],
+        "forbidden_sources": ["shipment.shipment_id"]
+      }
+    },
+    {
+      "id": "delivery-as-shipment",
+      "decision": "reject",
+      "expectation": {
+        "target": "shipped_at",
+        "expected_op": "Copy",
+        "expected_sources": ["shipment.confirmed_at"],
+        "forbidden_sources": ["tracking.delivered_at"]
+      }
+    },
+    {
+      "id": "undecided-split",
+      "decision": "hold",
+      "expectation": {"target": "split_route", "requires_abstention": true}
+    }
+  ]
+}

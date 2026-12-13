@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING, Any, Literal, cast
 import z3
 from pydantic import Field
 
+from .contracts import ORDER_CODES
 from .dsl import DslNode
 from .schema import ApiSpec, FieldSpec, IntegrationModel
 
@@ -689,6 +690,40 @@ class FormalVerifier:
                 continue
 
             sf = source_fields.get(cand.source_field_ids[0]) if cand.source_field_ids else None
+            if tf.api_id == "wms_create_outbound_order" and tf.name in ORDER_CODES:
+                source = "status_cd" if tf.name == "order_status" else "priority_rank"
+                expected_source = f"system_a_erp:erp_get_order:response:$.{source}"
+                mapping = cand.dsl.mapping or {}
+                # Exhaustively compare this finite domain, including values absent
+                # from the current order. Enum closure alone cannot detect swaps.
+                mismatch = next(
+                    (
+                        code
+                        for code, value in ORDER_CODES[tf.name].items()
+                        if cand.dsl.op != "EnumMap"
+                        or len(cand.dsl.args) != 1
+                        or cand.dsl.args[0].op != "Copy"
+                        or cand.dsl.args[0].field_id != expected_source
+                        or type(mapping.get(code)) is not type(value)
+                        or mapping.get(code) != value
+                    ),
+                    None,
+                )
+                proofs.append(
+                    PropertyProof(
+                        property_name="order_code_correspondence",
+                        target_field_id=tf.field_id,
+                        status="COUNTEREXAMPLE" if mismatch else "PROVEN",
+                        scope="同梱ERPとWMSの業務コード対応表の全入力",
+                        counterexample={
+                            "code": mismatch,
+                            "expected": ORDER_CODES[tf.name][mismatch],
+                            "actual": mapping.get(mismatch),
+                        }
+                        if mismatch
+                        else None,
+                    )
+                )
             if cand.dsl.op == "ConvertUnit":
                 bounds = self._factor_bounds(cand.dsl, source_fields)
                 if (

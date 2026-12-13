@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 from collections import defaultdict
-from math import sqrt
+from fractions import Fraction
+from math import isfinite, sqrt
 from typing import Any, Literal
 
 from pydantic import Field, model_validator
@@ -13,7 +14,10 @@ from .contracts import fingerprint
 from .schema import FieldSpec, IntegrationModel
 
 Mode = Literal["coverage", "balanced", "precision"]
-THRESHOLDS = {"coverage": 90, "balanced": 95, "precision": 99}
+THRESHOLDS: dict[Mode, int] = {"coverage": 90, "balanced": 95, "precision": 99}
+REVIEW_RULES = "if-review-v1"
+MIN_CALIBRATION_FAMILIES = 5
+MIN_CALIBRATION_TARGETS = 100
 
 
 class SelectionPolicy(IntegrationModel):
@@ -71,6 +75,7 @@ class Observation(IntegrationModel):
 class Calibration(IntegrationModel):
     version: str
     generator: str
+    rules: str = REVIEW_RULES
     observations: list[Observation]
 
     @model_validator(mode="after")
@@ -84,14 +89,19 @@ class Calibration(IntegrationModel):
         return self
 
     def estimate(self, group: str, *, generator: str, family: str) -> dict:
-        if generator != self.generator:
+        if generator != self.generator or self.rules != REVIEW_RULES:
             return {"pct": None, "reason": "校正版が異なる"}
         data = {(o.family, o.target): o.correct for o in self.observations if o.group == group and o.family != family}
         n = len(data)
         hits = sum(data.values())
         families = len({key[0] for key in data})
-        evidence = {"hits": hits, "n": n, "families": families, "version": self.version, "pct": None}
-        if n < 100 or families < 5:
+        evidence = {
+            "hits": hits, "n": n, "families": families, "version": self.version,
+            "generator": self.generator, "rules": self.rules, "pct": None,
+            "families_missing": max(0, MIN_CALIBRATION_FAMILIES - families),
+            "targets_missing": max(0, MIN_CALIBRATION_TARGETS - n),
+        }
+        if evidence["targets_missing"] or evidence["families_missing"]:
             return {**evidence, "reason": "校正用の正解例が不足"}
         # Wilson interval for the observed proportion, not an LLM self-rating.
         z = 1.959963984540054
@@ -104,6 +114,14 @@ class Calibration(IntegrationModel):
             "pct": 100 * hits / n,
             "interval": [max(0, 100 * (center - half)), min(100, 100 * (center + half))],
         }
+
+
+def confidence_value(evidence: dict) -> Fraction | None:
+    if evidence["pct"] is None:
+        return None
+    if "hits" in evidence and "n" in evidence:
+        return Fraction(100 * evidence["hits"], evidence["n"])
+    return Fraction(str(evidence["pct"]))
 
 
 def assess_candidates(
@@ -127,6 +145,7 @@ def assess_candidates(
     accepted = {a.target: a for a in approvals or []}
     eligible = []
     reviews = {}
+    estimates = {}
     for f in fields:
         rows = []
         seen = set()
@@ -186,10 +205,13 @@ def assess_candidates(
                 else None
             )
             if calibration:
-                r["confidence"] = calibration.estimate(group, generator=generator, family=family)
+                if group not in estimates:
+                    estimates[group] = calibration.estimate(group, generator=generator, family=family)
+                r["confidence"] = estimates[group]
             else:
                 r["confidence"] = {"pct": None, "reason": "未校正"}
-        values = sorted((r["confidence"]["pct"] for r in active if r["confidence"]["pct"] is not None), reverse=True)
+        scores = {r["candidate_id"]: confidence_value(r["confidence"]) for r in active}
+        values = sorted((score for score in scores.values() if score is not None), reverse=True)
         margin = values[0] - values[1] if len(values) > 1 else None
         sign = accepted.get(f.field_id)
         manual = next(
@@ -210,7 +232,7 @@ def assess_candidates(
             raise ValueError(f"Invalid pinned candidate for {f.field_id}")
         for row in active:
             c = row["_candidate"]
-            pct = row["confidence"]["pct"]
+            pct = scores[row["candidate_id"]]
             if pin and pin != c.candidate_id:
                 row["reason"] = "他の候補を試算中"
                 continue
@@ -227,11 +249,11 @@ def assess_candidates(
                 row["reason"] = row["confidence"]["reason"]
             elif len(values) != len(active):
                 row["reason"] = "競合候補が未校正"
-            elif margin is not None and (margin == 0 or margin < policy.margin_pct):
+            elif margin is not None and (margin == 0 or margin < Fraction(str(policy.margin_pct))):
                 row["reason"] = "次点と僅差"
             elif pct != values[0]:
                 row["reason"] = "上位候補あり"
-            elif pct < policy.threshold:
+            elif pct < Fraction(str(policy.threshold)):
                 row["reason"] = "確信度が下限未満"
             else:
                 row.update(status="automatic", reason="自動選択の条件を満たす")
@@ -245,7 +267,7 @@ def assess_candidates(
             "required": f.required,
             "name": f.name,
             "candidates": rows,
-            "margin_pct": margin,
+            "margin_pct": float(margin) if margin is not None else None,
             "stale": bool(sign and not sign.revoked and not manual),
         }
     return eligible, reviews
@@ -278,17 +300,79 @@ def compare_costs(options: list[dict], months: int = 12, limit_ms: int | None = 
     available = [r for r in rows if not r["blockers"]]
     best = min((r["hours"] for r in available), default=None)
     crossings = []
-    for index, a in enumerate(rows):
-        for b in rows[index + 1 :]:
+    for index, a in enumerate(available):
+        for b in available[index + 1 :]:
             diff = a["monthly"] - b["monthly"]
             if diff and (m := (b["setup"] - a["setup"]) / diff) >= 0:
-                crossings.append({"a": a["id"], "b": b["id"], "months": round(m, 3)})
+                if all(
+                    a["setup"] + m * a["monthly"] <= r["setup"] + m * r["monthly"] + 1e-9 for r in available
+                ):
+                    crossings.append({"a": a["id"], "b": b["id"], "months": round(m, 3)})
     return {
         "months": months,
         "options": rows,
         "recommended": [r["id"] for r in available if r["hours"] == best],
         "crossings": crossings,
     }
+
+
+def compare_cost_ranges(options: list[dict], work: dict, months=12, limit_ms=None, freshness_ms=None):
+    """Single work ledger shared by all routes. A missing source is never zero effort."""
+    if len({r["id"] for r in options}) != len(options):
+        raise ValueError("Duplicate option")
+    if freshness_ms is not None and freshness_ms < 0:
+        raise ValueError("Negative freshness")
+    totals = {k: [] for k in ("low", "central", "high")}
+    for option in options:
+        reasons = list(option.get("blockers", []))
+        if not option.get("verified"):
+            reasons.append("業務結果未照合")
+        if freshness_ms is not None and (option.get("age_ms") is None or option["age_ms"] > freshness_ms):
+            reasons.append("鮮度未確認または超過")
+        tasks = list(dict.fromkeys(option["work"]))
+        if not tasks:
+            reasons.append("工数未登録")
+        values = []
+        for key in tasks:
+            entry = work.get(key)
+            if not entry or not str(entry.get("source") or "").strip():
+                reasons.append(f"{key} の実績根拠なし")
+                continue
+            for field in ("setup", "monthly"):
+                bounds = entry[field]
+                if (
+                    len(bounds) != 3
+                    or any(type(v) not in (int, float) or not isfinite(v) or v < 0 for v in bounds)
+                    or not bounds[0] <= bounds[1] <= bounds[2]
+                ):
+                    raise ValueError(f"Invalid estimates for {key}")
+            values.append(entry)
+        for i, rows in enumerate(totals.values()):
+            rows.append(
+                {
+                    **option,
+                    "work": tasks,
+                    "blockers": reasons,
+                    **{field: sum(v[field][i] for v in values) for field in ("setup", "monthly")},
+                }
+            )
+    result: dict[str, Any] = {k: compare_costs(rows, months, limit_ms) for k, rows in totals.items()}
+    # A route is robust only when its upper cost beats each other route's
+    # lower cost, after cancelling any identical shared tasks.
+    available = [r for r in result["central"]["options"] if not r["blockers"]]
+
+    def hours(tasks, i):
+        return sum(work[k]["setup"][i] + months * work[k]["monthly"][i] for k in tasks)
+
+    result["robust"] = [
+        r["id"]
+        for r in available
+        if all(
+            hours(set(r["work"]) - set(other["work"]), 2) <= hours(set(other["work"]) - set(r["work"]), 0)
+            for other in available
+        )
+    ]
+    return result
 
 
 GENERATOR = "synthesis-v2"
@@ -404,6 +488,8 @@ def select_review(
         "released": accepted.selected_candidate_ids,
         "missing": accepted.missing_required_fields,
         "generator": GENERATOR,
+        "rules": REVIEW_RULES,
+        "family": family,
         "solver": chosen.solver_status,
         "preview": preview,
     }
