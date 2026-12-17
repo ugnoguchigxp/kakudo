@@ -497,6 +497,22 @@ async function checkScenario(page, id) {
     await page.keyboard.press("Enter");
     await page.locator("#estimate-result").waitFor({ state: "visible" });
     assert.match(await page.locator("#estimate-chance").innerText(), /\d+%/);
+
+    const play = page.locator("#play");
+    const time = page.locator("#time-readout");
+    await page.clock.install({ time: 0 });
+    await page.clock.pauseAt(60_000);
+    await play.press("Enter");
+    assert.equal(await play.innerText(), "一時停止");
+    await page.clock.runFor(250);
+    assert.equal(await time.innerText(), "1分");
+    await play.press("Enter");
+    assert.equal(await play.innerText(), "再生");
+    await page.clock.runFor(500);
+    assert.equal(await time.innerText(), "1分");
+    await play.press("Enter");
+    await page.clock.runFor(250);
+    assert.equal(await time.innerText(), "2分");
   } else if (id === "semantic-integration") {
     assert.match(await page.locator(".choice.current").innerText(), /81.14点[\s\S]*未校正/);
     assert.match(await page.locator(".choice").nth(1).innerText(), /81.12点/);

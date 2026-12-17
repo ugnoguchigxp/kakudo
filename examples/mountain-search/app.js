@@ -614,7 +614,7 @@
   });
   $("clock").addEventListener("input", (event) => jump(Number(event.target.value)));
   $("advance").addEventListener("click", () => jump(isFound() ? 0 : nextReport()));
-  $("play").addEventListener("click", () => playTimer ? stop() : play());
+  $("play").addEventListener("click", () => playback.playing ? stop() : play());
   $("new-trial").addEventListener("click", () => {
     stop();
     state.seed += 173;
