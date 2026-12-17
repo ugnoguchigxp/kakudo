@@ -1,0 +1,306 @@
+{
+  "format": "kakudo.virtual-result.v1",
+  "plans": [
+    {
+      "name": "回収承認",
+      "revision": "cbeb03ec793c124978578586566bb4c62e35e51c223dec3d17c416b95e53e981",
+      "designId": "d8773926848af3d04f3ead2e571a4830061140fad2365d63ee894d30ad55e242",
+      "runId": "b2f0ffeda3c547a6aa0c46feacb34095",
+      "coverage": "2 / 2",
+      "optimization": {
+        "status": "OPTIMAL",
+        "required": 2,
+        "optional": 0,
+        "operations": 2,
+        "bindings": {
+          "[\"f22b4729b-51e8-4c90-b919-9abf67b15dee:post:/refunds\",\"in\",\"application/json\",\"$.slip\"]": [
+            "[\"f20ea67fa-90c2-4135-95d0-58647e2e5c6b:get:/collections\",\"out\",\"200 application/json\",\"$.collectionRef\"]"
+          ],
+          "[\"f22b4729b-51e8-4c90-b919-9abf67b15dee:post:/refunds\",\"in\",\"application/json\",\"$.refund\"]": [
+            "[\"f20ea67fa-90c2-4135-95d0-58647e2e5c6b:get:/collections\",\"out\",\"200 application/json\",\"$.authorized\"]"
+          ]
+        }
+      },
+      "attempts": 2,
+      "estimateMs": null,
+      "estimateYen": null,
+      "success": true,
+      "calls": [
+        {
+          "operation": "f20ea67fa-90c2-4135-95d0-58647e2e5c6b:get:/collections",
+          "path": "/collections",
+          "method": "GET",
+          "requestHash": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+          "status": "200",
+          "fields": []
+        },
+        {
+          "operation": "f22b4729b-51e8-4c90-b919-9abf67b15dee:post:/refunds",
+          "path": "/refunds",
+          "method": "POST",
+          "requestHash": "88921ee469c0f6bb0ebef1c8cfd9f7a62ad6e977060ea32ae388ee778aa4afcf",
+          "status": "204",
+          "fields": [
+            {
+              "target": "$.slip",
+              "sources": [
+                "[\"f20ea67fa-90c2-4135-95d0-58647e2e5c6b:get:/collections\",\"out\",\"200 application/json\",\"$.collectionRef\"]"
+              ]
+            },
+            {
+              "target": "$.refund",
+              "sources": [
+                "[\"f20ea67fa-90c2-4135-95d0-58647e2e5c6b:get:/collections\",\"out\",\"200 application/json\",\"$.authorized\"]"
+              ]
+            }
+          ],
+          "idempotencyKey": "1be58e6c02a38a242cda6f38ab43bb2a170b0445e9bdea4fb8220006abef6739"
+        }
+      ],
+      "writes": 1,
+      "reused": 0,
+      "adoption": "READY",
+      "reasons": [],
+      "scope": "入力仕様・提示された仮想データの範囲。実APIの挙動と本番稼働は未検証",
+      "evidence": {
+        "design_id": "d8773926848af3d04f3ead2e571a4830061140fad2365d63ee894d30ad55e242",
+        "run_id": "b2f0ffeda3c547a6aa0c46feacb34095",
+        "scenario": "openapi",
+        "error": null,
+        "state_assertions": [
+          {
+            "name": "virtual_calls",
+            "passed": true,
+            "actual": "2"
+          }
+        ],
+        "success": true,
+        "adoption": "READY",
+        "reasons": [],
+        "scope": "入力仕様・提示された仮想データの範囲。実APIの挙動と本番稼働は未検証"
+      }
+    },
+    {
+      "name": "精算照合",
+      "revision": "7cc4e93a40cda956e4f6970e628d84e52087b1abfc1adfe90b7364ddee537879",
+      "designId": "26a638d1cfad7842f0cb13748a1c3a9b50b2d042368ddab8ca7d498a5d47a74f",
+      "runId": "d036e37713c540b1b1a82e38eda9169b",
+      "coverage": "2 / 2",
+      "optimization": {
+        "status": "OPTIMAL",
+        "required": 2,
+        "optional": 0,
+        "operations": 2,
+        "bindings": {
+          "[\"f22b4729b-51e8-4c90-b919-9abf67b15dee:post:/refunds\",\"in\",\"application/json\",\"$.slip\"]": [
+            "[\"f20ea67fa-90c2-4135-95d0-58647e2e5c6b:get:/collections\",\"out\",\"200 application/json\",\"$.collectionRef\"]"
+          ],
+          "[\"f22b4729b-51e8-4c90-b919-9abf67b15dee:post:/refunds\",\"in\",\"application/json\",\"$.refund\"]": [
+            "[\"f20ea67fa-90c2-4135-95d0-58647e2e5c6b:get:/collections\",\"out\",\"200 application/json\",\"$.reconciled\"]"
+          ]
+        }
+      },
+      "attempts": 2,
+      "estimateMs": null,
+      "estimateYen": null,
+      "success": true,
+      "calls": [
+        {
+          "operation": "f20ea67fa-90c2-4135-95d0-58647e2e5c6b:get:/collections",
+          "path": "/collections",
+          "method": "GET",
+          "requestHash": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+          "status": "200",
+          "fields": []
+        },
+        {
+          "operation": "f22b4729b-51e8-4c90-b919-9abf67b15dee:post:/refunds",
+          "path": "/refunds",
+          "method": "POST",
+          "requestHash": "88921ee469c0f6bb0ebef1c8cfd9f7a62ad6e977060ea32ae388ee778aa4afcf",
+          "status": "204",
+          "fields": [
+            {
+              "target": "$.slip",
+              "sources": [
+                "[\"f20ea67fa-90c2-4135-95d0-58647e2e5c6b:get:/collections\",\"out\",\"200 application/json\",\"$.collectionRef\"]"
+              ]
+            },
+            {
+              "target": "$.refund",
+              "sources": [
+                "[\"f20ea67fa-90c2-4135-95d0-58647e2e5c6b:get:/collections\",\"out\",\"200 application/json\",\"$.reconciled\"]"
+              ]
+            }
+          ],
+          "idempotencyKey": "6014ea066315ec21884a5d42a57a3de3466d19e804606abbcd6784bd88dd35db"
+        }
+      ],
+      "writes": 1,
+      "reused": 0,
+      "adoption": "READY",
+      "reasons": [],
+      "scope": "入力仕様・提示された仮想データの範囲。実APIの挙動と本番稼働は未検証",
+      "evidence": {
+        "design_id": "26a638d1cfad7842f0cb13748a1c3a9b50b2d042368ddab8ca7d498a5d47a74f",
+        "run_id": "d036e37713c540b1b1a82e38eda9169b",
+        "scenario": "openapi",
+        "error": null,
+        "state_assertions": [
+          {
+            "name": "virtual_calls",
+            "passed": true,
+            "actual": "2"
+          }
+        ],
+        "success": true,
+        "adoption": "READY",
+        "reasons": [],
+        "scope": "入力仕様・提示された仮想データの範囲。実APIの挙動と本番稼働は未検証"
+      }
+    },
+    {
+      "name": "預り総額",
+      "revision": "5921b0696c867aff7846a8a62df49f2baaf1430851448686e6b0d0420cc2a65f",
+      "designId": "30e3c92b1c8c905704926f8ecacae2eee86728dfd4c0f1402d0b9d0b6e56057b",
+      "runId": "7fb2073e8e30452f87ec6828c559d082",
+      "coverage": "1 / 2",
+      "optimization": {
+        "status": "POLICY_BLOCKED",
+        "bindings": {},
+        "reason": "返却額は回収承認額または照合済み精算額に限る。預り総額は同額でも使用しない。"
+      },
+      "attempts": 0,
+      "estimateMs": null,
+      "estimateYen": null,
+      "success": null,
+      "calls": [],
+      "writes": 0,
+      "reused": 0,
+      "adoption": "HOLD",
+      "reasons": [
+        "$.refund　取得元ルール違反（$.deposit） 返却額は回収承認額または照合済み精算額に限る。預り総額は同額でも使用しない。",
+        "条件が変わりました。以前の確認を見直してください",
+        "設計の承認待ち"
+      ],
+      "scope": "入力仕様・提示された仮想データの範囲。実APIの挙動と本番稼働は未検証",
+      "evidence": {
+        "design_id": "30e3c92b1c8c905704926f8ecacae2eee86728dfd4c0f1402d0b9d0b6e56057b",
+        "run_id": "7fb2073e8e30452f87ec6828c559d082",
+        "scenario": "openapi",
+        "error": null,
+        "state_assertions": [],
+        "success": null,
+        "adoption": "HOLD",
+        "reasons": [
+          "$.refund　取得元ルール違反（$.deposit） 返却額は回収承認額または照合済み精算額に限る。預り総額は同額でも使用しない。",
+          "条件が変わりました。以前の確認を見直してください",
+          "設計の承認待ち"
+        ],
+        "scope": "入力仕様・提示された仮想データの範囲。実APIの挙動と本番稼働は未検証"
+      }
+    },
+    {
+      "name": "取得元未決",
+      "revision": "524cc0bc458c8f529da435b499f4559724ec6ec2e2fcb47effbb6e9d753e3a8d",
+      "designId": "9819ab30bdb255ef8616bbb9a6ae3506dbb9d36cfbea523484ce0c67b6d52217",
+      "runId": "411ff86dc18b4ee6b050ff83b3763c33",
+      "coverage": "1 / 2",
+      "optimization": {
+        "status": "OPTIMAL",
+        "required": 1,
+        "optional": 0,
+        "operations": 2,
+        "bindings": {
+          "[\"f22b4729b-51e8-4c90-b919-9abf67b15dee:post:/refunds\",\"in\",\"application/json\",\"$.slip\"]": [
+            "[\"f20ea67fa-90c2-4135-95d0-58647e2e5c6b:get:/collections\",\"out\",\"200 application/json\",\"$.collectionRef\"]"
+          ]
+        }
+      },
+      "attempts": 0,
+      "estimateMs": null,
+      "estimateYen": null,
+      "success": null,
+      "calls": [],
+      "writes": 0,
+      "reused": 0,
+      "adoption": "HOLD",
+      "reasons": [
+        "$.refund　取得元が不足",
+        "設計の承認待ち"
+      ],
+      "scope": "入力仕様・提示された仮想データの範囲。実APIの挙動と本番稼働は未検証",
+      "evidence": {
+        "design_id": "9819ab30bdb255ef8616bbb9a6ae3506dbb9d36cfbea523484ce0c67b6d52217",
+        "run_id": "411ff86dc18b4ee6b050ff83b3763c33",
+        "scenario": "openapi",
+        "error": null,
+        "state_assertions": [],
+        "success": null,
+        "adoption": "HOLD",
+        "reasons": [
+          "$.refund　取得元が不足",
+          "設計の承認待ち"
+        ],
+        "scope": "入力仕様・提示された仮想データの範囲。実APIの挙動と本番稼働は未検証"
+      }
+    }
+  ],
+  "inputHash": "dbd2ac92ed2639a35ed5c110fe90e60c4cbc067c7510ed91cebd8538a0a24c2f",
+  "reviewCase": {
+    "case_id": "deposit",
+    "material_digest": "728a27804bf65a688c45036d21471e9c8a97c07413993d616c3696521aaf24bd"
+  },
+  "reviewEvidence": {
+    "format": "kakudo.if-adoption-evidence.v1",
+    "inputHash": "dbd2ac92ed2639a35ed5c110fe90e60c4cbc067c7510ed91cebd8538a0a24c2f",
+    "plans": [
+      {
+        "designId": "d8773926848af3d04f3ead2e571a4830061140fad2365d63ee894d30ad55e242",
+        "revision": "cbeb03ec793c124978578586566bb4c62e35e51c223dec3d17c416b95e53e981",
+        "runId": "b2f0ffeda3c547a6aa0c46feacb34095",
+        "coverage": "2 / 2",
+        "success": true,
+        "adoption": "READY",
+        "pending": [],
+        "reasonCount": 0
+      },
+      {
+        "designId": "26a638d1cfad7842f0cb13748a1c3a9b50b2d042368ddab8ca7d498a5d47a74f",
+        "revision": "7cc4e93a40cda956e4f6970e628d84e52087b1abfc1adfe90b7364ddee537879",
+        "runId": "d036e37713c540b1b1a82e38eda9169b",
+        "coverage": "2 / 2",
+        "success": true,
+        "adoption": "READY",
+        "pending": [],
+        "reasonCount": 0
+      },
+      {
+        "designId": "30e3c92b1c8c905704926f8ecacae2eee86728dfd4c0f1402d0b9d0b6e56057b",
+        "revision": "5921b0696c867aff7846a8a62df49f2baaf1430851448686e6b0d0420cc2a65f",
+        "runId": "7fb2073e8e30452f87ec6828c559d082",
+        "coverage": "1 / 2",
+        "success": null,
+        "adoption": "HOLD",
+        "pending": [
+          "[\"f22b4729b-51e8-4c90-b919-9abf67b15dee:post:/refunds\",\"[\\\"f22b4729b-51e8-4c90-b919-9abf67b15dee:post:/refunds\\\",\\\"in\\\",\\\"application/json\\\",\\\"$.refund\\\"]\",\"$.refund　取得元ルール違反（$.deposit） 返却額は回収承認額または照合済み精算額に限る。預り総額は同額でも使用しない。\"]",
+          "[\"f22b4729b-51e8-4c90-b919-9abf67b15dee:post:/refunds\",\"\",\"条件が変わりました。以前の確認を見直してください\"]"
+        ],
+        "reasonCount": 3
+      },
+      {
+        "designId": "9819ab30bdb255ef8616bbb9a6ae3506dbb9d36cfbea523484ce0c67b6d52217",
+        "revision": "524cc0bc458c8f529da435b499f4559724ec6ec2e2fcb47effbb6e9d753e3a8d",
+        "runId": "411ff86dc18b4ee6b050ff83b3763c33",
+        "coverage": "1 / 2",
+        "success": null,
+        "adoption": "HOLD",
+        "pending": [
+          "[\"f22b4729b-51e8-4c90-b919-9abf67b15dee:post:/refunds\",\"[\\\"f22b4729b-51e8-4c90-b919-9abf67b15dee:post:/refunds\\\",\\\"in\\\",\\\"application/json\\\",\\\"$.refund\\\"]\",\"$.refund　取得元が不足\"]"
+        ],
+        "reasonCount": 2
+      }
+    ]
+  },
+  "checksum": "2653cc284cf4bfa2730a0cd73df3ec0fd3cee8ca65ca774358b884e653622422"
+}

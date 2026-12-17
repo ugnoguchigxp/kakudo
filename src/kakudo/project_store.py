@@ -26,7 +26,7 @@ PROBLEM_KINDS = {kind: f"kakudo.{kind.replace('_', '-')}.v1"
 CASE_KINDS = {**RFP_KINDS, **PROBLEM_KINDS}
 # Accepted contract versions per kind. Test plans are the planner's own report, which names its runners.
 KINDS = {
-    "openapi_project": ("kakudo.open-api-comparison.v1",),
+    "openapi_project": ("kakudo.open-api-comparison.v1", "kakudo.open-api-comparison.v2"),
     "openapi_result": ("kakudo.virtual-result.v1",),
     "integration_design": ("kakudo.integration-design.v2",),
     "integration_run": ("kakudo.integration-run.v2",),

@@ -1,0 +1,404 @@
+{
+  "format": "kakudo.open-api-comparison.v2",
+  "name": "北浜共同流通・架空演習 deposit",
+  "config": {
+    "f20ea67fa-90c2-4135-95d0-58647e2e5c6b:get:/collections": {
+      "enabled": true,
+      "role": "source",
+      "request": "",
+      "response": "200 application/json"
+    },
+    "f22b4729b-51e8-4c90-b919-9abf67b15dee:post:/refunds": {
+      "enabled": true,
+      "role": "target",
+      "request": "application/json",
+      "response": "204"
+    }
+  },
+  "plans": [
+    {
+      "name": "回収承認",
+      "excluded": [],
+      "bindings": {
+        "[\"f22b4729b-51e8-4c90-b919-9abf67b15dee:post:/refunds\",\"in\",\"application/json\",\"$.slip\"]": {
+          "kind": "copy",
+          "sources": [
+            "[\"f20ea67fa-90c2-4135-95d0-58647e2e5c6b:get:/collections\",\"out\",\"200 application/json\",\"$.collectionRef\"]"
+          ]
+        },
+        "[\"f22b4729b-51e8-4c90-b919-9abf67b15dee:post:/refunds\",\"in\",\"application/json\",\"$.refund\"]": {
+          "kind": "copy",
+          "sources": [
+            "[\"f20ea67fa-90c2-4135-95d0-58647e2e5c6b:get:/collections\",\"out\",\"200 application/json\",\"$.authorized\"]"
+          ]
+        }
+      },
+      "join": null,
+      "notes": {},
+      "answers": {
+        "[\"f22b4729b-51e8-4c90-b919-9abf67b15dee:post:/refunds\",\"[\\\"f22b4729b-51e8-4c90-b919-9abf67b15dee:post:/refunds\\\",\\\"in\\\",\\\"application/json\\\",\\\"$.refund\\\"]\",\"$.refund　書式・範囲・単位などの制約を確認\"]": {
+          "op": "f22b4729b-51e8-4c90-b919-9abf67b15dee:post:/refunds",
+          "field": "[\"f22b4729b-51e8-4c90-b919-9abf67b15dee:post:/refunds\",\"in\",\"application/json\",\"$.refund\"]",
+          "detail": "$.refund　書式・範囲・単位などの制約を確認",
+          "owner": "演習用の経理役",
+          "evidence": "回収依頼書とKT-REFUND-02で取得元・上限を確認",
+          "basis": "[[\"[\\\"f22b4729b-51e8-4c90-b919-9abf67b15dee:post:/refunds\\\",\\\"in\\\",\\\"application/json\\\",\\\"$.refund\\\"]\",\"copy\",\"\",null,[\"[\\\"f20ea67fa-90c2-4135-95d0-58647e2e5c6b:get:/collections\\\",\\\"out\\\",\\\"200 application/json\\\",\\\"$.authorized\\\"]\"],[],\"KT-REFUND-02\",{\"target\":\"[\\\"f22b4729b-51e8-4c90-b919-9abf67b15dee:post:/refunds\\\",\\\"in\\\",\\\"application/json\\\",\\\"$.refund\\\"]\",\"mode\":\"allow\",\"sources\":[\"[\\\"f20ea67fa-90c2-4135-95d0-58647e2e5c6b:get:/collections\\\",\\\"out\\\",\\\"200 application/json\\\",\\\"$.authorized\\\"]\",\"[\\\"f20ea67fa-90c2-4135-95d0-58647e2e5c6b:get:/collections\\\",\\\"out\\\",\\\"200 application/json\\\",\\\"$.reconciled\\\"]\"],\"reason\":\"返却額は回収承認額または照合済み精算額に限る。預り総額は同額でも使用しない。\"}],{\"name\":\"refund\",\"path\":\"$.refund\",\"type\":\"integer\",\"required\":true,\"arrays\":[],\"when\":[],\"nullable\":false,\"description\":\"\",\"origin\":\"api-2.yaml#/paths/~1refunds/post/requestBody/content/application~1json/schema/properties/refund\",\"constraints\":{\"minimum\":0,\"maximum\":3000},\"op\":\"f22b4729b-51e8-4c90-b919-9abf67b15dee:post:/refunds\",\"id\":\"[\\\"f22b4729b-51e8-4c90-b919-9abf67b15dee:post:/refunds\\\",\\\"in\\\",\\\"application/json\\\",\\\"$.refund\\\"]\",\"normalName\":\"refund\",\"meaning\":\"\"},[],[],[\"[[[\\\"f20ea67fa-90c2-4135-95d0-58647e2e5c6b:get:/collections\\\",\\\"\\\",\\\"200 application/json\\\",\\\"source\\\",\\\"f91c48c13942f47f21fd8afcc068ac89ba3be4b656ff269f6b4edd66b23652f4\\\"],null]]\"],null]",
+          "at": "2026-12-13T09:33:12.872Z"
+        }
+      },
+      "audit": [
+        {
+          "op": "f22b4729b-51e8-4c90-b919-9abf67b15dee:post:/refunds",
+          "field": "[\"f22b4729b-51e8-4c90-b919-9abf67b15dee:post:/refunds\",\"in\",\"application/json\",\"$.refund\"]",
+          "detail": "$.refund　書式・範囲・単位などの制約を確認",
+          "owner": "演習上の担当役",
+          "evidence": "境界値を仮想実行で検査する",
+          "basis": "[[\"[\\\"f22b4729b-51e8-4c90-b919-9abf67b15dee:post:/refunds\\\",\\\"in\\\",\\\"application/json\\\",\\\"$.refund\\\"]\",\"copy\",\"\",null,[\"[\\\"f20ea67fa-90c2-4135-95d0-58647e2e5c6b:get:/collections\\\",\\\"out\\\",\\\"200 application/json\\\",\\\"$.authorized\\\"]\"],[]],{\"name\":\"refund\",\"path\":\"$.refund\",\"type\":\"integer\",\"required\":true,\"arrays\":[],\"when\":[],\"nullable\":false,\"description\":\"\",\"origin\":\"api-2.yaml#/paths/~1refunds/post/requestBody/content/application~1json/schema/properties/refund\",\"constraints\":{\"minimum\":0,\"maximum\":3000},\"op\":\"f22b4729b-51e8-4c90-b919-9abf67b15dee:post:/refunds\",\"id\":\"[\\\"f22b4729b-51e8-4c90-b919-9abf67b15dee:post:/refunds\\\",\\\"in\\\",\\\"application/json\\\",\\\"$.refund\\\"]\",\"normalName\":\"refund\",\"meaning\":\"\"},[],[],[\"[[[\\\"f20ea67fa-90c2-4135-95d0-58647e2e5c6b:get:/collections\\\",\\\"\\\",\\\"200 application/json\\\",\\\"source\\\",\\\"f91c48c13942f47f21fd8afcc068ac89ba3be4b656ff269f6b4edd66b23652f4\\\"],null]]\"],null]",
+          "at": "2026-12-13T08:10:54.002Z",
+          "action": "answer"
+        },
+        {
+          "designId": "7cc5437f42ee2b7aa215ca16fd9bcde20be30b750b20aedb10ea6211acf2b19d",
+          "owner": "架空案件の演習役",
+          "evidence": "仮想入力のテスト専用。本番採用承認ではない",
+          "at": "2026-12-13T08:10:54.005Z",
+          "action": "approve"
+        },
+        {
+          "designId": "7cc5437f42ee2b7aa215ca16fd9bcde20be30b750b20aedb10ea6211acf2b19d",
+          "owner": "架空案件の演習役",
+          "evidence": "仮想入力のテスト専用。本番採用承認ではない",
+          "at": "2026-12-13T09:33:12.868Z",
+          "action": "withdraw"
+        },
+        {
+          "op": "f22b4729b-51e8-4c90-b919-9abf67b15dee:post:/refunds",
+          "field": "[\"f22b4729b-51e8-4c90-b919-9abf67b15dee:post:/refunds\",\"in\",\"application/json\",\"$.refund\"]",
+          "detail": "$.refund　書式・範囲・単位などの制約を確認",
+          "owner": "演習用の経理役",
+          "evidence": "回収依頼書とKT-REFUND-02で取得元・上限を確認",
+          "basis": "[[\"[\\\"f22b4729b-51e8-4c90-b919-9abf67b15dee:post:/refunds\\\",\\\"in\\\",\\\"application/json\\\",\\\"$.refund\\\"]\",\"copy\",\"\",null,[\"[\\\"f20ea67fa-90c2-4135-95d0-58647e2e5c6b:get:/collections\\\",\\\"out\\\",\\\"200 application/json\\\",\\\"$.authorized\\\"]\"],[],\"KT-REFUND-02\",{\"target\":\"[\\\"f22b4729b-51e8-4c90-b919-9abf67b15dee:post:/refunds\\\",\\\"in\\\",\\\"application/json\\\",\\\"$.refund\\\"]\",\"mode\":\"allow\",\"sources\":[\"[\\\"f20ea67fa-90c2-4135-95d0-58647e2e5c6b:get:/collections\\\",\\\"out\\\",\\\"200 application/json\\\",\\\"$.authorized\\\"]\",\"[\\\"f20ea67fa-90c2-4135-95d0-58647e2e5c6b:get:/collections\\\",\\\"out\\\",\\\"200 application/json\\\",\\\"$.reconciled\\\"]\"],\"reason\":\"返却額は回収承認額または照合済み精算額に限る。預り総額は同額でも使用しない。\"}],{\"name\":\"refund\",\"path\":\"$.refund\",\"type\":\"integer\",\"required\":true,\"arrays\":[],\"when\":[],\"nullable\":false,\"description\":\"\",\"origin\":\"api-2.yaml#/paths/~1refunds/post/requestBody/content/application~1json/schema/properties/refund\",\"constraints\":{\"minimum\":0,\"maximum\":3000},\"op\":\"f22b4729b-51e8-4c90-b919-9abf67b15dee:post:/refunds\",\"id\":\"[\\\"f22b4729b-51e8-4c90-b919-9abf67b15dee:post:/refunds\\\",\\\"in\\\",\\\"application/json\\\",\\\"$.refund\\\"]\",\"normalName\":\"refund\",\"meaning\":\"\"},[],[],[\"[[[\\\"f20ea67fa-90c2-4135-95d0-58647e2e5c6b:get:/collections\\\",\\\"\\\",\\\"200 application/json\\\",\\\"source\\\",\\\"f91c48c13942f47f21fd8afcc068ac89ba3be4b656ff269f6b4edd66b23652f4\\\"],null]]\"],null]",
+          "at": "2026-12-13T09:33:12.872Z",
+          "action": "answer"
+        },
+        {
+          "designId": "d8773926848af3d04f3ead2e571a4830061140fad2365d63ee894d30ad55e242",
+          "owner": "演習用の経理役",
+          "evidence": "KT-REFUND-02 演習の仮想入出力に限る",
+          "at": "2026-12-13T09:33:12.873Z",
+          "action": "approve"
+        }
+      ],
+      "approval": {
+        "designId": "d8773926848af3d04f3ead2e571a4830061140fad2365d63ee894d30ad55e242",
+        "owner": "演習用の経理役",
+        "evidence": "KT-REFUND-02 演習の仮想入出力に限る",
+        "at": "2026-12-13T09:33:12.873Z"
+      }
+    },
+    {
+      "name": "精算照合",
+      "excluded": [],
+      "bindings": {
+        "[\"f22b4729b-51e8-4c90-b919-9abf67b15dee:post:/refunds\",\"in\",\"application/json\",\"$.slip\"]": {
+          "kind": "copy",
+          "sources": [
+            "[\"f20ea67fa-90c2-4135-95d0-58647e2e5c6b:get:/collections\",\"out\",\"200 application/json\",\"$.collectionRef\"]"
+          ]
+        },
+        "[\"f22b4729b-51e8-4c90-b919-9abf67b15dee:post:/refunds\",\"in\",\"application/json\",\"$.refund\"]": {
+          "kind": "copy",
+          "sources": [
+            "[\"f20ea67fa-90c2-4135-95d0-58647e2e5c6b:get:/collections\",\"out\",\"200 application/json\",\"$.reconciled\"]"
+          ]
+        }
+      },
+      "join": null,
+      "notes": {},
+      "answers": {
+        "[\"f22b4729b-51e8-4c90-b919-9abf67b15dee:post:/refunds\",\"[\\\"f22b4729b-51e8-4c90-b919-9abf67b15dee:post:/refunds\\\",\\\"in\\\",\\\"application/json\\\",\\\"$.refund\\\"]\",\"$.refund　書式・範囲・単位などの制約を確認\"]": {
+          "op": "f22b4729b-51e8-4c90-b919-9abf67b15dee:post:/refunds",
+          "field": "[\"f22b4729b-51e8-4c90-b919-9abf67b15dee:post:/refunds\",\"in\",\"application/json\",\"$.refund\"]",
+          "detail": "$.refund　書式・範囲・単位などの制約を確認",
+          "owner": "演習用の経理役",
+          "evidence": "回収依頼書とKT-REFUND-02で取得元・上限を確認",
+          "basis": "[[\"[\\\"f22b4729b-51e8-4c90-b919-9abf67b15dee:post:/refunds\\\",\\\"in\\\",\\\"application/json\\\",\\\"$.refund\\\"]\",\"copy\",\"\",null,[\"[\\\"f20ea67fa-90c2-4135-95d0-58647e2e5c6b:get:/collections\\\",\\\"out\\\",\\\"200 application/json\\\",\\\"$.reconciled\\\"]\"],[],\"KT-REFUND-02\",{\"target\":\"[\\\"f22b4729b-51e8-4c90-b919-9abf67b15dee:post:/refunds\\\",\\\"in\\\",\\\"application/json\\\",\\\"$.refund\\\"]\",\"mode\":\"allow\",\"sources\":[\"[\\\"f20ea67fa-90c2-4135-95d0-58647e2e5c6b:get:/collections\\\",\\\"out\\\",\\\"200 application/json\\\",\\\"$.authorized\\\"]\",\"[\\\"f20ea67fa-90c2-4135-95d0-58647e2e5c6b:get:/collections\\\",\\\"out\\\",\\\"200 application/json\\\",\\\"$.reconciled\\\"]\"],\"reason\":\"返却額は回収承認額または照合済み精算額に限る。預り総額は同額でも使用しない。\"}],{\"name\":\"refund\",\"path\":\"$.refund\",\"type\":\"integer\",\"required\":true,\"arrays\":[],\"when\":[],\"nullable\":false,\"description\":\"\",\"origin\":\"api-2.yaml#/paths/~1refunds/post/requestBody/content/application~1json/schema/properties/refund\",\"constraints\":{\"minimum\":0,\"maximum\":3000},\"op\":\"f22b4729b-51e8-4c90-b919-9abf67b15dee:post:/refunds\",\"id\":\"[\\\"f22b4729b-51e8-4c90-b919-9abf67b15dee:post:/refunds\\\",\\\"in\\\",\\\"application/json\\\",\\\"$.refund\\\"]\",\"normalName\":\"refund\",\"meaning\":\"\"},[],[],[\"[[[\\\"f20ea67fa-90c2-4135-95d0-58647e2e5c6b:get:/collections\\\",\\\"\\\",\\\"200 application/json\\\",\\\"source\\\",\\\"f91c48c13942f47f21fd8afcc068ac89ba3be4b656ff269f6b4edd66b23652f4\\\"],null]]\"],null]",
+          "at": "2026-12-13T09:33:12.873Z"
+        }
+      },
+      "audit": [
+        {
+          "op": "f22b4729b-51e8-4c90-b919-9abf67b15dee:post:/refunds",
+          "field": "[\"f22b4729b-51e8-4c90-b919-9abf67b15dee:post:/refunds\",\"in\",\"application/json\",\"$.refund\"]",
+          "detail": "$.refund　書式・範囲・単位などの制約を確認",
+          "owner": "演習上の担当役",
+          "evidence": "境界値を仮想実行で検査する",
+          "basis": "[[\"[\\\"f22b4729b-51e8-4c90-b919-9abf67b15dee:post:/refunds\\\",\\\"in\\\",\\\"application/json\\\",\\\"$.refund\\\"]\",\"copy\",\"\",null,[\"[\\\"f20ea67fa-90c2-4135-95d0-58647e2e5c6b:get:/collections\\\",\\\"out\\\",\\\"200 application/json\\\",\\\"$.reconciled\\\"]\"],[]],{\"name\":\"refund\",\"path\":\"$.refund\",\"type\":\"integer\",\"required\":true,\"arrays\":[],\"when\":[],\"nullable\":false,\"description\":\"\",\"origin\":\"api-2.yaml#/paths/~1refunds/post/requestBody/content/application~1json/schema/properties/refund\",\"constraints\":{\"minimum\":0,\"maximum\":3000},\"op\":\"f22b4729b-51e8-4c90-b919-9abf67b15dee:post:/refunds\",\"id\":\"[\\\"f22b4729b-51e8-4c90-b919-9abf67b15dee:post:/refunds\\\",\\\"in\\\",\\\"application/json\\\",\\\"$.refund\\\"]\",\"normalName\":\"refund\",\"meaning\":\"\"},[],[],[\"[[[\\\"f20ea67fa-90c2-4135-95d0-58647e2e5c6b:get:/collections\\\",\\\"\\\",\\\"200 application/json\\\",\\\"source\\\",\\\"f91c48c13942f47f21fd8afcc068ac89ba3be4b656ff269f6b4edd66b23652f4\\\"],null]]\"],null]",
+          "at": "2026-12-13T08:10:54.005Z",
+          "action": "answer"
+        },
+        {
+          "designId": "a1bb1cdb4fb2a478648c15dfc6b4bfe7256fa42da74530c6647dabd2375b5ca9",
+          "owner": "架空案件の演習役",
+          "evidence": "仮想入力のテスト専用。本番採用承認ではない",
+          "at": "2026-12-13T08:10:54.005Z",
+          "action": "approve"
+        },
+        {
+          "designId": "a1bb1cdb4fb2a478648c15dfc6b4bfe7256fa42da74530c6647dabd2375b5ca9",
+          "owner": "架空案件の演習役",
+          "evidence": "仮想入力のテスト専用。本番採用承認ではない",
+          "at": "2026-12-13T09:33:12.870Z",
+          "action": "withdraw"
+        },
+        {
+          "op": "f22b4729b-51e8-4c90-b919-9abf67b15dee:post:/refunds",
+          "field": "[\"f22b4729b-51e8-4c90-b919-9abf67b15dee:post:/refunds\",\"in\",\"application/json\",\"$.refund\"]",
+          "detail": "$.refund　書式・範囲・単位などの制約を確認",
+          "owner": "演習用の経理役",
+          "evidence": "回収依頼書とKT-REFUND-02で取得元・上限を確認",
+          "basis": "[[\"[\\\"f22b4729b-51e8-4c90-b919-9abf67b15dee:post:/refunds\\\",\\\"in\\\",\\\"application/json\\\",\\\"$.refund\\\"]\",\"copy\",\"\",null,[\"[\\\"f20ea67fa-90c2-4135-95d0-58647e2e5c6b:get:/collections\\\",\\\"out\\\",\\\"200 application/json\\\",\\\"$.reconciled\\\"]\"],[],\"KT-REFUND-02\",{\"target\":\"[\\\"f22b4729b-51e8-4c90-b919-9abf67b15dee:post:/refunds\\\",\\\"in\\\",\\\"application/json\\\",\\\"$.refund\\\"]\",\"mode\":\"allow\",\"sources\":[\"[\\\"f20ea67fa-90c2-4135-95d0-58647e2e5c6b:get:/collections\\\",\\\"out\\\",\\\"200 application/json\\\",\\\"$.authorized\\\"]\",\"[\\\"f20ea67fa-90c2-4135-95d0-58647e2e5c6b:get:/collections\\\",\\\"out\\\",\\\"200 application/json\\\",\\\"$.reconciled\\\"]\"],\"reason\":\"返却額は回収承認額または照合済み精算額に限る。預り総額は同額でも使用しない。\"}],{\"name\":\"refund\",\"path\":\"$.refund\",\"type\":\"integer\",\"required\":true,\"arrays\":[],\"when\":[],\"nullable\":false,\"description\":\"\",\"origin\":\"api-2.yaml#/paths/~1refunds/post/requestBody/content/application~1json/schema/properties/refund\",\"constraints\":{\"minimum\":0,\"maximum\":3000},\"op\":\"f22b4729b-51e8-4c90-b919-9abf67b15dee:post:/refunds\",\"id\":\"[\\\"f22b4729b-51e8-4c90-b919-9abf67b15dee:post:/refunds\\\",\\\"in\\\",\\\"application/json\\\",\\\"$.refund\\\"]\",\"normalName\":\"refund\",\"meaning\":\"\"},[],[],[\"[[[\\\"f20ea67fa-90c2-4135-95d0-58647e2e5c6b:get:/collections\\\",\\\"\\\",\\\"200 application/json\\\",\\\"source\\\",\\\"f91c48c13942f47f21fd8afcc068ac89ba3be4b656ff269f6b4edd66b23652f4\\\"],null]]\"],null]",
+          "at": "2026-12-13T09:33:12.873Z",
+          "action": "answer"
+        },
+        {
+          "designId": "26a638d1cfad7842f0cb13748a1c3a9b50b2d042368ddab8ca7d498a5d47a74f",
+          "owner": "演習用の経理役",
+          "evidence": "KT-REFUND-02 演習の仮想入出力に限る",
+          "at": "2026-12-13T09:33:12.873Z",
+          "action": "approve"
+        }
+      ],
+      "approval": {
+        "designId": "26a638d1cfad7842f0cb13748a1c3a9b50b2d042368ddab8ca7d498a5d47a74f",
+        "owner": "演習用の経理役",
+        "evidence": "KT-REFUND-02 演習の仮想入出力に限る",
+        "at": "2026-12-13T09:33:12.873Z"
+      }
+    },
+    {
+      "name": "預り総額",
+      "excluded": [],
+      "bindings": {
+        "[\"f22b4729b-51e8-4c90-b919-9abf67b15dee:post:/refunds\",\"in\",\"application/json\",\"$.slip\"]": {
+          "kind": "copy",
+          "sources": [
+            "[\"f20ea67fa-90c2-4135-95d0-58647e2e5c6b:get:/collections\",\"out\",\"200 application/json\",\"$.collectionRef\"]"
+          ]
+        },
+        "[\"f22b4729b-51e8-4c90-b919-9abf67b15dee:post:/refunds\",\"in\",\"application/json\",\"$.refund\"]": {
+          "kind": "copy",
+          "sources": [
+            "[\"f20ea67fa-90c2-4135-95d0-58647e2e5c6b:get:/collections\",\"out\",\"200 application/json\",\"$.deposit\"]"
+          ]
+        }
+      },
+      "join": null,
+      "notes": {},
+      "answers": {
+        "[\"f22b4729b-51e8-4c90-b919-9abf67b15dee:post:/refunds\",\"[\\\"f22b4729b-51e8-4c90-b919-9abf67b15dee:post:/refunds\\\",\\\"in\\\",\\\"application/json\\\",\\\"$.refund\\\"]\",\"$.refund　書式・範囲・単位などの制約を確認\"]": {
+          "op": "f22b4729b-51e8-4c90-b919-9abf67b15dee:post:/refunds",
+          "field": "[\"f22b4729b-51e8-4c90-b919-9abf67b15dee:post:/refunds\",\"in\",\"application/json\",\"$.refund\"]",
+          "detail": "$.refund　書式・範囲・単位などの制約を確認",
+          "owner": "演習上の担当役",
+          "evidence": "境界値を仮想実行で検査する",
+          "basis": "[[\"[\\\"f22b4729b-51e8-4c90-b919-9abf67b15dee:post:/refunds\\\",\\\"in\\\",\\\"application/json\\\",\\\"$.refund\\\"]\",\"copy\",\"\",null,[\"[\\\"f20ea67fa-90c2-4135-95d0-58647e2e5c6b:get:/collections\\\",\\\"out\\\",\\\"200 application/json\\\",\\\"$.deposit\\\"]\"],[]],{\"name\":\"refund\",\"path\":\"$.refund\",\"type\":\"integer\",\"required\":true,\"arrays\":[],\"when\":[],\"nullable\":false,\"description\":\"\",\"origin\":\"api-2.yaml#/paths/~1refunds/post/requestBody/content/application~1json/schema/properties/refund\",\"constraints\":{\"minimum\":0,\"maximum\":3000},\"op\":\"f22b4729b-51e8-4c90-b919-9abf67b15dee:post:/refunds\",\"id\":\"[\\\"f22b4729b-51e8-4c90-b919-9abf67b15dee:post:/refunds\\\",\\\"in\\\",\\\"application/json\\\",\\\"$.refund\\\"]\",\"normalName\":\"refund\",\"meaning\":\"\"},[],[],[\"[[[\\\"f20ea67fa-90c2-4135-95d0-58647e2e5c6b:get:/collections\\\",\\\"\\\",\\\"200 application/json\\\",\\\"source\\\",\\\"f91c48c13942f47f21fd8afcc068ac89ba3be4b656ff269f6b4edd66b23652f4\\\"],null]]\"],null]",
+          "at": "2026-12-13T08:10:54.006Z"
+        }
+      },
+      "audit": [
+        {
+          "op": "f22b4729b-51e8-4c90-b919-9abf67b15dee:post:/refunds",
+          "field": "[\"f22b4729b-51e8-4c90-b919-9abf67b15dee:post:/refunds\",\"in\",\"application/json\",\"$.refund\"]",
+          "detail": "$.refund　書式・範囲・単位などの制約を確認",
+          "owner": "演習上の担当役",
+          "evidence": "境界値を仮想実行で検査する",
+          "basis": "[[\"[\\\"f22b4729b-51e8-4c90-b919-9abf67b15dee:post:/refunds\\\",\\\"in\\\",\\\"application/json\\\",\\\"$.refund\\\"]\",\"copy\",\"\",null,[\"[\\\"f20ea67fa-90c2-4135-95d0-58647e2e5c6b:get:/collections\\\",\\\"out\\\",\\\"200 application/json\\\",\\\"$.deposit\\\"]\"],[]],{\"name\":\"refund\",\"path\":\"$.refund\",\"type\":\"integer\",\"required\":true,\"arrays\":[],\"when\":[],\"nullable\":false,\"description\":\"\",\"origin\":\"api-2.yaml#/paths/~1refunds/post/requestBody/content/application~1json/schema/properties/refund\",\"constraints\":{\"minimum\":0,\"maximum\":3000},\"op\":\"f22b4729b-51e8-4c90-b919-9abf67b15dee:post:/refunds\",\"id\":\"[\\\"f22b4729b-51e8-4c90-b919-9abf67b15dee:post:/refunds\\\",\\\"in\\\",\\\"application/json\\\",\\\"$.refund\\\"]\",\"normalName\":\"refund\",\"meaning\":\"\"},[],[],[\"[[[\\\"f20ea67fa-90c2-4135-95d0-58647e2e5c6b:get:/collections\\\",\\\"\\\",\\\"200 application/json\\\",\\\"source\\\",\\\"f91c48c13942f47f21fd8afcc068ac89ba3be4b656ff269f6b4edd66b23652f4\\\"],null]]\"],null]",
+          "at": "2026-12-13T08:10:54.006Z",
+          "action": "answer"
+        },
+        {
+          "designId": "1e00bd7306e1ee1958f774a35753281c4754cfddf09db2612ba1d54aa9e2d9c2",
+          "owner": "架空案件の演習役",
+          "evidence": "仮想入力のテスト専用。本番採用承認ではない",
+          "at": "2026-12-13T08:10:54.006Z",
+          "action": "approve"
+        },
+        {
+          "designId": "1e00bd7306e1ee1958f774a35753281c4754cfddf09db2612ba1d54aa9e2d9c2",
+          "owner": "架空案件の演習役",
+          "evidence": "仮想入力のテスト専用。本番採用承認ではない",
+          "at": "2026-12-13T09:33:12.870Z",
+          "action": "withdraw"
+        }
+      ]
+    },
+    {
+      "name": "取得元未決",
+      "excluded": [],
+      "bindings": {
+        "[\"f22b4729b-51e8-4c90-b919-9abf67b15dee:post:/refunds\",\"in\",\"application/json\",\"$.slip\"]": {
+          "kind": "copy",
+          "sources": [
+            "[\"f20ea67fa-90c2-4135-95d0-58647e2e5c6b:get:/collections\",\"out\",\"200 application/json\",\"$.collectionRef\"]"
+          ]
+        },
+        "[\"f22b4729b-51e8-4c90-b919-9abf67b15dee:post:/refunds\",\"in\",\"application/json\",\"$.refund\"]": {
+          "kind": "omit",
+          "sources": []
+        }
+      },
+      "join": null,
+      "notes": {},
+      "answers": {},
+      "audit": []
+    }
+  ],
+  "current": 0,
+  "history": [
+    "取得元ルール　なし → KT-REFUND-02"
+  ],
+  "removed": [],
+  "repeats": [],
+  "lookupOffered": false,
+  "sourcePolicy": {
+    "format": "kakudo.if-source-policy.v1",
+    "revision": "KT-REFUND-02",
+    "rules": [
+      {
+        "target": {
+          "system": "店舗精算",
+          "method": "POST",
+          "path": "/refunds",
+          "field": "$.refund"
+        },
+        "mode": "allow",
+        "sources": [
+          {
+            "system": "回収台帳",
+            "method": "GET",
+            "path": "/collections",
+            "field": "$.authorized"
+          },
+          {
+            "system": "回収台帳",
+            "method": "GET",
+            "path": "/collections",
+            "field": "$.reconciled"
+          }
+        ],
+        "reason": "返却額は回収承認額または照合済み精算額に限る。預り総額は同額でも使用しない。"
+      }
+    ]
+  },
+  "files": [
+    {
+      "id": "f20ea67fa-90c2-4135-95d0-58647e2e5c6b",
+      "name": "api-1.json",
+      "system": "回収台帳",
+      "bytes": 1310,
+      "hash": "8c186b4ca5e39c6b8dd19c0699f16960e6697ef730a0f42021c570877f643f1a",
+      "doc": {
+        "openapi": "3.1.0",
+        "info": {
+          "title": "回収台帳",
+          "version": "KT-01"
+        },
+        "paths": {
+          "/collections": {
+            "get": {
+              "responses": {
+                "200": {
+                  "description": "確定情報",
+                  "content": {
+                    "application/json": {
+                      "schema": {
+                        "type": "object",
+                        "required": [
+                          "collectionRef",
+                          "authorized",
+                          "reconciled",
+                          "deposit"
+                        ],
+                        "properties": {
+                          "collectionRef": {
+                            "type": "string"
+                          },
+                          "authorized": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 999999
+                          },
+                          "reconciled": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 999999
+                          },
+                          "deposit": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 999999
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "f22b4729b-51e8-4c90-b919-9abf67b15dee",
+      "name": "api-2.yaml",
+      "system": "店舗精算",
+      "bytes": 555,
+      "hash": "613083f6047410e094810cf4b7eaae03935e2c30fa40b6d8a33eb413516e6634",
+      "doc": {
+        "openapi": "3.1.0",
+        "info": {
+          "title": "店舗精算",
+          "version": "KT-01"
+        },
+        "paths": {
+          "/refunds": {
+            "post": {
+              "requestBody": {
+                "required": true,
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "type": "object",
+                      "required": [
+                        "slip",
+                        "refund"
+                      ],
+                      "properties": {
+                        "slip": {
+                          "type": "string"
+                        },
+                        "refund": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 3000
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "responses": {
+                "204": {
+                  "description": "登録済み"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  ],
+  "snapshotDigest": "97556d553eaf6f7e1da19f6da85d59de8254981ee60d8c30839026db0d7b821a"
+}

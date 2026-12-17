@@ -1,0 +1,272 @@
+[
+  {
+    "family": "library",
+    "shape": "unidirectional",
+    "specs": [
+      {
+        "openapi": "../../2026-12-13-fictional-materials/assessment/calibration/library/library_origin.json"
+      },
+      {
+        "openapi": "../../2026-12-13-fictional-materials/assessment/calibration/library/library_register.yaml"
+      }
+    ],
+    "links": [
+      {
+        "link_id": "library_library",
+        "label": "図書の移管",
+        "source_system_ids": [
+          "library_origin"
+        ],
+        "source_api_ids": [
+          "read_library"
+        ],
+        "target_system_id": "library_register",
+        "target_api_id": "record_library",
+        "trigger_event": "library"
+      }
+    ]
+  },
+  {
+    "family": "orchid",
+    "shape": "unidirectional",
+    "specs": [
+      {
+        "openapi": "../../2026-12-13-fictional-materials/assessment/calibration/orchid/orchid_origin.json"
+      },
+      {
+        "openapi": "../../2026-12-13-fictional-materials/assessment/calibration/orchid/orchid_register.yaml"
+      }
+    ],
+    "links": [
+      {
+        "link_id": "orchid_orchid",
+        "label": "生花の入荷",
+        "source_system_ids": [
+          "orchid_origin"
+        ],
+        "source_api_ids": [
+          "read_orchid"
+        ],
+        "target_system_id": "orchid_register",
+        "target_api_id": "record_orchid",
+        "trigger_event": "orchid"
+      }
+    ]
+  },
+  {
+    "family": "cycling",
+    "shape": "unidirectional",
+    "specs": [
+      {
+        "openapi": "../../2026-12-13-fictional-materials/assessment/calibration/cycling/cycling_origin.json"
+      },
+      {
+        "openapi": "../../2026-12-13-fictional-materials/assessment/calibration/cycling/cycling_register.yaml"
+      }
+    ],
+    "links": [
+      {
+        "link_id": "cycling_cycling",
+        "label": "返却時の点検",
+        "source_system_ids": [
+          "cycling_origin"
+        ],
+        "source_api_ids": [
+          "read_cycling"
+        ],
+        "target_system_id": "cycling_register",
+        "target_api_id": "record_cycling",
+        "trigger_event": "cycling"
+      }
+    ]
+  },
+  {
+    "family": "studio",
+    "shape": "unidirectional",
+    "specs": [
+      {
+        "openapi": "../../2026-12-13-fictional-materials/assessment/calibration/studio/studio_origin.json"
+      },
+      {
+        "openapi": "../../2026-12-13-fictional-materials/assessment/calibration/studio/studio_register.yaml"
+      }
+    ],
+    "links": [
+      {
+        "link_id": "studio_studio",
+        "label": "スタジオの利用予約",
+        "source_system_ids": [
+          "studio_origin"
+        ],
+        "source_api_ids": [
+          "read_studio"
+        ],
+        "target_system_id": "studio_register",
+        "target_api_id": "record_studio",
+        "trigger_event": "studio"
+      }
+    ]
+  },
+  {
+    "family": "kiln",
+    "shape": "unidirectional",
+    "specs": [
+      {
+        "openapi": "../../2026-12-13-fictional-materials/assessment/calibration/kiln/kiln_origin.json"
+      },
+      {
+        "openapi": "../../2026-12-13-fictional-materials/assessment/calibration/kiln/kiln_register.yaml"
+      }
+    ],
+    "links": [
+      {
+        "link_id": "kiln_kiln",
+        "label": "焼成の委託",
+        "source_system_ids": [
+          "kiln_origin"
+        ],
+        "source_api_ids": [
+          "read_kiln"
+        ],
+        "target_system_id": "kiln_register",
+        "target_api_id": "record_kiln",
+        "trigger_event": "kiln"
+      }
+    ]
+  },
+  {
+    "family": "gallery",
+    "shape": "unidirectional",
+    "specs": [
+      {
+        "openapi": "gallery_daily.json"
+      },
+      {
+        "openapi": "gallery_ledger.json"
+      }
+    ],
+    "links": [
+      {
+        "link_id": "gallery_return",
+        "label": "美術館の来館日報",
+        "source_system_ids": [
+          "gallery_daily"
+        ],
+        "source_api_ids": [
+          "totals_gallery"
+        ],
+        "target_system_id": "gallery_ledger",
+        "target_api_id": "submit_gallery",
+        "trigger_event": "gallery"
+      }
+    ]
+  },
+  {
+    "family": "laundry",
+    "shape": "unidirectional",
+    "specs": [
+      {
+        "openapi": "laundry_daily.json"
+      },
+      {
+        "openapi": "laundry_ledger.json"
+      }
+    ],
+    "links": [
+      {
+        "link_id": "laundry_return",
+        "label": "リネンの仕上がり報告",
+        "source_system_ids": [
+          "laundry_daily"
+        ],
+        "source_api_ids": [
+          "totals_laundry"
+        ],
+        "target_system_id": "laundry_ledger",
+        "target_api_id": "submit_laundry",
+        "trigger_event": "laundry"
+      }
+    ]
+  },
+  {
+    "family": "stadium",
+    "shape": "unidirectional",
+    "specs": [
+      {
+        "openapi": "stadium_daily.json"
+      },
+      {
+        "openapi": "stadium_ledger.json"
+      }
+    ],
+    "links": [
+      {
+        "link_id": "stadium_return",
+        "label": "陸上競技会の運営集計",
+        "source_system_ids": [
+          "stadium_daily"
+        ],
+        "source_api_ids": [
+          "totals_stadium"
+        ],
+        "target_system_id": "stadium_ledger",
+        "target_api_id": "submit_stadium",
+        "trigger_event": "stadium"
+      }
+    ]
+  },
+  {
+    "family": "mill",
+    "shape": "unidirectional",
+    "specs": [
+      {
+        "openapi": "mill_daily.json"
+      },
+      {
+        "openapi": "mill_ledger.json"
+      }
+    ],
+    "links": [
+      {
+        "link_id": "mill_return",
+        "label": "製粉日誌の転記",
+        "source_system_ids": [
+          "mill_daily"
+        ],
+        "source_api_ids": [
+          "totals_mill"
+        ],
+        "target_system_id": "mill_ledger",
+        "target_api_id": "submit_mill",
+        "trigger_event": "mill"
+      }
+    ]
+  },
+  {
+    "family": "tram",
+    "shape": "unidirectional",
+    "specs": [
+      {
+        "openapi": "tram_daily.json"
+      },
+      {
+        "openapi": "tram_ledger.json"
+      }
+    ],
+    "links": [
+      {
+        "link_id": "tram_return",
+        "label": "路面電車の輸送実績",
+        "source_system_ids": [
+          "tram_daily"
+        ],
+        "source_api_ids": [
+          "totals_tram"
+        ],
+        "target_system_id": "tram_ledger",
+        "target_api_id": "submit_tram",
+        "trigger_event": "tram"
+      }
+    ]
+  }
+]

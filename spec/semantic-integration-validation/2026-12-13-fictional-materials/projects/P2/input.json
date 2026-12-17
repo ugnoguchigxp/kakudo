@@ -1,0 +1,44 @@
+{
+  "batch": "KT-P2",
+  "samples": {
+    "GET /orders": [
+      {
+        "request": {},
+        "status": 200,
+        "body": {
+          "instruction": "PO-732",
+          "requestUnits": 32
+        }
+      }
+    ],
+    "GET /inspection": [
+      {
+        "request": {},
+        "status": 200,
+        "body": {
+          "previous": "PO-703",
+          "passed": 29,
+          "arrived": 31
+        }
+      }
+    ],
+    "POST /accepted": [
+      {
+        "request": {
+          "$.ticket": "PO-703",
+          "$.verified": 29
+        },
+        "status": 204
+      }
+    ],
+    "POST /supply": [
+      {
+        "request": {
+          "$.orderRef": "PO-732",
+          "$.units": 32
+        },
+        "status": 204
+      }
+    ]
+  }
+}

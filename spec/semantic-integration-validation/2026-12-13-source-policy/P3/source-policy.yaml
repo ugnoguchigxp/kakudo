@@ -1,0 +1,33 @@
+format: kakudo.if-source-policy.v1
+revision: KT-EVENT-02
+rules:
+  - target: {system: 梱包所, method: POST, path: /pack, field: $.packingRef}
+    mode: allow
+    sources:
+      - {system: 催事, method: GET, path: /events, field: $.fair}
+    reason: 梱包指示に催事番号を記録する。
+  - target: {system: 梱包所, method: POST, path: /pack, field: $.crates}
+    mode: allow
+    sources:
+      - {system: 催事, method: GET, path: /events, field: $.units}
+    reason: 催事で確定した容器数を使う。
+  - target: {system: 配送, method: POST, path: /transport, field: $.tripRef}
+    mode: allow
+    sources:
+      - {system: 催事, method: GET, path: /events, field: $.fair}
+    reason: 配送指示も同じ催事番号で登録する。
+  - target: {system: 配送, method: POST, path: /transport, field: $.window}
+    mode: allow
+    sources:
+      - {system: 催事, method: GET, path: /events, field: $.slot}
+    reason: 配送枠は催事側の確定値を使う。未定の便は全処理を保留する。
+  - target: {system: 費用精算, method: POST, path: /expenses, field: $.costRef}
+    mode: allow
+    sources:
+      - {system: 催事, method: GET, path: /events, field: $.fair}
+    reason: 精算伝票も同じ催事番号にひも付ける。
+  - target: {system: 費用精算, method: POST, path: /expenses, field: $.amount}
+    mode: allow
+    sources:
+      - {system: 催事, method: GET, path: /events, field: $.fee}
+    reason: 催事で確定した費用だけを精算する。容器数を金額に転記しない。

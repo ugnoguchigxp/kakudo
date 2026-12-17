@@ -14,7 +14,7 @@ SHARED = DEMO.parent / "shared"
 SDK = DEMO.parents[1] / "src/kakudo/js"
 DESIGN_SCRIPTS = {
     "/src/kakudo/js/" + script: SDK / script
-    for script in ("integration/openapi.js", "integration/design.js", "integration/project.js",
+    for script in ("integration/openapi.js", "integration/source-policy.js", "integration/design.js", "integration/project.js",
                    "data/csv.js", "vendor/js-yaml.js")
 }
 

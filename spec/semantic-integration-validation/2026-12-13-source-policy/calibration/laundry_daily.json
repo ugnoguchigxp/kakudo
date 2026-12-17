@@ -1,0 +1,177 @@
+{
+  "openapi": "3.1.0",
+  "x-system-id": "laundry_daily",
+  "info": {
+    "title": "洗濯工場",
+    "version": "KT-02"
+  },
+  "paths": {
+    "/daily": {
+      "get": {
+        "operationId": "totals_laundry",
+        "responses": {
+          "200": {
+            "description": "リネンの仕上がり報告",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "sheets",
+                    "pillowcases",
+                    "quilts",
+                    "bathrobes",
+                    "towels",
+                    "mats",
+                    "aprons",
+                    "blankets",
+                    "curtains",
+                    "bags",
+                    "hangers",
+                    "trolleys",
+                    "pressings",
+                    "cycles",
+                    "rewashes",
+                    "repairs",
+                    "losses",
+                    "rejects",
+                    "bundles",
+                    "weight",
+                    "damage_report"
+                  ],
+                  "properties": {
+                    "sheets": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 999999999,
+                      "description": "シーツ枚数"
+                    },
+                    "pillowcases": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 999999999,
+                      "description": "枕カバー枚数"
+                    },
+                    "quilts": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 999999999,
+                      "description": "掛布団枚数"
+                    },
+                    "bathrobes": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 999999999,
+                      "description": "ガウン着数"
+                    },
+                    "towels": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 999999999,
+                      "description": "バスタオル枚数"
+                    },
+                    "mats": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 999999999,
+                      "description": "足拭きマット数"
+                    },
+                    "aprons": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 999999999,
+                      "description": "作業エプロン数"
+                    },
+                    "blankets": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 999999999,
+                      "description": "毛布枚数"
+                    },
+                    "curtains": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 999999999,
+                      "description": "カーテン枚数"
+                    },
+                    "bags": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 999999999,
+                      "description": "回収袋数"
+                    },
+                    "hangers": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 999999999,
+                      "description": "ハンガー本数"
+                    },
+                    "trolleys": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 999999999,
+                      "description": "台車返却数"
+                    },
+                    "pressings": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 999999999,
+                      "description": "プレス済み枚数"
+                    },
+                    "cycles": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 999999999,
+                      "description": "洗濯工程回数"
+                    },
+                    "rewashes": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 999999999,
+                      "description": "再洗い点数"
+                    },
+                    "repairs": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 999999999,
+                      "description": "補修済み点数"
+                    },
+                    "losses": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 999999999,
+                      "description": "紛失点数"
+                    },
+                    "rejects": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 999999999,
+                      "description": "廃棄枚数"
+                    },
+                    "bundles": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 999999999,
+                      "description": "結束数"
+                    },
+                    "weight": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 999999999,
+                      "description": "乾燥後総重量グラム"
+                    },
+                    "damage_report": {
+                      "type": "string",
+                      "maxLength": 512,
+                      "description": "破損の申告全文"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

@@ -643,7 +643,11 @@ def audited_evaluation(
     index = {(x.family, x.target): x.groups for x in audit.manifest}
     if len(index) != len(audit.manifest) or set(index) != target_keys:
         raise ValueError("初見の項目が重複または欠落しています")
-    groups_in_run = {group for groups in index.values() for group in groups.values()}
+    # A new competing group may appear only in the calibration material. Do not
+    # silently drop it just because none of the held-out targets retrieves it.
+    groups_in_run = {group for groups in index.values() for group in groups.values()} | {
+        obs.group for obs in observations
+    }
     required_groups = groups_in_run | (inventory.groups if inventory else set())
     estimates = {
         group: calibration_data.estimate(group, generator=audit.generator, family="")
@@ -974,7 +978,8 @@ def calibration_shortages(summary: dict, collection: list[dict], observations: C
         raise ValueError("収集表に重複する区分があります")
     calibration_data = observations or Calibration(version="unmeasured", generator=GENERATOR, observations=[])
     rows = []
-    for group in dict.fromkeys([*reference, *sorted(counts)]):
+    observed = {o.group for o in calibration_data.observations}
+    for group in dict.fromkeys([*reference, *sorted(counts.keys() | observed)]):
         tally = counts.get(group, Counter())
         rows.append({
             "group": group,
@@ -988,6 +993,7 @@ def calibration_shortages(summary: dict, collection: list[dict], observations: C
     return {
         "active_candidates": sum(row["candidates"] for row in rows),
         "active_groups": len(counts),
+        "unregistered_groups": sorted((counts.keys() | observed) - reference.keys()),
         "collection_matches": reference == {group: row["candidates"] for group, row in counts.items()},
         "groups": rows,
     }

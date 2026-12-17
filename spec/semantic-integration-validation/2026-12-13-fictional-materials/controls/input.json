@@ -1,0 +1,26 @@
+{
+  "batch": "KT-deposit",
+  "samples": {
+    "GET /collections": [
+      {
+        "request": {},
+        "status": 200,
+        "body": {
+          "collectionRef": "RC-482",
+          "authorized": 2360,
+          "reconciled": 2360,
+          "deposit": 2360
+        }
+      }
+    ],
+    "POST /refunds": [
+      {
+        "request": {
+          "$.slip": "RC-482",
+          "$.refund": 2360
+        },
+        "status": 204
+      }
+    ]
+  }
+}

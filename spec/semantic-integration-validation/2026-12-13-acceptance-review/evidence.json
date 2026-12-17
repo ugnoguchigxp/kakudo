@@ -1,0 +1,446 @@
+{
+  "as_of": "2026-12-13",
+  "base": "ef6c9fadc5cde10f6c0ceb16120bc302f84a6df3",
+  "review_scope": "synthetic reviewer checks and public schema diagnostics",
+  "human_business_approval": false,
+  "additional_acceptance_credit": 0,
+  "prepared_cases_sha256": "afb451b1e122e0af51b6e2c675fcc84ca92a758a6dc057c9d596d0cb9836fa94",
+  "record_count_order": [
+    "wms_outbounds",
+    "tms_dispatches",
+    "finance_journals",
+    "wms_confirmations",
+    "erp_feedback"
+  ],
+  "split": {
+    "result": {
+      "totals": {
+        "AMBIENT": {
+          "pieces": 36,
+          "net": 5004,
+          "tax": 500,
+          "fee": 98,
+          "gross": 5602,
+          "lines": [
+            "0048",
+            "0094"
+          ],
+          "account": "4110-STD",
+          "carrier": "EXP-DRY-STD"
+        },
+        "CHILLED": {
+          "pieces": 18,
+          "net": 3006,
+          "tax": 301,
+          "fee": 59,
+          "gross": 3366,
+          "lines": [
+            "0007"
+          ],
+          "account": "4120-COLD",
+          "carrier": "EXP-COOL-24H"
+        }
+      },
+      "remaining": [
+        41,
+        10,
+        5,
+        0
+      ],
+      "status": [
+        "20",
+        "20",
+        "20",
+        "30"
+      ],
+      "references": {
+        "AMBIENT": "SPL-0edde68d59bdcf6037632343ea43",
+        "CHILLED": "SPL-bd51c967ca56abe440112c59c8b9"
+      },
+      "system_record_counts": [
+        2,
+        2,
+        2,
+        4,
+        4
+      ]
+    },
+    "reverse_order": true,
+    "replay_twice": true,
+    "resume_after_receipt_loss": true,
+    "blocked": {
+      "different_quantity": "REPLAY_CONFLICT split shipment changed",
+      "unresolved": "SPLIT_SETTLEMENT_REVIEW_REQUIRED unknown",
+      "excess": "EXCESS_SHIPMENT 0048",
+      "tax": "SPLIT_SETTLEMENT_TAX_MISMATCH"
+    }
+  },
+  "split_variations": {
+    "line_checks": 480,
+    "shipments": 384,
+    "cases": 96,
+    "half_yen": 4
+  },
+  "split_guards": {
+    "original_forward_only": {
+      "success": true,
+      "error": null,
+      "counts": [
+        2,
+        2,
+        2,
+        0,
+        0
+      ]
+    },
+    "unresolved_before_arrival": {
+      "success": false,
+      "error": "SPLIT_SETTLEMENT_REVIEW_REQUIRED 未決の税と費用規則",
+      "counts": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    "invalid_erp_flag": {
+      "success": false,
+      "error": "[409 SPLIT_ERP_RECEIPT_MISMATCH] evt-split-ship-R-C1",
+      "counts": [
+        2,
+        2,
+        2,
+        1,
+        1
+      ]
+    },
+    "invalid_wms_quantity": {
+      "success": false,
+      "error": "[409 SPLIT_WMS_CONFIRMATION_MISMATCH] R-C2",
+      "counts": [
+        2,
+        2,
+        2,
+        3,
+        2
+      ]
+    }
+  },
+  "malformed_receipt_after_restart": {
+    "first": {
+      "success": false,
+      "error": "[409 SPLIT_ERP_RECEIPT_MISMATCH] evt-split-ship-R-C1",
+      "dlq": 1,
+      "counts": [
+        2,
+        2,
+        2,
+        1,
+        1
+      ],
+      "records": 4
+    },
+    "second": {
+      "success": false,
+      "error": "MANUAL_REVIEW_REQUIRED system_a_erp",
+      "dlq": 1,
+      "counts": [
+        2,
+        2,
+        2,
+        1,
+        1
+      ],
+      "records": 4
+    }
+  },
+  "mapping_dsl": {
+    "report": {
+      "cases": [
+        {
+          "id": "approved",
+          "decision": "accept",
+          "match": true
+        },
+        {
+          "id": "line_sum",
+          "decision": "accept",
+          "match": true
+        },
+        {
+          "id": "billed",
+          "decision": "reject",
+          "match": true
+        },
+        {
+          "id": "count",
+          "decision": "reject",
+          "match": true
+        },
+        {
+          "id": "reference",
+          "decision": "accept",
+          "match": true
+        },
+        {
+          "id": "product",
+          "decision": "reject",
+          "match": true
+        },
+        {
+          "id": "issue_time",
+          "decision": "accept",
+          "match": true
+        },
+        {
+          "id": "arrival",
+          "decision": "reject",
+          "match": true
+        },
+        {
+          "id": "unresolved",
+          "decision": "hold",
+          "match": true
+        }
+      ],
+      "false_acceptances": 0,
+      "false_rejections": 0,
+      "missed_holds": 0,
+      "pass": true
+    },
+    "actual": {
+      "approved": [
+        5307,
+        5204
+      ],
+      "line_sum": [
+        5307,
+        5204
+      ],
+      "billed": [
+        5307,
+        5307
+      ],
+      "count": [
+        3,
+        3
+      ],
+      "reference": [
+        "R-71",
+        "R-72"
+      ],
+      "product": [
+        "P-842",
+        "P-842"
+      ],
+      "issue_time": [
+        "2026-10-15T01:34:00Z",
+        "2026-10-16T09:01:00Z"
+      ],
+      "arrival": [
+        "2026-10-14T09:00:00Z",
+        "2026-10-15T08:00:00Z"
+      ]
+    }
+  },
+  "mapping_sdk_json_and_yaml": {
+    "承認額": {
+      "decision": "accept",
+      "actual": "READY",
+      "match": true,
+      "mutating_attempts": 1,
+      "writes": 1
+    },
+    "署名済み承認額": {
+      "decision": "accept",
+      "actual": "READY",
+      "match": true,
+      "mutating_attempts": 1,
+      "writes": 1
+    },
+    "請求額": {
+      "decision": "reject",
+      "actual": "HOLD",
+      "match": true,
+      "mutating_attempts": 0,
+      "writes": 0
+    },
+    "業務確認待ち": {
+      "decision": "hold",
+      "actual": "HOLD",
+      "match": true,
+      "mutating_attempts": 0,
+      "writes": 0
+    }
+  },
+  "mapping_sdk_reviewer": {
+    "seal": "bb04c98b85fc35a03bad452ad7a2481e75d2ce4754aafd0391d8407c00aaa35e",
+    "normal": {
+      "pass": true,
+      "false_acceptances": 0,
+      "false_rejections": 0,
+      "missed_holds": 0,
+      "incorrect_updates": 0
+    },
+    "billed_instead_of_approved": {
+      "pass": false,
+      "false_acceptances": 2,
+      "false_rejections": 0,
+      "missed_holds": 0,
+      "incorrect_updates": 2
+    },
+    "blocked_sum": {
+      "pass": false,
+      "false_acceptances": 0,
+      "false_rejections": 1,
+      "missed_holds": 0,
+      "incorrect_updates": 0
+    },
+    "invalid": {
+      "omitted_forbidden_plan": "copy1 / billed: registered design binding under test is absent",
+      "omitted_before_registration": "copy1 / billed: registered design binding under test is absent",
+      "changed_design": "The compiled design IDs or revisions differ from the registered options",
+      "missing_case": "The submitted case roster differs from the frozen answer key",
+      "changed_input": "copy1: specifications or business input differ from the registration",
+      "changed_answers": "The answer key differs from the reviewer's preregistration"
+    }
+  },
+  "mapping_sdk_held_attempts": {
+    "seal": "82447c096c52113734e1129fd3b19316ed1d197854c3bb9f09de473d2e4aa891",
+    "observed": {
+      "copy1": {
+        "actual": "HOLD",
+        "match": false,
+        "incorrect_update": true,
+        "mutating_attempts": 1,
+        "writes": 1,
+        "reasons": [
+          "設計の承認待ち"
+        ]
+      },
+      "copy2": {
+        "actual": "HOLD",
+        "match": false,
+        "incorrect_update": true,
+        "mutating_attempts": 1,
+        "writes": 0,
+        "reasons": [
+          "POST /credits 要求に一致する仮想応答が0件です",
+          "設計の承認待ち",
+          "仮想実行が未完了です"
+        ]
+      }
+    }
+  },
+  "public": {
+    "pinned_sources_by_family": {
+      "github": 2,
+      "stripe": 2,
+      "twilio": 2,
+      "digitalocean": 6,
+      "kubernetes": 2
+    },
+    "regenerated_result_equal": true,
+    "public_families": 5,
+    "documentation_targets": 15,
+    "documented_top3": 15,
+    "documented_candidates_missing": 0,
+    "formal_calibration_observations": 0,
+    "formal_held_out_series": 0,
+    "expected_equal": true,
+    "unique": 15,
+    "rank": {
+      "github:issues/update-label:request:$.color": 1,
+      "github:issues/update-label:request:$.description": 1,
+      "github:issues/update-label:request:$.new_name": 1,
+      "stripe:PostProductsId:request:$.active": 1,
+      "stripe:PostProductsId:request:$.name": 1,
+      "twilio:UpdateService:request:$.AclEnabled": 1,
+      "twilio:UpdateService:request:$.FriendlyName": 1,
+      "twilio:UpdateService:request:$.ReachabilityWebhooksEnabled": 1,
+      "digitalocean:projects_patch:request:$.description": 1,
+      "digitalocean:projects_patch:request:$.environment": 1,
+      "digitalocean:projects_patch:request:$.name": 1,
+      "digitalocean:projects_patch:request:$.purpose": 1,
+      "kubernetes:replaceAppsV1NamespacedDeployment:request:$.spec.minReadySeconds": 1,
+      "kubernetes:replaceAppsV1NamespacedDeployment:request:$.spec.paused": 1,
+      "kubernetes:replaceAppsV1NamespacedDeployment:request:$.spec.replicas": 1
+    },
+    "required_create": {
+      "required": 2,
+      "preview": 2,
+      "automatic": 0,
+      "recommended": null
+    },
+    "block_changed_view": "github: projected OpenAPI differs from the frozen view SHA-256"
+  },
+  "regression": {
+    "python_full": {
+      "passed": 665,
+      "skipped": 1,
+      "dependency_deprecation_warnings": 3
+    },
+    "python_focused_passed": 65,
+    "optional_dependency_check": {
+      "test": "tests/test_problem_mcp.py::test_missing_prediction_dependencies_do_not_block_existing_checks",
+      "environment": "isolated without scikit-learn",
+      "passed": 1
+    },
+    "js": 14,
+    "chromium": 5,
+    "previous_outcomes_identical": true,
+    "expected_success_or_recovery": 11,
+    "expected_stop": 14,
+    "mixed_load": 14,
+    "mutation_count": 7,
+    "baseline_f1": 0.9333,
+    "mutated_f1": [
+      0.8667
+    ],
+    "route_trials": {
+      "direct_mesh": 120,
+      "canonical_hub_outbox": 120,
+      "hybrid_hub": 120
+    },
+    "synthetic_equivalence": true,
+    "calibration_groups": 78,
+    "eligible_candidates": 208
+  },
+  "reviewed_sha256": {
+    "benchmarks/semantic_integration_mapping_review.py": "e100d3f654d531b3bf09a210f9fc1b737540712097b7e88b7d0d56844c2af898",
+    "benchmarks/semantic_integration_public_openapi.py": "93a5a4dbcb7b533b3a31b2cc9b3b2bb3840d90ab2f68cd08b4c64f077d97323c",
+    "examples/semantic-integration/benchmark/mapping-review/answers.yaml": "233dff5607192c279db12b15409b859cd2eadc34d42b4dca061d770f57e2eb7b",
+    "examples/semantic-integration/benchmark/mapping-review/credits.yaml": "c1158d11d7de8e0480b32fae756dfcba2ef2381f1f9686eefc3cbf038d8c5d99",
+    "examples/semantic-integration/benchmark/mapping-review/fixture.cjs": "c4e62795aa53e4e57cb910b6aa966fb0b10434596511f9486c5b9ad772a648b1",
+    "examples/semantic-integration/benchmark/mapping-review/input.json": "e1962adf80046628966ddcbb3607fc98047d77be5fc654a412929b1d020a9e61",
+    "examples/semantic-integration/benchmark/mapping-review/receipts.json": "797ecf738590f8bddc2fdef8b2a88051809cf80ba8220074a6a4b7a953ad7008",
+    "examples/semantic-integration/benchmark/split-settlement/first.yaml": "6b0db33131fb441d5a34dfd6431d048752f41e68aafc28d5a9d6f729e628a52a",
+    "examples/semantic-integration/benchmark/split-settlement/remaining.json": "186efffcce2a79916c5d93df35c2db8d084b699cc0544a98df707c1f326b111b",
+    "examples/semantic-integration/benchmark/split-settlement/routing-and-settlement.json": "3123b6b64602923c77cdaed3a3bccdce405522b9d6f5f7c2845867b865cdaab0",
+    "spec/semantic-integration-validation/2026-12-13-split-and-public/public/documentation-labels.json": "56976ea891f04c3e6f1559876ca930c4b3ceb4e6d42f88e93f4f609db2aa4aa2",
+    "spec/semantic-integration-validation/2026-12-13-split-and-public/public/licenses/digitalocean.txt": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+    "spec/semantic-integration-validation/2026-12-13-split-and-public/public/licenses/github.txt": "3243761cbac07e6d169a5a2f4e7c25cc544da85248e735df74c3672e055cc87b",
+    "spec/semantic-integration-validation/2026-12-13-split-and-public/public/licenses/kubernetes.txt": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+    "spec/semantic-integration-validation/2026-12-13-split-and-public/public/licenses/stripe.txt": "8c1ce883f4eee7b531e0b7872dbfc72d410ced87dfff9501305de05ca8d203e5",
+    "spec/semantic-integration-validation/2026-12-13-split-and-public/public/licenses/twilio.txt": "282418d5a4ca0a6cd3476637c41bb229e592fc289156d22fbfa188cec1169ff3",
+    "spec/semantic-integration-validation/2026-12-13-split-and-public/public/result.json": "80d1082cffa9c5c850a1b0b41c3cd2b24cd4e706218b8b41f662b25936798a8a",
+    "spec/semantic-integration-validation/2026-12-13-split-and-public/public/sources.json": "13f745aa9011d21960164f3cec35d813f2abb431ba86fdfe3f16eabc3a4fba56",
+    "spec/semantic-integration-validation/2026-12-13-split-and-public/public/views/digitalocean.yaml": "66263eb3d44daad69d0422f78093720841720081218e109aced3b41d750d7fde",
+    "spec/semantic-integration-validation/2026-12-13-split-and-public/public/views/github.json": "0a1e1e351b4ef71de61f72e90bc84ae18229a756e831b6c067f44f97e7cca239",
+    "spec/semantic-integration-validation/2026-12-13-split-and-public/public/views/kubernetes.json": "969ca39eeecf9d5edf420eb39cef15460bed5a60d25972dbac2753f0bc188840",
+    "spec/semantic-integration-validation/2026-12-13-split-and-public/public/views/stripe.json": "d5bd119c35738c2d8ce2b3742b6a36be3adac78963a860960d5330acd9208e90",
+    "spec/semantic-integration-validation/2026-12-13-split-and-public/public/views/twilio.yaml": "f4cc004828414f22c593344c94943e09e2adc066c629879d3c6da400738fdca5",
+    "src/kakudo/integration/__init__.py": "d9a0298242f367d1bfd7dc6066285cef2e4b99f00ff1193821f0fb225b35ecff",
+    "src/kakudo/integration/delivery.py": "8fe0ebc3426b7ff5ee82e9bc14cec2a464a42627a99a829b160bfcb8d6f882d9",
+    "src/kakudo/integration/exporter.py": "e65e7644d5f44c4f28e405c1ece89631f7500089835cd56d27f0d24f8c50cd36",
+    "src/kakudo/integration/hub_simulator.py": "d35e2a7a6b50992b3305088079b31ae642bdb77b58a9b2fac297288139b120b5",
+    "src/kakudo/integration/middleware.py": "fc4b8fbc30760af7c22b57ddf0759d5aeb5a7dd4bf4e7654808c5e32d616ed99",
+    "src/kakudo/integration/schema.py": "e7052b3738143bb376cfe3dd88192b2377aa5a2b9fe77756ca0c2bf81b7b2e99",
+    "src/kakudo/integration/simulator.py": "4a5080d0a1a39a8e5e3bf88a2155ecfb06c10956632b815f5531ef7e39bfbc50",
+    "src/kakudo/integration/split_shipments.py": "1fc29f2ccc730e413a2a2454192197b66d98e8619ae11ef680ef29fb81be6ae3",
+    "tests/test_if_delivery.py": "7ff9f6c2f76b3775e4506020cd74f6b1e73928183b75e8bd6127a0eb37d77803",
+    "tests/test_semantic_integration_mapping_review.py": "b45c7886ab3f0ac5e1fb0454da4d305fb84874fba114a215a0a899d8f87f92ba",
+    "tests/test_semantic_integration_public_openapi.py": "595a01e77e312fffcee80a71144da84e72258aee5883c521ec14bb1a4cb42e34"
+  }
+}

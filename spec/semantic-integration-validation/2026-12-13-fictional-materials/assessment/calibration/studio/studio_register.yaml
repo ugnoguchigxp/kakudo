@@ -1,0 +1,251 @@
+openapi: 3.1.0
+x-system-id: studio_register
+info:
+  title: 機材管理
+  version: KT-study-01
+paths:
+  /studio:
+    post:
+      operationId: record_studio
+      summary: スタジオの利用予約
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - session
+              - artist
+              - room
+              - genre
+              - mixer
+              - interface
+              - booth
+              - layout
+              - rehearsal
+              - channels
+              - seats
+              - stands
+              - cables
+              - speakers
+              - tracks
+              - guests
+              - engineer
+              - console
+              - codec
+              - master
+              - carpet
+              - screen
+              - owner_ref
+              - boothfee_yen
+              - start_stamp
+              - finish_stamp
+              - entry_date
+              - sampling_hertz
+              - recording_bits
+              - piano_type
+              - microphone_count
+              - lighting_mode
+              - break_duration
+              - roomkey_ref
+              - monitor_type
+              - panel_count
+              - micstand_count
+              - venue_name
+              - promoter_name
+              - booking_date
+              - power_cap
+              - stage_area
+              - technician_count
+              - storage_url
+              - mix_duration
+              - equipment_detail
+              properties:
+                session:
+                  type: string
+                  description: 予約番号
+                  x-semantic-role: 予約番号
+                artist:
+                  type: string
+                  description: 団体名
+                  x-semantic-role: 団体名
+                room:
+                  type: string
+                  description: スタジオ名
+                  x-semantic-role: スタジオ名
+                genre:
+                  type: string
+                  description: 音楽分類
+                  x-semantic-role: 音楽分類
+                mixer:
+                  type: string
+                  description: 卓型式
+                  x-semantic-role: 卓型式
+                interface:
+                  type: string
+                  description: 音声入出力仕様
+                  x-semantic-role: 音声入出力仕様
+                booth:
+                  type: string
+                  description: 録音室番号
+                  x-semantic-role: 録音室番号
+                layout:
+                  type: string
+                  description: 配置図
+                  x-semantic-role: 配置図
+                rehearsal:
+                  type: string
+                  description: リハーサル開始日
+                  x-semantic-role: リハーサル開始日
+                channels:
+                  type: integer
+                  description: 回線数
+                  x-semantic-role: 回線数
+                seats:
+                  type: integer
+                  description: 着席数
+                  x-semantic-role: 着席数
+                stands:
+                  type: integer
+                  description: スタンド数
+                  x-semantic-role: スタンド数
+                cables:
+                  type: integer
+                  description: ケーブル本数
+                  x-semantic-role: ケーブル本数
+                speakers:
+                  type: integer
+                  description: スピーカー数
+                  x-semantic-role: スピーカー数
+                tracks:
+                  type: integer
+                  description: トラック数
+                  x-semantic-role: トラック数
+                guests:
+                  type: integer
+                  description: 来場人数
+                  x-semantic-role: 来場人数
+                engineer:
+                  type: string
+                  description: 技術担当
+                  x-semantic-role: 技術担当
+                console:
+                  type: string
+                  description: 卓番号
+                  x-semantic-role: 卓番号
+                codec:
+                  type: string
+                  description: 符号化形式
+                  x-semantic-role: 符号化形式
+                master:
+                  type: string
+                  description: 原盤識別子
+                  x-semantic-role: 原盤識別子
+                carpet:
+                  type: string
+                  description: 床材
+                  x-semantic-role: 床材
+                screen:
+                  type: string
+                  description: スクリーン
+                  x-semantic-role: スクリーン
+                owner_ref:
+                  type: string
+                  description: 予約者番号
+                  x-semantic-role: 予約者番号
+                boothfee_yen:
+                  type: integer
+                  description: 録音室使用料円
+                  x-semantic-role: 録音室使用料円
+                start_stamp:
+                  type: string
+                  description: 開始時刻
+                  x-semantic-role: 開始時刻
+                finish_stamp:
+                  type: string
+                  description: 終了時刻
+                  x-semantic-role: 終了時刻
+                entry_date:
+                  type: string
+                  description: 入館日
+                  x-semantic-role: 入館日
+                sampling_hertz:
+                  type: integer
+                  description: 標本化周波数
+                  x-semantic-role: 標本化周波数
+                recording_bits:
+                  type: integer
+                  description: ビット深度
+                  x-semantic-role: ビット深度
+                piano_type:
+                  type: string
+                  description: ピアノ種別
+                  x-semantic-role: ピアノ種別
+                microphone_count:
+                  type: integer
+                  description: マイク台数
+                  x-semantic-role: マイク台数
+                lighting_mode:
+                  type: string
+                  description: 照明設定
+                  x-semantic-role: 照明設定
+                break_duration:
+                  type: integer
+                  description: 休憩分数
+                  x-semantic-role: 休憩分数
+                roomkey_ref:
+                  type: string
+                  description: 鍵番号
+                  x-semantic-role: 鍵番号
+                monitor_type:
+                  type: string
+                  description: モニタ種別
+                  x-semantic-role: モニタ種別
+                panel_count:
+                  type: integer
+                  description: 遮音板数
+                  x-semantic-role: 遮音板数
+                micstand_count:
+                  type: integer
+                  description: マイク脚数
+                  x-semantic-role: マイク脚数
+                venue_name:
+                  type: string
+                  description: 会場名
+                  x-semantic-role: 会場名
+                promoter_name:
+                  type: string
+                  description: 主催名
+                  x-semantic-role: 主催名
+                booking_date:
+                  type: string
+                  description: 申込日
+                  x-semantic-role: 申込日
+                power_cap:
+                  type: integer
+                  description: 電力上限ワット
+                  x-semantic-role: 電力上限ワット
+                stage_area:
+                  type: string
+                  description: 舞台区画
+                  x-semantic-role: 舞台区画
+                technician_count:
+                  type: integer
+                  description: 技術者数
+                  x-semantic-role: 技術者数
+                storage_url:
+                  type: string
+                  description: 音源保管URL
+                  x-semantic-role: 音源保管URL
+                mix_duration:
+                  type: integer
+                  description: ミックス分数
+                  x-semantic-role: ミックス分数
+                equipment_detail:
+                  type: string
+                  description: 機材指示
+                  x-semantic-role: 機材指示
+      responses:
+        '204':
+          description: 記録済み

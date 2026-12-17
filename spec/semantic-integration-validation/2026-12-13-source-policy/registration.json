@@ -1,0 +1,23 @@
+{
+  "answer_key_sha256": "f65ec615c446ccaaf139043c0cf0528408684c7b408ae6380cbd8c70e61211b4",
+  "cases": {
+    "deposit": {
+      "回収承認": {
+        "design_id": "d8773926848af3d04f3ead2e571a4830061140fad2365d63ee894d30ad55e242",
+        "revision": "cbeb03ec793c124978578586566bb4c62e35e51c223dec3d17c416b95e53e981"
+      },
+      "精算照合": {
+        "design_id": "26a638d1cfad7842f0cb13748a1c3a9b50b2d042368ddab8ca7d498a5d47a74f",
+        "revision": "7cc4e93a40cda956e4f6970e628d84e52087b1abfc1adfe90b7364ddee537879"
+      },
+      "預り総額": {
+        "design_id": "30e3c92b1c8c905704926f8ecacae2eee86728dfd4c0f1402d0b9d0b6e56057b",
+        "revision": "5921b0696c867aff7846a8a62df49f2baaf1430851448686e6b0d0420cc2a65f"
+      },
+      "取得元未決": {
+        "design_id": "9819ab30bdb255ef8616bbb9a6ae3506dbb9d36cfbea523484ce0c67b6d52217",
+        "revision": "524cc0bc458c8f529da435b499f4559724ec6ec2e2fcb47effbb6e9d753e3a8d"
+      }
+    }
+  }
+}

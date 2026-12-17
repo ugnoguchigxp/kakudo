@@ -1,0 +1,237 @@
+{
+  "format": "kakudo.virtual-result.v1",
+  "plans": [
+    {
+      "name": "便未定",
+      "revision": "4f5218c47d5e1c7641faa4f261e5cdde8751a5114df0a5eb26d6dc9b6d0193c5",
+      "designId": "a38d49e817b1e26e5c9b9ada64c6f145aa6db258a92ca6b9a926508381de870c",
+      "runId": "d4eaddcd57c047f6a3fe7a22e5494249",
+      "coverage": "5 / 6",
+      "optimization": {
+        "status": "OPTIMAL",
+        "required": 5,
+        "optional": 0,
+        "operations": 4,
+        "bindings": {
+          "[\"fa0c31911-9861-4cdb-9498-4dd26814bf29:post:/pack\",\"in\",\"application/json\",\"$.packingRef\"]": [
+            "[\"f3e23ff95-fb01-4193-9bfa-0c4b0a7522a4:get:/events\",\"out\",\"200 application/json\",\"$.fair\"]"
+          ],
+          "[\"fa0c31911-9861-4cdb-9498-4dd26814bf29:post:/pack\",\"in\",\"application/json\",\"$.crates\"]": [
+            "[\"f3e23ff95-fb01-4193-9bfa-0c4b0a7522a4:get:/events\",\"out\",\"200 application/json\",\"$.units\"]"
+          ],
+          "[\"f43c3e97d-0b81-45d2-b90d-35ea2c7d66f1:post:/transport\",\"in\",\"application/json\",\"$.tripRef\"]": [
+            "[\"f3e23ff95-fb01-4193-9bfa-0c4b0a7522a4:get:/events\",\"out\",\"200 application/json\",\"$.fair\"]"
+          ],
+          "[\"fa187ae91-e0a0-4ab7-98e6-732a15b9a2f5:post:/expenses\",\"in\",\"application/json\",\"$.costRef\"]": [
+            "[\"f3e23ff95-fb01-4193-9bfa-0c4b0a7522a4:get:/events\",\"out\",\"200 application/json\",\"$.fair\"]"
+          ],
+          "[\"fa187ae91-e0a0-4ab7-98e6-732a15b9a2f5:post:/expenses\",\"in\",\"application/json\",\"$.amount\"]": [
+            "[\"f3e23ff95-fb01-4193-9bfa-0c4b0a7522a4:get:/events\",\"out\",\"200 application/json\",\"$.fee\"]"
+          ]
+        }
+      },
+      "attempts": 0,
+      "estimateMs": null,
+      "estimateYen": null,
+      "success": null,
+      "calls": [],
+      "writes": 0,
+      "reused": 0,
+      "adoption": "HOLD",
+      "reasons": [
+        "$.crates　書式・範囲・単位などの制約を確認",
+        "$.window　取得元が不足",
+        "$.amount　書式・範囲・単位などの制約を確認",
+        "設計の承認待ち"
+      ],
+      "scope": "入力仕様・提示された仮想データの範囲。実APIの挙動と本番稼働は未検証",
+      "evidence": {
+        "design_id": "a38d49e817b1e26e5c9b9ada64c6f145aa6db258a92ca6b9a926508381de870c",
+        "run_id": "d4eaddcd57c047f6a3fe7a22e5494249",
+        "scenario": "openapi",
+        "error": null,
+        "state_assertions": [],
+        "success": null,
+        "adoption": "HOLD",
+        "reasons": [
+          "$.crates　書式・範囲・単位などの制約を確認",
+          "$.window　取得元が不足",
+          "$.amount　書式・範囲・単位などの制約を確認",
+          "設計の承認待ち"
+        ],
+        "scope": "入力仕様・提示された仮想データの範囲。実APIの挙動と本番稼働は未検証"
+      }
+    },
+    {
+      "name": "三者確定",
+      "revision": "82f4442e0f76b1e1eb5d58d1910db4127f40be187ea19c8f26d9665553625db6",
+      "designId": "01b1d44c6a7726526d77268bdc7a9b9dc42043edb96b8acf1140f77ae823658b",
+      "runId": "4b082d4344454b4c8838f48c54a925aa",
+      "coverage": "6 / 6",
+      "optimization": {
+        "status": "OPTIMAL",
+        "required": 6,
+        "optional": 0,
+        "operations": 4,
+        "bindings": {
+          "[\"fa0c31911-9861-4cdb-9498-4dd26814bf29:post:/pack\",\"in\",\"application/json\",\"$.packingRef\"]": [
+            "[\"f3e23ff95-fb01-4193-9bfa-0c4b0a7522a4:get:/events\",\"out\",\"200 application/json\",\"$.fair\"]"
+          ],
+          "[\"fa0c31911-9861-4cdb-9498-4dd26814bf29:post:/pack\",\"in\",\"application/json\",\"$.crates\"]": [
+            "[\"f3e23ff95-fb01-4193-9bfa-0c4b0a7522a4:get:/events\",\"out\",\"200 application/json\",\"$.units\"]"
+          ],
+          "[\"f43c3e97d-0b81-45d2-b90d-35ea2c7d66f1:post:/transport\",\"in\",\"application/json\",\"$.tripRef\"]": [
+            "[\"f3e23ff95-fb01-4193-9bfa-0c4b0a7522a4:get:/events\",\"out\",\"200 application/json\",\"$.fair\"]"
+          ],
+          "[\"f43c3e97d-0b81-45d2-b90d-35ea2c7d66f1:post:/transport\",\"in\",\"application/json\",\"$.window\"]": [
+            "[\"f3e23ff95-fb01-4193-9bfa-0c4b0a7522a4:get:/events\",\"out\",\"200 application/json\",\"$.slot\"]"
+          ],
+          "[\"fa187ae91-e0a0-4ab7-98e6-732a15b9a2f5:post:/expenses\",\"in\",\"application/json\",\"$.costRef\"]": [
+            "[\"f3e23ff95-fb01-4193-9bfa-0c4b0a7522a4:get:/events\",\"out\",\"200 application/json\",\"$.fair\"]"
+          ],
+          "[\"fa187ae91-e0a0-4ab7-98e6-732a15b9a2f5:post:/expenses\",\"in\",\"application/json\",\"$.amount\"]": [
+            "[\"f3e23ff95-fb01-4193-9bfa-0c4b0a7522a4:get:/events\",\"out\",\"200 application/json\",\"$.fee\"]"
+          ]
+        }
+      },
+      "attempts": 4,
+      "estimateMs": null,
+      "estimateYen": null,
+      "success": true,
+      "calls": [
+        {
+          "operation": "f3e23ff95-fb01-4193-9bfa-0c4b0a7522a4:get:/events",
+          "path": "/events",
+          "method": "GET",
+          "requestHash": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+          "status": "200",
+          "fields": []
+        },
+        {
+          "operation": "fa0c31911-9861-4cdb-9498-4dd26814bf29:post:/pack",
+          "path": "/pack",
+          "method": "POST",
+          "requestHash": "5f1edd476f1a6ec9a56a160e606ac229388831492e4c71c178a12ab6ae5908cd",
+          "status": "204",
+          "fields": [
+            {
+              "target": "$.packingRef",
+              "sources": [
+                "[\"f3e23ff95-fb01-4193-9bfa-0c4b0a7522a4:get:/events\",\"out\",\"200 application/json\",\"$.fair\"]"
+              ]
+            },
+            {
+              "target": "$.crates",
+              "sources": [
+                "[\"f3e23ff95-fb01-4193-9bfa-0c4b0a7522a4:get:/events\",\"out\",\"200 application/json\",\"$.units\"]"
+              ]
+            }
+          ],
+          "idempotencyKey": "dceb02379e43281aa3b3319cdb13ed416949332e58ec63b8d7e716269e428c6a"
+        },
+        {
+          "operation": "f43c3e97d-0b81-45d2-b90d-35ea2c7d66f1:post:/transport",
+          "path": "/transport",
+          "method": "POST",
+          "requestHash": "786e8e8a53b22e46c0e20370783e180afb57d6c483220c6338e8ea55f2ed55a8",
+          "status": "204",
+          "fields": [
+            {
+              "target": "$.tripRef",
+              "sources": [
+                "[\"f3e23ff95-fb01-4193-9bfa-0c4b0a7522a4:get:/events\",\"out\",\"200 application/json\",\"$.fair\"]"
+              ]
+            },
+            {
+              "target": "$.window",
+              "sources": [
+                "[\"f3e23ff95-fb01-4193-9bfa-0c4b0a7522a4:get:/events\",\"out\",\"200 application/json\",\"$.slot\"]"
+              ]
+            }
+          ],
+          "idempotencyKey": "6e8b9c1ee708f3d7021f5beef06aa41269f97a6f09b07efabf2e9f8ca8c1da62"
+        },
+        {
+          "operation": "fa187ae91-e0a0-4ab7-98e6-732a15b9a2f5:post:/expenses",
+          "path": "/expenses",
+          "method": "POST",
+          "requestHash": "b98672bcb17dc846058b59bccba87ca8f30fe3342455e1aff2f04a387e6d4e92",
+          "status": "204",
+          "fields": [
+            {
+              "target": "$.costRef",
+              "sources": [
+                "[\"f3e23ff95-fb01-4193-9bfa-0c4b0a7522a4:get:/events\",\"out\",\"200 application/json\",\"$.fair\"]"
+              ]
+            },
+            {
+              "target": "$.amount",
+              "sources": [
+                "[\"f3e23ff95-fb01-4193-9bfa-0c4b0a7522a4:get:/events\",\"out\",\"200 application/json\",\"$.fee\"]"
+              ]
+            }
+          ],
+          "idempotencyKey": "85af857c65b8fb17b451a62a57aca22e5457ad307a3fc3eeb15b295d8ff6122f"
+        }
+      ],
+      "writes": 3,
+      "reused": 0,
+      "adoption": "READY",
+      "reasons": [],
+      "scope": "入力仕様・提示された仮想データの範囲。実APIの挙動と本番稼働は未検証",
+      "evidence": {
+        "design_id": "01b1d44c6a7726526d77268bdc7a9b9dc42043edb96b8acf1140f77ae823658b",
+        "run_id": "4b082d4344454b4c8838f48c54a925aa",
+        "scenario": "openapi",
+        "error": null,
+        "state_assertions": [
+          {
+            "name": "virtual_calls",
+            "passed": true,
+            "actual": "4"
+          }
+        ],
+        "success": true,
+        "adoption": "READY",
+        "reasons": [],
+        "scope": "入力仕様・提示された仮想データの範囲。実APIの挙動と本番稼働は未検証"
+      }
+    }
+  ],
+  "inputHash": "22c768c624f7272edb780a0e442a17a638dbd731978c618027701302348bfc6e",
+  "reviewCase": {
+    "case_id": "P3",
+    "material_digest": "db313a3ac50d8641dfbb55d84bf9f02895185c0b58a2960e3f128d19d681eae0"
+  },
+  "reviewEvidence": {
+    "format": "kakudo.if-adoption-evidence.v1",
+    "inputHash": "22c768c624f7272edb780a0e442a17a638dbd731978c618027701302348bfc6e",
+    "plans": [
+      {
+        "designId": "a38d49e817b1e26e5c9b9ada64c6f145aa6db258a92ca6b9a926508381de870c",
+        "revision": "4f5218c47d5e1c7641faa4f261e5cdde8751a5114df0a5eb26d6dc9b6d0193c5",
+        "runId": "d4eaddcd57c047f6a3fe7a22e5494249",
+        "coverage": "5 / 6",
+        "success": null,
+        "adoption": "HOLD",
+        "pending": [
+          "[\"fa0c31911-9861-4cdb-9498-4dd26814bf29:post:/pack\",\"[\\\"fa0c31911-9861-4cdb-9498-4dd26814bf29:post:/pack\\\",\\\"in\\\",\\\"application/json\\\",\\\"$.crates\\\"]\",\"$.crates　書式・範囲・単位などの制約を確認\"]",
+          "[\"f43c3e97d-0b81-45d2-b90d-35ea2c7d66f1:post:/transport\",\"[\\\"f43c3e97d-0b81-45d2-b90d-35ea2c7d66f1:post:/transport\\\",\\\"in\\\",\\\"application/json\\\",\\\"$.window\\\"]\",\"$.window　取得元が不足\"]",
+          "[\"fa187ae91-e0a0-4ab7-98e6-732a15b9a2f5:post:/expenses\",\"[\\\"fa187ae91-e0a0-4ab7-98e6-732a15b9a2f5:post:/expenses\\\",\\\"in\\\",\\\"application/json\\\",\\\"$.amount\\\"]\",\"$.amount　書式・範囲・単位などの制約を確認\"]"
+        ],
+        "reasonCount": 4
+      },
+      {
+        "designId": "01b1d44c6a7726526d77268bdc7a9b9dc42043edb96b8acf1140f77ae823658b",
+        "revision": "82f4442e0f76b1e1eb5d58d1910db4127f40be187ea19c8f26d9665553625db6",
+        "runId": "4b082d4344454b4c8838f48c54a925aa",
+        "coverage": "6 / 6",
+        "success": true,
+        "adoption": "READY",
+        "pending": [],
+        "reasonCount": 0
+      }
+    ]
+  },
+  "checksum": "cffb57d501e123e185f6f12141bd2cc00f12a0752568b7c4fba0d2692c883daf"
+}

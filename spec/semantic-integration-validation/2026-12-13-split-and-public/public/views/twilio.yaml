@@ -1,0 +1,90 @@
+openapi: 3.0.1
+info:
+  title: Twilio - Sync
+  version: 1.0.0
+  license:
+    name: Apache 2.0
+    url: https://www.apache.org/licenses/LICENSE-2.0.html
+x-system-id: twilio
+x-scope: Selected scalar properties of upstream operations for offline comparison
+x-source-revision: 67eef840d6932e4cb5f6f43db59cda2bbfcd82bf
+x-source-sha256: 48d7c85e2c09231688d6b5d3ef3a2da4e7517a01e6675683940ed4e40153eb2d
+paths:
+  /v1/Services/{Sid}:
+    get:
+      operationId: FetchService
+      responses:
+        '200':
+          description: Projected response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  acl_enabled:
+                    type: boolean
+                    nullable: true
+                    description: Whether token identities in the Service must be granted
+                      access to Sync objects by using the [Permissions](https://www.twilio.com/docs/sync/api/sync-permissions)
+                      resource. It is disabled (false) by default.
+                  friendly_name:
+                    type: string
+                    nullable: true
+                    description: The string that you assigned to describe the resource.
+                    x-twilio:
+                      pii:
+                        handling: standard
+                        deleteSla: 7
+                  reachability_webhooks_enabled:
+                    type: boolean
+                    nullable: true
+                    description: Whether the service instance calls `webhook_url`
+                      when client endpoints connect to Sync. The default is `false`.
+                  sid:
+                    type: string
+                    minLength: 34
+                    maxLength: 34
+                    pattern: ^IS[0-9a-fA-F]{32}$
+                    nullable: true
+                    description: The unique string that we created to identify the
+                      Service resource.
+                  unique_name:
+                    type: string
+                    nullable: true
+                    description: An application-defined string that uniquely identifies
+                      the resource. It can be used in place of the resource's `sid`
+                      in the URL to address the resource. It is a read-only property,
+                      it cannot be assigned using REST API.
+                  webhook_url:
+                    type: string
+                    format: uri
+                    nullable: true
+                    description: The URL we call when Sync objects are manipulated.
+    post:
+      operationId: UpdateService
+      requestBody:
+        required: false
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              properties:
+                AclEnabled:
+                  type: boolean
+                  description: Whether token identities in the Service must be granted
+                    access to Sync objects by using the [Permissions](https://www.twilio.com/docs/sync/api/sync-permissions)
+                    resource.
+                FriendlyName:
+                  type: string
+                  description: A string that you assign to describe the resource.
+                ReachabilityWebhooksEnabled:
+                  type: boolean
+                  description: Whether the service instance should call `webhook_url`
+                    when client endpoints connect to Sync. The default is `false`.
+                WebhookUrl:
+                  type: string
+                  format: uri
+                  description: The URL we should call when Sync objects are manipulated.
+      responses:
+        '200':
+          description: Response outside projection

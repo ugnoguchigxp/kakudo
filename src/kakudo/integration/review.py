@@ -11,6 +11,7 @@ from pydantic import Field, model_validator
 
 from .candidates import MappingCandidate
 from .contracts import fingerprint
+from .dsl import DslNode
 from .schema import FieldSpec, IntegrationModel
 
 Mode = Literal["coverage", "balanced", "precision"]
@@ -46,10 +47,21 @@ class Approval(IntegrationModel):
     answer: str = Field(min_length=1)
 
 
+def _truncation_question(node: DslNode) -> str | None:
+    if node.op == "Cast" and node.target_type == "string" and node.max_length is not None and node.rounding != "exact":
+        return f"最大{node.max_length}文字を超えると末尾が欠けます。業務上、省略してよいか確認してください。"
+    for child in node.args:
+        if question := _truncation_question(child):
+            return question
+    return None
+
+
 def revision(c: MappingCandidate, basis: str) -> str:
-    return fingerprint(
-        [basis, c.target_field_id, c.candidate_id, c.source_field_ids, c.dsl.model_dump(mode="json"), c.required_apis]
-    )
+    parts = [basis, c.target_field_id, c.candidate_id, c.source_field_ids, c.dsl.model_dump(mode="json"), c.required_apis]
+    # Invalidate approvals made before the risk was disclosed, only for affected expressions.
+    if question := _truncation_question(c.dsl):
+        parts.append(question)
+    return fingerprint(parts)
 
 
 def calibration_group(c: MappingCandidate, rank: int, gap: int | None) -> str:
@@ -156,6 +168,7 @@ def assess_candidates(
                 continue
             seen.add(identity)
             blocked = not c.hard_valid or c.dsl.op in {"Reject", "Require"} or c.candidate_id in policy.exclude
+            loss = _truncation_question(c.dsl)
             rows.append(
                 {
                     "candidate_id": c.candidate_id,
@@ -178,9 +191,9 @@ def assess_candidates(
                     "operation": c.dsl.op,
                     "formula": c.dsl.model_dump(mode="json", exclude_none=True),
                     "rationale": c.rationale,
-                    "question": c.question_text,
-                    "contact": c.question_contact,
-                    "confirmation": c.requires_confirmation or c.certainty == "unconfirmed",
+                    "question": " ".join(filter(None, [c.question_text, loss])) if loss else c.question_text,
+                    "contact": c.question_contact or ("業務仕様責任者" if loss else None),
+                    "confirmation": c.requires_confirmation or c.certainty == "unconfirmed" or bool(loss),
                     "status": "excluded" if blocked else "review",
                     "reason": c.rejection_reason or ("選択不可" if blocked else ""),
                     "confidence": {"pct": None},

@@ -1,0 +1,25 @@
+{
+  "batch": "KT-P1",
+  "samples": {
+    "GET /vouchers": [
+      {
+        "request": {},
+        "status": 200,
+        "body": {
+          "campaign": "VC-45",
+          "reserved": 480,
+          "ceiling": 1000
+        }
+      }
+    ],
+    "POST /allocations": [
+      {
+        "request": {
+          "$.promotion": "VC-45",
+          "$.count": 480
+        },
+        "status": 204
+      }
+    ]
+  }
+}

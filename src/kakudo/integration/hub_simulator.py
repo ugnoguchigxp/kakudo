@@ -28,6 +28,14 @@ from .simulator import (
     _checked_items,
     _set_nested,
 )
+from .split_shipments import (
+    SPLIT_SHIPMENT_TOPIC,
+    PreparedSplitShipment,
+    SplitShipmentBatch,
+    plan_split_shipments,
+    verify_erp_settlement,
+    verify_wms_confirmation,
+)
 from .topology import TopologyResult
 
 DistributedFaultScenario = Literal[
@@ -84,6 +92,12 @@ class OrderAcknowledgementDelayed(TimeoutError):
     """The local WMS accepted the order before its receipt was recorded."""
 
 
+class SplitShipmentReceipt(IntegrationModel):
+    plan: PreparedSplitShipment
+    wms: dict[str, Any] | None
+    erp: dict[str, Any] | None
+
+
 class MultiSystemExecutionResult(IntegrationModel):
     run_id: str = Field(default_factory=lambda: uuid4().hex)
     design_id: str = ""
@@ -93,6 +107,7 @@ class MultiSystemExecutionResult(IntegrationModel):
     routing_revision: str = ""
     routing_source: Literal["synthetic", "approved"] | None = None
     partitions: list[FanoutPartition] = Field(default_factory=list)
+    split_shipments: list[SplitShipmentReceipt] = Field(default_factory=list)
     scenario: DistributedFaultScenario
     success: bool
     order_no: str
@@ -501,7 +516,7 @@ class VirtualMiddlewareHub:
                 ).fetchone()
                 # A shipment records a delta. A later partial shipment cannot
                 # supersede a distinct, previously unseen delivery of this order.
-                incremental = any(
+                incremental = topic_id == SPLIT_SHIPMENT_TOPIC or any(
                     topic.topic_id == topic_id and topic.event_type == "ShipmentConfirmedReverseSync"
                     for topic in self.catalog.outbox_topics
                 )
@@ -835,7 +850,7 @@ class MultiSystemOrchestrator:
         with self._open_hub() as hub:
             return hub.retry_parked(event_id, subscriber, actor=actor)
 
-    def _run(self, hub, order_no, scenario, *, reverse):
+    def _run(self, hub, order_no, scenario, *, reverse, split_shipments=None):
         self._basis = fingerprint(
             [
                 reverse,
@@ -849,7 +864,6 @@ class MultiSystemOrchestrator:
         self._requests = {}
         self._partitions: list[FanoutPartition] = []
         self._split_rule: SplitLoadRule | None = None
-        run = self._execute_bidirectional_flow if reverse else self._execute_fanout_flow
         try:
             if self.design:
                 last = "erp_post_shipment_result" if reverse else "fin_post_revenue_journal"
@@ -869,7 +883,10 @@ class MultiSystemOrchestrator:
                         f.required and f.field_id not in part.selected_mappings for f in part.target_fields
                     ):
                         raise DslError("INCOMPLETE_LINK " + part.link_id)
-            result = run(hub, order_no, scenario=scenario)
+            if reverse:
+                result = self._execute_bidirectional_flow(hub, order_no, scenario=scenario)
+            else:
+                result = self._execute_fanout_flow(hub, order_no, scenario=scenario, split_shipments=split_shipments)
         except (
             KeyError,
             ValueError,
@@ -912,10 +929,13 @@ class MultiSystemOrchestrator:
         order_no: str = "ORD-2026-0001",
         *,
         scenario: DistributedFaultScenario = "none",
+        split_shipments: SplitShipmentBatch | None = None,
     ) -> MultiSystemExecutionResult:
-        """Execute pure 4-system A -> Middleware Hub -> (B, C, D) Outbox Fan-Out propagation."""
+        """Run the four-system fan-out and any explicitly submitted or prepared split shipments."""
+        if split_shipments is not None:
+            split_shipments = SplitShipmentBatch.model_validate(split_shipments.model_dump(mode="python"))
         with self._open_hub() as hub:
-            return self._run(hub, order_no, scenario, reverse=False)
+            return self._run(hub, order_no, scenario, reverse=False, split_shipments=split_shipments)
 
     def _split_rule_for(self, order, zones) -> SplitLoadRule:
         matches = [
@@ -924,7 +944,10 @@ class MultiSystemOrchestrator:
         ]
         if len(matches) != 1 or matches[0].unresolved:
             raise DslError("MIXED_LOAD_REVIEW_REQUIRED")
-        return matches[0]
+        rule = matches[0]
+        if rule.settlement and rule.settlement.unresolved:
+            raise DslError("SPLIT_SETTLEMENT_REVIEW_REQUIRED " + " ／ ".join(rule.settlement.unresolved))
+        return rule
 
     def _fanout_parts(self, order, products):
         zones = {product["temp_zone"] for product in products.values()}
@@ -1247,44 +1270,130 @@ class MultiSystemOrchestrator:
             ),
         ]
 
+    def _prepare_split_shipments(self, hub, order, parts, batch, previous):
+        new = plan_split_shipments(order, parts, self._split_rule.settlement if self._split_rule else None, batch, previous)
+        if not new:
+            return previous
+        hub.journal.refresh("system_b_wms")
+        planned = {
+            row["line_seq"]: row["quantity_pcs"]
+            for part in parts for row in part.wire_requests["system_b_wms"]["lines"]
+        }
+        for line in order["lines"]:
+            item = line["item_cd"]
+            pieces = self._read("erp_get_uom_conversion", "item_cd", item, self.sys_a.get_uom_conversion)
+            if pieces["pieces_per_box"] * line["order_qty"] != planned[int(line["line_no"])]:
+                raise DslError(f"STALE_CONVERSION_TABLE {item}")
+        for plan in new:
+            ref = plan.shipment.shipment_id
+            if ref in self.sys_b._shipments or ref in self.sys_a.shipments_by_ref:
+                raise DslError(f"REPLAY_CONFLICT shipment ID already used {ref}")
+            hub.enqueue_outbox(
+                event_id=plan.event, topic_id=SPLIT_SHIPMENT_TOPIC, origin_system="middleware_hub",
+                aggregate_key=order["order_no"], event_version=plan.shipment.sequence,
+                subscribers=["system_b_wms", "system_a_erp"],
+                payload={"shipment_id": ref, "partition_ref": plan.partition_ref, "settlement_id": plan.settlement_id},
+            )
+            hub.journal.prepare(plan.event, "system_b_wms", f"shipment:{ref}", plan.model_dump(mode="json"))
+            hub.journal.prepare(plan.event, "system_a_erp", ref, plan.request)
+        return previous + new
+
+    def _deliver_split_shipment(self, hub, plan, add_step):
+        def confirm(body, _key):
+            prepared = PreparedSplitShipment.model_validate(body)
+            outbound = hub.journal.received(prepared.partition_event, "system_b_wms")
+            shipment = prepared.shipment
+            if outbound is None or outbound["source_order_ref"] != prepared.partition_ref:
+                raise VirtualApiError(409, "SPLIT_SHIPMENT_OUTBOUND_MISMATCH", shipment.shipment_id)
+            reply = self.sys_b.confirm_shipment(
+                outbound["outbound_id"], shipment.waybill_no, shipment.confirmed_at_utc,
+                shipment_id=shipment.shipment_id,
+                quantities={
+                    int(no): shipment.quantities_pcs[no] for no in sorted(shipment.quantities_pcs, key=int)
+                },
+            )
+            if not verify_wms_confirmation(prepared, outbound["outbound_id"], reply):
+                raise VirtualApiError(409, "SPLIT_WMS_CONFIRMATION_MISMATCH", shipment.shipment_id)
+            return reply
+
+        try:
+            hub.journal.send(plan.event, "system_b_wms", confirm)
+        except DeliveryDeferred as exc:
+            add_step(
+                actor="outbox", target="system_b_wms", stage="guard_block", status="DELAYED_REORDERED",
+                latency_ms=0, idempotency_key=plan.event, detail=str(exc),
+            )
+            return False
+
+        def feedback(body, _key):
+            if fingerprint(body) != fingerprint(plan.request):
+                raise VirtualApiError(409, "SPLIT_SHIPMENT_REQUEST_MISMATCH", plan.event)
+            reply = self.sys_a.post_shipment_result(body)
+            if not verify_erp_settlement(body, reply):
+                raise VirtualApiError(409, "SPLIT_ERP_RECEIPT_MISMATCH", plan.event)
+            return reply
+
+        receipt = hub.journal.send(plan.event, "system_a_erp", feedback)
+        add_step(
+            actor="system_b_wms", target="system_a_erp", stage="reverse_sync", status="OK",
+            latency_ms=0, idempotency_key=plan.event, detail="出荷実績を元注文の明細へ反映",
+            payload={"shipment_id": plan.shipment.shipment_id, "remaining_pcs": receipt["remaining_pcs"]},
+        )
+        return True
+
+    def _settle_split_shipments(self, hub, plans, batch, add_step):
+        by_sequence = {plan.shipment.sequence: plan for plan in plans}
+        arrivals = [shipment.sequence for shipment in batch.shipments] if batch else []
+        pending = dict(by_sequence)
+        for sequence in arrivals:
+            if self._deliver_split_shipment(hub, by_sequence[sequence], add_step):
+                del pending[sequence]
+        for plan in pending.values():
+            if not self._deliver_split_shipment(hub, plan, add_step):
+                raise DslError(f"SPLIT_SHIPMENT_DEPENDENCY_UNRESOLVED {plan.event}")
+
     def _execute_fanout_flow(
         self,
         hub: VirtualMiddlewareHub,
         order_no: str = "ORD-2026-0001",
         *,
         scenario: DistributedFaultScenario = "none",
+        split_shipments: SplitShipmentBatch | None = None,
     ) -> MultiSystemExecutionResult:
         steps: list[HubTraceStep] = []
         assertions: list[StateAssertion] = []
         order: dict[str, Any] = {}
         retries = 0
         error = None
+        shipment_plans: list[PreparedSplitShipment] = []
 
         def add_step(**kwargs: Any) -> None:
             steps.append(HubTraceStep(step_no=len(steps) + 1, **kwargs))
 
         try:
-            source = self._read("erp_get_order", "order_no", order_no, self.sys_a.get_order)
-            if self.catalog.split_load_rules:
-                _check_order_values(source, order_no)
-                source["lines"] = sorted(source["lines"], key=lambda line: line["line_no"])
-            order = hub.journal.ingress(source, self._basis)
-            if scenario == "conversion_key_missing":
-                order["ship_to_prefecture"] = "北海道"
-            add_step(
-                stage="ingress", actor="system_a_erp", target="middleware_hub", status="OK",
-                latency_ms=45, idempotency_key=f"ord:{order_no}:v1",
-                detail=f"受注 {order_no} ({len(order['lines'])}明細) を取得",
-                payload={"order_no": order_no, "cust_no": order["cust_no"]},
-            )
             if scenario == "stale_conversion_table":
                 hub.overwrite_table_entry("mw_tbl_uom_pack_cache", "ITM-1001", "99")
 
             with hub.transaction():
+                hub.journal.refresh("system_a_erp")
+                source = self._read("erp_get_order", "order_no", order_no, self.sys_a.get_order)
+                if self.catalog.split_load_rules:
+                    source["lines"] = sorted(source["lines"], key=lambda line: str(line["line_no"]))
+                order = hub.journal.ingress(source, self._basis)
+                if self.catalog.split_load_rules:
+                    _check_order_values(order, order_no)
+                if scenario == "conversion_key_missing":
+                    order["ship_to_prefecture"] = "北海道"
+                add_step(
+                    stage="ingress", actor="system_a_erp", target="middleware_hub", status="OK",
+                    latency_ms=45, idempotency_key=f"ord:{order_no}:v1",
+                    detail=f"受注 {order_no} ({len(order['lines'])}明細) を取得",
+                    payload={"order_no": order_no, "cust_no": order["cust_no"]},
+                )
                 saved = hub.journal.load_split(order_no)
                 if saved:
-                    self._partitions = [FanoutPartition.model_validate(row) for row in saved]
-                    self._split_rule = self._split_rule_for(order, {p.zone for p in self._partitions})
+                    parts = [FanoutPartition.model_validate(row) for row in saved]
+                    self._split_rule = self._split_rule_for(order, {p.zone for p in parts})
                 else:
                     cust, products = self._ingress(order, order_no)
                     drafts = self._fanout_parts(order, products)
@@ -1298,7 +1407,12 @@ class MultiSystemOrchestrator:
                         self.sys_b.check_outbound_batch([p.wire_requests["system_b_wms"] for p in parts])
                         hub.journal.freeze_split(order_no, [p.model_dump(mode="json") for p in parts])
                         hub.journal.persist("system_a_erp")
-                    self._partitions = parts
+                previous = hub.journal.split_shipments(order_no) if saved else []
+                shipment_plans = (
+                    self._prepare_split_shipments(hub, order, parts, split_shipments, previous)
+                    if split_shipments else previous
+                )
+            self._partitions = parts
             add_step(
                 stage="hub_persist", actor="middleware_hub",
                 target="sqlite:delivery_requests" if self._direct else "sqlite:canonical_orders+outbox",
@@ -1323,6 +1437,8 @@ class MultiSystemOrchestrator:
                     failures.append(f"{part.zone} {exc}" if self._split_rule else str(exc))
             error = " ／ ".join(failures) if failures else None
             assertions = self._fanout_assertions(order, self._partitions)
+            if shipment_plans and error is None and all(assertion.passed for assertion in assertions):
+                self._settle_split_shipments(hub, shipment_plans, split_shipments, add_step)
             if scenario == "out_of_order_events":
                 assertions.append(
                     StateAssertion(
@@ -1349,7 +1465,7 @@ class MultiSystemOrchestrator:
                 )
             )
             error = str(exc)
-        except (VirtualApiError, DslError) as exc:
+        except (VirtualApiError, DslError, ConnectionError, TimeoutError) as exc:
             error = str(exc)
 
         receipts = self._partitions[0].receipts if len(self._partitions) == 1 else {}
@@ -1361,6 +1477,13 @@ class MultiSystemOrchestrator:
             waybill_no=receipts.get("system_c_tms", {}).get("waybill_no"),
             journal_no=receipts.get("system_d_billing", {}).get("journal_no"),
             retries_performed=retries, dlq_count=len(snapshot["dead_letter_queue"]),
+            split_shipments=[
+                SplitShipmentReceipt(
+                    plan=plan, wms=hub.journal.received(plan.event, "system_b_wms"),
+                    erp=hub.journal.received(plan.event, "system_a_erp"),
+                )
+                for plan in shipment_plans
+            ],
             steps=steps, db_snapshots=snapshot, state_assertions=assertions, error=error,
         )
 

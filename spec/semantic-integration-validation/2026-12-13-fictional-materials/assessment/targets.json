@@ -1,0 +1,758 @@
+[
+  {
+    "family": "coast",
+    "shape": "unidirectional",
+    "target": "coast_voyage|survey:record_voyage:request:$.station",
+    "required": true
+  },
+  {
+    "family": "coast",
+    "shape": "unidirectional",
+    "target": "coast_voyage|survey:record_voyage:request:$.measured_utc",
+    "required": true
+  },
+  {
+    "family": "coast",
+    "shape": "unidirectional",
+    "target": "coast_voyage|survey:record_voyage:request:$.depth_cm",
+    "required": true
+  },
+  {
+    "family": "coast",
+    "shape": "unidirectional",
+    "target": "coast_voyage|survey:record_voyage:request:$.wave_mm",
+    "required": true
+  },
+  {
+    "family": "coast",
+    "shape": "unidirectional",
+    "target": "coast_voyage|survey:record_voyage:request:$.wave_seconds",
+    "required": true
+  },
+  {
+    "family": "coast",
+    "shape": "unidirectional",
+    "target": "coast_voyage|survey:record_voyage:request:$.wind_cms",
+    "required": true
+  },
+  {
+    "family": "coast",
+    "shape": "unidirectional",
+    "target": "coast_voyage|survey:record_voyage:request:$.wind_direction",
+    "required": true
+  },
+  {
+    "family": "coast",
+    "shape": "unidirectional",
+    "target": "coast_voyage|survey:record_voyage:request:$.humidity_pct",
+    "required": true
+  },
+  {
+    "family": "coast",
+    "shape": "unidirectional",
+    "target": "coast_voyage|survey:record_voyage:request:$.air_deci",
+    "required": true
+  },
+  {
+    "family": "coast",
+    "shape": "unidirectional",
+    "target": "coast_voyage|survey:record_voyage:request:$.surface_deci",
+    "required": true
+  },
+  {
+    "family": "coast",
+    "shape": "unidirectional",
+    "target": "coast_voyage|survey:record_voyage:request:$.pressure_pa",
+    "required": true
+  },
+  {
+    "family": "coast",
+    "shape": "unidirectional",
+    "target": "coast_voyage|survey:record_voyage:request:$.tide",
+    "required": true
+  },
+  {
+    "family": "coast",
+    "shape": "unidirectional",
+    "target": "coast_voyage|survey:record_voyage:request:$.visibility_m",
+    "required": true
+  },
+  {
+    "family": "coast",
+    "shape": "unidirectional",
+    "target": "coast_voyage|survey:record_voyage:request:$.sky",
+    "required": true
+  },
+  {
+    "family": "coast",
+    "shape": "unidirectional",
+    "target": "coast_voyage|survey:record_voyage:request:$.sensor",
+    "required": true
+  },
+  {
+    "family": "coast",
+    "shape": "unidirectional",
+    "target": "coast_voyage|survey:record_voyage:request:$.sensor_check",
+    "required": true
+  },
+  {
+    "family": "coast",
+    "shape": "unidirectional",
+    "target": "coast_voyage|survey:record_voyage:request:$.team",
+    "required": true
+  },
+  {
+    "family": "coast",
+    "shape": "unidirectional",
+    "target": "coast_voyage|survey:record_voyage:request:$.port",
+    "required": true
+  },
+  {
+    "family": "coast",
+    "shape": "unidirectional",
+    "target": "coast_voyage|survey:record_voyage:request:$.chart_key",
+    "required": true
+  },
+  {
+    "family": "coast",
+    "shape": "unidirectional",
+    "target": "coast_voyage|survey:record_voyage:request:$.sample_count",
+    "required": true
+  },
+  {
+    "family": "coast",
+    "shape": "unidirectional",
+    "target": "coast_voyage|survey:record_voyage:request:$.exceptionMemo",
+    "required": true
+  },
+  {
+    "family": "lathe",
+    "shape": "bidirectional",
+    "target": "lathe_machining|gauge:record_machining:request:$.batch",
+    "required": true
+  },
+  {
+    "family": "lathe",
+    "shape": "bidirectional",
+    "target": "lathe_machining|gauge:record_machining:request:$.material",
+    "required": true
+  },
+  {
+    "family": "lathe",
+    "shape": "bidirectional",
+    "target": "lathe_machining|gauge:record_machining:request:$.drawing",
+    "required": true
+  },
+  {
+    "family": "lathe",
+    "shape": "bidirectional",
+    "target": "lathe_machining|gauge:record_machining:request:$.version",
+    "required": true
+  },
+  {
+    "family": "lathe",
+    "shape": "bidirectional",
+    "target": "lathe_machining|gauge:record_machining:request:$.quantity",
+    "required": true
+  },
+  {
+    "family": "lathe",
+    "shape": "bidirectional",
+    "target": "lathe_machining|gauge:record_machining:request:$.diameter_um",
+    "required": true
+  },
+  {
+    "family": "lathe",
+    "shape": "bidirectional",
+    "target": "lathe_machining|gauge:record_machining:request:$.length_um",
+    "required": true
+  },
+  {
+    "family": "lathe",
+    "shape": "bidirectional",
+    "target": "lathe_machining|gauge:record_machining:request:$.allowance_um",
+    "required": true
+  },
+  {
+    "family": "lathe",
+    "shape": "bidirectional",
+    "target": "lathe_machining|gauge:record_machining:request:$.roughness_nm",
+    "required": true
+  },
+  {
+    "family": "lathe",
+    "shape": "bidirectional",
+    "target": "lathe_machining|gauge:record_machining:request:$.machine",
+    "required": true
+  },
+  {
+    "family": "lathe",
+    "shape": "bidirectional",
+    "target": "lathe_machining|gauge:record_machining:request:$.coolant",
+    "required": true
+  },
+  {
+    "family": "lathe",
+    "shape": "bidirectional",
+    "target": "lathe_machining|gauge:record_machining:request:$.turns",
+    "required": true
+  },
+  {
+    "family": "lathe",
+    "shape": "bidirectional",
+    "target": "lathe_machining|gauge:record_machining:request:$.feed",
+    "required": true
+  },
+  {
+    "family": "lathe",
+    "shape": "bidirectional",
+    "target": "lathe_machining|gauge:record_machining:request:$.passes",
+    "required": true
+  },
+  {
+    "family": "lathe",
+    "shape": "bidirectional",
+    "target": "lathe_machining|gauge:record_machining:request:$.start",
+    "required": true
+  },
+  {
+    "family": "lathe",
+    "shape": "bidirectional",
+    "target": "lathe_machining|gauge:record_machining:request:$.limit",
+    "required": true
+  },
+  {
+    "family": "lathe",
+    "shape": "bidirectional",
+    "target": "lathe_machining|gauge:record_machining:request:$.fixture",
+    "required": true
+  },
+  {
+    "family": "lathe",
+    "shape": "bidirectional",
+    "target": "lathe_machining|gauge:record_machining:request:$.rack",
+    "required": true
+  },
+  {
+    "family": "lathe",
+    "shape": "bidirectional",
+    "target": "lathe_machining|gauge:record_machining:request:$.vendor_key",
+    "required": true
+  },
+  {
+    "family": "lathe",
+    "shape": "bidirectional",
+    "target": "lathe_machining|gauge:record_machining:request:$.setup_duration",
+    "required": true
+  },
+  {
+    "family": "lathe",
+    "shape": "bidirectional",
+    "target": "lathe_machining|gauge:record_machining:request:$.exceptionMemo",
+    "required": true
+  },
+  {
+    "family": "lathe",
+    "shape": "bidirectional",
+    "target": "lathe_inspection|works:record_inspection:request:$.report",
+    "required": true
+  },
+  {
+    "family": "lathe",
+    "shape": "bidirectional",
+    "target": "lathe_inspection|works:record_inspection:request:$.job",
+    "required": true
+  },
+  {
+    "family": "lathe",
+    "shape": "bidirectional",
+    "target": "lathe_inspection|works:record_inspection:request:$.lot",
+    "required": true
+  },
+  {
+    "family": "lathe",
+    "shape": "bidirectional",
+    "target": "lathe_inspection|works:record_inspection:request:$.accepted",
+    "required": true
+  },
+  {
+    "family": "lathe",
+    "shape": "bidirectional",
+    "target": "lathe_inspection|works:record_inspection:request:$.discarded",
+    "required": true
+  },
+  {
+    "family": "lathe",
+    "shape": "bidirectional",
+    "target": "lathe_inspection|works:record_inspection:request:$.rework",
+    "required": true
+  },
+  {
+    "family": "lathe",
+    "shape": "bidirectional",
+    "target": "lathe_inspection|works:record_inspection:request:$.largest_um",
+    "required": true
+  },
+  {
+    "family": "lathe",
+    "shape": "bidirectional",
+    "target": "lathe_inspection|works:record_inspection:request:$.smallest_um",
+    "required": true
+  },
+  {
+    "family": "lathe",
+    "shape": "bidirectional",
+    "target": "lathe_inspection|works:record_inspection:request:$.actual_um",
+    "required": true
+  },
+  {
+    "family": "lathe",
+    "shape": "bidirectional",
+    "target": "lathe_inspection|works:record_inspection:request:$.max_nm",
+    "required": true
+  },
+  {
+    "family": "lathe",
+    "shape": "bidirectional",
+    "target": "lathe_inspection|works:record_inspection:request:$.temperature_c",
+    "required": true
+  },
+  {
+    "family": "lathe",
+    "shape": "bidirectional",
+    "target": "lathe_inspection|works:record_inspection:request:$.instrument",
+    "required": true
+  },
+  {
+    "family": "lathe",
+    "shape": "bidirectional",
+    "target": "lathe_inspection|works:record_inspection:request:$.calibrated",
+    "required": true
+  },
+  {
+    "family": "lathe",
+    "shape": "bidirectional",
+    "target": "lathe_inspection|works:record_inspection:request:$.inspector",
+    "required": true
+  },
+  {
+    "family": "lathe",
+    "shape": "bidirectional",
+    "target": "lathe_inspection|works:record_inspection:request:$.issue",
+    "required": true
+  },
+  {
+    "family": "lathe",
+    "shape": "bidirectional",
+    "target": "lathe_inspection|works:record_inspection:request:$.decision",
+    "required": true
+  },
+  {
+    "family": "lathe",
+    "shape": "bidirectional",
+    "target": "lathe_inspection|works:record_inspection:request:$.completed",
+    "required": true
+  },
+  {
+    "family": "lathe",
+    "shape": "bidirectional",
+    "target": "lathe_inspection|works:record_inspection:request:$.tray",
+    "required": true
+  },
+  {
+    "family": "lathe",
+    "shape": "bidirectional",
+    "target": "lathe_inspection|works:record_inspection:request:$.evidence_link",
+    "required": true
+  },
+  {
+    "family": "lathe",
+    "shape": "bidirectional",
+    "target": "lathe_inspection|works:record_inspection:request:$.reading_count",
+    "required": true
+  },
+  {
+    "family": "lathe",
+    "shape": "bidirectional",
+    "target": "lathe_inspection|works:record_inspection:request:$.exceptionMemo",
+    "required": true
+  },
+  {
+    "family": "press",
+    "shape": "four_system",
+    "target": "press_edition|printshop:record_edition:request:$.issue",
+    "required": true
+  },
+  {
+    "family": "press",
+    "shape": "four_system",
+    "target": "press_edition|printshop:record_edition:request:$.edition",
+    "required": true
+  },
+  {
+    "family": "press",
+    "shape": "four_system",
+    "target": "press_edition|printshop:record_edition:request:$.publication",
+    "required": true
+  },
+  {
+    "family": "press",
+    "shape": "four_system",
+    "target": "press_edition|printshop:record_edition:request:$.title",
+    "required": true
+  },
+  {
+    "family": "press",
+    "shape": "four_system",
+    "target": "press_edition|printshop:record_edition:request:$.copies",
+    "required": true
+  },
+  {
+    "family": "press",
+    "shape": "four_system",
+    "target": "press_edition|printshop:record_edition:request:$.reserves",
+    "required": true
+  },
+  {
+    "family": "press",
+    "shape": "four_system",
+    "target": "press_edition|printshop:record_edition:request:$.pages",
+    "required": true
+  },
+  {
+    "family": "press",
+    "shape": "four_system",
+    "target": "press_edition|printshop:record_edition:request:$.color",
+    "required": true
+  },
+  {
+    "family": "press",
+    "shape": "four_system",
+    "target": "press_edition|printshop:record_edition:request:$.width_mm",
+    "required": true
+  },
+  {
+    "family": "press",
+    "shape": "four_system",
+    "target": "press_edition|printshop:record_edition:request:$.height_mm",
+    "required": true
+  },
+  {
+    "family": "press",
+    "shape": "four_system",
+    "target": "press_edition|printshop:record_edition:request:$.paper",
+    "required": true
+  },
+  {
+    "family": "press",
+    "shape": "four_system",
+    "target": "press_edition|printshop:record_edition:request:$.weight",
+    "required": true
+  },
+  {
+    "family": "press",
+    "shape": "four_system",
+    "target": "press_edition|printshop:record_edition:request:$.press",
+    "required": true
+  },
+  {
+    "family": "press",
+    "shape": "four_system",
+    "target": "press_edition|printshop:record_edition:request:$.ink",
+    "required": true
+  },
+  {
+    "family": "press",
+    "shape": "four_system",
+    "target": "press_edition|printshop:record_edition:request:$.fold",
+    "required": true
+  },
+  {
+    "family": "press",
+    "shape": "four_system",
+    "target": "press_edition|printshop:record_edition:request:$.proof",
+    "required": true
+  },
+  {
+    "family": "press",
+    "shape": "four_system",
+    "target": "press_edition|printshop:record_edition:request:$.deadline",
+    "required": true
+  },
+  {
+    "family": "press",
+    "shape": "four_system",
+    "target": "press_edition|printshop:record_edition:request:$.plates",
+    "required": true
+  },
+  {
+    "family": "press",
+    "shape": "four_system",
+    "target": "press_edition|printshop:record_edition:request:$.layout_url",
+    "required": true
+  },
+  {
+    "family": "press",
+    "shape": "four_system",
+    "target": "press_edition|printshop:record_edition:request:$.waste_count",
+    "required": true
+  },
+  {
+    "family": "press",
+    "shape": "four_system",
+    "target": "press_edition|printshop:record_edition:request:$.exceptionMemo",
+    "required": true
+  },
+  {
+    "family": "press",
+    "shape": "four_system",
+    "target": "press_rounds|delivery:record_rounds:request:$.route",
+    "required": true
+  },
+  {
+    "family": "press",
+    "shape": "four_system",
+    "target": "press_rounds|delivery:record_rounds:request:$.departure",
+    "required": true
+  },
+  {
+    "family": "press",
+    "shape": "four_system",
+    "target": "press_rounds|delivery:record_rounds:request:$.depot",
+    "required": true
+  },
+  {
+    "family": "press",
+    "shape": "four_system",
+    "target": "press_rounds|delivery:record_rounds:request:$.destination",
+    "required": true
+  },
+  {
+    "family": "press",
+    "shape": "four_system",
+    "target": "press_rounds|delivery:record_rounds:request:$.bundles",
+    "required": true
+  },
+  {
+    "family": "press",
+    "shape": "four_system",
+    "target": "press_rounds|delivery:record_rounds:request:$.loose",
+    "required": true
+  },
+  {
+    "family": "press",
+    "shape": "four_system",
+    "target": "press_rounds|delivery:record_rounds:request:$.per_bundle",
+    "required": true
+  },
+  {
+    "family": "press",
+    "shape": "four_system",
+    "target": "press_rounds|delivery:record_rounds:request:$.inserts",
+    "required": true
+  },
+  {
+    "family": "press",
+    "shape": "four_system",
+    "target": "press_rounds|delivery:record_rounds:request:$.pallets",
+    "required": true
+  },
+  {
+    "family": "press",
+    "shape": "four_system",
+    "target": "press_rounds|delivery:record_rounds:request:$.vehicles",
+    "required": true
+  },
+  {
+    "family": "press",
+    "shape": "four_system",
+    "target": "press_rounds|delivery:record_rounds:request:$.arrival",
+    "required": true
+  },
+  {
+    "family": "press",
+    "shape": "four_system",
+    "target": "press_rounds|delivery:record_rounds:request:$.station",
+    "required": true
+  },
+  {
+    "family": "press",
+    "shape": "four_system",
+    "target": "press_rounds|delivery:record_rounds:request:$.route_class",
+    "required": true
+  },
+  {
+    "family": "press",
+    "shape": "four_system",
+    "target": "press_rounds|delivery:record_rounds:request:$.driver",
+    "required": true
+  },
+  {
+    "family": "press",
+    "shape": "four_system",
+    "target": "press_rounds|delivery:record_rounds:request:$.seal",
+    "required": true
+  },
+  {
+    "family": "press",
+    "shape": "four_system",
+    "target": "press_rounds|delivery:record_rounds:request:$.distance_km",
+    "required": true
+  },
+  {
+    "family": "press",
+    "shape": "four_system",
+    "target": "press_rounds|delivery:record_rounds:request:$.stopovers",
+    "required": true
+  },
+  {
+    "family": "press",
+    "shape": "four_system",
+    "target": "press_rounds|delivery:record_rounds:request:$.consignment",
+    "required": true
+  },
+  {
+    "family": "press",
+    "shape": "four_system",
+    "target": "press_rounds|delivery:record_rounds:request:$.partner_key",
+    "required": true
+  },
+  {
+    "family": "press",
+    "shape": "four_system",
+    "target": "press_rounds|delivery:record_rounds:request:$.limit_mass",
+    "required": true
+  },
+  {
+    "family": "press",
+    "shape": "four_system",
+    "target": "press_rounds|delivery:record_rounds:request:$.exceptionMemo",
+    "required": true
+  },
+  {
+    "family": "press",
+    "shape": "four_system",
+    "target": "press_catalogue|archive:record_catalogue:request:$.accession",
+    "required": true
+  },
+  {
+    "family": "press",
+    "shape": "four_system",
+    "target": "press_catalogue|archive:record_catalogue:request:$.headline",
+    "required": true
+  },
+  {
+    "family": "press",
+    "shape": "four_system",
+    "target": "press_catalogue|archive:record_catalogue:request:$.editor",
+    "required": true
+  },
+  {
+    "family": "press",
+    "shape": "four_system",
+    "target": "press_catalogue|archive:record_catalogue:request:$.area",
+    "required": true
+  },
+  {
+    "family": "press",
+    "shape": "four_system",
+    "target": "press_catalogue|archive:record_catalogue:request:$.language",
+    "required": true
+  },
+  {
+    "family": "press",
+    "shape": "four_system",
+    "target": "press_catalogue|archive:record_catalogue:request:$.rights",
+    "required": true
+  },
+  {
+    "family": "press",
+    "shape": "four_system",
+    "target": "press_catalogue|archive:record_catalogue:request:$.retention",
+    "required": true
+  },
+  {
+    "family": "press",
+    "shape": "four_system",
+    "target": "press_catalogue|archive:record_catalogue:request:$.disclosure",
+    "required": true
+  },
+  {
+    "family": "press",
+    "shape": "four_system",
+    "target": "press_catalogue|archive:record_catalogue:request:$.volumes",
+    "required": true
+  },
+  {
+    "family": "press",
+    "shape": "four_system",
+    "target": "press_catalogue|archive:record_catalogue:request:$.microfilms",
+    "required": true
+  },
+  {
+    "family": "press",
+    "shape": "four_system",
+    "target": "press_catalogue|archive:record_catalogue:request:$.frames",
+    "required": true
+  },
+  {
+    "family": "press",
+    "shape": "four_system",
+    "target": "press_catalogue|archive:record_catalogue:request:$.bytes",
+    "required": true
+  },
+  {
+    "family": "press",
+    "shape": "four_system",
+    "target": "press_catalogue|archive:record_catalogue:request:$.codec",
+    "required": true
+  },
+  {
+    "family": "press",
+    "shape": "four_system",
+    "target": "press_catalogue|archive:record_catalogue:request:$.checksum",
+    "required": true
+  },
+  {
+    "family": "press",
+    "shape": "four_system",
+    "target": "press_catalogue|archive:record_catalogue:request:$.storage",
+    "required": true
+  },
+  {
+    "family": "press",
+    "shape": "four_system",
+    "target": "press_catalogue|archive:record_catalogue:request:$.shelf",
+    "required": true
+  },
+  {
+    "family": "press",
+    "shape": "four_system",
+    "target": "press_catalogue|archive:record_catalogue:request:$.dpi",
+    "required": true
+  },
+  {
+    "family": "press",
+    "shape": "four_system",
+    "target": "press_catalogue|archive:record_catalogue:request:$.bits",
+    "required": true
+  },
+  {
+    "family": "press",
+    "shape": "four_system",
+    "target": "press_catalogue|archive:record_catalogue:request:$.index_url",
+    "required": true
+  },
+  {
+    "family": "press",
+    "shape": "four_system",
+    "target": "press_catalogue|archive:record_catalogue:request:$.article_count",
+    "required": true
+  },
+  {
+    "family": "press",
+    "shape": "four_system",
+    "target": "press_catalogue|archive:record_catalogue:request:$.exceptionMemo",
+    "required": true
+  }
+]

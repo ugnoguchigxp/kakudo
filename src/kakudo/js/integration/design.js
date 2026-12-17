@@ -1,6 +1,7 @@
 (() => {
   "use strict";
 
+  const policy = typeof module === "object" ? require("./source-policy.js") : Kakudo.integration.sourcePolicy;
   const roles = { source: "取得", lookup: "参照", target: "更新" };
   const methods = { copy: "転記", convert: "型変換", codes:"コード変換", concat: "文字列結合", sum: "合計", omit: "接続しない" };
   const quantities = { "":"未設定", each:"行ごとに処理", unique:"1件だけ許可", aggregate:"集合を集計" };
@@ -66,10 +67,10 @@
     return "";
   }
 
-  function assigned(fields, target, binding) {
+  function assigned(fields, target, binding, rule) {
     const options = [];
     for (const s of fields) {
-      if (s.op === target.op) continue;
+      if (s.op === target.op || !policy.permits(rule, s.id)) continue;
       const [score, reason] = affinity(s, target);
       if (score) options.push({ source: s, score, reason, check: condition(s, target) });
     }
@@ -90,6 +91,10 @@
     if (row.kind === "omit") return row;
     row.sources = binding.sources.map(id => fields.find(f => f.id === id && f.op !== target.op)).filter(Boolean);
     if (!row.sources.length || row.sources.length !== binding.sources.length) row.problem = "指定した取得元がありません";
+    else if (row.sources.some(f => !policy.permits(rule, f.id))) {
+      const rejected = row.sources.filter(f => !policy.permits(rule, f.id)).map(f => f.path);
+      row.problem = "取得元ルール違反（" + rejected.join("、") + "） " + rule.reason;
+    }
     else if (row.kind === "codes") {
       row.codes=binding.codes;
       if (row.sources[0].type!=="string" || !row.codes || !Object.keys(row.codes).length)
@@ -134,7 +139,7 @@
     return { layers: remaining.size ? [...layers, [...remaining]] : layers, blocked: [...remaining] };
   }
 
-  function calculate(selected, plan) {
+  function calculate(selected, plan, sourcePolicy) {
     if (selected.length > 60) throw Error("1回に比較する操作は60件以内に絞ってください。");
     const ops = selected.filter(op => !plan.excluded.includes(op.id));
     const byId = new Map(selected.map(o => [o.id,o]));
@@ -143,9 +148,12 @@
     if (fields.length * inputs.length > 1200000 || fields.length + inputs.length > 5000) {
       throw Error("項目の組み合わせが多すぎます。選択する操作を減らしてください。");
     }
+    const rules = new Map(sourcePolicy?.rules.map(rule => [rule.target,rule]));
     let alternatives=0;
     const rows = inputs.map(t => {
-      const b = plan.bindings[t.id], row = assigned(byId.get(t.op).role==="source" ? [] : fields, t, b);
+      const b = plan.bindings[t.id], rule = rules.get(t.id);
+      const row = assigned(byId.get(t.op).role==="source" ? [] : fields, t, b, rule);
+      if (rule) row.rule = rule;
       alternatives+=row.options.length;
       if(alternatives>25000)throw Error("候補が25,000件を超えました。選択した操作を絞ってください。");
       row.cardinality = b?.cardinality || "";
@@ -238,7 +246,8 @@
       return ancestors.get(id);
     }
     const signature = r => [r.target.id,r.kind,r.cardinality,r.codes,r.sources.map(s=>s.id),
-      r.options.map(o=>[o.source.id, byId.get(o.source.op).versionKey, o.score,o.check])];
+      r.options.map(o=>[o.source.id, byId.get(o.source.op).versionKey, o.score,o.check]),
+      ...(r.rule ? [sourcePolicy.revision, r.rule] : [])];
     const grouped = new Map();
     for (const row of rows) {
       if (!grouped.has(row.target.op)) grouped.set(row.target.op,[]);
@@ -273,7 +282,7 @@
     const total = targets.reduce((sum,t) => sum + t.total,0);
     const covered = targets.reduce((sum,t) => sum + t.covered,0);
     return {
-      plan, ops, byId, active, rows, fields, connections, join, keys, nodes, edges, ...graph, issues, pending, basis, stale, targets,
+      plan, ops, byId, active, rows, fields, connections, join, keys, nodes, edges, ...graph, issues, pending, basis, stale, targets, sourcePolicy,
       total, covered, coverage: unknown ? "判定不能" : total ? covered + " / " + total : "必須なし",
       status: pending.length ? "採用保留" : "比較のみ",
     };
@@ -287,7 +296,8 @@
     const options = rows.filter(row => row.options.some(o => o.source.op === source.id));
     const matches = [...new Set([...options, ...mapped])];
     let label = "直接渡せる";
-    if (source.errors.length || target.errors.length || source.id === target.id) label = "判定不能";
+    if (mapped.some(r => r.sources.some(f => f.op === source.id && !policy.permits(r.rule, f.id)))) label = "取得元ルール違反";
+    else if (source.errors.length || target.errors.length || source.id === target.id) label = "判定不能";
     else if (!matches.length) label = "候補なし";
     else if (matches.some(r => r.sources.length > 1) || rows.some(r => r.target.required && !matches.includes(r))) label = "組み合わせ";
     else if (matches.some(r => r.options.find(o => o.source.op === source.id)?.check || r.kind !== "copy")) label = "変換・確認";

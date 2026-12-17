@@ -1,0 +1,436 @@
+{
+  "openapi": "3.1.0",
+  "x-system-id": "desk",
+  "info": {
+    "title": "編集局",
+    "version": "KT-study-01"
+  },
+  "paths": {
+    "/edition": {
+      "get": {
+        "operationId": "read_edition",
+        "summary": "印刷指示",
+        "responses": {
+          "200": {
+            "description": "確定情報",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "issue",
+                    "edition",
+                    "publication",
+                    "title",
+                    "copies",
+                    "reserves",
+                    "pages",
+                    "color",
+                    "width_mm",
+                    "height_mm",
+                    "paper",
+                    "weight",
+                    "press",
+                    "ink",
+                    "fold",
+                    "proof",
+                    "deadline",
+                    "plates",
+                    "layout_link",
+                    "waste_total"
+                  ],
+                  "properties": {
+                    "issue": {
+                      "type": "string",
+                      "description": "号数",
+                      "x-semantic-role": "号数"
+                    },
+                    "edition": {
+                      "type": "string",
+                      "description": "版名",
+                      "x-semantic-role": "版名"
+                    },
+                    "publication": {
+                      "type": "string",
+                      "description": "発行日",
+                      "x-semantic-role": "発行日"
+                    },
+                    "title": {
+                      "type": "string",
+                      "description": "紙名",
+                      "x-semantic-role": "紙名"
+                    },
+                    "copies": {
+                      "type": "integer",
+                      "description": "刷部数",
+                      "x-semantic-role": "刷部数"
+                    },
+                    "reserves": {
+                      "type": "integer",
+                      "description": "予備部数",
+                      "x-semantic-role": "予備部数"
+                    },
+                    "pages": {
+                      "type": "integer",
+                      "description": "頁数",
+                      "x-semantic-role": "頁数"
+                    },
+                    "color": {
+                      "type": "integer",
+                      "description": "カラー頁数",
+                      "x-semantic-role": "カラー頁数"
+                    },
+                    "width_mm": {
+                      "type": "integer",
+                      "description": "仕上幅mm",
+                      "x-semantic-role": "仕上幅mm"
+                    },
+                    "height_mm": {
+                      "type": "integer",
+                      "description": "仕上高mm",
+                      "x-semantic-role": "仕上高mm"
+                    },
+                    "paper": {
+                      "type": "string",
+                      "description": "用紙銘柄",
+                      "x-semantic-role": "用紙銘柄"
+                    },
+                    "weight": {
+                      "type": "integer",
+                      "description": "坪量g",
+                      "x-semantic-role": "坪量g"
+                    },
+                    "press": {
+                      "type": "string",
+                      "description": "輪転機",
+                      "x-semantic-role": "輪転機"
+                    },
+                    "ink": {
+                      "type": "string",
+                      "description": "インク規格",
+                      "x-semantic-role": "インク規格"
+                    },
+                    "fold": {
+                      "type": "string",
+                      "description": "折加工区分",
+                      "x-semantic-role": "折加工区分"
+                    },
+                    "proof": {
+                      "type": "string",
+                      "description": "校了番号",
+                      "x-semantic-role": "校了番号"
+                    },
+                    "deadline": {
+                      "type": "string",
+                      "description": "刷了時刻",
+                      "x-semantic-role": "刷了時刻"
+                    },
+                    "plates": {
+                      "type": "string",
+                      "description": "刷版セット番号",
+                      "x-semantic-role": "刷版セット番号"
+                    },
+                    "layout_link": {
+                      "type": "string",
+                      "description": "組版URL",
+                      "x-semantic-role": "組版URL"
+                    },
+                    "waste_total": {
+                      "type": "integer",
+                      "description": "損紙見込数",
+                      "x-semantic-role": "損紙見込数"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/rounds": {
+      "get": {
+        "operationId": "read_rounds",
+        "summary": "発送割当",
+        "responses": {
+          "200": {
+            "description": "確定情報",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "route",
+                    "departure",
+                    "depot",
+                    "destination",
+                    "bundles",
+                    "loose",
+                    "per_bundle",
+                    "inserts",
+                    "pallets",
+                    "vehicles",
+                    "arrival",
+                    "station",
+                    "route_class",
+                    "driver",
+                    "seal",
+                    "distance_km",
+                    "stopovers",
+                    "consignment",
+                    "partner_ref",
+                    "limit_kg"
+                  ],
+                  "properties": {
+                    "route": {
+                      "type": "string",
+                      "description": "経路番号",
+                      "x-semantic-role": "経路番号"
+                    },
+                    "departure": {
+                      "type": "string",
+                      "description": "出発時刻",
+                      "x-semantic-role": "出発時刻"
+                    },
+                    "depot": {
+                      "type": "string",
+                      "description": "集積所",
+                      "x-semantic-role": "集積所"
+                    },
+                    "destination": {
+                      "type": "string",
+                      "description": "販売所",
+                      "x-semantic-role": "販売所"
+                    },
+                    "bundles": {
+                      "type": "integer",
+                      "description": "束数",
+                      "x-semantic-role": "束数"
+                    },
+                    "loose": {
+                      "type": "integer",
+                      "description": "端数部数",
+                      "x-semantic-role": "端数部数"
+                    },
+                    "per_bundle": {
+                      "type": "integer",
+                      "description": "束当り部数",
+                      "x-semantic-role": "束当り部数"
+                    },
+                    "inserts": {
+                      "type": "integer",
+                      "description": "折込枚数",
+                      "x-semantic-role": "折込枚数"
+                    },
+                    "pallets": {
+                      "type": "integer",
+                      "description": "パレット数",
+                      "x-semantic-role": "パレット数"
+                    },
+                    "vehicles": {
+                      "type": "integer",
+                      "description": "車両台数",
+                      "x-semantic-role": "車両台数"
+                    },
+                    "arrival": {
+                      "type": "string",
+                      "description": "配達期限",
+                      "x-semantic-role": "配達期限"
+                    },
+                    "station": {
+                      "type": "string",
+                      "description": "積込場所",
+                      "x-semantic-role": "積込場所"
+                    },
+                    "route_class": {
+                      "type": "string",
+                      "description": "経路種別",
+                      "x-semantic-role": "経路種別"
+                    },
+                    "driver": {
+                      "type": "string",
+                      "description": "運行班",
+                      "x-semantic-role": "運行班"
+                    },
+                    "seal": {
+                      "type": "string",
+                      "description": "封印番号",
+                      "x-semantic-role": "封印番号"
+                    },
+                    "distance_km": {
+                      "type": "integer",
+                      "description": "運行距離km",
+                      "x-semantic-role": "運行距離km"
+                    },
+                    "stopovers": {
+                      "type": "integer",
+                      "description": "立寄数",
+                      "x-semantic-role": "立寄数"
+                    },
+                    "consignment": {
+                      "type": "string",
+                      "description": "発送伝票番号",
+                      "x-semantic-role": "発送伝票番号"
+                    },
+                    "partner_ref": {
+                      "type": "string",
+                      "description": "配送委託先番号",
+                      "x-semantic-role": "配送委託先番号"
+                    },
+                    "limit_kg": {
+                      "type": "integer",
+                      "description": "積載上限kg",
+                      "x-semantic-role": "積載上限kg"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/catalogue": {
+      "get": {
+        "operationId": "read_catalogue",
+        "summary": "保存台帳",
+        "responses": {
+          "200": {
+            "description": "確定情報",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "accession",
+                    "headline",
+                    "editor",
+                    "area",
+                    "language",
+                    "rights",
+                    "retention",
+                    "disclosure",
+                    "volumes",
+                    "microfilms",
+                    "frames",
+                    "bytes",
+                    "codec",
+                    "checksum",
+                    "storage",
+                    "shelf",
+                    "dpi",
+                    "bits",
+                    "index_link",
+                    "article_total"
+                  ],
+                  "properties": {
+                    "accession": {
+                      "type": "string",
+                      "description": "受入番号",
+                      "x-semantic-role": "受入番号"
+                    },
+                    "headline": {
+                      "type": "string",
+                      "description": "一面見出し",
+                      "x-semantic-role": "一面見出し"
+                    },
+                    "editor": {
+                      "type": "string",
+                      "description": "編集部名",
+                      "x-semantic-role": "編集部名"
+                    },
+                    "area": {
+                      "type": "string",
+                      "description": "地方版地域",
+                      "x-semantic-role": "地方版地域"
+                    },
+                    "language": {
+                      "type": "string",
+                      "description": "言語コード",
+                      "x-semantic-role": "言語コード"
+                    },
+                    "rights": {
+                      "type": "string",
+                      "description": "権利区分",
+                      "x-semantic-role": "権利区分"
+                    },
+                    "retention": {
+                      "type": "string",
+                      "description": "保存期限",
+                      "x-semantic-role": "保存期限"
+                    },
+                    "disclosure": {
+                      "type": "string",
+                      "description": "公開範囲",
+                      "x-semantic-role": "公開範囲"
+                    },
+                    "volumes": {
+                      "type": "integer",
+                      "description": "保存冊数",
+                      "x-semantic-role": "保存冊数"
+                    },
+                    "microfilms": {
+                      "type": "integer",
+                      "description": "フィルム本数",
+                      "x-semantic-role": "フィルム本数"
+                    },
+                    "frames": {
+                      "type": "integer",
+                      "description": "画像枚数",
+                      "x-semantic-role": "画像枚数"
+                    },
+                    "bytes": {
+                      "type": "integer",
+                      "description": "総バイト数",
+                      "x-semantic-role": "総バイト数"
+                    },
+                    "codec": {
+                      "type": "string",
+                      "description": "画像形式",
+                      "x-semantic-role": "画像形式"
+                    },
+                    "checksum": {
+                      "type": "string",
+                      "description": "検査用ハッシュ",
+                      "x-semantic-role": "検査用ハッシュ"
+                    },
+                    "storage": {
+                      "type": "string",
+                      "description": "保管室",
+                      "x-semantic-role": "保管室"
+                    },
+                    "shelf": {
+                      "type": "string",
+                      "description": "配架番号",
+                      "x-semantic-role": "配架番号"
+                    },
+                    "dpi": {
+                      "type": "integer",
+                      "description": "読取解像度",
+                      "x-semantic-role": "読取解像度"
+                    },
+                    "bits": {
+                      "type": "integer",
+                      "description": "色深度ビット",
+                      "x-semantic-role": "色深度ビット"
+                    },
+                    "index_link": {
+                      "type": "string",
+                      "description": "索引URL",
+                      "x-semantic-role": "索引URL"
+                    },
+                    "article_total": {
+                      "type": "integer",
+                      "description": "記事件数",
+                      "x-semantic-role": "記事件数"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,128 @@
+[
+  {
+    "family": "coast",
+    "shape": "unidirectional",
+    "specs": [
+      {
+        "openapi": "held_out/coast/buoy.json"
+      },
+      {
+        "openapi": "held_out/coast/survey.yaml"
+      }
+    ],
+    "links": [
+      {
+        "link_id": "coast_voyage",
+        "label": "海象観測",
+        "source_system_ids": [
+          "buoy"
+        ],
+        "source_api_ids": [
+          "read_voyage"
+        ],
+        "target_system_id": "survey",
+        "target_api_id": "record_voyage",
+        "trigger_event": "voyage"
+      }
+    ]
+  },
+  {
+    "family": "lathe",
+    "shape": "bidirectional",
+    "specs": [
+      {
+        "openapi": "held_out/lathe/works.json"
+      },
+      {
+        "openapi": "held_out/lathe/gauge.yaml"
+      }
+    ],
+    "links": [
+      {
+        "link_id": "lathe_machining",
+        "label": "加工指図",
+        "source_system_ids": [
+          "works"
+        ],
+        "source_api_ids": [
+          "read_machining"
+        ],
+        "target_system_id": "gauge",
+        "target_api_id": "record_machining",
+        "trigger_event": "machining"
+      },
+      {
+        "link_id": "lathe_inspection",
+        "label": "検査成績",
+        "source_system_ids": [
+          "gauge"
+        ],
+        "source_api_ids": [
+          "read_inspection"
+        ],
+        "target_system_id": "works",
+        "target_api_id": "record_inspection",
+        "trigger_event": "inspection"
+      }
+    ]
+  },
+  {
+    "family": "press",
+    "shape": "four_system",
+    "specs": [
+      {
+        "openapi": "held_out/press/desk.json"
+      },
+      {
+        "openapi": "held_out/press/printshop.yaml"
+      },
+      {
+        "openapi": "held_out/press/delivery.json"
+      },
+      {
+        "openapi": "held_out/press/archive.yaml"
+      }
+    ],
+    "links": [
+      {
+        "link_id": "press_edition",
+        "label": "印刷指示",
+        "source_system_ids": [
+          "desk"
+        ],
+        "source_api_ids": [
+          "read_edition"
+        ],
+        "target_system_id": "printshop",
+        "target_api_id": "record_edition",
+        "trigger_event": "edition"
+      },
+      {
+        "link_id": "press_rounds",
+        "label": "発送割当",
+        "source_system_ids": [
+          "desk"
+        ],
+        "source_api_ids": [
+          "read_rounds"
+        ],
+        "target_system_id": "delivery",
+        "target_api_id": "record_rounds",
+        "trigger_event": "rounds"
+      },
+      {
+        "link_id": "press_catalogue",
+        "label": "保存台帳",
+        "source_system_ids": [
+          "desk"
+        ],
+        "source_api_ids": [
+          "read_catalogue"
+        ],
+        "target_system_id": "archive",
+        "target_api_id": "record_catalogue",
+        "trigger_event": "catalogue"
+      }
+    ]
+  }
+]

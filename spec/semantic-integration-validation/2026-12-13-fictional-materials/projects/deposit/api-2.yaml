@@ -1,0 +1,26 @@
+openapi: 3.1.0
+info:
+  title: 店舗精算
+  version: KT-01
+paths:
+  /refunds:
+    post:
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - slip
+              - refund
+              properties:
+                slip:
+                  type: string
+                refund:
+                  type: integer
+                  minimum: 0
+                  maximum: 3000
+      responses:
+        '204':
+          description: 登録済み

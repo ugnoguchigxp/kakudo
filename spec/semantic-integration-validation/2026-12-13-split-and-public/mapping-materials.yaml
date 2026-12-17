@@ -1,0 +1,3 @@
+credit:
+  project: mapping-project.yaml
+  input: ../../../examples/semantic-integration/benchmark/mapping-review/input.json

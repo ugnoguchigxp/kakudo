@@ -1,0 +1,269 @@
+{
+  "sources": [
+    {
+      "family": "github",
+      "repository": "github/rest-api-description",
+      "revision": "0c949b6ae5e662b4f8bbb697f0a73bb543e400fc",
+      "original": {
+        "path": "descriptions-next/api.github.com/api.github.com.json",
+        "sha256": "101bbc06f4e112c129de9431042fef2c814fd906a1773a8aa9e2d0309e702ffb"
+      },
+      "references": [],
+      "license_file": {
+        "path": "LICENSE.md",
+        "sha256": "3243761cbac07e6d169a5a2f4e7c25cc544da85248e735df74c3672e055cc87b"
+      },
+      "repository_license": "MIT",
+      "format": "json",
+      "api_version": "1.1.4",
+      "openapi": "3.1.0",
+      "resource": "/repos/{owner}/{repo}/labels/{name}",
+      "write_method": "patch",
+      "request_media": "application/json",
+      "response_fields": [
+        "name",
+        "color",
+        "description",
+        "default"
+      ],
+      "request_fields": [
+        "new_name",
+        "color",
+        "description",
+        "archived"
+      ],
+      "extra_writes": [
+        {
+          "path": "/repos/{owner}/{repo}/labels",
+          "method": "post",
+          "fields": [
+            "name",
+            "color",
+            "description"
+          ]
+        }
+      ],
+      "view_sha256": "0a1e1e351b4ef71de61f72e90bc84ae18229a756e831b6c067f44f97e7cca239"
+    },
+    {
+      "family": "stripe",
+      "repository": "stripe/openapi",
+      "revision": "7d19ec6c85c678e9f812b7188cea3fc5fe79970e",
+      "original": {
+        "path": "openapi/spec3.json",
+        "sha256": "7cff4cc46d0654101a36a3302f7544640f5f73e4f3cad6f264f0e23c19fa1776"
+      },
+      "references": [],
+      "license_file": {
+        "path": "LICENSE",
+        "sha256": "8c1ce883f4eee7b531e0b7872dbfc72d410ced87dfff9501305de05ca8d203e5"
+      },
+      "repository_license": "MIT",
+      "format": "json",
+      "api_version": "2026-09-30.endive",
+      "openapi": "3.0.0",
+      "resource": "/v1/products/{id}",
+      "write_method": "post",
+      "request_media": "application/x-www-form-urlencoded",
+      "response_fields": [
+        "name",
+        "description",
+        "active",
+        "url",
+        "id",
+        "shippable"
+      ],
+      "request_fields": [
+        "name",
+        "active",
+        "shippable"
+      ],
+      "omissions": {
+        "POST /v1/products/{id} description, url": "Upstream anyOf with empty-string clearing. Outside the scalar projection."
+      },
+      "extra_writes": [
+        {
+          "path": "/v1/products",
+          "method": "post",
+          "fields": [
+            "name",
+            "active",
+            "shippable"
+          ]
+        }
+      ],
+      "view_sha256": "d5bd119c35738c2d8ce2b3742b6a36be3adac78963a860960d5330acd9208e90"
+    },
+    {
+      "family": "twilio",
+      "repository": "twilio/twilio-oai",
+      "revision": "67eef840d6932e4cb5f6f43db59cda2bbfcd82bf",
+      "original": {
+        "path": "spec/yaml/twilio_sync_v1.yaml",
+        "sha256": "48d7c85e2c09231688d6b5d3ef3a2da4e7517a01e6675683940ed4e40153eb2d"
+      },
+      "references": [],
+      "license_file": {
+        "path": "LICENSE",
+        "sha256": "282418d5a4ca0a6cd3476637c41bb229e592fc289156d22fbfa188cec1169ff3"
+      },
+      "repository_license": "MIT",
+      "format": "yaml",
+      "api_version": "1.0.0",
+      "openapi": "3.0.1",
+      "resource": "/v1/Services/{Sid}",
+      "write_method": "post",
+      "request_media": "application/x-www-form-urlencoded",
+      "response_fields": [
+        "friendly_name",
+        "unique_name",
+        "webhook_url",
+        "acl_enabled",
+        "reachability_webhooks_enabled",
+        "sid"
+      ],
+      "request_fields": [
+        "FriendlyName",
+        "WebhookUrl",
+        "AclEnabled",
+        "ReachabilityWebhooksEnabled"
+      ],
+      "view_sha256": "f4cc004828414f22c593344c94943e09e2adc066c629879d3c6da400738fdca5"
+    },
+    {
+      "family": "digitalocean",
+      "repository": "digitalocean/openapi",
+      "revision": "ff63fbe973078f38deb6b6a6061512eb3833aa46",
+      "original": {
+        "path": "specification/DigitalOcean-public.v2.yaml",
+        "sha256": "5741055b29d6faa5738486fe1db03346ebc4867fa4ff74ec807591550e23b6f5"
+      },
+      "references": [
+        {
+          "path": "specification/resources/projects/projects_get.yml",
+          "sha256": "06e98b6c45088b90dc9196f48c821a3f1c5ca18f1c77718a5f1bd9a040d21f92"
+        },
+        {
+          "path": "specification/resources/projects/projects_patch.yml",
+          "sha256": "1da4f1531af0038fdb2474378100bdcdf6ee09144fa8e7dbb332b3ca0fb83d9b"
+        },
+        {
+          "path": "specification/resources/projects/responses/existing_project.yml",
+          "sha256": "5ebf9bc460eccecd6c8cf5d1d3195084ce8a12c9181e9b8f81f8029a306d9436"
+        },
+        {
+          "path": "specification/resources/projects/models/project.yml",
+          "sha256": "7f1ca0430d70d2a42981b4034c339eafb26ff2b0a588de297d8b0e876621513b"
+        }
+      ],
+      "license_file": {
+        "path": "LICENSE",
+        "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4"
+      },
+      "repository_license": "Apache-2.0",
+      "format": "yaml",
+      "api_version": "2.0",
+      "openapi": "3.0.0",
+      "resource": "/v2/projects/{project_id}",
+      "write_method": "patch",
+      "request_media": "application/json",
+      "response_fields": [
+        "project.name",
+        "project.description",
+        "project.purpose",
+        "project.environment",
+        "project.is_default",
+        "project.id"
+      ],
+      "request_fields": [
+        "name",
+        "description",
+        "purpose",
+        "environment",
+        "is_default"
+      ],
+      "view_sha256": "66263eb3d44daad69d0422f78093720841720081218e109aced3b41d750d7fde"
+    },
+    {
+      "family": "kubernetes",
+      "repository": "kubernetes/kubernetes",
+      "revision": "b63bb470f728d1215ebf2aa9c11c91ca3cdcd210",
+      "original": {
+        "path": "api/openapi-spec/v3/apis__apps__v1_openapi.json",
+        "sha256": "5eee593af88e1a712290902258432861e27d009a7f36fc3033ac5b121d3ec55f"
+      },
+      "references": [],
+      "license_file": {
+        "path": "LICENSE",
+        "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+      },
+      "repository_license": "Apache-2.0",
+      "format": "json",
+      "api_version": "unversioned",
+      "openapi": "3.0.0",
+      "resource": "/apis/apps/v1/namespaces/{namespace}/deployments/{name}",
+      "write_method": "put",
+      "request_media": "*/*",
+      "response_fields": [
+        "metadata.name",
+        "metadata.namespace",
+        "spec.replicas",
+        "spec.minReadySeconds",
+        "spec.paused",
+        "status.replicas"
+      ],
+      "request_fields": [
+        "metadata.name",
+        "metadata.namespace",
+        "spec.replicas",
+        "spec.minReadySeconds",
+        "spec.paused"
+      ],
+      "view_sha256": "969ca39eeecf9d5edf420eb39cef15460bed5a60d25972dbac2753f0bc188840"
+    }
+  ],
+  "comparisons": {
+    "one_way": [
+      {
+        "source": "github",
+        "target": "digitalocean"
+      }
+    ],
+    "two_way": [
+      {
+        "source": "github",
+        "target": "digitalocean"
+      },
+      {
+        "source": "digitalocean",
+        "target": "github"
+      }
+    ],
+    "four_services": [
+      {
+        "source": "github",
+        "target": "digitalocean"
+      },
+      {
+        "source": "digitalocean",
+        "target": "stripe"
+      },
+      {
+        "source": "stripe",
+        "target": "twilio"
+      }
+    ],
+    "required_create": [
+      {
+        "source": "github",
+        "target": "stripe",
+        "write_path": "/v1/products"
+      },
+      {
+        "source": "stripe",
+        "target": "github",
+        "write_path": "/repos/{owner}/{repo}/labels"
+      }
+    ]
+  }
+}

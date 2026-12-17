@@ -1,0 +1,10 @@
+{
+  "samples": {
+    "GET /receipts": [
+      {"request": {}, "status": 200, "body": {"authorizedCredit": 79, "signedCredit": 79, "invoiceGross": 1201}}
+    ],
+    "POST /credits": [
+      {"request": {"$.amount": 79}, "status": 201}
+    ]
+  }
+}

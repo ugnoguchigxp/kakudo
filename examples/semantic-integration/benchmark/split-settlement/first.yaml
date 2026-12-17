@@ -1,0 +1,13 @@
+order_no: ORD-2026-0001
+rule_revision: settlement-synthetic-v1
+common_expense_jpy: 5
+tax_jpy: 10201
+shipments:
+  - shipment_id: ACTUAL-01
+    sequence: 1
+    zone: AMBIENT
+    waybill_no: ACTUAL-WB-01
+    confirmed_at_utc: "2026-12-06T00:00:01Z"
+    quantities_pcs:
+      "0030": 5
+      "0010": 1

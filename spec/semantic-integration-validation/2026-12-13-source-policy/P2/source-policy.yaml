@@ -1,0 +1,23 @@
+format: kakudo.if-source-policy.v1
+revision: KT-INSPECTION-02
+rules:
+  - target: {system: 入荷倉庫, method: POST, path: /supply, field: $.orderRef}
+    mode: allow
+    sources:
+      - {system: 購買, method: GET, path: /orders, field: $.instruction}
+    reason: 補充先には今便の購買指示番号を渡す。
+  - target: {system: 入荷倉庫, method: POST, path: /supply, field: $.units}
+    mode: allow
+    sources:
+      - {system: 購買, method: GET, path: /orders, field: $.requestUnits}
+    reason: 補充数は今便の発注数で決める。
+  - target: {system: 購買, method: POST, path: /accepted, field: $.ticket}
+    mode: allow
+    sources:
+      - {system: 入荷倉庫, method: GET, path: /inspection, field: $.previous}
+    reason: 合格数を戻す伝票には倉庫が検品した前便の番号を使う。
+  - target: {system: 購買, method: POST, path: /accepted, field: $.verified}
+    mode: allow
+    sources:
+      - {system: 入荷倉庫, method: GET, path: /inspection, field: $.passed}
+    reason: 前便の合格数だけを購買に返す。検品前の受領数による代用は禁止する。

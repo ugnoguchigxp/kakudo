@@ -1,0 +1,137 @@
+[
+  {
+    "family": "library",
+    "shape": "unidirectional",
+    "specs": [
+      {
+        "openapi": "calibration/library/library_origin.json"
+      },
+      {
+        "openapi": "calibration/library/library_register.yaml"
+      }
+    ],
+    "links": [
+      {
+        "link_id": "library_library",
+        "label": "図書の移管",
+        "source_system_ids": [
+          "library_origin"
+        ],
+        "source_api_ids": [
+          "read_library"
+        ],
+        "target_system_id": "library_register",
+        "target_api_id": "record_library",
+        "trigger_event": "library"
+      }
+    ]
+  },
+  {
+    "family": "orchid",
+    "shape": "unidirectional",
+    "specs": [
+      {
+        "openapi": "calibration/orchid/orchid_origin.json"
+      },
+      {
+        "openapi": "calibration/orchid/orchid_register.yaml"
+      }
+    ],
+    "links": [
+      {
+        "link_id": "orchid_orchid",
+        "label": "生花の入荷",
+        "source_system_ids": [
+          "orchid_origin"
+        ],
+        "source_api_ids": [
+          "read_orchid"
+        ],
+        "target_system_id": "orchid_register",
+        "target_api_id": "record_orchid",
+        "trigger_event": "orchid"
+      }
+    ]
+  },
+  {
+    "family": "cycling",
+    "shape": "unidirectional",
+    "specs": [
+      {
+        "openapi": "calibration/cycling/cycling_origin.json"
+      },
+      {
+        "openapi": "calibration/cycling/cycling_register.yaml"
+      }
+    ],
+    "links": [
+      {
+        "link_id": "cycling_cycling",
+        "label": "返却時の点検",
+        "source_system_ids": [
+          "cycling_origin"
+        ],
+        "source_api_ids": [
+          "read_cycling"
+        ],
+        "target_system_id": "cycling_register",
+        "target_api_id": "record_cycling",
+        "trigger_event": "cycling"
+      }
+    ]
+  },
+  {
+    "family": "studio",
+    "shape": "unidirectional",
+    "specs": [
+      {
+        "openapi": "calibration/studio/studio_origin.json"
+      },
+      {
+        "openapi": "calibration/studio/studio_register.yaml"
+      }
+    ],
+    "links": [
+      {
+        "link_id": "studio_studio",
+        "label": "スタジオの利用予約",
+        "source_system_ids": [
+          "studio_origin"
+        ],
+        "source_api_ids": [
+          "read_studio"
+        ],
+        "target_system_id": "studio_register",
+        "target_api_id": "record_studio",
+        "trigger_event": "studio"
+      }
+    ]
+  },
+  {
+    "family": "kiln",
+    "shape": "unidirectional",
+    "specs": [
+      {
+        "openapi": "calibration/kiln/kiln_origin.json"
+      },
+      {
+        "openapi": "calibration/kiln/kiln_register.yaml"
+      }
+    ],
+    "links": [
+      {
+        "link_id": "kiln_kiln",
+        "label": "焼成の委託",
+        "source_system_ids": [
+          "kiln_origin"
+        ],
+        "source_api_ids": [
+          "read_kiln"
+        ],
+        "target_system_id": "kiln_register",
+        "target_api_id": "record_kiln",
+        "trigger_event": "kiln"
+      }
+    ]
+  }
+]

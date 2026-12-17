@@ -1,0 +1,126 @@
+openapi: 3.1.0
+x-system-id: printshop
+info:
+  title: 印刷所
+  version: KT-study-01
+paths:
+  /edition:
+    post:
+      operationId: record_edition
+      summary: 印刷指示
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - issue
+              - edition
+              - publication
+              - title
+              - copies
+              - reserves
+              - pages
+              - color
+              - width_mm
+              - height_mm
+              - paper
+              - weight
+              - press
+              - ink
+              - fold
+              - proof
+              - deadline
+              - plates
+              - layout_url
+              - waste_count
+              - exceptionMemo
+              properties:
+                issue:
+                  type: string
+                  description: 号数
+                  x-semantic-role: 号数
+                edition:
+                  type: string
+                  description: 版名
+                  x-semantic-role: 版名
+                publication:
+                  type: string
+                  description: 発行日
+                  x-semantic-role: 発行日
+                title:
+                  type: string
+                  description: 紙名
+                  x-semantic-role: 紙名
+                copies:
+                  type: integer
+                  description: 刷部数
+                  x-semantic-role: 刷部数
+                reserves:
+                  type: integer
+                  description: 予備部数
+                  x-semantic-role: 予備部数
+                pages:
+                  type: integer
+                  description: 頁数
+                  x-semantic-role: 頁数
+                color:
+                  type: integer
+                  description: カラー頁数
+                  x-semantic-role: カラー頁数
+                width_mm:
+                  type: integer
+                  description: 仕上幅mm
+                  x-semantic-role: 仕上幅mm
+                height_mm:
+                  type: integer
+                  description: 仕上高mm
+                  x-semantic-role: 仕上高mm
+                paper:
+                  type: string
+                  description: 用紙銘柄
+                  x-semantic-role: 用紙銘柄
+                weight:
+                  type: integer
+                  description: 坪量g
+                  x-semantic-role: 坪量g
+                press:
+                  type: string
+                  description: 輪転機
+                  x-semantic-role: 輪転機
+                ink:
+                  type: string
+                  description: インク規格
+                  x-semantic-role: インク規格
+                fold:
+                  type: string
+                  description: 折加工区分
+                  x-semantic-role: 折加工区分
+                proof:
+                  type: string
+                  description: 校了番号
+                  x-semantic-role: 校了番号
+                deadline:
+                  type: string
+                  description: 刷了時刻
+                  x-semantic-role: 刷了時刻
+                plates:
+                  type: string
+                  description: 刷版セット番号
+                  x-semantic-role: 刷版セット番号
+                layout_url:
+                  type: string
+                  description: 組版URL
+                  x-semantic-role: 組版URL
+                waste_count:
+                  type: integer
+                  description: 損紙見込数
+                  x-semantic-role: 損紙見込数
+                exceptionMemo:
+                  type: string
+                  description: 要個別審査の例外承認理由
+                  x-semantic-role: 要個別審査の例外承認理由
+      responses:
+        '204':
+          description: 記録済み

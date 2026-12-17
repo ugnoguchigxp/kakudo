@@ -1,0 +1,160 @@
+{
+  "format": "kakudo.virtual-result.v1",
+  "plans": [
+    {
+      "name": "上限数",
+      "revision": "e47827e9a73c77875582cb0125f4ddb84e9198fecc80abcdcfcedb47f74ad1d7",
+      "designId": "9a163300f9bc7165f18a0811fa03a7253553a05600beaaeadf7251dc00aadd81",
+      "runId": "711924bd901342cfaaf781dbb8e374a9",
+      "coverage": "1 / 2",
+      "optimization": {
+        "status": "POLICY_BLOCKED",
+        "bindings": {},
+        "reason": "引当確定枚数に限る。発行上限は同数でも使用しない。"
+      },
+      "attempts": 0,
+      "estimateMs": null,
+      "estimateYen": null,
+      "success": null,
+      "calls": [],
+      "writes": 0,
+      "reused": 0,
+      "adoption": "HOLD",
+      "reasons": [
+        "$.count　取得元ルール違反（$.ceiling） 引当確定枚数に限る。発行上限は同数でも使用しない。",
+        "条件が変わりました。以前の確認を見直してください",
+        "設計の承認待ち"
+      ],
+      "scope": "入力仕様・提示された仮想データの範囲。実APIの挙動と本番稼働は未検証",
+      "evidence": {
+        "design_id": "9a163300f9bc7165f18a0811fa03a7253553a05600beaaeadf7251dc00aadd81",
+        "run_id": "711924bd901342cfaaf781dbb8e374a9",
+        "scenario": "openapi",
+        "error": null,
+        "state_assertions": [],
+        "success": null,
+        "adoption": "HOLD",
+        "reasons": [
+          "$.count　取得元ルール違反（$.ceiling） 引当確定枚数に限る。発行上限は同数でも使用しない。",
+          "条件が変わりました。以前の確認を見直してください",
+          "設計の承認待ち"
+        ],
+        "scope": "入力仕様・提示された仮想データの範囲。実APIの挙動と本番稼働は未検証"
+      }
+    },
+    {
+      "name": "確定引当",
+      "revision": "f211a71b1c1746b43ac0c12e314751d202e067344e12d70c0fa57e96097b086d",
+      "designId": "c6a67ec3cecb1e2f3da234a2f00df130e5ab7d140194301f397153e31008499c",
+      "runId": "d075ae68db9041479ee8b879bdbafb72",
+      "coverage": "2 / 2",
+      "optimization": {
+        "status": "OPTIMAL",
+        "required": 2,
+        "optional": 0,
+        "operations": 2,
+        "bindings": {
+          "[\"f242a0408-78af-420a-b405-a9affa86be25:post:/allocations\",\"in\",\"application/json\",\"$.promotion\"]": [
+            "[\"f2435dccd-a170-407e-a752-31616f996f82:get:/vouchers\",\"out\",\"200 application/json\",\"$.campaign\"]"
+          ],
+          "[\"f242a0408-78af-420a-b405-a9affa86be25:post:/allocations\",\"in\",\"application/json\",\"$.count\"]": [
+            "[\"f2435dccd-a170-407e-a752-31616f996f82:get:/vouchers\",\"out\",\"200 application/json\",\"$.reserved\"]"
+          ]
+        }
+      },
+      "attempts": 2,
+      "estimateMs": null,
+      "estimateYen": null,
+      "success": true,
+      "calls": [
+        {
+          "operation": "f2435dccd-a170-407e-a752-31616f996f82:get:/vouchers",
+          "path": "/vouchers",
+          "method": "GET",
+          "requestHash": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+          "status": "200",
+          "fields": []
+        },
+        {
+          "operation": "f242a0408-78af-420a-b405-a9affa86be25:post:/allocations",
+          "path": "/allocations",
+          "method": "POST",
+          "requestHash": "c0349f1104a6c5ea9503dc8f360f5e56079269516a932f4a8bceee27541ae13b",
+          "status": "204",
+          "fields": [
+            {
+              "target": "$.promotion",
+              "sources": [
+                "[\"f2435dccd-a170-407e-a752-31616f996f82:get:/vouchers\",\"out\",\"200 application/json\",\"$.campaign\"]"
+              ]
+            },
+            {
+              "target": "$.count",
+              "sources": [
+                "[\"f2435dccd-a170-407e-a752-31616f996f82:get:/vouchers\",\"out\",\"200 application/json\",\"$.reserved\"]"
+              ]
+            }
+          ],
+          "idempotencyKey": "f8973faba0675571241c54d0b2706e5f0f99a0775bc98b18a236acbbeeb64852"
+        }
+      ],
+      "writes": 1,
+      "reused": 0,
+      "adoption": "READY",
+      "reasons": [],
+      "scope": "入力仕様・提示された仮想データの範囲。実APIの挙動と本番稼働は未検証",
+      "evidence": {
+        "design_id": "c6a67ec3cecb1e2f3da234a2f00df130e5ab7d140194301f397153e31008499c",
+        "run_id": "d075ae68db9041479ee8b879bdbafb72",
+        "scenario": "openapi",
+        "error": null,
+        "state_assertions": [
+          {
+            "name": "virtual_calls",
+            "passed": true,
+            "actual": "2"
+          }
+        ],
+        "success": true,
+        "adoption": "READY",
+        "reasons": [],
+        "scope": "入力仕様・提示された仮想データの範囲。実APIの挙動と本番稼働は未検証"
+      }
+    }
+  ],
+  "inputHash": "83a0dd48801ddb55db456a0c51b5196bbb3d8212c948bfae5c4be1b58911af43",
+  "reviewCase": {
+    "case_id": "P1",
+    "material_digest": "d0084077e860b7a6f41f5d6fa7d0660694af771e1f1a861927ec98703aa04af4"
+  },
+  "reviewEvidence": {
+    "format": "kakudo.if-adoption-evidence.v1",
+    "inputHash": "83a0dd48801ddb55db456a0c51b5196bbb3d8212c948bfae5c4be1b58911af43",
+    "plans": [
+      {
+        "designId": "9a163300f9bc7165f18a0811fa03a7253553a05600beaaeadf7251dc00aadd81",
+        "revision": "e47827e9a73c77875582cb0125f4ddb84e9198fecc80abcdcfcedb47f74ad1d7",
+        "runId": "711924bd901342cfaaf781dbb8e374a9",
+        "coverage": "1 / 2",
+        "success": null,
+        "adoption": "HOLD",
+        "pending": [
+          "[\"f242a0408-78af-420a-b405-a9affa86be25:post:/allocations\",\"[\\\"f242a0408-78af-420a-b405-a9affa86be25:post:/allocations\\\",\\\"in\\\",\\\"application/json\\\",\\\"$.count\\\"]\",\"$.count　取得元ルール違反（$.ceiling） 引当確定枚数に限る。発行上限は同数でも使用しない。\"]",
+          "[\"f242a0408-78af-420a-b405-a9affa86be25:post:/allocations\",\"\",\"条件が変わりました。以前の確認を見直してください\"]"
+        ],
+        "reasonCount": 3
+      },
+      {
+        "designId": "c6a67ec3cecb1e2f3da234a2f00df130e5ab7d140194301f397153e31008499c",
+        "revision": "f211a71b1c1746b43ac0c12e314751d202e067344e12d70c0fa57e96097b086d",
+        "runId": "d075ae68db9041479ee8b879bdbafb72",
+        "coverage": "2 / 2",
+        "success": true,
+        "adoption": "READY",
+        "pending": [],
+        "reasonCount": 0
+      }
+    ]
+  },
+  "checksum": "bf2cde941efa1529690df7785cf95c4f9f8b789501eb541389ec032eba1ae7c3"
+}

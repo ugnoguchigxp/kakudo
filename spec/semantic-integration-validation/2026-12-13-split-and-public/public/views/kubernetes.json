@@ -1,0 +1,135 @@
+{
+  "openapi": "3.0.0",
+  "info": {
+    "title": "Kubernetes",
+    "version": "unversioned"
+  },
+  "x-system-id": "kubernetes",
+  "x-scope": "Selected scalar properties of upstream operations for offline comparison",
+  "x-source-revision": "b63bb470f728d1215ebf2aa9c11c91ca3cdcd210",
+  "x-source-sha256": "5eee593af88e1a712290902258432861e27d009a7f36fc3033ac5b121d3ec55f",
+  "paths": {
+    "/apis/apps/v1/namespaces/{namespace}/deployments/{name}": {
+      "get": {
+        "operationId": "readAppsV1NamespacedDeployment",
+        "responses": {
+          "200": {
+            "description": "Projected response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "metadata": {
+                      "type": "object",
+                      "properties": {
+                        "name": {
+                          "description": "Name must be unique within a namespace. Is required when creating resources, although some resources may allow a client to request the generation of an appropriate name automatically. Name is primarily intended for creation idempotence and configuration definition. Cannot be updated. More info: https://kubernetes.io/docs/concepts/overview/working-with-objects/names#names",
+                          "type": "string"
+                        },
+                        "namespace": {
+                          "description": "Namespace defines the space within which each name must be unique. An empty namespace is equivalent to the \"default\" namespace, but \"default\" is the canonical representation. Not all objects are required to be scoped to a namespace - the value of this field for those objects will be empty.\n\nMust be a DNS_LABEL. Cannot be updated. More info: https://kubernetes.io/docs/concepts/overview/working-with-objects/namespaces",
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "spec": {
+                      "type": "object",
+                      "properties": {
+                        "minReadySeconds": {
+                          "description": "minReadySeconds is the minimum number of seconds for which a newly created pod should be ready without any of its container crashing, for it to be considered available. Defaults to 0 (pod will be considered available as soon as it is ready).",
+                          "format": "int32",
+                          "type": "integer"
+                        },
+                        "paused": {
+                          "description": "paused indicates that the deployment is paused.",
+                          "type": "boolean"
+                        },
+                        "replicas": {
+                          "description": "replicas is the desired number of pods. This is a pointer to distinguish between explicit zero and not specified. Defaults to 1.",
+                          "format": "int32",
+                          "type": "integer"
+                        }
+                      }
+                    },
+                    "status": {
+                      "type": "object",
+                      "properties": {
+                        "replicas": {
+                          "description": "replicas is the total number of non-terminating pods targeted by this deployment (their labels match the selector).",
+                          "format": "int32",
+                          "type": "integer"
+                        }
+                      }
+                    }
+                  },
+                  "required": [
+                    "spec"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "operationId": "replaceAppsV1NamespacedDeployment",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "*/*": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "metadata": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "description": "Name must be unique within a namespace. Is required when creating resources, although some resources may allow a client to request the generation of an appropriate name automatically. Name is primarily intended for creation idempotence and configuration definition. Cannot be updated. More info: https://kubernetes.io/docs/concepts/overview/working-with-objects/names#names",
+                        "type": "string"
+                      },
+                      "namespace": {
+                        "description": "Namespace defines the space within which each name must be unique. An empty namespace is equivalent to the \"default\" namespace, but \"default\" is the canonical representation. Not all objects are required to be scoped to a namespace - the value of this field for those objects will be empty.\n\nMust be a DNS_LABEL. Cannot be updated. More info: https://kubernetes.io/docs/concepts/overview/working-with-objects/namespaces",
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "spec": {
+                    "type": "object",
+                    "properties": {
+                      "minReadySeconds": {
+                        "description": "minReadySeconds is the minimum number of seconds for which a newly created pod should be ready without any of its container crashing, for it to be considered available. Defaults to 0 (pod will be considered available as soon as it is ready).",
+                        "format": "int32",
+                        "type": "integer"
+                      },
+                      "paused": {
+                        "description": "paused indicates that the deployment is paused.",
+                        "type": "boolean"
+                      },
+                      "replicas": {
+                        "description": "replicas is the desired number of pods. This is a pointer to distinguish between explicit zero and not specified. Defaults to 1.",
+                        "format": "int32",
+                        "type": "integer"
+                      }
+                    }
+                  }
+                },
+                "required": [
+                  "spec"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Response outside projection"
+          },
+          "201": {
+            "description": "Response outside projection"
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,160 @@
+{
+  "openapi": "3.1.0",
+  "x-system-id": "mill_ledger",
+  "info": {
+    "title": "製造原価台帳",
+    "version": "KT-02"
+  },
+  "paths": {
+    "/daily": {
+      "post": {
+        "operationId": "submit_mill",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "wheat",
+                  "sifted",
+                  "bran",
+                  "flour",
+                  "waste",
+                  "sacks",
+                  "bulk",
+                  "lots",
+                  "samples",
+                  "screens",
+                  "dust",
+                  "downtime",
+                  "motor_hours",
+                  "power",
+                  "water",
+                  "cleaning",
+                  "shifts",
+                  "inspections",
+                  "repairs_done",
+                  "pallets",
+                  "trace_note"
+                ],
+                "properties": {
+                  "wheat": {
+                    "type": "string",
+                    "maxLength": 9,
+                    "description": "原麦投入量グラム"
+                  },
+                  "sifted": {
+                    "type": "string",
+                    "maxLength": 9,
+                    "description": "ふるい通過量グラム"
+                  },
+                  "bran": {
+                    "type": "string",
+                    "maxLength": 9,
+                    "description": "ふすま量グラム"
+                  },
+                  "flour": {
+                    "type": "string",
+                    "maxLength": 9,
+                    "description": "小麦粉出来高グラム"
+                  },
+                  "waste": {
+                    "type": "string",
+                    "maxLength": 9,
+                    "description": "廃棄原料グラム"
+                  },
+                  "sacks": {
+                    "type": "string",
+                    "maxLength": 9,
+                    "description": "小袋包装数"
+                  },
+                  "bulk": {
+                    "type": "string",
+                    "maxLength": 9,
+                    "description": "業務袋包装数"
+                  },
+                  "lots": {
+                    "type": "string",
+                    "maxLength": 9,
+                    "description": "製造ロット数"
+                  },
+                  "samples": {
+                    "type": "string",
+                    "maxLength": 9,
+                    "description": "品質検体数"
+                  },
+                  "screens": {
+                    "type": "string",
+                    "maxLength": 9,
+                    "description": "交換ふるい数"
+                  },
+                  "dust": {
+                    "type": "string",
+                    "maxLength": 9,
+                    "description": "集塵量グラム"
+                  },
+                  "downtime": {
+                    "type": "string",
+                    "maxLength": 9,
+                    "description": "停止分数"
+                  },
+                  "motor_hours": {
+                    "type": "string",
+                    "maxLength": 9,
+                    "description": "主電動機稼働時間"
+                  },
+                  "power": {
+                    "type": "string",
+                    "maxLength": 9,
+                    "description": "消費電力量Wh"
+                  },
+                  "water": {
+                    "type": "string",
+                    "maxLength": 9,
+                    "description": "加水量ミリリットル"
+                  },
+                  "cleaning": {
+                    "type": "string",
+                    "maxLength": 9,
+                    "description": "清掃回数"
+                  },
+                  "shifts": {
+                    "type": "string",
+                    "maxLength": 9,
+                    "description": "稼働班数"
+                  },
+                  "inspections": {
+                    "type": "string",
+                    "maxLength": 9,
+                    "description": "設備点検回数"
+                  },
+                  "repairs_done": {
+                    "type": "string",
+                    "maxLength": 9,
+                    "description": "部品交換回数"
+                  },
+                  "pallets": {
+                    "type": "string",
+                    "maxLength": 9,
+                    "description": "製品パレット数"
+                  },
+                  "trace_note": {
+                    "type": "string",
+                    "maxLength": 64,
+                    "description": "原料追跡に関する申し送り全文"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "記録済み"
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,11 @@
+order_no: KT-54
+rule_revision: KT-COST-01
+common_expense_jpy: 40
+tax_jpy: 605
+shipments:
+  - shipment_id: KT-01-A
+    sequence: 1
+    zone: AMBIENT
+    waybill_no: TK-610
+    confirmed_at_utc: "2026-12-09T15:05:00Z"
+    quantities_pcs: {"0033": 4, "0011": 7}

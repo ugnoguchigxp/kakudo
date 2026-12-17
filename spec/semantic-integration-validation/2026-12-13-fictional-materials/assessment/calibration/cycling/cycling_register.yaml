@@ -1,0 +1,251 @@
+openapi: 3.1.0
+x-system-id: cycling_register
+info:
+  title: 整備予約
+  version: KT-study-01
+paths:
+  /cycling:
+    post:
+      operationId: record_cycling
+      summary: 返却時の点検
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - serial
+              - frame
+              - fork
+              - chain
+              - brake
+              - saddle
+              - paint
+              - basket
+              - station
+              - lock
+              - gears
+              - mileage
+              - battery
+              - spokes
+              - rentals
+              - maker
+              - model
+              - radius
+              - sticker
+              - wrench
+              - bell
+              - ticket
+              - rider_ref
+              - trip_duration
+              - front_kpa
+              - rear_kpa
+              - rental_date
+              - repair_yen
+              - depot_name
+              - lane_mark
+              - return_stamp
+              - cycle_count
+              - service_date
+              - receipt_ref
+              - badge_color
+              - meter_reading
+              - scratch_count
+              - vehicle_type
+              - handler_ref
+              - tyre_rating
+              - wheel_type
+              - cabling_condition
+              - capacity_wh
+              - inspection_duration
+              - usage_cap
+              - fault_note
+              properties:
+                serial:
+                  type: string
+                  description: 車体通番
+                  x-semantic-role: 車体通番
+                frame:
+                  type: string
+                  description: フレーム素材
+                  x-semantic-role: フレーム素材
+                fork:
+                  type: string
+                  description: フォーク仕様
+                  x-semantic-role: フォーク仕様
+                chain:
+                  type: string
+                  description: チェーン型式
+                  x-semantic-role: チェーン型式
+                brake:
+                  type: string
+                  description: 制動方式
+                  x-semantic-role: 制動方式
+                saddle:
+                  type: string
+                  description: サドル型式
+                  x-semantic-role: サドル型式
+                paint:
+                  type: string
+                  description: 塗装色
+                  x-semantic-role: 塗装色
+                basket:
+                  type: string
+                  description: かご型式
+                  x-semantic-role: かご型式
+                station:
+                  type: string
+                  description: 返却拠点
+                  x-semantic-role: 返却拠点
+                lock:
+                  type: string
+                  description: 施錠状態
+                  x-semantic-role: 施錠状態
+                gears:
+                  type: integer
+                  description: 変速段数
+                  x-semantic-role: 変速段数
+                mileage:
+                  type: integer
+                  description: 走行距離キロ
+                  x-semantic-role: 走行距離キロ
+                battery:
+                  type: integer
+                  description: 充電百分率
+                  x-semantic-role: 充電百分率
+                spokes:
+                  type: integer
+                  description: スポーク本数
+                  x-semantic-role: スポーク本数
+                rentals:
+                  type: integer
+                  description: 貸出回数
+                  x-semantic-role: 貸出回数
+                maker:
+                  type: string
+                  description: メーカー名
+                  x-semantic-role: メーカー名
+                model:
+                  type: string
+                  description: モデル名
+                  x-semantic-role: モデル名
+                radius:
+                  type: integer
+                  description: 車輪半径ミリ
+                  x-semantic-role: 車輪半径ミリ
+                sticker:
+                  type: string
+                  description: 登録シール
+                  x-semantic-role: 登録シール
+                wrench:
+                  type: string
+                  description: 工具分類
+                  x-semantic-role: 工具分類
+                bell:
+                  type: string
+                  description: ベル点検結果
+                  x-semantic-role: ベル点検結果
+                ticket:
+                  type: string
+                  description: 整備票
+                  x-semantic-role: 整備票
+                rider_ref:
+                  type: string
+                  description: 利用者識別子
+                  x-semantic-role: 利用者識別子
+                trip_duration:
+                  type: integer
+                  description: 利用分数
+                  x-semantic-role: 利用分数
+                front_kpa:
+                  type: integer
+                  description: 前輪空気圧kPa
+                  x-semantic-role: 前輪空気圧kPa
+                rear_kpa:
+                  type: integer
+                  description: 後輪空気圧kPa
+                  x-semantic-role: 後輪空気圧kPa
+                rental_date:
+                  type: string
+                  description: 貸出日
+                  x-semantic-role: 貸出日
+                repair_yen:
+                  type: integer
+                  description: 修理見積円
+                  x-semantic-role: 修理見積円
+                depot_name:
+                  type: string
+                  description: 整備基地名
+                  x-semantic-role: 整備基地名
+                lane_mark:
+                  type: string
+                  description: 整備レーン
+                  x-semantic-role: 整備レーン
+                return_stamp:
+                  type: string
+                  description: 返却時刻
+                  x-semantic-role: 返却時刻
+                cycle_count:
+                  type: integer
+                  description: 充電回数
+                  x-semantic-role: 充電回数
+                service_date:
+                  type: string
+                  description: 次回点検日
+                  x-semantic-role: 次回点検日
+                receipt_ref:
+                  type: string
+                  description: 受領票番号
+                  x-semantic-role: 受領票番号
+                badge_color:
+                  type: string
+                  description: 管理札色
+                  x-semantic-role: 管理札色
+                meter_reading:
+                  type: integer
+                  description: 積算計キロ
+                  x-semantic-role: 積算計キロ
+                scratch_count:
+                  type: integer
+                  description: 傷数
+                  x-semantic-role: 傷数
+                vehicle_type:
+                  type: string
+                  description: 車種区分
+                  x-semantic-role: 車種区分
+                handler_ref:
+                  type: string
+                  description: 担当者識別子
+                  x-semantic-role: 担当者識別子
+                tyre_rating:
+                  type: string
+                  description: タイヤ評価
+                  x-semantic-role: タイヤ評価
+                wheel_type:
+                  type: string
+                  description: 車輪区分
+                  x-semantic-role: 車輪区分
+                cabling_condition:
+                  type: string
+                  description: 配線状態
+                  x-semantic-role: 配線状態
+                capacity_wh:
+                  type: integer
+                  description: 蓄電容量Wh
+                  x-semantic-role: 蓄電容量Wh
+                inspection_duration:
+                  type: integer
+                  description: 検査分数
+                  x-semantic-role: 検査分数
+                usage_cap:
+                  type: integer
+                  description: 稼働上限日数
+                  x-semantic-role: 稼働上限日数
+                fault_note:
+                  type: string
+                  description: 故障申告
+                  x-semantic-role: 故障申告
+      responses:
+        '204':
+          description: 記録済み

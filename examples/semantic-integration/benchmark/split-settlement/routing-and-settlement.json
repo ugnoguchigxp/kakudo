@@ -1,0 +1,20 @@
+{
+  "prefecture": "東京都",
+  "routes": {
+    "AMBIENT": {"warehouse": "WH-TOKYO-01", "carrier": "EXP-DRY-STD", "account": "4110-STD"},
+    "CHILLED": {"warehouse": "WH-TOKYO-01", "carrier": "EXP-COOL-24H", "account": "4120-COLD"}
+  },
+  "tax_categories": {"JPY": "TAX-10"},
+  "revision": "synthetic-split-1",
+  "source": "synthetic",
+  "evidence": "mixed-load-fixture-v1",
+  "settlement": {
+    "revision": "settlement-synthetic-v1",
+    "evidence": "split-settlement/synthetic-rule",
+    "tax_rates_bps": {"TAX-10": 1000},
+    "taxable_amount": "merchandise_plus_common_expense",
+    "tax_rounding": "half_up",
+    "common_expense_basis": "pieces",
+    "allocation": "line_largest_remainder_then_cumulative_down"
+  }
+}

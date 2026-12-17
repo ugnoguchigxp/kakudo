@@ -1,0 +1,6 @@
+{
+  "deposit": {
+    "project": "../projects/deposit/project.json",
+    "input": "input.json"
+  }
+}

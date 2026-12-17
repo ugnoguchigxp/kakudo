@@ -1,0 +1,3042 @@
+{
+  "purpose": "same-resource documentation controls and unlabelled cross-service comparisons",
+  "generator": "synthesis-v2",
+  "rules": "if-review-v1",
+  "labels_sha256": "56976ea891f04c3e6f1559876ca930c4b3ceb4e6d42f88e93f4f609db2aa4aa2",
+  "source_roster_sha256": "13f745aa9011d21960164f3cec35d813f2abb431ba86fdfe3f16eabc3a4fba56",
+  "view_sha256": {
+    "github": "0a1e1e351b4ef71de61f72e90bc84ae18229a756e831b6c067f44f97e7cca239",
+    "stripe": "d5bd119c35738c2d8ce2b3742b6a36be3adac78963a860960d5330acd9208e90",
+    "twilio": "f4cc004828414f22c593344c94943e09e2adc066c629879d3c6da400738fdca5",
+    "digitalocean": "66263eb3d44daad69d0422f78093720841720081218e109aced3b41d750d7fde",
+    "kubernetes": "969ca39eeecf9d5edf420eb39cef15460bed5a60d25972dbac2753f0bc188840"
+  },
+  "public_families": 5,
+  "focus_groups": [
+    "df08ed8f970ed66b1f8be78977a2326ce81385b06e1f892f7bd837e767e2cc21",
+    "5137229cf5d99de6e071e4d2d879f6ec1b93a1629de2e9554a635480638aecbd"
+  ],
+  "controls": {
+    "github": {
+      "read": "issues/get-label",
+      "write": "issues/update-label",
+      "fields": {
+        "github:issues/update-label:request:$.archived": {
+          "required": false,
+          "allowed_copy_source": null,
+          "review_missing": false,
+          "candidates": [],
+          "top3": null,
+          "candidate_missing": null
+        },
+        "github:issues/update-label:request:$.color": {
+          "required": false,
+          "allowed_copy_source": "github:issues/get-label:response:$.color",
+          "review_missing": false,
+          "candidates": [
+            {
+              "sources": [
+                "github:issues/get-label:response:$.color"
+              ],
+              "operation": "Copy",
+              "group": "df08ed8f970ed66b1f8be78977a2326ce81385b06e1f892f7bd837e767e2cc21",
+              "score": 100.0,
+              "confirmation": false,
+              "status": "review",
+              "rank": 1,
+              "documented_correct": true
+            }
+          ],
+          "top3": true,
+          "candidate_missing": false
+        },
+        "github:issues/update-label:request:$.description": {
+          "required": false,
+          "allowed_copy_source": "github:issues/get-label:response:$.description",
+          "review_missing": false,
+          "candidates": [
+            {
+              "sources": [
+                "github:issues/get-label:response:$.description"
+              ],
+              "operation": "Copy",
+              "group": "df08ed8f970ed66b1f8be78977a2326ce81385b06e1f892f7bd837e767e2cc21",
+              "score": 100.0,
+              "confirmation": false,
+              "status": "review",
+              "rank": 1,
+              "documented_correct": true
+            }
+          ],
+          "top3": true,
+          "candidate_missing": false
+        },
+        "github:issues/update-label:request:$.new_name": {
+          "required": false,
+          "allowed_copy_source": "github:issues/get-label:response:$.name",
+          "review_missing": false,
+          "candidates": [
+            {
+              "sources": [
+                "github:issues/get-label:response:$.name"
+              ],
+              "operation": "Copy",
+              "group": "df08ed8f970ed66b1f8be78977a2326ce81385b06e1f892f7bd837e767e2cc21",
+              "score": 100.0,
+              "confirmation": false,
+              "status": "review",
+              "rank": 1,
+              "documented_correct": true
+            }
+          ],
+          "top3": true,
+          "candidate_missing": false
+        }
+      },
+      "source_omissions": {},
+      "automatic": {
+        "coverage": 0,
+        "balanced": 0,
+        "precision": 0
+      }
+    },
+    "stripe": {
+      "read": "GetProductsId",
+      "write": "PostProductsId",
+      "fields": {
+        "stripe:PostProductsId:request:$.active": {
+          "required": false,
+          "allowed_copy_source": "stripe:GetProductsId:response:$.active",
+          "review_missing": false,
+          "candidates": [
+            {
+              "sources": [
+                "stripe:GetProductsId:response:$.active"
+              ],
+              "operation": "Copy",
+              "group": "df08ed8f970ed66b1f8be78977a2326ce81385b06e1f892f7bd837e767e2cc21",
+              "score": 100.0,
+              "confirmation": false,
+              "status": "review",
+              "rank": 1,
+              "documented_correct": true
+            }
+          ],
+          "top3": true,
+          "candidate_missing": false
+        },
+        "stripe:PostProductsId:request:$.name": {
+          "required": false,
+          "allowed_copy_source": "stripe:GetProductsId:response:$.name",
+          "review_missing": false,
+          "candidates": [
+            {
+              "sources": [
+                "stripe:GetProductsId:response:$.name"
+              ],
+              "operation": "Copy",
+              "group": "df08ed8f970ed66b1f8be78977a2326ce81385b06e1f892f7bd837e767e2cc21",
+              "score": 100.0,
+              "confirmation": false,
+              "status": "review",
+              "rank": 1,
+              "documented_correct": true
+            }
+          ],
+          "top3": true,
+          "candidate_missing": false
+        },
+        "stripe:PostProductsId:request:$.shippable": {
+          "required": false,
+          "allowed_copy_source": null,
+          "review_missing": false,
+          "candidates": [
+            {
+              "sources": [
+                "stripe:GetProductsId:response:$.shippable"
+              ],
+              "operation": "Copy",
+              "group": "df08ed8f970ed66b1f8be78977a2326ce81385b06e1f892f7bd837e767e2cc21",
+              "score": 100.0,
+              "confirmation": false,
+              "status": "review",
+              "rank": 1,
+              "documented_correct": null
+            }
+          ],
+          "top3": null,
+          "candidate_missing": null
+        }
+      },
+      "source_omissions": {
+        "POST /v1/products/{id} description, url": "Upstream anyOf with empty-string clearing. Outside the scalar projection."
+      },
+      "automatic": {
+        "coverage": 0,
+        "balanced": 0,
+        "precision": 0
+      }
+    },
+    "twilio": {
+      "read": "FetchService",
+      "write": "UpdateService",
+      "fields": {
+        "twilio:UpdateService:request:$.AclEnabled": {
+          "required": false,
+          "allowed_copy_source": "twilio:FetchService:response:$.acl_enabled",
+          "review_missing": false,
+          "candidates": [
+            {
+              "sources": [
+                "twilio:FetchService:response:$.acl_enabled"
+              ],
+              "operation": "Copy",
+              "group": "e6aea69abf59ec799efce8bc19ae631ed0c4eff58d1b54bc1a84ab918c7e96f6",
+              "score": 100.0,
+              "confirmation": false,
+              "status": "review",
+              "rank": 1,
+              "documented_correct": true
+            },
+            {
+              "sources": [
+                "twilio:FetchService:response:$.reachability_webhooks_enabled"
+              ],
+              "operation": "Copy",
+              "group": "588be78b4fb10db559edcd0152f49dd29f21999daf939bba7eb8b0dd0b95a727",
+              "score": 93.9,
+              "confirmation": false,
+              "status": "review",
+              "rank": 2,
+              "documented_correct": false
+            }
+          ],
+          "top3": true,
+          "candidate_missing": false
+        },
+        "twilio:UpdateService:request:$.FriendlyName": {
+          "required": false,
+          "allowed_copy_source": "twilio:FetchService:response:$.friendly_name",
+          "review_missing": false,
+          "candidates": [
+            {
+              "sources": [
+                "twilio:FetchService:response:$.friendly_name"
+              ],
+              "operation": "Copy",
+              "group": "55600cfacbecf9c63c82714bba58b1d6fd71e01dd19d4fe5762241c7dde86f04",
+              "score": 100.0,
+              "confirmation": false,
+              "status": "review",
+              "rank": 1,
+              "documented_correct": true
+            },
+            {
+              "sources": [
+                "twilio:FetchService:response:$.unique_name"
+              ],
+              "operation": "Copy",
+              "group": "edc39d426bc9fa3a28938485f5bcdd51609ff7fdd661dda2104fa33f27acd74e",
+              "score": 95.98,
+              "confirmation": false,
+              "status": "review",
+              "rank": 2,
+              "documented_correct": false
+            }
+          ],
+          "top3": true,
+          "candidate_missing": false
+        },
+        "twilio:UpdateService:request:$.ReachabilityWebhooksEnabled": {
+          "required": false,
+          "allowed_copy_source": "twilio:FetchService:response:$.reachability_webhooks_enabled",
+          "review_missing": false,
+          "candidates": [
+            {
+              "sources": [
+                "twilio:FetchService:response:$.reachability_webhooks_enabled"
+              ],
+              "operation": "Copy",
+              "group": "e6aea69abf59ec799efce8bc19ae631ed0c4eff58d1b54bc1a84ab918c7e96f6",
+              "score": 100.0,
+              "confirmation": false,
+              "status": "review",
+              "rank": 1,
+              "documented_correct": true
+            },
+            {
+              "sources": [
+                "twilio:FetchService:response:$.acl_enabled"
+              ],
+              "operation": "Copy",
+              "group": "588be78b4fb10db559edcd0152f49dd29f21999daf939bba7eb8b0dd0b95a727",
+              "score": 93.9,
+              "confirmation": false,
+              "status": "review",
+              "rank": 2,
+              "documented_correct": false
+            }
+          ],
+          "top3": true,
+          "candidate_missing": false
+        },
+        "twilio:UpdateService:request:$.WebhookUrl": {
+          "required": false,
+          "allowed_copy_source": null,
+          "review_missing": false,
+          "candidates": [
+            {
+              "sources": [
+                "twilio:FetchService:response:$.webhook_url"
+              ],
+              "operation": "Copy",
+              "group": "df08ed8f970ed66b1f8be78977a2326ce81385b06e1f892f7bd837e767e2cc21",
+              "score": 100.0,
+              "confirmation": false,
+              "status": "review",
+              "rank": 1,
+              "documented_correct": null
+            }
+          ],
+          "top3": null,
+          "candidate_missing": null
+        }
+      },
+      "source_omissions": {},
+      "automatic": {
+        "coverage": 0,
+        "balanced": 0,
+        "precision": 0
+      }
+    },
+    "digitalocean": {
+      "read": "projects_get",
+      "write": "projects_patch",
+      "fields": {
+        "digitalocean:projects_patch:request:$.description": {
+          "required": false,
+          "allowed_copy_source": "digitalocean:projects_get:response:$.project.description",
+          "review_missing": false,
+          "candidates": [
+            {
+              "sources": [
+                "digitalocean:projects_get:response:$.project.description"
+              ],
+              "operation": "Copy",
+              "group": "df08ed8f970ed66b1f8be78977a2326ce81385b06e1f892f7bd837e767e2cc21",
+              "score": 100.0,
+              "confirmation": false,
+              "status": "review",
+              "rank": 1,
+              "documented_correct": true
+            }
+          ],
+          "top3": true,
+          "candidate_missing": false
+        },
+        "digitalocean:projects_patch:request:$.environment": {
+          "required": false,
+          "allowed_copy_source": "digitalocean:projects_get:response:$.project.environment",
+          "review_missing": false,
+          "candidates": [
+            {
+              "sources": [
+                "digitalocean:projects_get:response:$.project.environment"
+              ],
+              "operation": "Copy",
+              "group": "df08ed8f970ed66b1f8be78977a2326ce81385b06e1f892f7bd837e767e2cc21",
+              "score": 100.0,
+              "confirmation": false,
+              "status": "review",
+              "rank": 1,
+              "documented_correct": true
+            }
+          ],
+          "top3": true,
+          "candidate_missing": false
+        },
+        "digitalocean:projects_patch:request:$.is_default": {
+          "required": false,
+          "allowed_copy_source": null,
+          "review_missing": false,
+          "candidates": [
+            {
+              "sources": [
+                "digitalocean:projects_get:response:$.project.is_default"
+              ],
+              "operation": "Copy",
+              "group": "df08ed8f970ed66b1f8be78977a2326ce81385b06e1f892f7bd837e767e2cc21",
+              "score": 100.0,
+              "confirmation": false,
+              "status": "review",
+              "rank": 1,
+              "documented_correct": null
+            }
+          ],
+          "top3": null,
+          "candidate_missing": null
+        },
+        "digitalocean:projects_patch:request:$.name": {
+          "required": false,
+          "allowed_copy_source": "digitalocean:projects_get:response:$.project.name",
+          "review_missing": false,
+          "candidates": [
+            {
+              "sources": [
+                "digitalocean:projects_get:response:$.project.name"
+              ],
+              "operation": "Copy",
+              "group": "df08ed8f970ed66b1f8be78977a2326ce81385b06e1f892f7bd837e767e2cc21",
+              "score": 100.0,
+              "confirmation": false,
+              "status": "review",
+              "rank": 1,
+              "documented_correct": true
+            }
+          ],
+          "top3": true,
+          "candidate_missing": false
+        },
+        "digitalocean:projects_patch:request:$.purpose": {
+          "required": false,
+          "allowed_copy_source": "digitalocean:projects_get:response:$.project.purpose",
+          "review_missing": false,
+          "candidates": [
+            {
+              "sources": [
+                "digitalocean:projects_get:response:$.project.purpose"
+              ],
+              "operation": "Copy",
+              "group": "df08ed8f970ed66b1f8be78977a2326ce81385b06e1f892f7bd837e767e2cc21",
+              "score": 100.0,
+              "confirmation": false,
+              "status": "review",
+              "rank": 1,
+              "documented_correct": true
+            }
+          ],
+          "top3": true,
+          "candidate_missing": false
+        }
+      },
+      "source_omissions": {},
+      "automatic": {
+        "coverage": 0,
+        "balanced": 0,
+        "precision": 0
+      }
+    },
+    "kubernetes": {
+      "read": "readAppsV1NamespacedDeployment",
+      "write": "replaceAppsV1NamespacedDeployment",
+      "fields": {
+        "kubernetes:replaceAppsV1NamespacedDeployment:request:$.metadata.name": {
+          "required": false,
+          "allowed_copy_source": null,
+          "review_missing": false,
+          "candidates": [
+            {
+              "sources": [
+                "kubernetes:readAppsV1NamespacedDeployment:response:$.metadata.name"
+              ],
+              "operation": "Copy",
+              "group": "e2088cd42f98b88be621f4b0bcedc6ec2fb3c774508240ebacbdc5a889b3186f",
+              "score": 100.0,
+              "confirmation": false,
+              "status": "review",
+              "rank": 1,
+              "documented_correct": null
+            },
+            {
+              "sources": [
+                "kubernetes:readAppsV1NamespacedDeployment:response:$.metadata.namespace"
+              ],
+              "operation": "Copy",
+              "group": "e67d83efcc16264c1d7522a7f4e4001c0583674083889ac75ceb2ecee3f23cbc",
+              "score": 87.64,
+              "confirmation": false,
+              "status": "review",
+              "rank": 2,
+              "documented_correct": null
+            }
+          ],
+          "top3": null,
+          "candidate_missing": null
+        },
+        "kubernetes:replaceAppsV1NamespacedDeployment:request:$.metadata.namespace": {
+          "required": false,
+          "allowed_copy_source": null,
+          "review_missing": false,
+          "candidates": [
+            {
+              "sources": [
+                "kubernetes:readAppsV1NamespacedDeployment:response:$.metadata.namespace"
+              ],
+              "operation": "Copy",
+              "group": "e2088cd42f98b88be621f4b0bcedc6ec2fb3c774508240ebacbdc5a889b3186f",
+              "score": 100.0,
+              "confirmation": false,
+              "status": "review",
+              "rank": 1,
+              "documented_correct": null
+            },
+            {
+              "sources": [
+                "kubernetes:readAppsV1NamespacedDeployment:response:$.metadata.name"
+              ],
+              "operation": "Copy",
+              "group": "e67d83efcc16264c1d7522a7f4e4001c0583674083889ac75ceb2ecee3f23cbc",
+              "score": 87.64,
+              "confirmation": false,
+              "status": "review",
+              "rank": 2,
+              "documented_correct": null
+            }
+          ],
+          "top3": null,
+          "candidate_missing": null
+        },
+        "kubernetes:replaceAppsV1NamespacedDeployment:request:$.spec.minReadySeconds": {
+          "required": false,
+          "allowed_copy_source": "kubernetes:readAppsV1NamespacedDeployment:response:$.spec.minReadySeconds",
+          "review_missing": false,
+          "candidates": [
+            {
+              "sources": [
+                "kubernetes:readAppsV1NamespacedDeployment:response:$.spec.minReadySeconds"
+              ],
+              "operation": "Copy",
+              "group": "df08ed8f970ed66b1f8be78977a2326ce81385b06e1f892f7bd837e767e2cc21",
+              "score": 100.0,
+              "confirmation": false,
+              "status": "review",
+              "rank": 1,
+              "documented_correct": true
+            }
+          ],
+          "top3": true,
+          "candidate_missing": false
+        },
+        "kubernetes:replaceAppsV1NamespacedDeployment:request:$.spec.paused": {
+          "required": false,
+          "allowed_copy_source": "kubernetes:readAppsV1NamespacedDeployment:response:$.spec.paused",
+          "review_missing": false,
+          "candidates": [
+            {
+              "sources": [
+                "kubernetes:readAppsV1NamespacedDeployment:response:$.spec.paused"
+              ],
+              "operation": "Copy",
+              "group": "df08ed8f970ed66b1f8be78977a2326ce81385b06e1f892f7bd837e767e2cc21",
+              "score": 100.0,
+              "confirmation": false,
+              "status": "review",
+              "rank": 1,
+              "documented_correct": true
+            }
+          ],
+          "top3": true,
+          "candidate_missing": false
+        },
+        "kubernetes:replaceAppsV1NamespacedDeployment:request:$.spec.replicas": {
+          "required": false,
+          "allowed_copy_source": "kubernetes:readAppsV1NamespacedDeployment:response:$.spec.replicas",
+          "review_missing": false,
+          "candidates": [
+            {
+              "sources": [
+                "kubernetes:readAppsV1NamespacedDeployment:response:$.spec.replicas"
+              ],
+              "operation": "Copy",
+              "group": "c5aae0f62b69f8d0c9200b8e805b2dcd3331cd8404798394d25de52f8a5acd3c",
+              "score": 100.0,
+              "confirmation": false,
+              "status": "review",
+              "rank": 1,
+              "documented_correct": true
+            },
+            {
+              "sources": [
+                "kubernetes:readAppsV1NamespacedDeployment:response:$.status.replicas"
+              ],
+              "operation": "Copy",
+              "group": "541e8ce30eaa18ead864a1fc4af726342b17c9bf516d749758a4fb5793ac7f28",
+              "score": 100.0,
+              "confirmation": false,
+              "status": "review",
+              "rank": 2,
+              "documented_correct": false
+            }
+          ],
+          "top3": true,
+          "candidate_missing": false
+        }
+      },
+      "source_omissions": {},
+      "automatic": {
+        "coverage": 0,
+        "balanced": 0,
+        "precision": 0
+      }
+    }
+  },
+  "comparisons": {
+    "one_way": {
+      "links": [
+        "github->digitalocean"
+      ],
+      "operations": {
+        "github->digitalocean": "issues/get-label -> projects_patch"
+      },
+      "business_labels": 0,
+      "strict_automatic": 0,
+      "strict_missing_required": {
+        "github->digitalocean": []
+      },
+      "topologies": {
+        "direct_mesh": {
+          "required": 0,
+          "covered_required_preview": 0,
+          "eligible_candidates": 3,
+          "missing_required": {
+            "github->digitalocean": []
+          }
+        },
+        "canonical_hub_outbox": {
+          "required": 0,
+          "covered_required_preview": 0,
+          "eligible_candidates": 3,
+          "missing_required": {
+            "github->digitalocean": []
+          }
+        },
+        "hybrid_hub": {
+          "required": 0,
+          "covered_required_preview": 0,
+          "eligible_candidates": 3,
+          "missing_required": {
+            "github->digitalocean": []
+          }
+        }
+      },
+      "recommended": null
+    },
+    "two_way": {
+      "links": [
+        "github->digitalocean",
+        "digitalocean->github"
+      ],
+      "operations": {
+        "github->digitalocean": "issues/get-label -> projects_patch",
+        "digitalocean->github": "projects_get -> issues/update-label"
+      },
+      "business_labels": 0,
+      "strict_automatic": 0,
+      "strict_missing_required": {
+        "github->digitalocean": [],
+        "digitalocean->github": []
+      },
+      "topologies": {
+        "direct_mesh": {
+          "required": 0,
+          "covered_required_preview": 0,
+          "eligible_candidates": 5,
+          "missing_required": {
+            "github->digitalocean": [],
+            "digitalocean->github": []
+          }
+        },
+        "canonical_hub_outbox": {
+          "required": 0,
+          "covered_required_preview": 0,
+          "eligible_candidates": 5,
+          "missing_required": {
+            "github->digitalocean": [],
+            "digitalocean->github": []
+          }
+        },
+        "hybrid_hub": {
+          "required": 0,
+          "covered_required_preview": 0,
+          "eligible_candidates": 5,
+          "missing_required": {
+            "github->digitalocean": [],
+            "digitalocean->github": []
+          }
+        }
+      },
+      "recommended": null
+    },
+    "four_services": {
+      "links": [
+        "github->digitalocean",
+        "digitalocean->stripe",
+        "stripe->twilio"
+      ],
+      "operations": {
+        "github->digitalocean": "issues/get-label -> projects_patch",
+        "digitalocean->stripe": "projects_get -> PostProductsId",
+        "stripe->twilio": "GetProductsId -> UpdateService"
+      },
+      "business_labels": 0,
+      "strict_automatic": 0,
+      "strict_missing_required": {
+        "github->digitalocean": [],
+        "digitalocean->stripe": [],
+        "stripe->twilio": []
+      },
+      "topologies": {
+        "direct_mesh": {
+          "required": 0,
+          "covered_required_preview": 0,
+          "eligible_candidates": 6,
+          "missing_required": {
+            "github->digitalocean": [],
+            "digitalocean->stripe": [],
+            "stripe->twilio": []
+          }
+        },
+        "canonical_hub_outbox": {
+          "required": 0,
+          "covered_required_preview": 0,
+          "eligible_candidates": 6,
+          "missing_required": {
+            "github->digitalocean": [],
+            "digitalocean->stripe": [],
+            "stripe->twilio": []
+          }
+        },
+        "hybrid_hub": {
+          "required": 0,
+          "covered_required_preview": 0,
+          "eligible_candidates": 6,
+          "missing_required": {
+            "github->digitalocean": [],
+            "digitalocean->stripe": [],
+            "stripe->twilio": []
+          }
+        }
+      },
+      "recommended": null
+    },
+    "required_create": {
+      "links": [
+        "github->stripe",
+        "stripe->github"
+      ],
+      "operations": {
+        "github->stripe": "issues/get-label -> PostProducts",
+        "stripe->github": "GetProductsId -> issues/create-label"
+      },
+      "business_labels": 0,
+      "strict_automatic": 0,
+      "strict_missing_required": {
+        "github->stripe": [
+          "stripe:PostProducts:request:$.name"
+        ],
+        "stripe->github": [
+          "github:issues/create-label:request:$.name"
+        ]
+      },
+      "topologies": {
+        "direct_mesh": {
+          "required": 2,
+          "covered_required_preview": 2,
+          "eligible_candidates": 3,
+          "missing_required": {
+            "github->stripe": [],
+            "stripe->github": []
+          }
+        },
+        "canonical_hub_outbox": {
+          "required": 2,
+          "covered_required_preview": 2,
+          "eligible_candidates": 3,
+          "missing_required": {
+            "github->stripe": [],
+            "stripe->github": []
+          }
+        },
+        "hybrid_hub": {
+          "required": 2,
+          "covered_required_preview": 2,
+          "eligible_candidates": 3,
+          "missing_required": {
+            "github->stripe": [],
+            "stripe->github": []
+          }
+        }
+      },
+      "recommended": null
+    }
+  },
+  "calibration_groups": [
+    {
+      "group": "df08ed8f970ed66b1f8be78977a2326ce81385b06e1f892f7bd837e767e2cc21",
+      "reference_candidates": 34,
+      "public_candidates": 14,
+      "documentation_control": {
+        "hits": 11,
+        "n": 11,
+        "families": 4,
+        "version": "public-doc-controls-2026-12-13",
+        "generator": "synthesis-v2",
+        "rules": "if-review-v1",
+        "pct": null,
+        "families_missing": 1,
+        "targets_missing": 89,
+        "reason": "校正用の正解例が不足"
+      },
+      "formal": {
+        "hits": 0,
+        "n": 0,
+        "families": 0,
+        "version": "unmeasured",
+        "generator": "synthesis-v2",
+        "rules": "if-review-v1",
+        "pct": null,
+        "families_missing": 5,
+        "targets_missing": 100,
+        "reason": "校正用の正解例が不足"
+      }
+    },
+    {
+      "group": "5137229cf5d99de6e071e4d2d879f6ec1b93a1629de2e9554a635480638aecbd",
+      "reference_candidates": 11,
+      "public_candidates": 0,
+      "documentation_control": {
+        "hits": 0,
+        "n": 0,
+        "families": 0,
+        "version": "public-doc-controls-2026-12-13",
+        "generator": "synthesis-v2",
+        "rules": "if-review-v1",
+        "pct": null,
+        "families_missing": 5,
+        "targets_missing": 100,
+        "reason": "校正用の正解例が不足"
+      },
+      "formal": {
+        "hits": 0,
+        "n": 0,
+        "families": 0,
+        "version": "unmeasured",
+        "generator": "synthesis-v2",
+        "rules": "if-review-v1",
+        "pct": null,
+        "families_missing": 5,
+        "targets_missing": 100,
+        "reason": "校正用の正解例が不足"
+      }
+    },
+    {
+      "group": "927649ad5304b890497abc8b8b2709b1a59cfa91b7776cbf9341fae189058cb4",
+      "reference_candidates": 5,
+      "public_candidates": 0,
+      "documentation_control": {
+        "hits": 0,
+        "n": 0,
+        "families": 0,
+        "version": "public-doc-controls-2026-12-13",
+        "generator": "synthesis-v2",
+        "rules": "if-review-v1",
+        "pct": null,
+        "families_missing": 5,
+        "targets_missing": 100,
+        "reason": "校正用の正解例が不足"
+      },
+      "formal": {
+        "hits": 0,
+        "n": 0,
+        "families": 0,
+        "version": "unmeasured",
+        "generator": "synthesis-v2",
+        "rules": "if-review-v1",
+        "pct": null,
+        "families_missing": 5,
+        "targets_missing": 100,
+        "reason": "校正用の正解例が不足"
+      }
+    },
+    {
+      "group": "3ca2b1efea4a5566b031d847bcc872a6b525d7588c1c2f5165e39267a401ea3b",
+      "reference_candidates": 4,
+      "public_candidates": 0,
+      "documentation_control": {
+        "hits": 0,
+        "n": 0,
+        "families": 0,
+        "version": "public-doc-controls-2026-12-13",
+        "generator": "synthesis-v2",
+        "rules": "if-review-v1",
+        "pct": null,
+        "families_missing": 5,
+        "targets_missing": 100,
+        "reason": "校正用の正解例が不足"
+      },
+      "formal": {
+        "hits": 0,
+        "n": 0,
+        "families": 0,
+        "version": "unmeasured",
+        "generator": "synthesis-v2",
+        "rules": "if-review-v1",
+        "pct": null,
+        "families_missing": 5,
+        "targets_missing": 100,
+        "reason": "校正用の正解例が不足"
+      }
+    },
+    {
+      "group": "312d1cecda642ef6aabb987333cb6c4be70c97e4610755d3b8953e48da77875a",
+      "reference_candidates": 3,
+      "public_candidates": 0,
+      "documentation_control": {
+        "hits": 0,
+        "n": 0,
+        "families": 0,
+        "version": "public-doc-controls-2026-12-13",
+        "generator": "synthesis-v2",
+        "rules": "if-review-v1",
+        "pct": null,
+        "families_missing": 5,
+        "targets_missing": 100,
+        "reason": "校正用の正解例が不足"
+      },
+      "formal": {
+        "hits": 0,
+        "n": 0,
+        "families": 0,
+        "version": "unmeasured",
+        "generator": "synthesis-v2",
+        "rules": "if-review-v1",
+        "pct": null,
+        "families_missing": 5,
+        "targets_missing": 100,
+        "reason": "校正用の正解例が不足"
+      }
+    },
+    {
+      "group": "9710d720064a41979c46c39d8085dbe06a41daa3f3f53b6a10e13ac275f0b0f6",
+      "reference_candidates": 3,
+      "public_candidates": 0,
+      "documentation_control": {
+        "hits": 0,
+        "n": 0,
+        "families": 0,
+        "version": "public-doc-controls-2026-12-13",
+        "generator": "synthesis-v2",
+        "rules": "if-review-v1",
+        "pct": null,
+        "families_missing": 5,
+        "targets_missing": 100,
+        "reason": "校正用の正解例が不足"
+      },
+      "formal": {
+        "hits": 0,
+        "n": 0,
+        "families": 0,
+        "version": "unmeasured",
+        "generator": "synthesis-v2",
+        "rules": "if-review-v1",
+        "pct": null,
+        "families_missing": 5,
+        "targets_missing": 100,
+        "reason": "校正用の正解例が不足"
+      }
+    },
+    {
+      "group": "3613f6926cdf1193bb3efbe99a49bd711164c9068638f4f7e753fb674220a686",
+      "reference_candidates": 2,
+      "public_candidates": 0,
+      "documentation_control": {
+        "hits": 0,
+        "n": 0,
+        "families": 0,
+        "version": "public-doc-controls-2026-12-13",
+        "generator": "synthesis-v2",
+        "rules": "if-review-v1",
+        "pct": null,
+        "families_missing": 5,
+        "targets_missing": 100,
+        "reason": "校正用の正解例が不足"
+      },
+      "formal": {
+        "hits": 0,
+        "n": 0,
+        "families": 0,
+        "version": "unmeasured",
+        "generator": "synthesis-v2",
+        "rules": "if-review-v1",
+        "pct": null,
+        "families_missing": 5,
+        "targets_missing": 100,
+        "reason": "校正用の正解例が不足"
+      }
+    },
+    {
+      "group": "4555af8e989a7e7da9ca72c2880068de39af20c81b2b87861eec8b7b27c0ee56",
+      "reference_candidates": 2,
+      "public_candidates": 0,
+      "documentation_control": {
+        "hits": 0,
+        "n": 0,
+        "families": 0,
+        "version": "public-doc-controls-2026-12-13",
+        "generator": "synthesis-v2",
+        "rules": "if-review-v1",
+        "pct": null,
+        "families_missing": 5,
+        "targets_missing": 100,
+        "reason": "校正用の正解例が不足"
+      },
+      "formal": {
+        "hits": 0,
+        "n": 0,
+        "families": 0,
+        "version": "unmeasured",
+        "generator": "synthesis-v2",
+        "rules": "if-review-v1",
+        "pct": null,
+        "families_missing": 5,
+        "targets_missing": 100,
+        "reason": "校正用の正解例が不足"
+      }
+    },
+    {
+      "group": "76e4ed6641bb606c21e0eb3237edcbd646e7c5aa6c2704f114b7a06444c3c1a6",
+      "reference_candidates": 2,
+      "public_candidates": 0,
+      "documentation_control": {
+        "hits": 0,
+        "n": 0,
+        "families": 0,
+        "version": "public-doc-controls-2026-12-13",
+        "generator": "synthesis-v2",
+        "rules": "if-review-v1",
+        "pct": null,
+        "families_missing": 5,
+        "targets_missing": 100,
+        "reason": "校正用の正解例が不足"
+      },
+      "formal": {
+        "hits": 0,
+        "n": 0,
+        "families": 0,
+        "version": "unmeasured",
+        "generator": "synthesis-v2",
+        "rules": "if-review-v1",
+        "pct": null,
+        "families_missing": 5,
+        "targets_missing": 100,
+        "reason": "校正用の正解例が不足"
+      }
+    },
+    {
+      "group": "bc2dc58d0571553e6aec4ad4e5494bf2d88b45a026811b7256f8b2daaddf8758",
+      "reference_candidates": 2,
+      "public_candidates": 0,
+      "documentation_control": {
+        "hits": 0,
+        "n": 0,
+        "families": 0,
+        "version": "public-doc-controls-2026-12-13",
+        "generator": "synthesis-v2",
+        "rules": "if-review-v1",
+        "pct": null,
+        "families_missing": 5,
+        "targets_missing": 100,
+        "reason": "校正用の正解例が不足"
+      },
+      "formal": {
+        "hits": 0,
+        "n": 0,
+        "families": 0,
+        "version": "unmeasured",
+        "generator": "synthesis-v2",
+        "rules": "if-review-v1",
+        "pct": null,
+        "families_missing": 5,
+        "targets_missing": 100,
+        "reason": "校正用の正解例が不足"
+      }
+    },
+    {
+      "group": "1d75029db26c069f0b8e1abc55c5e0779c4046730b694ad8c7c79304dac14825",
+      "reference_candidates": 1,
+      "public_candidates": 0,
+      "documentation_control": {
+        "hits": 0,
+        "n": 0,
+        "families": 0,
+        "version": "public-doc-controls-2026-12-13",
+        "generator": "synthesis-v2",
+        "rules": "if-review-v1",
+        "pct": null,
+        "families_missing": 5,
+        "targets_missing": 100,
+        "reason": "校正用の正解例が不足"
+      },
+      "formal": {
+        "hits": 0,
+        "n": 0,
+        "families": 0,
+        "version": "unmeasured",
+        "generator": "synthesis-v2",
+        "rules": "if-review-v1",
+        "pct": null,
+        "families_missing": 5,
+        "targets_missing": 100,
+        "reason": "校正用の正解例が不足"
+      }
+    },
+    {
+      "group": "2f08a9b282af5ac5687a3f797a99953ec881fd07ddde881bd164d88802ed0bb9",
+      "reference_candidates": 1,
+      "public_candidates": 0,
+      "documentation_control": {
+        "hits": 0,
+        "n": 0,
+        "families": 0,
+        "version": "public-doc-controls-2026-12-13",
+        "generator": "synthesis-v2",
+        "rules": "if-review-v1",
+        "pct": null,
+        "families_missing": 5,
+        "targets_missing": 100,
+        "reason": "校正用の正解例が不足"
+      },
+      "formal": {
+        "hits": 0,
+        "n": 0,
+        "families": 0,
+        "version": "unmeasured",
+        "generator": "synthesis-v2",
+        "rules": "if-review-v1",
+        "pct": null,
+        "families_missing": 5,
+        "targets_missing": 100,
+        "reason": "校正用の正解例が不足"
+      }
+    },
+    {
+      "group": "2f429a4312d8ea1e76d07d7323e77599d0021f0920f7145a92f2ff5d1e82deb0",
+      "reference_candidates": 1,
+      "public_candidates": 0,
+      "documentation_control": {
+        "hits": 0,
+        "n": 0,
+        "families": 0,
+        "version": "public-doc-controls-2026-12-13",
+        "generator": "synthesis-v2",
+        "rules": "if-review-v1",
+        "pct": null,
+        "families_missing": 5,
+        "targets_missing": 100,
+        "reason": "校正用の正解例が不足"
+      },
+      "formal": {
+        "hits": 0,
+        "n": 0,
+        "families": 0,
+        "version": "unmeasured",
+        "generator": "synthesis-v2",
+        "rules": "if-review-v1",
+        "pct": null,
+        "families_missing": 5,
+        "targets_missing": 100,
+        "reason": "校正用の正解例が不足"
+      }
+    },
+    {
+      "group": "3d2a060f57781bad46e5f22fb57988e5731b0c4cb5220abdd855c773b489a06d",
+      "reference_candidates": 1,
+      "public_candidates": 0,
+      "documentation_control": {
+        "hits": 0,
+        "n": 0,
+        "families": 0,
+        "version": "public-doc-controls-2026-12-13",
+        "generator": "synthesis-v2",
+        "rules": "if-review-v1",
+        "pct": null,
+        "families_missing": 5,
+        "targets_missing": 100,
+        "reason": "校正用の正解例が不足"
+      },
+      "formal": {
+        "hits": 0,
+        "n": 0,
+        "families": 0,
+        "version": "unmeasured",
+        "generator": "synthesis-v2",
+        "rules": "if-review-v1",
+        "pct": null,
+        "families_missing": 5,
+        "targets_missing": 100,
+        "reason": "校正用の正解例が不足"
+      }
+    },
+    {
+      "group": "4d1ab83e22c3e8e53c00093aaa9136790ca6144ea3ede585f35152f8570c429e",
+      "reference_candidates": 1,
+      "public_candidates": 0,
+      "documentation_control": {
+        "hits": 0,
+        "n": 0,
+        "families": 0,
+        "version": "public-doc-controls-2026-12-13",
+        "generator": "synthesis-v2",
+        "rules": "if-review-v1",
+        "pct": null,
+        "families_missing": 5,
+        "targets_missing": 100,
+        "reason": "校正用の正解例が不足"
+      },
+      "formal": {
+        "hits": 0,
+        "n": 0,
+        "families": 0,
+        "version": "unmeasured",
+        "generator": "synthesis-v2",
+        "rules": "if-review-v1",
+        "pct": null,
+        "families_missing": 5,
+        "targets_missing": 100,
+        "reason": "校正用の正解例が不足"
+      }
+    },
+    {
+      "group": "84b2b7184be1c7b932cd1667c9c26f8863d852fc8f99ba324f2ff3d1587d1b2b",
+      "reference_candidates": 1,
+      "public_candidates": 0,
+      "documentation_control": {
+        "hits": 0,
+        "n": 0,
+        "families": 0,
+        "version": "public-doc-controls-2026-12-13",
+        "generator": "synthesis-v2",
+        "rules": "if-review-v1",
+        "pct": null,
+        "families_missing": 5,
+        "targets_missing": 100,
+        "reason": "校正用の正解例が不足"
+      },
+      "formal": {
+        "hits": 0,
+        "n": 0,
+        "families": 0,
+        "version": "unmeasured",
+        "generator": "synthesis-v2",
+        "rules": "if-review-v1",
+        "pct": null,
+        "families_missing": 5,
+        "targets_missing": 100,
+        "reason": "校正用の正解例が不足"
+      }
+    },
+    {
+      "group": "910df88cb172b73ec32840cff2df4c291aeff0947e21794027f14f13573c63be",
+      "reference_candidates": 1,
+      "public_candidates": 0,
+      "documentation_control": {
+        "hits": 0,
+        "n": 0,
+        "families": 0,
+        "version": "public-doc-controls-2026-12-13",
+        "generator": "synthesis-v2",
+        "rules": "if-review-v1",
+        "pct": null,
+        "families_missing": 5,
+        "targets_missing": 100,
+        "reason": "校正用の正解例が不足"
+      },
+      "formal": {
+        "hits": 0,
+        "n": 0,
+        "families": 0,
+        "version": "unmeasured",
+        "generator": "synthesis-v2",
+        "rules": "if-review-v1",
+        "pct": null,
+        "families_missing": 5,
+        "targets_missing": 100,
+        "reason": "校正用の正解例が不足"
+      }
+    },
+    {
+      "group": "9948456546811fac0916b83b731c85e53da05f35144c01cda844baacd2623989",
+      "reference_candidates": 1,
+      "public_candidates": 0,
+      "documentation_control": {
+        "hits": 0,
+        "n": 0,
+        "families": 0,
+        "version": "public-doc-controls-2026-12-13",
+        "generator": "synthesis-v2",
+        "rules": "if-review-v1",
+        "pct": null,
+        "families_missing": 5,
+        "targets_missing": 100,
+        "reason": "校正用の正解例が不足"
+      },
+      "formal": {
+        "hits": 0,
+        "n": 0,
+        "families": 0,
+        "version": "unmeasured",
+        "generator": "synthesis-v2",
+        "rules": "if-review-v1",
+        "pct": null,
+        "families_missing": 5,
+        "targets_missing": 100,
+        "reason": "校正用の正解例が不足"
+      }
+    },
+    {
+      "group": "c418230b5653ab72f23d51185f854dfe491fefbf84a13c0fa0d858697bd342ee",
+      "reference_candidates": 1,
+      "public_candidates": 0,
+      "documentation_control": {
+        "hits": 0,
+        "n": 0,
+        "families": 0,
+        "version": "public-doc-controls-2026-12-13",
+        "generator": "synthesis-v2",
+        "rules": "if-review-v1",
+        "pct": null,
+        "families_missing": 5,
+        "targets_missing": 100,
+        "reason": "校正用の正解例が不足"
+      },
+      "formal": {
+        "hits": 0,
+        "n": 0,
+        "families": 0,
+        "version": "unmeasured",
+        "generator": "synthesis-v2",
+        "rules": "if-review-v1",
+        "pct": null,
+        "families_missing": 5,
+        "targets_missing": 100,
+        "reason": "校正用の正解例が不足"
+      }
+    },
+    {
+      "group": "c5aae0f62b69f8d0c9200b8e805b2dcd3331cd8404798394d25de52f8a5acd3c",
+      "reference_candidates": 10,
+      "public_candidates": 1,
+      "documentation_control": {
+        "hits": 1,
+        "n": 1,
+        "families": 1,
+        "version": "public-doc-controls-2026-12-13",
+        "generator": "synthesis-v2",
+        "rules": "if-review-v1",
+        "pct": null,
+        "families_missing": 4,
+        "targets_missing": 99,
+        "reason": "校正用の正解例が不足"
+      },
+      "formal": {
+        "hits": 0,
+        "n": 0,
+        "families": 0,
+        "version": "unmeasured",
+        "generator": "synthesis-v2",
+        "rules": "if-review-v1",
+        "pct": null,
+        "families_missing": 5,
+        "targets_missing": 100,
+        "reason": "校正用の正解例が不足"
+      }
+    },
+    {
+      "group": "541e8ce30eaa18ead864a1fc4af726342b17c9bf516d749758a4fb5793ac7f28",
+      "reference_candidates": 9,
+      "public_candidates": 1,
+      "documentation_control": {
+        "hits": 0,
+        "n": 1,
+        "families": 1,
+        "version": "public-doc-controls-2026-12-13",
+        "generator": "synthesis-v2",
+        "rules": "if-review-v1",
+        "pct": null,
+        "families_missing": 4,
+        "targets_missing": 99,
+        "reason": "校正用の正解例が不足"
+      },
+      "formal": {
+        "hits": 0,
+        "n": 0,
+        "families": 0,
+        "version": "unmeasured",
+        "generator": "synthesis-v2",
+        "rules": "if-review-v1",
+        "pct": null,
+        "families_missing": 5,
+        "targets_missing": 100,
+        "reason": "校正用の正解例が不足"
+      }
+    },
+    {
+      "group": "c96fc58ed5683cec71d11bc3ec0516abbd1fa1da8c569a537677068e2e2bd50d",
+      "reference_candidates": 7,
+      "public_candidates": 0,
+      "documentation_control": {
+        "hits": 0,
+        "n": 0,
+        "families": 0,
+        "version": "public-doc-controls-2026-12-13",
+        "generator": "synthesis-v2",
+        "rules": "if-review-v1",
+        "pct": null,
+        "families_missing": 5,
+        "targets_missing": 100,
+        "reason": "校正用の正解例が不足"
+      },
+      "formal": {
+        "hits": 0,
+        "n": 0,
+        "families": 0,
+        "version": "unmeasured",
+        "generator": "synthesis-v2",
+        "rules": "if-review-v1",
+        "pct": null,
+        "families_missing": 5,
+        "targets_missing": 100,
+        "reason": "校正用の正解例が不足"
+      }
+    },
+    {
+      "group": "e2088cd42f98b88be621f4b0bcedc6ec2fb3c774508240ebacbdc5a889b3186f",
+      "reference_candidates": 6,
+      "public_candidates": 2,
+      "documentation_control": {
+        "hits": 0,
+        "n": 0,
+        "families": 0,
+        "version": "public-doc-controls-2026-12-13",
+        "generator": "synthesis-v2",
+        "rules": "if-review-v1",
+        "pct": null,
+        "families_missing": 5,
+        "targets_missing": 100,
+        "reason": "校正用の正解例が不足"
+      },
+      "formal": {
+        "hits": 0,
+        "n": 0,
+        "families": 0,
+        "version": "unmeasured",
+        "generator": "synthesis-v2",
+        "rules": "if-review-v1",
+        "pct": null,
+        "families_missing": 5,
+        "targets_missing": 100,
+        "reason": "校正用の正解例が不足"
+      }
+    },
+    {
+      "group": "2893ac9b9b69ca9be3395cec1459980b5f68813300c8a9effcb1c0b0336a0092",
+      "reference_candidates": 4,
+      "public_candidates": 0,
+      "documentation_control": {
+        "hits": 0,
+        "n": 0,
+        "families": 0,
+        "version": "public-doc-controls-2026-12-13",
+        "generator": "synthesis-v2",
+        "rules": "if-review-v1",
+        "pct": null,
+        "families_missing": 5,
+        "targets_missing": 100,
+        "reason": "校正用の正解例が不足"
+      },
+      "formal": {
+        "hits": 0,
+        "n": 0,
+        "families": 0,
+        "version": "unmeasured",
+        "generator": "synthesis-v2",
+        "rules": "if-review-v1",
+        "pct": null,
+        "families_missing": 5,
+        "targets_missing": 100,
+        "reason": "校正用の正解例が不足"
+      }
+    },
+    {
+      "group": "31880e742345959b9f3ef2fdc186ec8d79f9d5e0be06a7b492896e5cf08d15d0",
+      "reference_candidates": 4,
+      "public_candidates": 0,
+      "documentation_control": {
+        "hits": 0,
+        "n": 0,
+        "families": 0,
+        "version": "public-doc-controls-2026-12-13",
+        "generator": "synthesis-v2",
+        "rules": "if-review-v1",
+        "pct": null,
+        "families_missing": 5,
+        "targets_missing": 100,
+        "reason": "校正用の正解例が不足"
+      },
+      "formal": {
+        "hits": 0,
+        "n": 0,
+        "families": 0,
+        "version": "unmeasured",
+        "generator": "synthesis-v2",
+        "rules": "if-review-v1",
+        "pct": null,
+        "families_missing": 5,
+        "targets_missing": 100,
+        "reason": "校正用の正解例が不足"
+      }
+    },
+    {
+      "group": "6e336331e5e0c6d973c689cf0e3841d6ab54c8c06990c3a67b238125c8e83025",
+      "reference_candidates": 4,
+      "public_candidates": 0,
+      "documentation_control": {
+        "hits": 0,
+        "n": 0,
+        "families": 0,
+        "version": "public-doc-controls-2026-12-13",
+        "generator": "synthesis-v2",
+        "rules": "if-review-v1",
+        "pct": null,
+        "families_missing": 5,
+        "targets_missing": 100,
+        "reason": "校正用の正解例が不足"
+      },
+      "formal": {
+        "hits": 0,
+        "n": 0,
+        "families": 0,
+        "version": "unmeasured",
+        "generator": "synthesis-v2",
+        "rules": "if-review-v1",
+        "pct": null,
+        "families_missing": 5,
+        "targets_missing": 100,
+        "reason": "校正用の正解例が不足"
+      }
+    },
+    {
+      "group": "01a782c694fd41b4bd6ab1a67d07c5d9ec00b9ad65fbda8d07181cbbe4a21b2a",
+      "reference_candidates": 3,
+      "public_candidates": 0,
+      "documentation_control": {
+        "hits": 0,
+        "n": 0,
+        "families": 0,
+        "version": "public-doc-controls-2026-12-13",
+        "generator": "synthesis-v2",
+        "rules": "if-review-v1",
+        "pct": null,
+        "families_missing": 5,
+        "targets_missing": 100,
+        "reason": "校正用の正解例が不足"
+      },
+      "formal": {
+        "hits": 0,
+        "n": 0,
+        "families": 0,
+        "version": "unmeasured",
+        "generator": "synthesis-v2",
+        "rules": "if-review-v1",
+        "pct": null,
+        "families_missing": 5,
+        "targets_missing": 100,
+        "reason": "校正用の正解例が不足"
+      }
+    },
+    {
+      "group": "6a0931e86129cc3b9afc426b989bde67f6570f9e226db087ab13772c220abeb9",
+      "reference_candidates": 3,
+      "public_candidates": 0,
+      "documentation_control": {
+        "hits": 0,
+        "n": 0,
+        "families": 0,
+        "version": "public-doc-controls-2026-12-13",
+        "generator": "synthesis-v2",
+        "rules": "if-review-v1",
+        "pct": null,
+        "families_missing": 5,
+        "targets_missing": 100,
+        "reason": "校正用の正解例が不足"
+      },
+      "formal": {
+        "hits": 0,
+        "n": 0,
+        "families": 0,
+        "version": "unmeasured",
+        "generator": "synthesis-v2",
+        "rules": "if-review-v1",
+        "pct": null,
+        "families_missing": 5,
+        "targets_missing": 100,
+        "reason": "校正用の正解例が不足"
+      }
+    },
+    {
+      "group": "9e7c7088dbcf0ed329a40ecba9a38ec06eb9e486abb287eb4f6c5de2b3567ff2",
+      "reference_candidates": 3,
+      "public_candidates": 0,
+      "documentation_control": {
+        "hits": 0,
+        "n": 0,
+        "families": 0,
+        "version": "public-doc-controls-2026-12-13",
+        "generator": "synthesis-v2",
+        "rules": "if-review-v1",
+        "pct": null,
+        "families_missing": 5,
+        "targets_missing": 100,
+        "reason": "校正用の正解例が不足"
+      },
+      "formal": {
+        "hits": 0,
+        "n": 0,
+        "families": 0,
+        "version": "unmeasured",
+        "generator": "synthesis-v2",
+        "rules": "if-review-v1",
+        "pct": null,
+        "families_missing": 5,
+        "targets_missing": 100,
+        "reason": "校正用の正解例が不足"
+      }
+    },
+    {
+      "group": "b3dc633acf99855c8d994ac47b89c052a116c8ed9d3a5be8abf3ba63c97cbfa6",
+      "reference_candidates": 3,
+      "public_candidates": 0,
+      "documentation_control": {
+        "hits": 0,
+        "n": 0,
+        "families": 0,
+        "version": "public-doc-controls-2026-12-13",
+        "generator": "synthesis-v2",
+        "rules": "if-review-v1",
+        "pct": null,
+        "families_missing": 5,
+        "targets_missing": 100,
+        "reason": "校正用の正解例が不足"
+      },
+      "formal": {
+        "hits": 0,
+        "n": 0,
+        "families": 0,
+        "version": "unmeasured",
+        "generator": "synthesis-v2",
+        "rules": "if-review-v1",
+        "pct": null,
+        "families_missing": 5,
+        "targets_missing": 100,
+        "reason": "校正用の正解例が不足"
+      }
+    },
+    {
+      "group": "e6aea69abf59ec799efce8bc19ae631ed0c4eff58d1b54bc1a84ab918c7e96f6",
+      "reference_candidates": 3,
+      "public_candidates": 2,
+      "documentation_control": {
+        "hits": 2,
+        "n": 2,
+        "families": 1,
+        "version": "public-doc-controls-2026-12-13",
+        "generator": "synthesis-v2",
+        "rules": "if-review-v1",
+        "pct": null,
+        "families_missing": 4,
+        "targets_missing": 98,
+        "reason": "校正用の正解例が不足"
+      },
+      "formal": {
+        "hits": 0,
+        "n": 0,
+        "families": 0,
+        "version": "unmeasured",
+        "generator": "synthesis-v2",
+        "rules": "if-review-v1",
+        "pct": null,
+        "families_missing": 5,
+        "targets_missing": 100,
+        "reason": "校正用の正解例が不足"
+      }
+    },
+    {
+      "group": "3373510cceae043514388f0f4fb3fb0a10da71134053817cc9aac2e5ad229814",
+      "reference_candidates": 2,
+      "public_candidates": 0,
+      "documentation_control": {
+        "hits": 0,
+        "n": 0,
+        "families": 0,
+        "version": "public-doc-controls-2026-12-13",
+        "generator": "synthesis-v2",
+        "rules": "if-review-v1",
+        "pct": null,
+        "families_missing": 5,
+        "targets_missing": 100,
+        "reason": "校正用の正解例が不足"
+      },
+      "formal": {
+        "hits": 0,
+        "n": 0,
+        "families": 0,
+        "version": "unmeasured",
+        "generator": "synthesis-v2",
+        "rules": "if-review-v1",
+        "pct": null,
+        "families_missing": 5,
+        "targets_missing": 100,
+        "reason": "校正用の正解例が不足"
+      }
+    },
+    {
+      "group": "3e40b975e7a829cd4f01196a750ec7257959ef6fbc9846632c71a14efd61db45",
+      "reference_candidates": 2,
+      "public_candidates": 0,
+      "documentation_control": {
+        "hits": 0,
+        "n": 0,
+        "families": 0,
+        "version": "public-doc-controls-2026-12-13",
+        "generator": "synthesis-v2",
+        "rules": "if-review-v1",
+        "pct": null,
+        "families_missing": 5,
+        "targets_missing": 100,
+        "reason": "校正用の正解例が不足"
+      },
+      "formal": {
+        "hits": 0,
+        "n": 0,
+        "families": 0,
+        "version": "unmeasured",
+        "generator": "synthesis-v2",
+        "rules": "if-review-v1",
+        "pct": null,
+        "families_missing": 5,
+        "targets_missing": 100,
+        "reason": "校正用の正解例が不足"
+      }
+    },
+    {
+      "group": "479daee36eb56d1dd8ffeea4e6a0137c9152c9882a1af06611053974d76713b3",
+      "reference_candidates": 2,
+      "public_candidates": 0,
+      "documentation_control": {
+        "hits": 0,
+        "n": 0,
+        "families": 0,
+        "version": "public-doc-controls-2026-12-13",
+        "generator": "synthesis-v2",
+        "rules": "if-review-v1",
+        "pct": null,
+        "families_missing": 5,
+        "targets_missing": 100,
+        "reason": "校正用の正解例が不足"
+      },
+      "formal": {
+        "hits": 0,
+        "n": 0,
+        "families": 0,
+        "version": "unmeasured",
+        "generator": "synthesis-v2",
+        "rules": "if-review-v1",
+        "pct": null,
+        "families_missing": 5,
+        "targets_missing": 100,
+        "reason": "校正用の正解例が不足"
+      }
+    },
+    {
+      "group": "4a41e9c48fc265ca83cecb357003dac02a32ae304f99d97ffbd45eabd133cf57",
+      "reference_candidates": 2,
+      "public_candidates": 0,
+      "documentation_control": {
+        "hits": 0,
+        "n": 0,
+        "families": 0,
+        "version": "public-doc-controls-2026-12-13",
+        "generator": "synthesis-v2",
+        "rules": "if-review-v1",
+        "pct": null,
+        "families_missing": 5,
+        "targets_missing": 100,
+        "reason": "校正用の正解例が不足"
+      },
+      "formal": {
+        "hits": 0,
+        "n": 0,
+        "families": 0,
+        "version": "unmeasured",
+        "generator": "synthesis-v2",
+        "rules": "if-review-v1",
+        "pct": null,
+        "families_missing": 5,
+        "targets_missing": 100,
+        "reason": "校正用の正解例が不足"
+      }
+    },
+    {
+      "group": "4eb563de2a81ad546f313944cd8ac029fa623f48254e3b12c567b77b397db84c",
+      "reference_candidates": 2,
+      "public_candidates": 0,
+      "documentation_control": {
+        "hits": 0,
+        "n": 0,
+        "families": 0,
+        "version": "public-doc-controls-2026-12-13",
+        "generator": "synthesis-v2",
+        "rules": "if-review-v1",
+        "pct": null,
+        "families_missing": 5,
+        "targets_missing": 100,
+        "reason": "校正用の正解例が不足"
+      },
+      "formal": {
+        "hits": 0,
+        "n": 0,
+        "families": 0,
+        "version": "unmeasured",
+        "generator": "synthesis-v2",
+        "rules": "if-review-v1",
+        "pct": null,
+        "families_missing": 5,
+        "targets_missing": 100,
+        "reason": "校正用の正解例が不足"
+      }
+    },
+    {
+      "group": "50f9788a084721c580afa846698b604ab6369f9ad0df673e343ea21c9e5a6b90",
+      "reference_candidates": 2,
+      "public_candidates": 0,
+      "documentation_control": {
+        "hits": 0,
+        "n": 0,
+        "families": 0,
+        "version": "public-doc-controls-2026-12-13",
+        "generator": "synthesis-v2",
+        "rules": "if-review-v1",
+        "pct": null,
+        "families_missing": 5,
+        "targets_missing": 100,
+        "reason": "校正用の正解例が不足"
+      },
+      "formal": {
+        "hits": 0,
+        "n": 0,
+        "families": 0,
+        "version": "unmeasured",
+        "generator": "synthesis-v2",
+        "rules": "if-review-v1",
+        "pct": null,
+        "families_missing": 5,
+        "targets_missing": 100,
+        "reason": "校正用の正解例が不足"
+      }
+    },
+    {
+      "group": "53f7a366636b253cec8cf25d5ea942afd711ef4f46c7fbe53fd0170c7592f94c",
+      "reference_candidates": 2,
+      "public_candidates": 0,
+      "documentation_control": {
+        "hits": 0,
+        "n": 0,
+        "families": 0,
+        "version": "public-doc-controls-2026-12-13",
+        "generator": "synthesis-v2",
+        "rules": "if-review-v1",
+        "pct": null,
+        "families_missing": 5,
+        "targets_missing": 100,
+        "reason": "校正用の正解例が不足"
+      },
+      "formal": {
+        "hits": 0,
+        "n": 0,
+        "families": 0,
+        "version": "unmeasured",
+        "generator": "synthesis-v2",
+        "rules": "if-review-v1",
+        "pct": null,
+        "families_missing": 5,
+        "targets_missing": 100,
+        "reason": "校正用の正解例が不足"
+      }
+    },
+    {
+      "group": "588be78b4fb10db559edcd0152f49dd29f21999daf939bba7eb8b0dd0b95a727",
+      "reference_candidates": 2,
+      "public_candidates": 2,
+      "documentation_control": {
+        "hits": 0,
+        "n": 2,
+        "families": 1,
+        "version": "public-doc-controls-2026-12-13",
+        "generator": "synthesis-v2",
+        "rules": "if-review-v1",
+        "pct": null,
+        "families_missing": 4,
+        "targets_missing": 98,
+        "reason": "校正用の正解例が不足"
+      },
+      "formal": {
+        "hits": 0,
+        "n": 0,
+        "families": 0,
+        "version": "unmeasured",
+        "generator": "synthesis-v2",
+        "rules": "if-review-v1",
+        "pct": null,
+        "families_missing": 5,
+        "targets_missing": 100,
+        "reason": "校正用の正解例が不足"
+      }
+    },
+    {
+      "group": "59db7dab93a32b2e8cbcc1d6032cc95ea206207eb39097b43c2f5ae9f654e45d",
+      "reference_candidates": 2,
+      "public_candidates": 0,
+      "documentation_control": {
+        "hits": 0,
+        "n": 0,
+        "families": 0,
+        "version": "public-doc-controls-2026-12-13",
+        "generator": "synthesis-v2",
+        "rules": "if-review-v1",
+        "pct": null,
+        "families_missing": 5,
+        "targets_missing": 100,
+        "reason": "校正用の正解例が不足"
+      },
+      "formal": {
+        "hits": 0,
+        "n": 0,
+        "families": 0,
+        "version": "unmeasured",
+        "generator": "synthesis-v2",
+        "rules": "if-review-v1",
+        "pct": null,
+        "families_missing": 5,
+        "targets_missing": 100,
+        "reason": "校正用の正解例が不足"
+      }
+    },
+    {
+      "group": "5b8b1a51a954b66eb22fcc14ffc3c70a91ecf48ce72ae013c3de3bc2de963b30",
+      "reference_candidates": 2,
+      "public_candidates": 0,
+      "documentation_control": {
+        "hits": 0,
+        "n": 0,
+        "families": 0,
+        "version": "public-doc-controls-2026-12-13",
+        "generator": "synthesis-v2",
+        "rules": "if-review-v1",
+        "pct": null,
+        "families_missing": 5,
+        "targets_missing": 100,
+        "reason": "校正用の正解例が不足"
+      },
+      "formal": {
+        "hits": 0,
+        "n": 0,
+        "families": 0,
+        "version": "unmeasured",
+        "generator": "synthesis-v2",
+        "rules": "if-review-v1",
+        "pct": null,
+        "families_missing": 5,
+        "targets_missing": 100,
+        "reason": "校正用の正解例が不足"
+      }
+    },
+    {
+      "group": "63576dd201b1111271df2a40578134a949971e33ca34d0dbeb8df500eba7658f",
+      "reference_candidates": 2,
+      "public_candidates": 0,
+      "documentation_control": {
+        "hits": 0,
+        "n": 0,
+        "families": 0,
+        "version": "public-doc-controls-2026-12-13",
+        "generator": "synthesis-v2",
+        "rules": "if-review-v1",
+        "pct": null,
+        "families_missing": 5,
+        "targets_missing": 100,
+        "reason": "校正用の正解例が不足"
+      },
+      "formal": {
+        "hits": 0,
+        "n": 0,
+        "families": 0,
+        "version": "unmeasured",
+        "generator": "synthesis-v2",
+        "rules": "if-review-v1",
+        "pct": null,
+        "families_missing": 5,
+        "targets_missing": 100,
+        "reason": "校正用の正解例が不足"
+      }
+    },
+    {
+      "group": "65014e3eeeb43bcbbb4408e7c7b2eedf2331f550737b120f791cbe81815432fb",
+      "reference_candidates": 2,
+      "public_candidates": 0,
+      "documentation_control": {
+        "hits": 0,
+        "n": 0,
+        "families": 0,
+        "version": "public-doc-controls-2026-12-13",
+        "generator": "synthesis-v2",
+        "rules": "if-review-v1",
+        "pct": null,
+        "families_missing": 5,
+        "targets_missing": 100,
+        "reason": "校正用の正解例が不足"
+      },
+      "formal": {
+        "hits": 0,
+        "n": 0,
+        "families": 0,
+        "version": "unmeasured",
+        "generator": "synthesis-v2",
+        "rules": "if-review-v1",
+        "pct": null,
+        "families_missing": 5,
+        "targets_missing": 100,
+        "reason": "校正用の正解例が不足"
+      }
+    },
+    {
+      "group": "7d49fd6ae407ae8a7d53245670c00934647a6ccc9db513452d241b7ea1f11b2b",
+      "reference_candidates": 2,
+      "public_candidates": 0,
+      "documentation_control": {
+        "hits": 0,
+        "n": 0,
+        "families": 0,
+        "version": "public-doc-controls-2026-12-13",
+        "generator": "synthesis-v2",
+        "rules": "if-review-v1",
+        "pct": null,
+        "families_missing": 5,
+        "targets_missing": 100,
+        "reason": "校正用の正解例が不足"
+      },
+      "formal": {
+        "hits": 0,
+        "n": 0,
+        "families": 0,
+        "version": "unmeasured",
+        "generator": "synthesis-v2",
+        "rules": "if-review-v1",
+        "pct": null,
+        "families_missing": 5,
+        "targets_missing": 100,
+        "reason": "校正用の正解例が不足"
+      }
+    },
+    {
+      "group": "817111fd56e553c7ea9783258e7c9ba276bae6798f0c3f8d74ba3c3d502d08b4",
+      "reference_candidates": 2,
+      "public_candidates": 0,
+      "documentation_control": {
+        "hits": 0,
+        "n": 0,
+        "families": 0,
+        "version": "public-doc-controls-2026-12-13",
+        "generator": "synthesis-v2",
+        "rules": "if-review-v1",
+        "pct": null,
+        "families_missing": 5,
+        "targets_missing": 100,
+        "reason": "校正用の正解例が不足"
+      },
+      "formal": {
+        "hits": 0,
+        "n": 0,
+        "families": 0,
+        "version": "unmeasured",
+        "generator": "synthesis-v2",
+        "rules": "if-review-v1",
+        "pct": null,
+        "families_missing": 5,
+        "targets_missing": 100,
+        "reason": "校正用の正解例が不足"
+      }
+    },
+    {
+      "group": "8491b26160b1ce282e3160adcda9f4a5344ef1cbcb42a086015fa8c948ee22f6",
+      "reference_candidates": 2,
+      "public_candidates": 0,
+      "documentation_control": {
+        "hits": 0,
+        "n": 0,
+        "families": 0,
+        "version": "public-doc-controls-2026-12-13",
+        "generator": "synthesis-v2",
+        "rules": "if-review-v1",
+        "pct": null,
+        "families_missing": 5,
+        "targets_missing": 100,
+        "reason": "校正用の正解例が不足"
+      },
+      "formal": {
+        "hits": 0,
+        "n": 0,
+        "families": 0,
+        "version": "unmeasured",
+        "generator": "synthesis-v2",
+        "rules": "if-review-v1",
+        "pct": null,
+        "families_missing": 5,
+        "targets_missing": 100,
+        "reason": "校正用の正解例が不足"
+      }
+    },
+    {
+      "group": "95f76ec71c8c29dcc7c2b02dfde23b5c185b15d5d02bfc6d87b47d7767293534",
+      "reference_candidates": 2,
+      "public_candidates": 0,
+      "documentation_control": {
+        "hits": 0,
+        "n": 0,
+        "families": 0,
+        "version": "public-doc-controls-2026-12-13",
+        "generator": "synthesis-v2",
+        "rules": "if-review-v1",
+        "pct": null,
+        "families_missing": 5,
+        "targets_missing": 100,
+        "reason": "校正用の正解例が不足"
+      },
+      "formal": {
+        "hits": 0,
+        "n": 0,
+        "families": 0,
+        "version": "unmeasured",
+        "generator": "synthesis-v2",
+        "rules": "if-review-v1",
+        "pct": null,
+        "families_missing": 5,
+        "targets_missing": 100,
+        "reason": "校正用の正解例が不足"
+      }
+    },
+    {
+      "group": "adee2914ab0d0167e4aa1c32f323e8db5247aca171ed887aa39e397826ceac1a",
+      "reference_candidates": 2,
+      "public_candidates": 0,
+      "documentation_control": {
+        "hits": 0,
+        "n": 0,
+        "families": 0,
+        "version": "public-doc-controls-2026-12-13",
+        "generator": "synthesis-v2",
+        "rules": "if-review-v1",
+        "pct": null,
+        "families_missing": 5,
+        "targets_missing": 100,
+        "reason": "校正用の正解例が不足"
+      },
+      "formal": {
+        "hits": 0,
+        "n": 0,
+        "families": 0,
+        "version": "unmeasured",
+        "generator": "synthesis-v2",
+        "rules": "if-review-v1",
+        "pct": null,
+        "families_missing": 5,
+        "targets_missing": 100,
+        "reason": "校正用の正解例が不足"
+      }
+    },
+    {
+      "group": "ae8e3fe1ed0f261581a38cd434c51313096493793fe10781c9d16c9ed1626f54",
+      "reference_candidates": 2,
+      "public_candidates": 0,
+      "documentation_control": {
+        "hits": 0,
+        "n": 0,
+        "families": 0,
+        "version": "public-doc-controls-2026-12-13",
+        "generator": "synthesis-v2",
+        "rules": "if-review-v1",
+        "pct": null,
+        "families_missing": 5,
+        "targets_missing": 100,
+        "reason": "校正用の正解例が不足"
+      },
+      "formal": {
+        "hits": 0,
+        "n": 0,
+        "families": 0,
+        "version": "unmeasured",
+        "generator": "synthesis-v2",
+        "rules": "if-review-v1",
+        "pct": null,
+        "families_missing": 5,
+        "targets_missing": 100,
+        "reason": "校正用の正解例が不足"
+      }
+    },
+    {
+      "group": "b1e689b2de0375841fd4aff12fe5aad8b7e532af19104861028a2c567e183a1d",
+      "reference_candidates": 2,
+      "public_candidates": 0,
+      "documentation_control": {
+        "hits": 0,
+        "n": 0,
+        "families": 0,
+        "version": "public-doc-controls-2026-12-13",
+        "generator": "synthesis-v2",
+        "rules": "if-review-v1",
+        "pct": null,
+        "families_missing": 5,
+        "targets_missing": 100,
+        "reason": "校正用の正解例が不足"
+      },
+      "formal": {
+        "hits": 0,
+        "n": 0,
+        "families": 0,
+        "version": "unmeasured",
+        "generator": "synthesis-v2",
+        "rules": "if-review-v1",
+        "pct": null,
+        "families_missing": 5,
+        "targets_missing": 100,
+        "reason": "校正用の正解例が不足"
+      }
+    },
+    {
+      "group": "c1669563a57f6eed31da751b1ead7dd27b4dbec095ab764b60cc8fa8ab172807",
+      "reference_candidates": 2,
+      "public_candidates": 0,
+      "documentation_control": {
+        "hits": 0,
+        "n": 0,
+        "families": 0,
+        "version": "public-doc-controls-2026-12-13",
+        "generator": "synthesis-v2",
+        "rules": "if-review-v1",
+        "pct": null,
+        "families_missing": 5,
+        "targets_missing": 100,
+        "reason": "校正用の正解例が不足"
+      },
+      "formal": {
+        "hits": 0,
+        "n": 0,
+        "families": 0,
+        "version": "unmeasured",
+        "generator": "synthesis-v2",
+        "rules": "if-review-v1",
+        "pct": null,
+        "families_missing": 5,
+        "targets_missing": 100,
+        "reason": "校正用の正解例が不足"
+      }
+    },
+    {
+      "group": "ce4a7b9ccd5648698e331ea097f2b637d96c76a9e41cf56b1b19d055e105c076",
+      "reference_candidates": 2,
+      "public_candidates": 0,
+      "documentation_control": {
+        "hits": 0,
+        "n": 0,
+        "families": 0,
+        "version": "public-doc-controls-2026-12-13",
+        "generator": "synthesis-v2",
+        "rules": "if-review-v1",
+        "pct": null,
+        "families_missing": 5,
+        "targets_missing": 100,
+        "reason": "校正用の正解例が不足"
+      },
+      "formal": {
+        "hits": 0,
+        "n": 0,
+        "families": 0,
+        "version": "unmeasured",
+        "generator": "synthesis-v2",
+        "rules": "if-review-v1",
+        "pct": null,
+        "families_missing": 5,
+        "targets_missing": 100,
+        "reason": "校正用の正解例が不足"
+      }
+    },
+    {
+      "group": "d6b73b18a6a9ec5cad98a66b6b0da155a1863fb7550fec217498200c6d82c992",
+      "reference_candidates": 2,
+      "public_candidates": 0,
+      "documentation_control": {
+        "hits": 0,
+        "n": 0,
+        "families": 0,
+        "version": "public-doc-controls-2026-12-13",
+        "generator": "synthesis-v2",
+        "rules": "if-review-v1",
+        "pct": null,
+        "families_missing": 5,
+        "targets_missing": 100,
+        "reason": "校正用の正解例が不足"
+      },
+      "formal": {
+        "hits": 0,
+        "n": 0,
+        "families": 0,
+        "version": "unmeasured",
+        "generator": "synthesis-v2",
+        "rules": "if-review-v1",
+        "pct": null,
+        "families_missing": 5,
+        "targets_missing": 100,
+        "reason": "校正用の正解例が不足"
+      }
+    },
+    {
+      "group": "db35bc97883ebdcaf71b9cd16560a9d563a899e0e1a96c79bbe6cb7967e45af6",
+      "reference_candidates": 2,
+      "public_candidates": 0,
+      "documentation_control": {
+        "hits": 0,
+        "n": 0,
+        "families": 0,
+        "version": "public-doc-controls-2026-12-13",
+        "generator": "synthesis-v2",
+        "rules": "if-review-v1",
+        "pct": null,
+        "families_missing": 5,
+        "targets_missing": 100,
+        "reason": "校正用の正解例が不足"
+      },
+      "formal": {
+        "hits": 0,
+        "n": 0,
+        "families": 0,
+        "version": "unmeasured",
+        "generator": "synthesis-v2",
+        "rules": "if-review-v1",
+        "pct": null,
+        "families_missing": 5,
+        "targets_missing": 100,
+        "reason": "校正用の正解例が不足"
+      }
+    },
+    {
+      "group": "e6311164b39f6954e3d1cf5495521f805b5fde6c8ec4b1474ba584adbc495d87",
+      "reference_candidates": 2,
+      "public_candidates": 0,
+      "documentation_control": {
+        "hits": 0,
+        "n": 0,
+        "families": 0,
+        "version": "public-doc-controls-2026-12-13",
+        "generator": "synthesis-v2",
+        "rules": "if-review-v1",
+        "pct": null,
+        "families_missing": 5,
+        "targets_missing": 100,
+        "reason": "校正用の正解例が不足"
+      },
+      "formal": {
+        "hits": 0,
+        "n": 0,
+        "families": 0,
+        "version": "unmeasured",
+        "generator": "synthesis-v2",
+        "rules": "if-review-v1",
+        "pct": null,
+        "families_missing": 5,
+        "targets_missing": 100,
+        "reason": "校正用の正解例が不足"
+      }
+    },
+    {
+      "group": "e9464323b47e1a5cee65d526534ed2d271ae751eac9d86024e13849cafccb590",
+      "reference_candidates": 2,
+      "public_candidates": 0,
+      "documentation_control": {
+        "hits": 0,
+        "n": 0,
+        "families": 0,
+        "version": "public-doc-controls-2026-12-13",
+        "generator": "synthesis-v2",
+        "rules": "if-review-v1",
+        "pct": null,
+        "families_missing": 5,
+        "targets_missing": 100,
+        "reason": "校正用の正解例が不足"
+      },
+      "formal": {
+        "hits": 0,
+        "n": 0,
+        "families": 0,
+        "version": "unmeasured",
+        "generator": "synthesis-v2",
+        "rules": "if-review-v1",
+        "pct": null,
+        "families_missing": 5,
+        "targets_missing": 100,
+        "reason": "校正用の正解例が不足"
+      }
+    },
+    {
+      "group": "10328813ae1d0aecf2386a1606bda0f86c5ca9ceaace254a157f829b97c1735c",
+      "reference_candidates": 1,
+      "public_candidates": 0,
+      "documentation_control": {
+        "hits": 0,
+        "n": 0,
+        "families": 0,
+        "version": "public-doc-controls-2026-12-13",
+        "generator": "synthesis-v2",
+        "rules": "if-review-v1",
+        "pct": null,
+        "families_missing": 5,
+        "targets_missing": 100,
+        "reason": "校正用の正解例が不足"
+      },
+      "formal": {
+        "hits": 0,
+        "n": 0,
+        "families": 0,
+        "version": "unmeasured",
+        "generator": "synthesis-v2",
+        "rules": "if-review-v1",
+        "pct": null,
+        "families_missing": 5,
+        "targets_missing": 100,
+        "reason": "校正用の正解例が不足"
+      }
+    },
+    {
+      "group": "17581691bda127c8408954c15bbedd74d1862cec4b653100420df518ceb5d6a9",
+      "reference_candidates": 1,
+      "public_candidates": 0,
+      "documentation_control": {
+        "hits": 0,
+        "n": 0,
+        "families": 0,
+        "version": "public-doc-controls-2026-12-13",
+        "generator": "synthesis-v2",
+        "rules": "if-review-v1",
+        "pct": null,
+        "families_missing": 5,
+        "targets_missing": 100,
+        "reason": "校正用の正解例が不足"
+      },
+      "formal": {
+        "hits": 0,
+        "n": 0,
+        "families": 0,
+        "version": "unmeasured",
+        "generator": "synthesis-v2",
+        "rules": "if-review-v1",
+        "pct": null,
+        "families_missing": 5,
+        "targets_missing": 100,
+        "reason": "校正用の正解例が不足"
+      }
+    },
+    {
+      "group": "19c2fb5f990edc5a83282d991aecb4409e99eb459ffdd78fde7e60185ca83737",
+      "reference_candidates": 1,
+      "public_candidates": 0,
+      "documentation_control": {
+        "hits": 0,
+        "n": 0,
+        "families": 0,
+        "version": "public-doc-controls-2026-12-13",
+        "generator": "synthesis-v2",
+        "rules": "if-review-v1",
+        "pct": null,
+        "families_missing": 5,
+        "targets_missing": 100,
+        "reason": "校正用の正解例が不足"
+      },
+      "formal": {
+        "hits": 0,
+        "n": 0,
+        "families": 0,
+        "version": "unmeasured",
+        "generator": "synthesis-v2",
+        "rules": "if-review-v1",
+        "pct": null,
+        "families_missing": 5,
+        "targets_missing": 100,
+        "reason": "校正用の正解例が不足"
+      }
+    },
+    {
+      "group": "224f5af35420e8231722ea7756b54099154ca3b4a4485f59765d8b2e58a19ebb",
+      "reference_candidates": 1,
+      "public_candidates": 0,
+      "documentation_control": {
+        "hits": 0,
+        "n": 0,
+        "families": 0,
+        "version": "public-doc-controls-2026-12-13",
+        "generator": "synthesis-v2",
+        "rules": "if-review-v1",
+        "pct": null,
+        "families_missing": 5,
+        "targets_missing": 100,
+        "reason": "校正用の正解例が不足"
+      },
+      "formal": {
+        "hits": 0,
+        "n": 0,
+        "families": 0,
+        "version": "unmeasured",
+        "generator": "synthesis-v2",
+        "rules": "if-review-v1",
+        "pct": null,
+        "families_missing": 5,
+        "targets_missing": 100,
+        "reason": "校正用の正解例が不足"
+      }
+    },
+    {
+      "group": "25bca882f1979f6e846de4c4c6be19a9634ed2c893c1bcdf63bc9ee1eb59063b",
+      "reference_candidates": 1,
+      "public_candidates": 0,
+      "documentation_control": {
+        "hits": 0,
+        "n": 0,
+        "families": 0,
+        "version": "public-doc-controls-2026-12-13",
+        "generator": "synthesis-v2",
+        "rules": "if-review-v1",
+        "pct": null,
+        "families_missing": 5,
+        "targets_missing": 100,
+        "reason": "校正用の正解例が不足"
+      },
+      "formal": {
+        "hits": 0,
+        "n": 0,
+        "families": 0,
+        "version": "unmeasured",
+        "generator": "synthesis-v2",
+        "rules": "if-review-v1",
+        "pct": null,
+        "families_missing": 5,
+        "targets_missing": 100,
+        "reason": "校正用の正解例が不足"
+      }
+    },
+    {
+      "group": "40e860ffdea3aa5b0dcbac6947728d6d47a93cff268101594272ddbf62cdece9",
+      "reference_candidates": 1,
+      "public_candidates": 0,
+      "documentation_control": {
+        "hits": 0,
+        "n": 0,
+        "families": 0,
+        "version": "public-doc-controls-2026-12-13",
+        "generator": "synthesis-v2",
+        "rules": "if-review-v1",
+        "pct": null,
+        "families_missing": 5,
+        "targets_missing": 100,
+        "reason": "校正用の正解例が不足"
+      },
+      "formal": {
+        "hits": 0,
+        "n": 0,
+        "families": 0,
+        "version": "unmeasured",
+        "generator": "synthesis-v2",
+        "rules": "if-review-v1",
+        "pct": null,
+        "families_missing": 5,
+        "targets_missing": 100,
+        "reason": "校正用の正解例が不足"
+      }
+    },
+    {
+      "group": "45a4fd56c571d14ff75edcd19f48e9f7a6a11fee318d4e9d84c2cafa81b47e88",
+      "reference_candidates": 1,
+      "public_candidates": 0,
+      "documentation_control": {
+        "hits": 0,
+        "n": 0,
+        "families": 0,
+        "version": "public-doc-controls-2026-12-13",
+        "generator": "synthesis-v2",
+        "rules": "if-review-v1",
+        "pct": null,
+        "families_missing": 5,
+        "targets_missing": 100,
+        "reason": "校正用の正解例が不足"
+      },
+      "formal": {
+        "hits": 0,
+        "n": 0,
+        "families": 0,
+        "version": "unmeasured",
+        "generator": "synthesis-v2",
+        "rules": "if-review-v1",
+        "pct": null,
+        "families_missing": 5,
+        "targets_missing": 100,
+        "reason": "校正用の正解例が不足"
+      }
+    },
+    {
+      "group": "46ca7d2e8de2e8619a2dde2fb8c987b67b14630d1a8fcae99f60e36f453c5360",
+      "reference_candidates": 1,
+      "public_candidates": 0,
+      "documentation_control": {
+        "hits": 0,
+        "n": 0,
+        "families": 0,
+        "version": "public-doc-controls-2026-12-13",
+        "generator": "synthesis-v2",
+        "rules": "if-review-v1",
+        "pct": null,
+        "families_missing": 5,
+        "targets_missing": 100,
+        "reason": "校正用の正解例が不足"
+      },
+      "formal": {
+        "hits": 0,
+        "n": 0,
+        "families": 0,
+        "version": "unmeasured",
+        "generator": "synthesis-v2",
+        "rules": "if-review-v1",
+        "pct": null,
+        "families_missing": 5,
+        "targets_missing": 100,
+        "reason": "校正用の正解例が不足"
+      }
+    },
+    {
+      "group": "52e0ea50064551b88f9a53f08eb1bbd37dba23d2dfe6de8b77c81e47fe722e99",
+      "reference_candidates": 1,
+      "public_candidates": 0,
+      "documentation_control": {
+        "hits": 0,
+        "n": 0,
+        "families": 0,
+        "version": "public-doc-controls-2026-12-13",
+        "generator": "synthesis-v2",
+        "rules": "if-review-v1",
+        "pct": null,
+        "families_missing": 5,
+        "targets_missing": 100,
+        "reason": "校正用の正解例が不足"
+      },
+      "formal": {
+        "hits": 0,
+        "n": 0,
+        "families": 0,
+        "version": "unmeasured",
+        "generator": "synthesis-v2",
+        "rules": "if-review-v1",
+        "pct": null,
+        "families_missing": 5,
+        "targets_missing": 100,
+        "reason": "校正用の正解例が不足"
+      }
+    },
+    {
+      "group": "6e822bfecce1cf0d0489f399f49c0524ba04567d44bb09236ad0a9cf8962c7ee",
+      "reference_candidates": 1,
+      "public_candidates": 0,
+      "documentation_control": {
+        "hits": 0,
+        "n": 0,
+        "families": 0,
+        "version": "public-doc-controls-2026-12-13",
+        "generator": "synthesis-v2",
+        "rules": "if-review-v1",
+        "pct": null,
+        "families_missing": 5,
+        "targets_missing": 100,
+        "reason": "校正用の正解例が不足"
+      },
+      "formal": {
+        "hits": 0,
+        "n": 0,
+        "families": 0,
+        "version": "unmeasured",
+        "generator": "synthesis-v2",
+        "rules": "if-review-v1",
+        "pct": null,
+        "families_missing": 5,
+        "targets_missing": 100,
+        "reason": "校正用の正解例が不足"
+      }
+    },
+    {
+      "group": "6f74d2d218c7ae39d6fbef0435e2d7b29a795a39a32d05372139c7bb09599867",
+      "reference_candidates": 1,
+      "public_candidates": 0,
+      "documentation_control": {
+        "hits": 0,
+        "n": 0,
+        "families": 0,
+        "version": "public-doc-controls-2026-12-13",
+        "generator": "synthesis-v2",
+        "rules": "if-review-v1",
+        "pct": null,
+        "families_missing": 5,
+        "targets_missing": 100,
+        "reason": "校正用の正解例が不足"
+      },
+      "formal": {
+        "hits": 0,
+        "n": 0,
+        "families": 0,
+        "version": "unmeasured",
+        "generator": "synthesis-v2",
+        "rules": "if-review-v1",
+        "pct": null,
+        "families_missing": 5,
+        "targets_missing": 100,
+        "reason": "校正用の正解例が不足"
+      }
+    },
+    {
+      "group": "71cb928d7f560a684b40da0b70dffa8166864eb8375c5b4225bdcb8bdd3615e4",
+      "reference_candidates": 1,
+      "public_candidates": 0,
+      "documentation_control": {
+        "hits": 0,
+        "n": 0,
+        "families": 0,
+        "version": "public-doc-controls-2026-12-13",
+        "generator": "synthesis-v2",
+        "rules": "if-review-v1",
+        "pct": null,
+        "families_missing": 5,
+        "targets_missing": 100,
+        "reason": "校正用の正解例が不足"
+      },
+      "formal": {
+        "hits": 0,
+        "n": 0,
+        "families": 0,
+        "version": "unmeasured",
+        "generator": "synthesis-v2",
+        "rules": "if-review-v1",
+        "pct": null,
+        "families_missing": 5,
+        "targets_missing": 100,
+        "reason": "校正用の正解例が不足"
+      }
+    },
+    {
+      "group": "79cc5db0b8f03a899b5b426124ef7217045a400d12025650e128eb1712035852",
+      "reference_candidates": 1,
+      "public_candidates": 0,
+      "documentation_control": {
+        "hits": 0,
+        "n": 0,
+        "families": 0,
+        "version": "public-doc-controls-2026-12-13",
+        "generator": "synthesis-v2",
+        "rules": "if-review-v1",
+        "pct": null,
+        "families_missing": 5,
+        "targets_missing": 100,
+        "reason": "校正用の正解例が不足"
+      },
+      "formal": {
+        "hits": 0,
+        "n": 0,
+        "families": 0,
+        "version": "unmeasured",
+        "generator": "synthesis-v2",
+        "rules": "if-review-v1",
+        "pct": null,
+        "families_missing": 5,
+        "targets_missing": 100,
+        "reason": "校正用の正解例が不足"
+      }
+    },
+    {
+      "group": "7deb5aaaeee68dd85aafbd29e10ecb86260d43e5904987b4c5e8cbd4e8f65307",
+      "reference_candidates": 1,
+      "public_candidates": 0,
+      "documentation_control": {
+        "hits": 0,
+        "n": 0,
+        "families": 0,
+        "version": "public-doc-controls-2026-12-13",
+        "generator": "synthesis-v2",
+        "rules": "if-review-v1",
+        "pct": null,
+        "families_missing": 5,
+        "targets_missing": 100,
+        "reason": "校正用の正解例が不足"
+      },
+      "formal": {
+        "hits": 0,
+        "n": 0,
+        "families": 0,
+        "version": "unmeasured",
+        "generator": "synthesis-v2",
+        "rules": "if-review-v1",
+        "pct": null,
+        "families_missing": 5,
+        "targets_missing": 100,
+        "reason": "校正用の正解例が不足"
+      }
+    },
+    {
+      "group": "9d044980dd23a80cfc52114bc6f15018a03ec18e01d316dcd081f781d43c403f",
+      "reference_candidates": 1,
+      "public_candidates": 0,
+      "documentation_control": {
+        "hits": 0,
+        "n": 0,
+        "families": 0,
+        "version": "public-doc-controls-2026-12-13",
+        "generator": "synthesis-v2",
+        "rules": "if-review-v1",
+        "pct": null,
+        "families_missing": 5,
+        "targets_missing": 100,
+        "reason": "校正用の正解例が不足"
+      },
+      "formal": {
+        "hits": 0,
+        "n": 0,
+        "families": 0,
+        "version": "unmeasured",
+        "generator": "synthesis-v2",
+        "rules": "if-review-v1",
+        "pct": null,
+        "families_missing": 5,
+        "targets_missing": 100,
+        "reason": "校正用の正解例が不足"
+      }
+    },
+    {
+      "group": "b0ef2a217176df6f1465e59d2741e47384a8e856144162fbfe3c6aa8cab54676",
+      "reference_candidates": 1,
+      "public_candidates": 0,
+      "documentation_control": {
+        "hits": 0,
+        "n": 0,
+        "families": 0,
+        "version": "public-doc-controls-2026-12-13",
+        "generator": "synthesis-v2",
+        "rules": "if-review-v1",
+        "pct": null,
+        "families_missing": 5,
+        "targets_missing": 100,
+        "reason": "校正用の正解例が不足"
+      },
+      "formal": {
+        "hits": 0,
+        "n": 0,
+        "families": 0,
+        "version": "unmeasured",
+        "generator": "synthesis-v2",
+        "rules": "if-review-v1",
+        "pct": null,
+        "families_missing": 5,
+        "targets_missing": 100,
+        "reason": "校正用の正解例が不足"
+      }
+    },
+    {
+      "group": "b455e067b03edcf5970fecca46dc4f667d24cb8365436806d35e354593d95092",
+      "reference_candidates": 1,
+      "public_candidates": 0,
+      "documentation_control": {
+        "hits": 0,
+        "n": 0,
+        "families": 0,
+        "version": "public-doc-controls-2026-12-13",
+        "generator": "synthesis-v2",
+        "rules": "if-review-v1",
+        "pct": null,
+        "families_missing": 5,
+        "targets_missing": 100,
+        "reason": "校正用の正解例が不足"
+      },
+      "formal": {
+        "hits": 0,
+        "n": 0,
+        "families": 0,
+        "version": "unmeasured",
+        "generator": "synthesis-v2",
+        "rules": "if-review-v1",
+        "pct": null,
+        "families_missing": 5,
+        "targets_missing": 100,
+        "reason": "校正用の正解例が不足"
+      }
+    },
+    {
+      "group": "c5e4f39b0856114a8d3d045e8131c4ff36f7c8dd60f2ed8b57a34fab21a2047a",
+      "reference_candidates": 1,
+      "public_candidates": 0,
+      "documentation_control": {
+        "hits": 0,
+        "n": 0,
+        "families": 0,
+        "version": "public-doc-controls-2026-12-13",
+        "generator": "synthesis-v2",
+        "rules": "if-review-v1",
+        "pct": null,
+        "families_missing": 5,
+        "targets_missing": 100,
+        "reason": "校正用の正解例が不足"
+      },
+      "formal": {
+        "hits": 0,
+        "n": 0,
+        "families": 0,
+        "version": "unmeasured",
+        "generator": "synthesis-v2",
+        "rules": "if-review-v1",
+        "pct": null,
+        "families_missing": 5,
+        "targets_missing": 100,
+        "reason": "校正用の正解例が不足"
+      }
+    },
+    {
+      "group": "cdaac8eda367756db9edb6497031587591fdfe3ac031d2d5cce7efd94d6a095a",
+      "reference_candidates": 1,
+      "public_candidates": 0,
+      "documentation_control": {
+        "hits": 0,
+        "n": 0,
+        "families": 0,
+        "version": "public-doc-controls-2026-12-13",
+        "generator": "synthesis-v2",
+        "rules": "if-review-v1",
+        "pct": null,
+        "families_missing": 5,
+        "targets_missing": 100,
+        "reason": "校正用の正解例が不足"
+      },
+      "formal": {
+        "hits": 0,
+        "n": 0,
+        "families": 0,
+        "version": "unmeasured",
+        "generator": "synthesis-v2",
+        "rules": "if-review-v1",
+        "pct": null,
+        "families_missing": 5,
+        "targets_missing": 100,
+        "reason": "校正用の正解例が不足"
+      }
+    },
+    {
+      "group": "e0234be2819a7c0b445d7163800b84f1de6bfcffa436c179a9e6db74253e0246",
+      "reference_candidates": 1,
+      "public_candidates": 0,
+      "documentation_control": {
+        "hits": 0,
+        "n": 0,
+        "families": 0,
+        "version": "public-doc-controls-2026-12-13",
+        "generator": "synthesis-v2",
+        "rules": "if-review-v1",
+        "pct": null,
+        "families_missing": 5,
+        "targets_missing": 100,
+        "reason": "校正用の正解例が不足"
+      },
+      "formal": {
+        "hits": 0,
+        "n": 0,
+        "families": 0,
+        "version": "unmeasured",
+        "generator": "synthesis-v2",
+        "rules": "if-review-v1",
+        "pct": null,
+        "families_missing": 5,
+        "targets_missing": 100,
+        "reason": "校正用の正解例が不足"
+      }
+    },
+    {
+      "group": "f30dc65d4e0e6e0277dffd2e2385578e23c90ded7ddd5a4252f5e868e70c0159",
+      "reference_candidates": 1,
+      "public_candidates": 0,
+      "documentation_control": {
+        "hits": 0,
+        "n": 0,
+        "families": 0,
+        "version": "public-doc-controls-2026-12-13",
+        "generator": "synthesis-v2",
+        "rules": "if-review-v1",
+        "pct": null,
+        "families_missing": 5,
+        "targets_missing": 100,
+        "reason": "校正用の正解例が不足"
+      },
+      "formal": {
+        "hits": 0,
+        "n": 0,
+        "families": 0,
+        "version": "unmeasured",
+        "generator": "synthesis-v2",
+        "rules": "if-review-v1",
+        "pct": null,
+        "families_missing": 5,
+        "targets_missing": 100,
+        "reason": "校正用の正解例が不足"
+      }
+    },
+    {
+      "group": "f9ae52102d3f7f0a6d26bf267c80f0bac1ac196c31c194d18cc97e43cb3db28d",
+      "reference_candidates": 1,
+      "public_candidates": 0,
+      "documentation_control": {
+        "hits": 0,
+        "n": 0,
+        "families": 0,
+        "version": "public-doc-controls-2026-12-13",
+        "generator": "synthesis-v2",
+        "rules": "if-review-v1",
+        "pct": null,
+        "families_missing": 5,
+        "targets_missing": 100,
+        "reason": "校正用の正解例が不足"
+      },
+      "formal": {
+        "hits": 0,
+        "n": 0,
+        "families": 0,
+        "version": "unmeasured",
+        "generator": "synthesis-v2",
+        "rules": "if-review-v1",
+        "pct": null,
+        "families_missing": 5,
+        "targets_missing": 100,
+        "reason": "校正用の正解例が不足"
+      }
+    }
+  ],
+  "documentation_targets": 15,
+  "documented_top3": 15,
+  "documented_candidates_missing": 0,
+  "formal_calibration_observations": 0,
+  "formal_held_out_series": 0
+}

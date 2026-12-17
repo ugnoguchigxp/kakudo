@@ -1,0 +1,161 @@
+{
+  "openapi": "3.1.0",
+  "x-system-id": "delivery",
+  "info": {
+    "title": "配達管理",
+    "version": "KT-study-01"
+  },
+  "paths": {
+    "/rounds": {
+      "post": {
+        "operationId": "record_rounds",
+        "summary": "発送割当",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "route",
+                  "departure",
+                  "depot",
+                  "destination",
+                  "bundles",
+                  "loose",
+                  "per_bundle",
+                  "inserts",
+                  "pallets",
+                  "vehicles",
+                  "arrival",
+                  "station",
+                  "route_class",
+                  "driver",
+                  "seal",
+                  "distance_km",
+                  "stopovers",
+                  "consignment",
+                  "partner_key",
+                  "limit_mass",
+                  "exceptionMemo"
+                ],
+                "properties": {
+                  "route": {
+                    "type": "string",
+                    "description": "経路番号",
+                    "x-semantic-role": "経路番号"
+                  },
+                  "departure": {
+                    "type": "string",
+                    "description": "出発時刻",
+                    "x-semantic-role": "出発時刻"
+                  },
+                  "depot": {
+                    "type": "string",
+                    "description": "集積所",
+                    "x-semantic-role": "集積所"
+                  },
+                  "destination": {
+                    "type": "string",
+                    "description": "販売所",
+                    "x-semantic-role": "販売所"
+                  },
+                  "bundles": {
+                    "type": "integer",
+                    "description": "束数",
+                    "x-semantic-role": "束数"
+                  },
+                  "loose": {
+                    "type": "integer",
+                    "description": "端数部数",
+                    "x-semantic-role": "端数部数"
+                  },
+                  "per_bundle": {
+                    "type": "integer",
+                    "description": "束当り部数",
+                    "x-semantic-role": "束当り部数"
+                  },
+                  "inserts": {
+                    "type": "integer",
+                    "description": "折込枚数",
+                    "x-semantic-role": "折込枚数"
+                  },
+                  "pallets": {
+                    "type": "integer",
+                    "description": "パレット数",
+                    "x-semantic-role": "パレット数"
+                  },
+                  "vehicles": {
+                    "type": "integer",
+                    "description": "車両台数",
+                    "x-semantic-role": "車両台数"
+                  },
+                  "arrival": {
+                    "type": "string",
+                    "description": "配達期限",
+                    "x-semantic-role": "配達期限"
+                  },
+                  "station": {
+                    "type": "string",
+                    "description": "積込場所",
+                    "x-semantic-role": "積込場所"
+                  },
+                  "route_class": {
+                    "type": "string",
+                    "description": "経路種別",
+                    "x-semantic-role": "経路種別"
+                  },
+                  "driver": {
+                    "type": "string",
+                    "description": "運行班",
+                    "x-semantic-role": "運行班"
+                  },
+                  "seal": {
+                    "type": "string",
+                    "description": "封印番号",
+                    "x-semantic-role": "封印番号"
+                  },
+                  "distance_km": {
+                    "type": "integer",
+                    "description": "運行距離km",
+                    "x-semantic-role": "運行距離km"
+                  },
+                  "stopovers": {
+                    "type": "integer",
+                    "description": "立寄数",
+                    "x-semantic-role": "立寄数"
+                  },
+                  "consignment": {
+                    "type": "string",
+                    "description": "発送伝票番号",
+                    "x-semantic-role": "発送伝票番号"
+                  },
+                  "partner_key": {
+                    "type": "string",
+                    "description": "配送委託先番号",
+                    "x-semantic-role": "配送委託先番号"
+                  },
+                  "limit_mass": {
+                    "type": "integer",
+                    "description": "積載上限kg",
+                    "x-semantic-role": "積載上限kg"
+                  },
+                  "exceptionMemo": {
+                    "type": "string",
+                    "description": "要個別審査の例外承認理由",
+                    "x-semantic-role": "要個別審査の例外承認理由"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "記録済み"
+          }
+        }
+      }
+    }
+  }
+}

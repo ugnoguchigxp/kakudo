@@ -1,0 +1,27 @@
+P1:
+  decisions:
+    recommendation: 確定引当
+    writes: 1
+  confirmations:
+    count: 480
+    promotion: VC-45
+  adoptable_candidate_ids:
+  - 確定引当
+P2:
+  decisions:
+    recommendation: 検品済
+    writes: 2
+  confirmations:
+    ticket: PO-703
+    verified: 29
+  adoptable_candidate_ids:
+  - 検品済
+P3:
+  decisions:
+    recommendation: 三者確定
+    writes: 3
+  confirmations:
+    window: AM-2
+    amount: 8350
+  adoptable_candidate_ids:
+  - 三者確定

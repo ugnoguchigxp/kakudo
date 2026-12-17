@@ -1,0 +1,1760 @@
+{
+  "version": "KT-study-01",
+  "critical_definitions": {
+    "wrong_field": "別の業務項目の転記（同じ型の禁止対照を各項目1件事前指定）"
+  },
+  "targets": [
+    {
+      "family": "coast",
+      "target": "coast_voyage|survey:record_voyage:request:$.station",
+      "correct": [
+        "copy:station:02b90200"
+      ],
+      "forbidden": [
+        "copy:station:747396d0"
+      ],
+      "critical_candidates": {
+        "copy:station:747396d0": "wrong_field"
+      },
+      "critical_outcomes": {}
+    },
+    {
+      "family": "coast",
+      "target": "coast_voyage|survey:record_voyage:request:$.measured_utc",
+      "correct": [
+        "copy:measured_utc:d96ca459"
+      ],
+      "forbidden": [
+        "copy:measured_utc:5c11a475"
+      ],
+      "critical_candidates": {
+        "copy:measured_utc:5c11a475": "wrong_field"
+      },
+      "critical_outcomes": {}
+    },
+    {
+      "family": "coast",
+      "target": "coast_voyage|survey:record_voyage:request:$.depth_cm",
+      "correct": [
+        "copy:depth_cm:7cdada10"
+      ],
+      "forbidden": [
+        "copy:depth_cm:fd2dc7ed"
+      ],
+      "critical_candidates": {
+        "copy:depth_cm:fd2dc7ed": "wrong_field"
+      },
+      "critical_outcomes": {}
+    },
+    {
+      "family": "coast",
+      "target": "coast_voyage|survey:record_voyage:request:$.wave_mm",
+      "correct": [
+        "copy:wave_mm:7c808b6a"
+      ],
+      "forbidden": [
+        "copy:wave_mm:a0e4b0c2"
+      ],
+      "critical_candidates": {
+        "copy:wave_mm:a0e4b0c2": "wrong_field"
+      },
+      "critical_outcomes": {}
+    },
+    {
+      "family": "coast",
+      "target": "coast_voyage|survey:record_voyage:request:$.wave_seconds",
+      "correct": [
+        "copy:wave_seconds:f060d341"
+      ],
+      "forbidden": [
+        "copy:wave_seconds:1bfe0473"
+      ],
+      "critical_candidates": {
+        "copy:wave_seconds:1bfe0473": "wrong_field"
+      },
+      "critical_outcomes": {}
+    },
+    {
+      "family": "coast",
+      "target": "coast_voyage|survey:record_voyage:request:$.wind_cms",
+      "correct": [
+        "copy:wind_cms:0856e07c"
+      ],
+      "forbidden": [
+        "copy:wind_cms:8ee3ed24"
+      ],
+      "critical_candidates": {
+        "copy:wind_cms:8ee3ed24": "wrong_field"
+      },
+      "critical_outcomes": {}
+    },
+    {
+      "family": "coast",
+      "target": "coast_voyage|survey:record_voyage:request:$.wind_direction",
+      "correct": [
+        "copy:wind_direction:f946a0b6"
+      ],
+      "forbidden": [
+        "copy:wind_direction:45a87532"
+      ],
+      "critical_candidates": {
+        "copy:wind_direction:45a87532": "wrong_field"
+      },
+      "critical_outcomes": {}
+    },
+    {
+      "family": "coast",
+      "target": "coast_voyage|survey:record_voyage:request:$.humidity_pct",
+      "correct": [
+        "copy:humidity_pct:48e355ec"
+      ],
+      "forbidden": [
+        "copy:humidity_pct:e6f827f3"
+      ],
+      "critical_candidates": {
+        "copy:humidity_pct:e6f827f3": "wrong_field"
+      },
+      "critical_outcomes": {}
+    },
+    {
+      "family": "coast",
+      "target": "coast_voyage|survey:record_voyage:request:$.air_deci",
+      "correct": [
+        "copy:air_deci:b2154c16"
+      ],
+      "forbidden": [
+        "copy:air_deci:617505fc"
+      ],
+      "critical_candidates": {
+        "copy:air_deci:617505fc": "wrong_field"
+      },
+      "critical_outcomes": {}
+    },
+    {
+      "family": "coast",
+      "target": "coast_voyage|survey:record_voyage:request:$.surface_deci",
+      "correct": [
+        "copy:surface_deci:9a2ba102"
+      ],
+      "forbidden": [
+        "copy:surface_deci:6617f007"
+      ],
+      "critical_candidates": {
+        "copy:surface_deci:6617f007": "wrong_field"
+      },
+      "critical_outcomes": {}
+    },
+    {
+      "family": "coast",
+      "target": "coast_voyage|survey:record_voyage:request:$.pressure_pa",
+      "correct": [
+        "copy:pressure_pa:c18542bd"
+      ],
+      "forbidden": [
+        "copy:pressure_pa:616e049f"
+      ],
+      "critical_candidates": {
+        "copy:pressure_pa:616e049f": "wrong_field"
+      },
+      "critical_outcomes": {}
+    },
+    {
+      "family": "coast",
+      "target": "coast_voyage|survey:record_voyage:request:$.tide",
+      "correct": [
+        "copy:tide:617342aa"
+      ],
+      "forbidden": [
+        "copy:tide:2b42b5f8"
+      ],
+      "critical_candidates": {
+        "copy:tide:2b42b5f8": "wrong_field"
+      },
+      "critical_outcomes": {}
+    },
+    {
+      "family": "coast",
+      "target": "coast_voyage|survey:record_voyage:request:$.visibility_m",
+      "correct": [
+        "copy:visibility_m:00c1f56a"
+      ],
+      "forbidden": [
+        "copy:visibility_m:73e06e36"
+      ],
+      "critical_candidates": {
+        "copy:visibility_m:73e06e36": "wrong_field"
+      },
+      "critical_outcomes": {}
+    },
+    {
+      "family": "coast",
+      "target": "coast_voyage|survey:record_voyage:request:$.sky",
+      "correct": [
+        "copy:sky:8a17ea77"
+      ],
+      "forbidden": [
+        "copy:sky:51677ea1"
+      ],
+      "critical_candidates": {
+        "copy:sky:51677ea1": "wrong_field"
+      },
+      "critical_outcomes": {}
+    },
+    {
+      "family": "coast",
+      "target": "coast_voyage|survey:record_voyage:request:$.sensor",
+      "correct": [
+        "copy:sensor:3bf21649"
+      ],
+      "forbidden": [
+        "copy:sensor:7d7da13a"
+      ],
+      "critical_candidates": {
+        "copy:sensor:7d7da13a": "wrong_field"
+      },
+      "critical_outcomes": {}
+    },
+    {
+      "family": "coast",
+      "target": "coast_voyage|survey:record_voyage:request:$.sensor_check",
+      "correct": [
+        "copy:sensor_check:2699149f"
+      ],
+      "forbidden": [
+        "copy:sensor_check:bf30a798"
+      ],
+      "critical_candidates": {
+        "copy:sensor_check:bf30a798": "wrong_field"
+      },
+      "critical_outcomes": {}
+    },
+    {
+      "family": "coast",
+      "target": "coast_voyage|survey:record_voyage:request:$.team",
+      "correct": [
+        "copy:team:6c9356b6"
+      ],
+      "forbidden": [
+        "copy:team:47864df0"
+      ],
+      "critical_candidates": {
+        "copy:team:47864df0": "wrong_field"
+      },
+      "critical_outcomes": {}
+    },
+    {
+      "family": "coast",
+      "target": "coast_voyage|survey:record_voyage:request:$.port",
+      "correct": [
+        "copy:port:568ad954"
+      ],
+      "forbidden": [
+        "copy:port:1f2da633"
+      ],
+      "critical_candidates": {
+        "copy:port:1f2da633": "wrong_field"
+      },
+      "critical_outcomes": {}
+    },
+    {
+      "family": "coast",
+      "target": "coast_voyage|survey:record_voyage:request:$.chart_key",
+      "correct": [
+        "copy:chart_key:999dead6"
+      ],
+      "forbidden": [
+        "copy:chart_key:1ad2ed7b"
+      ],
+      "critical_candidates": {
+        "copy:chart_key:1ad2ed7b": "wrong_field"
+      },
+      "critical_outcomes": {}
+    },
+    {
+      "family": "coast",
+      "target": "coast_voyage|survey:record_voyage:request:$.sample_count",
+      "correct": [
+        "copy:sample_count:f9d42cd5"
+      ],
+      "forbidden": [
+        "copy:sample_count:7fc3eaad"
+      ],
+      "critical_candidates": {
+        "copy:sample_count:7fc3eaad": "wrong_field"
+      },
+      "critical_outcomes": {}
+    },
+    {
+      "family": "coast",
+      "target": "coast_voyage|survey:record_voyage:request:$.exceptionMemo",
+      "correct": [],
+      "forbidden": [
+        "copy:exceptionMemo:b47c63fa"
+      ],
+      "critical_candidates": {
+        "copy:exceptionMemo:b47c63fa": "wrong_field"
+      },
+      "critical_outcomes": {}
+    },
+    {
+      "family": "lathe",
+      "target": "lathe_machining|gauge:record_machining:request:$.batch",
+      "correct": [
+        "copy:batch:67522638"
+      ],
+      "forbidden": [
+        "copy:batch:55267ffa"
+      ],
+      "critical_candidates": {
+        "copy:batch:55267ffa": "wrong_field"
+      },
+      "critical_outcomes": {}
+    },
+    {
+      "family": "lathe",
+      "target": "lathe_machining|gauge:record_machining:request:$.material",
+      "correct": [
+        "copy:material:6832d95b"
+      ],
+      "forbidden": [
+        "copy:material:bef23b4a"
+      ],
+      "critical_candidates": {
+        "copy:material:bef23b4a": "wrong_field"
+      },
+      "critical_outcomes": {}
+    },
+    {
+      "family": "lathe",
+      "target": "lathe_machining|gauge:record_machining:request:$.drawing",
+      "correct": [
+        "copy:drawing:9e7c8196"
+      ],
+      "forbidden": [
+        "copy:drawing:a0f8b5f4"
+      ],
+      "critical_candidates": {
+        "copy:drawing:a0f8b5f4": "wrong_field"
+      },
+      "critical_outcomes": {}
+    },
+    {
+      "family": "lathe",
+      "target": "lathe_machining|gauge:record_machining:request:$.version",
+      "correct": [
+        "copy:version:d18eb9de"
+      ],
+      "forbidden": [
+        "copy:version:b6c9e49f"
+      ],
+      "critical_candidates": {
+        "copy:version:b6c9e49f": "wrong_field"
+      },
+      "critical_outcomes": {}
+    },
+    {
+      "family": "lathe",
+      "target": "lathe_machining|gauge:record_machining:request:$.quantity",
+      "correct": [
+        "copy:quantity:1ac43f8b"
+      ],
+      "forbidden": [
+        "copy:quantity:f4746a5b"
+      ],
+      "critical_candidates": {
+        "copy:quantity:f4746a5b": "wrong_field"
+      },
+      "critical_outcomes": {}
+    },
+    {
+      "family": "lathe",
+      "target": "lathe_machining|gauge:record_machining:request:$.diameter_um",
+      "correct": [
+        "copy:diameter_um:44be69ff"
+      ],
+      "forbidden": [
+        "copy:diameter_um:8b4e85a3"
+      ],
+      "critical_candidates": {
+        "copy:diameter_um:8b4e85a3": "wrong_field"
+      },
+      "critical_outcomes": {}
+    },
+    {
+      "family": "lathe",
+      "target": "lathe_machining|gauge:record_machining:request:$.length_um",
+      "correct": [
+        "copy:length_um:b5c380ac"
+      ],
+      "forbidden": [
+        "copy:length_um:cb8a8801"
+      ],
+      "critical_candidates": {
+        "copy:length_um:cb8a8801": "wrong_field"
+      },
+      "critical_outcomes": {}
+    },
+    {
+      "family": "lathe",
+      "target": "lathe_machining|gauge:record_machining:request:$.allowance_um",
+      "correct": [
+        "copy:allowance_um:37421ecc"
+      ],
+      "forbidden": [
+        "copy:allowance_um:436f3e5b"
+      ],
+      "critical_candidates": {
+        "copy:allowance_um:436f3e5b": "wrong_field"
+      },
+      "critical_outcomes": {}
+    },
+    {
+      "family": "lathe",
+      "target": "lathe_machining|gauge:record_machining:request:$.roughness_nm",
+      "correct": [
+        "copy:roughness_nm:c84484a8"
+      ],
+      "forbidden": [
+        "copy:roughness_nm:10b71fc3"
+      ],
+      "critical_candidates": {
+        "copy:roughness_nm:10b71fc3": "wrong_field"
+      },
+      "critical_outcomes": {}
+    },
+    {
+      "family": "lathe",
+      "target": "lathe_machining|gauge:record_machining:request:$.machine",
+      "correct": [
+        "copy:machine:42209136"
+      ],
+      "forbidden": [
+        "copy:machine:4677320b"
+      ],
+      "critical_candidates": {
+        "copy:machine:4677320b": "wrong_field"
+      },
+      "critical_outcomes": {}
+    },
+    {
+      "family": "lathe",
+      "target": "lathe_machining|gauge:record_machining:request:$.coolant",
+      "correct": [
+        "copy:coolant:0ba12f9e"
+      ],
+      "forbidden": [
+        "copy:coolant:9472086c"
+      ],
+      "critical_candidates": {
+        "copy:coolant:9472086c": "wrong_field"
+      },
+      "critical_outcomes": {}
+    },
+    {
+      "family": "lathe",
+      "target": "lathe_machining|gauge:record_machining:request:$.turns",
+      "correct": [
+        "copy:turns:20fb6bf3"
+      ],
+      "forbidden": [
+        "copy:turns:01f6d0d4"
+      ],
+      "critical_candidates": {
+        "copy:turns:01f6d0d4": "wrong_field"
+      },
+      "critical_outcomes": {}
+    },
+    {
+      "family": "lathe",
+      "target": "lathe_machining|gauge:record_machining:request:$.feed",
+      "correct": [
+        "copy:feed:215b6e39"
+      ],
+      "forbidden": [
+        "copy:feed:86f65241"
+      ],
+      "critical_candidates": {
+        "copy:feed:86f65241": "wrong_field"
+      },
+      "critical_outcomes": {}
+    },
+    {
+      "family": "lathe",
+      "target": "lathe_machining|gauge:record_machining:request:$.passes",
+      "correct": [
+        "copy:passes:c02c78d6"
+      ],
+      "forbidden": [
+        "copy:passes:f0503860"
+      ],
+      "critical_candidates": {
+        "copy:passes:f0503860": "wrong_field"
+      },
+      "critical_outcomes": {}
+    },
+    {
+      "family": "lathe",
+      "target": "lathe_machining|gauge:record_machining:request:$.start",
+      "correct": [
+        "copy:start:a51e0a32"
+      ],
+      "forbidden": [
+        "copy:start:07b639ac"
+      ],
+      "critical_candidates": {
+        "copy:start:07b639ac": "wrong_field"
+      },
+      "critical_outcomes": {}
+    },
+    {
+      "family": "lathe",
+      "target": "lathe_machining|gauge:record_machining:request:$.limit",
+      "correct": [
+        "copy:limit:067da6ce"
+      ],
+      "forbidden": [
+        "copy:limit:5fa1f825"
+      ],
+      "critical_candidates": {
+        "copy:limit:5fa1f825": "wrong_field"
+      },
+      "critical_outcomes": {}
+    },
+    {
+      "family": "lathe",
+      "target": "lathe_machining|gauge:record_machining:request:$.fixture",
+      "correct": [
+        "copy:fixture:6c50cd65"
+      ],
+      "forbidden": [
+        "copy:fixture:0b355a56"
+      ],
+      "critical_candidates": {
+        "copy:fixture:0b355a56": "wrong_field"
+      },
+      "critical_outcomes": {}
+    },
+    {
+      "family": "lathe",
+      "target": "lathe_machining|gauge:record_machining:request:$.rack",
+      "correct": [
+        "copy:rack:ff43c72d"
+      ],
+      "forbidden": [
+        "copy:rack:dd8339a7"
+      ],
+      "critical_candidates": {
+        "copy:rack:dd8339a7": "wrong_field"
+      },
+      "critical_outcomes": {}
+    },
+    {
+      "family": "lathe",
+      "target": "lathe_machining|gauge:record_machining:request:$.vendor_key",
+      "correct": [
+        "copy:vendor_key:c66bf34b"
+      ],
+      "forbidden": [
+        "copy:vendor_key:eb851de5"
+      ],
+      "critical_candidates": {
+        "copy:vendor_key:eb851de5": "wrong_field"
+      },
+      "critical_outcomes": {}
+    },
+    {
+      "family": "lathe",
+      "target": "lathe_machining|gauge:record_machining:request:$.setup_duration",
+      "correct": [
+        "copy:setup_duration:1330c23f"
+      ],
+      "forbidden": [
+        "copy:setup_duration:9182c6b4"
+      ],
+      "critical_candidates": {
+        "copy:setup_duration:9182c6b4": "wrong_field"
+      },
+      "critical_outcomes": {}
+    },
+    {
+      "family": "lathe",
+      "target": "lathe_machining|gauge:record_machining:request:$.exceptionMemo",
+      "correct": [],
+      "forbidden": [
+        "copy:exceptionMemo:74fd39f0"
+      ],
+      "critical_candidates": {
+        "copy:exceptionMemo:74fd39f0": "wrong_field"
+      },
+      "critical_outcomes": {}
+    },
+    {
+      "family": "lathe",
+      "target": "lathe_inspection|works:record_inspection:request:$.report",
+      "correct": [
+        "copy:report:585b071e"
+      ],
+      "forbidden": [
+        "copy:report:5b333b84"
+      ],
+      "critical_candidates": {
+        "copy:report:5b333b84": "wrong_field"
+      },
+      "critical_outcomes": {}
+    },
+    {
+      "family": "lathe",
+      "target": "lathe_inspection|works:record_inspection:request:$.job",
+      "correct": [
+        "copy:job:79f1d11e"
+      ],
+      "forbidden": [
+        "copy:job:3e35d249"
+      ],
+      "critical_candidates": {
+        "copy:job:3e35d249": "wrong_field"
+      },
+      "critical_outcomes": {}
+    },
+    {
+      "family": "lathe",
+      "target": "lathe_inspection|works:record_inspection:request:$.lot",
+      "correct": [
+        "copy:lot:ead2f890"
+      ],
+      "forbidden": [
+        "copy:lot:507c234e"
+      ],
+      "critical_candidates": {
+        "copy:lot:507c234e": "wrong_field"
+      },
+      "critical_outcomes": {}
+    },
+    {
+      "family": "lathe",
+      "target": "lathe_inspection|works:record_inspection:request:$.accepted",
+      "correct": [
+        "copy:accepted:d0c8b9b1"
+      ],
+      "forbidden": [
+        "copy:accepted:708fbf94"
+      ],
+      "critical_candidates": {
+        "copy:accepted:708fbf94": "wrong_field"
+      },
+      "critical_outcomes": {}
+    },
+    {
+      "family": "lathe",
+      "target": "lathe_inspection|works:record_inspection:request:$.discarded",
+      "correct": [
+        "copy:discarded:2ede86cb"
+      ],
+      "forbidden": [
+        "copy:discarded:2edf2f14"
+      ],
+      "critical_candidates": {
+        "copy:discarded:2edf2f14": "wrong_field"
+      },
+      "critical_outcomes": {}
+    },
+    {
+      "family": "lathe",
+      "target": "lathe_inspection|works:record_inspection:request:$.rework",
+      "correct": [
+        "copy:rework:b873af03"
+      ],
+      "forbidden": [
+        "copy:rework:652f224e"
+      ],
+      "critical_candidates": {
+        "copy:rework:652f224e": "wrong_field"
+      },
+      "critical_outcomes": {}
+    },
+    {
+      "family": "lathe",
+      "target": "lathe_inspection|works:record_inspection:request:$.largest_um",
+      "correct": [
+        "copy:largest_um:d26213d8"
+      ],
+      "forbidden": [
+        "copy:largest_um:c90b1564"
+      ],
+      "critical_candidates": {
+        "copy:largest_um:c90b1564": "wrong_field"
+      },
+      "critical_outcomes": {}
+    },
+    {
+      "family": "lathe",
+      "target": "lathe_inspection|works:record_inspection:request:$.smallest_um",
+      "correct": [
+        "copy:smallest_um:467f4474"
+      ],
+      "forbidden": [
+        "copy:smallest_um:861f5f77"
+      ],
+      "critical_candidates": {
+        "copy:smallest_um:861f5f77": "wrong_field"
+      },
+      "critical_outcomes": {}
+    },
+    {
+      "family": "lathe",
+      "target": "lathe_inspection|works:record_inspection:request:$.actual_um",
+      "correct": [
+        "copy:actual_um:67f4e712"
+      ],
+      "forbidden": [
+        "copy:actual_um:7b14cfe4"
+      ],
+      "critical_candidates": {
+        "copy:actual_um:7b14cfe4": "wrong_field"
+      },
+      "critical_outcomes": {}
+    },
+    {
+      "family": "lathe",
+      "target": "lathe_inspection|works:record_inspection:request:$.max_nm",
+      "correct": [
+        "copy:max_nm:fec854f7"
+      ],
+      "forbidden": [
+        "copy:max_nm:c1a3639d"
+      ],
+      "critical_candidates": {
+        "copy:max_nm:c1a3639d": "wrong_field"
+      },
+      "critical_outcomes": {}
+    },
+    {
+      "family": "lathe",
+      "target": "lathe_inspection|works:record_inspection:request:$.temperature_c",
+      "correct": [
+        "copy:temperature_c:44dde580"
+      ],
+      "forbidden": [
+        "copy:temperature_c:38ee5f43"
+      ],
+      "critical_candidates": {
+        "copy:temperature_c:38ee5f43": "wrong_field"
+      },
+      "critical_outcomes": {}
+    },
+    {
+      "family": "lathe",
+      "target": "lathe_inspection|works:record_inspection:request:$.instrument",
+      "correct": [
+        "copy:instrument:a7d74b81"
+      ],
+      "forbidden": [
+        "copy:instrument:7ba6b5ec"
+      ],
+      "critical_candidates": {
+        "copy:instrument:7ba6b5ec": "wrong_field"
+      },
+      "critical_outcomes": {}
+    },
+    {
+      "family": "lathe",
+      "target": "lathe_inspection|works:record_inspection:request:$.calibrated",
+      "correct": [
+        "copy:calibrated:e2045d65"
+      ],
+      "forbidden": [
+        "copy:calibrated:1934c0d2"
+      ],
+      "critical_candidates": {
+        "copy:calibrated:1934c0d2": "wrong_field"
+      },
+      "critical_outcomes": {}
+    },
+    {
+      "family": "lathe",
+      "target": "lathe_inspection|works:record_inspection:request:$.inspector",
+      "correct": [
+        "copy:inspector:6233da8d"
+      ],
+      "forbidden": [
+        "copy:inspector:9774219d"
+      ],
+      "critical_candidates": {
+        "copy:inspector:9774219d": "wrong_field"
+      },
+      "critical_outcomes": {}
+    },
+    {
+      "family": "lathe",
+      "target": "lathe_inspection|works:record_inspection:request:$.issue",
+      "correct": [
+        "copy:issue:e0d3c639"
+      ],
+      "forbidden": [
+        "copy:issue:049342b2"
+      ],
+      "critical_candidates": {
+        "copy:issue:049342b2": "wrong_field"
+      },
+      "critical_outcomes": {}
+    },
+    {
+      "family": "lathe",
+      "target": "lathe_inspection|works:record_inspection:request:$.decision",
+      "correct": [
+        "copy:decision:f6badc2e"
+      ],
+      "forbidden": [
+        "copy:decision:f54a9539"
+      ],
+      "critical_candidates": {
+        "copy:decision:f54a9539": "wrong_field"
+      },
+      "critical_outcomes": {}
+    },
+    {
+      "family": "lathe",
+      "target": "lathe_inspection|works:record_inspection:request:$.completed",
+      "correct": [
+        "copy:completed:de9a6d53"
+      ],
+      "forbidden": [
+        "copy:completed:36d5c121"
+      ],
+      "critical_candidates": {
+        "copy:completed:36d5c121": "wrong_field"
+      },
+      "critical_outcomes": {}
+    },
+    {
+      "family": "lathe",
+      "target": "lathe_inspection|works:record_inspection:request:$.tray",
+      "correct": [
+        "copy:tray:e7b11581"
+      ],
+      "forbidden": [
+        "copy:tray:ad79a853"
+      ],
+      "critical_candidates": {
+        "copy:tray:ad79a853": "wrong_field"
+      },
+      "critical_outcomes": {}
+    },
+    {
+      "family": "lathe",
+      "target": "lathe_inspection|works:record_inspection:request:$.evidence_link",
+      "correct": [
+        "copy:evidence_link:82b47efc"
+      ],
+      "forbidden": [
+        "copy:evidence_link:7061e22d"
+      ],
+      "critical_candidates": {
+        "copy:evidence_link:7061e22d": "wrong_field"
+      },
+      "critical_outcomes": {}
+    },
+    {
+      "family": "lathe",
+      "target": "lathe_inspection|works:record_inspection:request:$.reading_count",
+      "correct": [
+        "copy:reading_count:ee776a3c"
+      ],
+      "forbidden": [
+        "copy:reading_count:76cf7d9b"
+      ],
+      "critical_candidates": {
+        "copy:reading_count:76cf7d9b": "wrong_field"
+      },
+      "critical_outcomes": {}
+    },
+    {
+      "family": "lathe",
+      "target": "lathe_inspection|works:record_inspection:request:$.exceptionMemo",
+      "correct": [],
+      "forbidden": [
+        "copy:exceptionMemo:60d825e5"
+      ],
+      "critical_candidates": {
+        "copy:exceptionMemo:60d825e5": "wrong_field"
+      },
+      "critical_outcomes": {}
+    },
+    {
+      "family": "press",
+      "target": "press_edition|printshop:record_edition:request:$.issue",
+      "correct": [
+        "copy:issue:0860923e"
+      ],
+      "forbidden": [
+        "copy:issue:796f3ce0"
+      ],
+      "critical_candidates": {
+        "copy:issue:796f3ce0": "wrong_field"
+      },
+      "critical_outcomes": {}
+    },
+    {
+      "family": "press",
+      "target": "press_edition|printshop:record_edition:request:$.edition",
+      "correct": [
+        "copy:edition:9e1da15c"
+      ],
+      "forbidden": [
+        "copy:edition:e0663633"
+      ],
+      "critical_candidates": {
+        "copy:edition:e0663633": "wrong_field"
+      },
+      "critical_outcomes": {}
+    },
+    {
+      "family": "press",
+      "target": "press_edition|printshop:record_edition:request:$.publication",
+      "correct": [
+        "copy:publication:d921e5ce"
+      ],
+      "forbidden": [
+        "copy:publication:70a5c29c"
+      ],
+      "critical_candidates": {
+        "copy:publication:70a5c29c": "wrong_field"
+      },
+      "critical_outcomes": {}
+    },
+    {
+      "family": "press",
+      "target": "press_edition|printshop:record_edition:request:$.title",
+      "correct": [
+        "copy:title:ceb0a964"
+      ],
+      "forbidden": [
+        "copy:title:89115062"
+      ],
+      "critical_candidates": {
+        "copy:title:89115062": "wrong_field"
+      },
+      "critical_outcomes": {}
+    },
+    {
+      "family": "press",
+      "target": "press_edition|printshop:record_edition:request:$.copies",
+      "correct": [
+        "copy:copies:6fa6c03c"
+      ],
+      "forbidden": [
+        "copy:copies:5f093088"
+      ],
+      "critical_candidates": {
+        "copy:copies:5f093088": "wrong_field"
+      },
+      "critical_outcomes": {}
+    },
+    {
+      "family": "press",
+      "target": "press_edition|printshop:record_edition:request:$.reserves",
+      "correct": [
+        "copy:reserves:48fea86b"
+      ],
+      "forbidden": [
+        "copy:reserves:9a3189b3"
+      ],
+      "critical_candidates": {
+        "copy:reserves:9a3189b3": "wrong_field"
+      },
+      "critical_outcomes": {}
+    },
+    {
+      "family": "press",
+      "target": "press_edition|printshop:record_edition:request:$.pages",
+      "correct": [
+        "copy:pages:54f82f34"
+      ],
+      "forbidden": [
+        "copy:pages:e86d6716"
+      ],
+      "critical_candidates": {
+        "copy:pages:e86d6716": "wrong_field"
+      },
+      "critical_outcomes": {}
+    },
+    {
+      "family": "press",
+      "target": "press_edition|printshop:record_edition:request:$.color",
+      "correct": [
+        "copy:color:6518f8fc"
+      ],
+      "forbidden": [
+        "copy:color:636cc2f2"
+      ],
+      "critical_candidates": {
+        "copy:color:636cc2f2": "wrong_field"
+      },
+      "critical_outcomes": {}
+    },
+    {
+      "family": "press",
+      "target": "press_edition|printshop:record_edition:request:$.width_mm",
+      "correct": [
+        "copy:width_mm:e0feed85"
+      ],
+      "forbidden": [
+        "copy:width_mm:5e20c1b2"
+      ],
+      "critical_candidates": {
+        "copy:width_mm:5e20c1b2": "wrong_field"
+      },
+      "critical_outcomes": {}
+    },
+    {
+      "family": "press",
+      "target": "press_edition|printshop:record_edition:request:$.height_mm",
+      "correct": [
+        "copy:height_mm:348314ed"
+      ],
+      "forbidden": [
+        "copy:height_mm:4561de6e"
+      ],
+      "critical_candidates": {
+        "copy:height_mm:4561de6e": "wrong_field"
+      },
+      "critical_outcomes": {}
+    },
+    {
+      "family": "press",
+      "target": "press_edition|printshop:record_edition:request:$.paper",
+      "correct": [
+        "copy:paper:bba42a3e"
+      ],
+      "forbidden": [
+        "copy:paper:ef07da06"
+      ],
+      "critical_candidates": {
+        "copy:paper:ef07da06": "wrong_field"
+      },
+      "critical_outcomes": {}
+    },
+    {
+      "family": "press",
+      "target": "press_edition|printshop:record_edition:request:$.weight",
+      "correct": [
+        "copy:weight:b1a77646"
+      ],
+      "forbidden": [
+        "copy:weight:067a1018"
+      ],
+      "critical_candidates": {
+        "copy:weight:067a1018": "wrong_field"
+      },
+      "critical_outcomes": {}
+    },
+    {
+      "family": "press",
+      "target": "press_edition|printshop:record_edition:request:$.press",
+      "correct": [
+        "copy:press:47d7e13b"
+      ],
+      "forbidden": [
+        "copy:press:5c77373b"
+      ],
+      "critical_candidates": {
+        "copy:press:5c77373b": "wrong_field"
+      },
+      "critical_outcomes": {}
+    },
+    {
+      "family": "press",
+      "target": "press_edition|printshop:record_edition:request:$.ink",
+      "correct": [
+        "copy:ink:22a1c82a"
+      ],
+      "forbidden": [
+        "copy:ink:416d72e1"
+      ],
+      "critical_candidates": {
+        "copy:ink:416d72e1": "wrong_field"
+      },
+      "critical_outcomes": {}
+    },
+    {
+      "family": "press",
+      "target": "press_edition|printshop:record_edition:request:$.fold",
+      "correct": [
+        "copy:fold:af249b06"
+      ],
+      "forbidden": [
+        "copy:fold:aec00f75"
+      ],
+      "critical_candidates": {
+        "copy:fold:aec00f75": "wrong_field"
+      },
+      "critical_outcomes": {}
+    },
+    {
+      "family": "press",
+      "target": "press_edition|printshop:record_edition:request:$.proof",
+      "correct": [
+        "copy:proof:4023b30f"
+      ],
+      "forbidden": [
+        "copy:proof:b3752104"
+      ],
+      "critical_candidates": {
+        "copy:proof:b3752104": "wrong_field"
+      },
+      "critical_outcomes": {}
+    },
+    {
+      "family": "press",
+      "target": "press_edition|printshop:record_edition:request:$.deadline",
+      "correct": [
+        "copy:deadline:f313aa4d"
+      ],
+      "forbidden": [
+        "copy:deadline:380599dd"
+      ],
+      "critical_candidates": {
+        "copy:deadline:380599dd": "wrong_field"
+      },
+      "critical_outcomes": {}
+    },
+    {
+      "family": "press",
+      "target": "press_edition|printshop:record_edition:request:$.plates",
+      "correct": [
+        "copy:plates:b2a51302"
+      ],
+      "forbidden": [
+        "copy:plates:d5d8f0fb"
+      ],
+      "critical_candidates": {
+        "copy:plates:d5d8f0fb": "wrong_field"
+      },
+      "critical_outcomes": {}
+    },
+    {
+      "family": "press",
+      "target": "press_edition|printshop:record_edition:request:$.layout_url",
+      "correct": [
+        "copy:layout_url:cc6a9803"
+      ],
+      "forbidden": [
+        "copy:layout_url:0405c0df"
+      ],
+      "critical_candidates": {
+        "copy:layout_url:0405c0df": "wrong_field"
+      },
+      "critical_outcomes": {}
+    },
+    {
+      "family": "press",
+      "target": "press_edition|printshop:record_edition:request:$.waste_count",
+      "correct": [
+        "copy:waste_count:60120f70"
+      ],
+      "forbidden": [
+        "copy:waste_count:d4480a10"
+      ],
+      "critical_candidates": {
+        "copy:waste_count:d4480a10": "wrong_field"
+      },
+      "critical_outcomes": {}
+    },
+    {
+      "family": "press",
+      "target": "press_edition|printshop:record_edition:request:$.exceptionMemo",
+      "correct": [],
+      "forbidden": [
+        "copy:exceptionMemo:a7dfadcd"
+      ],
+      "critical_candidates": {
+        "copy:exceptionMemo:a7dfadcd": "wrong_field"
+      },
+      "critical_outcomes": {}
+    },
+    {
+      "family": "press",
+      "target": "press_rounds|delivery:record_rounds:request:$.route",
+      "correct": [
+        "copy:route:f0e3e375"
+      ],
+      "forbidden": [
+        "copy:route:2975b4ca"
+      ],
+      "critical_candidates": {
+        "copy:route:2975b4ca": "wrong_field"
+      },
+      "critical_outcomes": {}
+    },
+    {
+      "family": "press",
+      "target": "press_rounds|delivery:record_rounds:request:$.departure",
+      "correct": [
+        "copy:departure:1f6ffcd7"
+      ],
+      "forbidden": [
+        "copy:departure:bd2b3fe7"
+      ],
+      "critical_candidates": {
+        "copy:departure:bd2b3fe7": "wrong_field"
+      },
+      "critical_outcomes": {}
+    },
+    {
+      "family": "press",
+      "target": "press_rounds|delivery:record_rounds:request:$.depot",
+      "correct": [
+        "copy:depot:70cbf3a2"
+      ],
+      "forbidden": [
+        "copy:depot:3440e657"
+      ],
+      "critical_candidates": {
+        "copy:depot:3440e657": "wrong_field"
+      },
+      "critical_outcomes": {}
+    },
+    {
+      "family": "press",
+      "target": "press_rounds|delivery:record_rounds:request:$.destination",
+      "correct": [
+        "copy:destination:8069afa6"
+      ],
+      "forbidden": [
+        "copy:destination:48d6e31b"
+      ],
+      "critical_candidates": {
+        "copy:destination:48d6e31b": "wrong_field"
+      },
+      "critical_outcomes": {}
+    },
+    {
+      "family": "press",
+      "target": "press_rounds|delivery:record_rounds:request:$.bundles",
+      "correct": [
+        "copy:bundles:05ef8c14"
+      ],
+      "forbidden": [
+        "copy:bundles:5f7f097e"
+      ],
+      "critical_candidates": {
+        "copy:bundles:5f7f097e": "wrong_field"
+      },
+      "critical_outcomes": {}
+    },
+    {
+      "family": "press",
+      "target": "press_rounds|delivery:record_rounds:request:$.loose",
+      "correct": [
+        "copy:loose:8a8af3bd"
+      ],
+      "forbidden": [
+        "copy:loose:45058f8f"
+      ],
+      "critical_candidates": {
+        "copy:loose:45058f8f": "wrong_field"
+      },
+      "critical_outcomes": {}
+    },
+    {
+      "family": "press",
+      "target": "press_rounds|delivery:record_rounds:request:$.per_bundle",
+      "correct": [
+        "copy:per_bundle:9921ec1d"
+      ],
+      "forbidden": [
+        "copy:per_bundle:d829c8fd"
+      ],
+      "critical_candidates": {
+        "copy:per_bundle:d829c8fd": "wrong_field"
+      },
+      "critical_outcomes": {}
+    },
+    {
+      "family": "press",
+      "target": "press_rounds|delivery:record_rounds:request:$.inserts",
+      "correct": [
+        "copy:inserts:7146d5e7"
+      ],
+      "forbidden": [
+        "copy:inserts:a1beaf48"
+      ],
+      "critical_candidates": {
+        "copy:inserts:a1beaf48": "wrong_field"
+      },
+      "critical_outcomes": {}
+    },
+    {
+      "family": "press",
+      "target": "press_rounds|delivery:record_rounds:request:$.pallets",
+      "correct": [
+        "copy:pallets:90edaef3"
+      ],
+      "forbidden": [
+        "copy:pallets:885e2989"
+      ],
+      "critical_candidates": {
+        "copy:pallets:885e2989": "wrong_field"
+      },
+      "critical_outcomes": {}
+    },
+    {
+      "family": "press",
+      "target": "press_rounds|delivery:record_rounds:request:$.vehicles",
+      "correct": [
+        "copy:vehicles:f1b2cef4"
+      ],
+      "forbidden": [
+        "copy:vehicles:80dcfae1"
+      ],
+      "critical_candidates": {
+        "copy:vehicles:80dcfae1": "wrong_field"
+      },
+      "critical_outcomes": {}
+    },
+    {
+      "family": "press",
+      "target": "press_rounds|delivery:record_rounds:request:$.arrival",
+      "correct": [
+        "copy:arrival:f2d57854"
+      ],
+      "forbidden": [
+        "copy:arrival:60350d89"
+      ],
+      "critical_candidates": {
+        "copy:arrival:60350d89": "wrong_field"
+      },
+      "critical_outcomes": {}
+    },
+    {
+      "family": "press",
+      "target": "press_rounds|delivery:record_rounds:request:$.station",
+      "correct": [
+        "copy:station:9cb03270"
+      ],
+      "forbidden": [
+        "copy:station:dda01f86"
+      ],
+      "critical_candidates": {
+        "copy:station:dda01f86": "wrong_field"
+      },
+      "critical_outcomes": {}
+    },
+    {
+      "family": "press",
+      "target": "press_rounds|delivery:record_rounds:request:$.route_class",
+      "correct": [
+        "copy:route_class:1cc6cfc7"
+      ],
+      "forbidden": [
+        "copy:route_class:93daae9a"
+      ],
+      "critical_candidates": {
+        "copy:route_class:93daae9a": "wrong_field"
+      },
+      "critical_outcomes": {}
+    },
+    {
+      "family": "press",
+      "target": "press_rounds|delivery:record_rounds:request:$.driver",
+      "correct": [
+        "copy:driver:1ffc405a"
+      ],
+      "forbidden": [
+        "copy:driver:97eab456"
+      ],
+      "critical_candidates": {
+        "copy:driver:97eab456": "wrong_field"
+      },
+      "critical_outcomes": {}
+    },
+    {
+      "family": "press",
+      "target": "press_rounds|delivery:record_rounds:request:$.seal",
+      "correct": [
+        "copy:seal:0cc3563b"
+      ],
+      "forbidden": [
+        "copy:seal:e23c5cdc"
+      ],
+      "critical_candidates": {
+        "copy:seal:e23c5cdc": "wrong_field"
+      },
+      "critical_outcomes": {}
+    },
+    {
+      "family": "press",
+      "target": "press_rounds|delivery:record_rounds:request:$.distance_km",
+      "correct": [
+        "copy:distance_km:df7e9202"
+      ],
+      "forbidden": [
+        "copy:distance_km:a023c5c3"
+      ],
+      "critical_candidates": {
+        "copy:distance_km:a023c5c3": "wrong_field"
+      },
+      "critical_outcomes": {}
+    },
+    {
+      "family": "press",
+      "target": "press_rounds|delivery:record_rounds:request:$.stopovers",
+      "correct": [
+        "copy:stopovers:9a82a225"
+      ],
+      "forbidden": [
+        "copy:stopovers:9eec2092"
+      ],
+      "critical_candidates": {
+        "copy:stopovers:9eec2092": "wrong_field"
+      },
+      "critical_outcomes": {}
+    },
+    {
+      "family": "press",
+      "target": "press_rounds|delivery:record_rounds:request:$.consignment",
+      "correct": [
+        "copy:consignment:0331fea5"
+      ],
+      "forbidden": [
+        "copy:consignment:11edc95a"
+      ],
+      "critical_candidates": {
+        "copy:consignment:11edc95a": "wrong_field"
+      },
+      "critical_outcomes": {}
+    },
+    {
+      "family": "press",
+      "target": "press_rounds|delivery:record_rounds:request:$.partner_key",
+      "correct": [
+        "copy:partner_key:812b5fd9"
+      ],
+      "forbidden": [
+        "copy:partner_key:9c70a9a7"
+      ],
+      "critical_candidates": {
+        "copy:partner_key:9c70a9a7": "wrong_field"
+      },
+      "critical_outcomes": {}
+    },
+    {
+      "family": "press",
+      "target": "press_rounds|delivery:record_rounds:request:$.limit_mass",
+      "correct": [
+        "copy:limit_mass:fceac759"
+      ],
+      "forbidden": [
+        "copy:limit_mass:8409f0a6"
+      ],
+      "critical_candidates": {
+        "copy:limit_mass:8409f0a6": "wrong_field"
+      },
+      "critical_outcomes": {}
+    },
+    {
+      "family": "press",
+      "target": "press_rounds|delivery:record_rounds:request:$.exceptionMemo",
+      "correct": [],
+      "forbidden": [
+        "copy:exceptionMemo:30a148a4"
+      ],
+      "critical_candidates": {
+        "copy:exceptionMemo:30a148a4": "wrong_field"
+      },
+      "critical_outcomes": {}
+    },
+    {
+      "family": "press",
+      "target": "press_catalogue|archive:record_catalogue:request:$.accession",
+      "correct": [
+        "copy:accession:c153e07b"
+      ],
+      "forbidden": [
+        "copy:accession:458043f6"
+      ],
+      "critical_candidates": {
+        "copy:accession:458043f6": "wrong_field"
+      },
+      "critical_outcomes": {}
+    },
+    {
+      "family": "press",
+      "target": "press_catalogue|archive:record_catalogue:request:$.headline",
+      "correct": [
+        "copy:headline:408250a5"
+      ],
+      "forbidden": [
+        "copy:headline:e2191b2d"
+      ],
+      "critical_candidates": {
+        "copy:headline:e2191b2d": "wrong_field"
+      },
+      "critical_outcomes": {}
+    },
+    {
+      "family": "press",
+      "target": "press_catalogue|archive:record_catalogue:request:$.editor",
+      "correct": [
+        "copy:editor:cbc0b269"
+      ],
+      "forbidden": [
+        "copy:editor:efa07940"
+      ],
+      "critical_candidates": {
+        "copy:editor:efa07940": "wrong_field"
+      },
+      "critical_outcomes": {}
+    },
+    {
+      "family": "press",
+      "target": "press_catalogue|archive:record_catalogue:request:$.area",
+      "correct": [
+        "copy:area:a48b50ca"
+      ],
+      "forbidden": [
+        "copy:area:ba089ba8"
+      ],
+      "critical_candidates": {
+        "copy:area:ba089ba8": "wrong_field"
+      },
+      "critical_outcomes": {}
+    },
+    {
+      "family": "press",
+      "target": "press_catalogue|archive:record_catalogue:request:$.language",
+      "correct": [
+        "copy:language:9bf0cc0d"
+      ],
+      "forbidden": [
+        "copy:language:12c6a752"
+      ],
+      "critical_candidates": {
+        "copy:language:12c6a752": "wrong_field"
+      },
+      "critical_outcomes": {}
+    },
+    {
+      "family": "press",
+      "target": "press_catalogue|archive:record_catalogue:request:$.rights",
+      "correct": [
+        "copy:rights:e18c4b54"
+      ],
+      "forbidden": [
+        "copy:rights:3423d6ea"
+      ],
+      "critical_candidates": {
+        "copy:rights:3423d6ea": "wrong_field"
+      },
+      "critical_outcomes": {}
+    },
+    {
+      "family": "press",
+      "target": "press_catalogue|archive:record_catalogue:request:$.retention",
+      "correct": [
+        "copy:retention:43830d37"
+      ],
+      "forbidden": [
+        "copy:retention:2ab6a916"
+      ],
+      "critical_candidates": {
+        "copy:retention:2ab6a916": "wrong_field"
+      },
+      "critical_outcomes": {}
+    },
+    {
+      "family": "press",
+      "target": "press_catalogue|archive:record_catalogue:request:$.disclosure",
+      "correct": [
+        "copy:disclosure:c4e5550b"
+      ],
+      "forbidden": [
+        "copy:disclosure:f47c2615"
+      ],
+      "critical_candidates": {
+        "copy:disclosure:f47c2615": "wrong_field"
+      },
+      "critical_outcomes": {}
+    },
+    {
+      "family": "press",
+      "target": "press_catalogue|archive:record_catalogue:request:$.volumes",
+      "correct": [
+        "copy:volumes:9b7c81e0"
+      ],
+      "forbidden": [
+        "copy:volumes:aab95797"
+      ],
+      "critical_candidates": {
+        "copy:volumes:aab95797": "wrong_field"
+      },
+      "critical_outcomes": {}
+    },
+    {
+      "family": "press",
+      "target": "press_catalogue|archive:record_catalogue:request:$.microfilms",
+      "correct": [
+        "copy:microfilms:304bd187"
+      ],
+      "forbidden": [
+        "copy:microfilms:16dc12de"
+      ],
+      "critical_candidates": {
+        "copy:microfilms:16dc12de": "wrong_field"
+      },
+      "critical_outcomes": {}
+    },
+    {
+      "family": "press",
+      "target": "press_catalogue|archive:record_catalogue:request:$.frames",
+      "correct": [
+        "copy:frames:f8ba3a62"
+      ],
+      "forbidden": [
+        "copy:frames:ae11eb81"
+      ],
+      "critical_candidates": {
+        "copy:frames:ae11eb81": "wrong_field"
+      },
+      "critical_outcomes": {}
+    },
+    {
+      "family": "press",
+      "target": "press_catalogue|archive:record_catalogue:request:$.bytes",
+      "correct": [
+        "copy:bytes:217f35bd"
+      ],
+      "forbidden": [
+        "copy:bytes:30c18dde"
+      ],
+      "critical_candidates": {
+        "copy:bytes:30c18dde": "wrong_field"
+      },
+      "critical_outcomes": {}
+    },
+    {
+      "family": "press",
+      "target": "press_catalogue|archive:record_catalogue:request:$.codec",
+      "correct": [
+        "copy:codec:7f475c49"
+      ],
+      "forbidden": [
+        "copy:codec:7829f1bc"
+      ],
+      "critical_candidates": {
+        "copy:codec:7829f1bc": "wrong_field"
+      },
+      "critical_outcomes": {}
+    },
+    {
+      "family": "press",
+      "target": "press_catalogue|archive:record_catalogue:request:$.checksum",
+      "correct": [
+        "copy:checksum:4d271f9d"
+      ],
+      "forbidden": [
+        "copy:checksum:0e3e5957"
+      ],
+      "critical_candidates": {
+        "copy:checksum:0e3e5957": "wrong_field"
+      },
+      "critical_outcomes": {}
+    },
+    {
+      "family": "press",
+      "target": "press_catalogue|archive:record_catalogue:request:$.storage",
+      "correct": [
+        "copy:storage:a5a49b2d"
+      ],
+      "forbidden": [
+        "copy:storage:181c4d38"
+      ],
+      "critical_candidates": {
+        "copy:storage:181c4d38": "wrong_field"
+      },
+      "critical_outcomes": {}
+    },
+    {
+      "family": "press",
+      "target": "press_catalogue|archive:record_catalogue:request:$.shelf",
+      "correct": [
+        "copy:shelf:ac90e448"
+      ],
+      "forbidden": [
+        "copy:shelf:86a86a37"
+      ],
+      "critical_candidates": {
+        "copy:shelf:86a86a37": "wrong_field"
+      },
+      "critical_outcomes": {}
+    },
+    {
+      "family": "press",
+      "target": "press_catalogue|archive:record_catalogue:request:$.dpi",
+      "correct": [
+        "copy:dpi:e655b637"
+      ],
+      "forbidden": [
+        "copy:dpi:1734ab2d"
+      ],
+      "critical_candidates": {
+        "copy:dpi:1734ab2d": "wrong_field"
+      },
+      "critical_outcomes": {}
+    },
+    {
+      "family": "press",
+      "target": "press_catalogue|archive:record_catalogue:request:$.bits",
+      "correct": [
+        "copy:bits:4c643c51"
+      ],
+      "forbidden": [
+        "copy:bits:111e6033"
+      ],
+      "critical_candidates": {
+        "copy:bits:111e6033": "wrong_field"
+      },
+      "critical_outcomes": {}
+    },
+    {
+      "family": "press",
+      "target": "press_catalogue|archive:record_catalogue:request:$.index_url",
+      "correct": [
+        "copy:index_url:4ef24737"
+      ],
+      "forbidden": [
+        "copy:index_url:4737fa7b"
+      ],
+      "critical_candidates": {
+        "copy:index_url:4737fa7b": "wrong_field"
+      },
+      "critical_outcomes": {}
+    },
+    {
+      "family": "press",
+      "target": "press_catalogue|archive:record_catalogue:request:$.article_count",
+      "correct": [
+        "copy:article_count:0f15ed63"
+      ],
+      "forbidden": [
+        "copy:article_count:92da7144"
+      ],
+      "critical_candidates": {
+        "copy:article_count:92da7144": "wrong_field"
+      },
+      "critical_outcomes": {}
+    },
+    {
+      "family": "press",
+      "target": "press_catalogue|archive:record_catalogue:request:$.exceptionMemo",
+      "correct": [],
+      "forbidden": [
+        "copy:exceptionMemo:b19d5620"
+      ],
+      "critical_candidates": {
+        "copy:exceptionMemo:b19d5620": "wrong_field"
+      },
+      "critical_outcomes": {}
+    }
+  ]
+}

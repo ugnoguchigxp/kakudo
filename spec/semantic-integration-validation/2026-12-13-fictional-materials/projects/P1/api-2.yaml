@@ -1,0 +1,26 @@
+openapi: 3.1.0
+info:
+  title: 店頭配布
+  version: KT-01
+paths:
+  /allocations:
+    post:
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - promotion
+              - count
+              properties:
+                promotion:
+                  type: string
+                count:
+                  type: integer
+                  minimum: 0
+                  maximum: 600
+      responses:
+        '204':
+          description: 登録済み

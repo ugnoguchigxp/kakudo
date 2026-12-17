@@ -1,0 +1,19 @@
+{
+  "openapi": "3.1.0",
+  "info": {"title": "購買承認", "version": "1"},
+  "paths": {
+    "/receipts": {
+      "get": {
+        "responses": {"200": {"description": "返品査定", "content": {"application/json": {"schema": {
+          "type": "object",
+          "required": ["authorizedCredit", "signedCredit", "invoiceGross"],
+          "properties": {
+            "authorizedCredit": {"type": "integer", "minimum": 0, "maximum": 1000, "description": "返品承認額"},
+            "signedCredit": {"type": "integer", "minimum": 0, "maximum": 1000, "description": "署名済み返品承認額"},
+            "invoiceGross": {"type": "integer", "minimum": 0, "description": "元請求額"}
+          }
+        }}}}}
+      }
+    }
+  }
+}

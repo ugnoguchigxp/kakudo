@@ -1,0 +1,177 @@
+{
+  "openapi": "3.1.0",
+  "x-system-id": "tram_daily",
+  "info": {
+    "title": "配車所",
+    "version": "KT-02"
+  },
+  "paths": {
+    "/daily": {
+      "get": {
+        "operationId": "totals_tram",
+        "responses": {
+          "200": {
+            "description": "路面電車の輸送実績",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "vehicles",
+                    "scheduled",
+                    "operated",
+                    "additional",
+                    "suspended",
+                    "kilometers",
+                    "travelled",
+                    "alighted",
+                    "transfers",
+                    "passes",
+                    "cash",
+                    "stored_value",
+                    "refunds",
+                    "terminal",
+                    "late",
+                    "duration",
+                    "signals",
+                    "depots",
+                    "drivers",
+                    "detours",
+                    "disruption_notice"
+                  ],
+                  "properties": {
+                    "vehicles": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 999999999,
+                      "description": "運用車両数"
+                    },
+                    "scheduled": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 999999999,
+                      "description": "計画運行本数"
+                    },
+                    "operated": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 999999999,
+                      "description": "実運行本数"
+                    },
+                    "additional": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 999999999,
+                      "description": "増発本数"
+                    },
+                    "suspended": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 999999999,
+                      "description": "運休本数"
+                    },
+                    "kilometers": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 999999999,
+                      "description": "走行距離キロ"
+                    },
+                    "travelled": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 999999999,
+                      "description": "乗車人員"
+                    },
+                    "alighted": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 999999999,
+                      "description": "降車人員"
+                    },
+                    "transfers": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 999999999,
+                      "description": "乗継件数"
+                    },
+                    "passes": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 999999999,
+                      "description": "定期券利用数"
+                    },
+                    "cash": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 999999999,
+                      "description": "現金乗車件数"
+                    },
+                    "stored_value": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 999999999,
+                      "description": "電子券決済件数"
+                    },
+                    "refunds": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 999999999,
+                      "description": "払戻件数"
+                    },
+                    "terminal": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 999999999,
+                      "description": "終点到着本数"
+                    },
+                    "late": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 999999999,
+                      "description": "遅延本数"
+                    },
+                    "duration": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 999999999,
+                      "description": "最長遅延秒数"
+                    },
+                    "signals": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 999999999,
+                      "description": "信号待ち回数"
+                    },
+                    "depots": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 999999999,
+                      "description": "入庫件数"
+                    },
+                    "drivers": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 999999999,
+                      "description": "乗務員数"
+                    },
+                    "detours": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 999999999,
+                      "description": "迂回便数"
+                    },
+                    "disruption_notice": {
+                      "type": "string",
+                      "maxLength": 512,
+                      "description": "運行変更のお知らせ全文"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

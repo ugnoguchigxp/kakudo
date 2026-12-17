@@ -17,6 +17,7 @@ from pydantic import Field
 from .dsl import DslError, execute_dsl
 from .planner import IntegrationFlow
 from .schema import FieldSpec, IntegrationModel
+from .split_shipments import MONEY
 from .synthesis import MappingCandidate
 
 FaultScenario = Literal[
@@ -268,7 +269,8 @@ class VirtualSystemA:
         if order["status_cd"] == "30":
             raise VirtualApiError(409, "ALREADY_SHIPPED", str(order_no))
         if "lines" not in payload and (
-            payload.get("shipment_version") == 2 or any(key[0] == order_no for key in self._shipped)
+            payload.get("shipment_version") == 2 or "settlement" in payload
+            or any(key[0] == order_no for key in self._shipped)
         ):
             raise VirtualApiError(400, "MISSING_REQUIRED", "Missing shipment lines")
         left = 0
@@ -295,6 +297,29 @@ class VirtualSystemA:
                 raise VirtualApiError(409, "PARTIAL_REQUIRES_V2", str(ref))
             if "remaining_pcs" in payload and payload["remaining_pcs"] != left:
                 raise VirtualApiError(409, "SHIPMENT_MISMATCH", str(ref))
+            if "settlement" in payload:
+                allocation = payload["settlement"]
+                required = (
+                    isinstance(allocation, dict)
+                    and all(isinstance(allocation.get(key), str) and allocation[key].strip()
+                            for key in ("revision", "evidence", "basis"))
+                    and isinstance(payload.get("tracking_no"), str) and payload["tracking_no"]
+                    and isinstance(payload.get("shipped_at_jst"), str) and payload["shipped_at_jst"]
+                    and type(payload.get("remaining_pcs")) is int
+                    and payload.get("shipment_version") == 2
+                )
+                if not required:
+                    raise VirtualApiError(400, "MISSING_SPLIT_SETTLEMENT_FIELDS", str(ref))
+                for name in MONEY:
+                    key = f"{name}_jpy"
+                    values = [row.get(key) for row in payload["lines"]]
+                    if (
+                        any(type(v) is not int or v < 0 for v in values)
+                        or type(allocation.get(key)) is not int or sum(values) != allocation[key]
+                    ):
+                        raise VirtualApiError(409, "SPLIT_SETTLEMENT_AMOUNT_MISMATCH", key)
+                if len(quantities) != len(payload["lines"]):
+                    raise VirtualApiError(409, "DUPLICATE_SHIPMENT_LINE", str(ref))
             self._shipped.update(quantities)
         if not left:
             order["status_cd"] = "30"
@@ -306,6 +331,10 @@ class VirtualSystemA:
             "remaining_pcs": left,
             "tracking_no": payload.get("tracking_no"),
         }
+        if "settlement" in payload:
+            resp.update({key: payload[key] for key in ("lines", "settlement", "shipped_at_jst")})
+            resp["shipment_ref_no"] = ref
+            resp = copy.deepcopy(resp)
         self.shipments_by_ref[ref] = resp
         return copy.deepcopy(resp)
 

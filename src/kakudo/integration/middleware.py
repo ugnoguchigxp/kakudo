@@ -11,6 +11,7 @@ from pydantic import Field, model_validator
 
 from .dsl import DslNode
 from .schema import ApiSpec, DataType, FieldSpec, IntegrationModel, SystemSpec
+from .split_shipments import SplitSettlementRule
 from .synthesis import MappingCandidate, dsl_complexity
 
 ConversionTableKind = Literal["id_crosswalk", "code_table", "routing_rule_table", "unit_rate_table"]
@@ -90,6 +91,7 @@ class SplitLoadRule(IntegrationModel):
     evidence: str = Field(min_length=1)
     reviewer: str = ""
     unresolved: list[str] = Field(default_factory=list)
+    settlement: SplitSettlementRule | None = None
 
     @model_validator(mode="after")
     def validate_scope(self):
@@ -122,7 +124,11 @@ class MiddlewareCatalog(IntegrationModel):
 
     def execution_spec(self) -> dict:
         # Keep identities of catalogs saved before split rules were introduced.
-        return self.model_dump(mode="json", exclude=set() if self.split_load_rules else {"split_load_rules"})
+        result = self.model_dump(mode="json", exclude=set() if self.split_load_rules else {"split_load_rules"})
+        for rule in result.get("split_load_rules", []):
+            if rule["settlement"] is None:
+                del rule["settlement"]
+        return result
 
     def get_table(self, table_id: str) -> ConversionTableSpec:
         for t in self.conversion_tables:

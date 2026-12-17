@@ -1,0 +1,177 @@
+format: kakudo.open-api-comparison.v1
+name: 新しい案件
+config:
+  f51e8519d-aa82-431b-8dfd-c79eccf01e51:get:/receipts:
+    enabled: true
+    role: source
+    request: ''
+    response: 200 application/json
+  fd20f2a0d-641c-484a-9560-5c99db73bb3d:post:/credits:
+    enabled: true
+    role: target
+    request: application/json
+    response: '201'
+plans:
+  - name: 承認額
+    excluded: []
+    bindings:
+      '["fd20f2a0d-641c-484a-9560-5c99db73bb3d:post:/credits","in","application/json","$.amount"]':
+        kind: copy
+        sources:
+          - '["f51e8519d-aa82-431b-8dfd-c79eccf01e51:get:/receipts","out","200 application/json","$.authorizedCredit"]'
+    join: null
+    notes: {}
+    answers: {}
+    audit:
+      - designId: 89163151c847e306e145147643ff8f72f32ef15b9b2f187a001cf3a9b3928fcb
+        owner: 合成試験
+        evidence: 返品の仮想実行を確認する
+        at: '2026-12-13T07:48:12.909Z'
+        action: approve
+    approval:
+      designId: 89163151c847e306e145147643ff8f72f32ef15b9b2f187a001cf3a9b3928fcb
+      owner: 合成試験
+      evidence: 返品の仮想実行を確認する
+      at: '2026-12-13T07:48:12.909Z'
+  - name: 署名済み承認額
+    excluded: []
+    bindings:
+      '["fd20f2a0d-641c-484a-9560-5c99db73bb3d:post:/credits","in","application/json","$.amount"]':
+        kind: copy
+        sources:
+          - '["f51e8519d-aa82-431b-8dfd-c79eccf01e51:get:/receipts","out","200 application/json","$.signedCredit"]'
+    join: null
+    notes: {}
+    answers: {}
+    audit:
+      - designId: 2ebb6ef567054f1b25a7a2786d029d92397a1adbe3c6106e395bc089b561b301
+        owner: 合成試験
+        evidence: 返品の仮想実行を確認する
+        at: '2026-12-13T07:48:12.911Z'
+        action: approve
+    approval:
+      designId: 2ebb6ef567054f1b25a7a2786d029d92397a1adbe3c6106e395bc089b561b301
+      owner: 合成試験
+      evidence: 返品の仮想実行を確認する
+      at: '2026-12-13T07:48:12.911Z'
+  - name: 請求額
+    excluded: []
+    bindings:
+      '["fd20f2a0d-641c-484a-9560-5c99db73bb3d:post:/credits","in","application/json","$.amount"]':
+        kind: copy
+        sources:
+          - '["f51e8519d-aa82-431b-8dfd-c79eccf01e51:get:/receipts","out","200 application/json","$.invoiceGross"]'
+    join: null
+    notes: {}
+    answers:
+      '["fd20f2a0d-641c-484a-9560-5c99db73bb3d:post:/credits","[\"fd20f2a0d-641c-484a-9560-5c99db73bb3d:post:/credits\",\"in\",\"application/json\",\"$.amount\"]","$.amount　書式・範囲・単位などの制約を確認"]':
+        op: fd20f2a0d-641c-484a-9560-5c99db73bb3d:post:/credits
+        field: '["fd20f2a0d-641c-484a-9560-5c99db73bb3d:post:/credits","in","application/json","$.amount"]'
+        detail: $.amount　書式・範囲・単位などの制約を確認
+        owner: 合成試験
+        evidence: ローカルの制約確認を試す
+        basis: '[["[\"fd20f2a0d-641c-484a-9560-5c99db73bb3d:post:/credits\",\"in\",\"application/json\",\"$.amount\"]","copy","",null,["[\"f51e8519d-aa82-431b-8dfd-c79eccf01e51:get:/receipts\",\"out\",\"200 application/json\",\"$.invoiceGross\"]"],[["[\"f51e8519d-aa82-431b-8dfd-c79eccf01e51:get:/receipts\",\"out\",\"200 application/json\",\"$.authorizedCredit\"]","39f887bff64c4b8eeb7c87864f00c76ace756e538e7854c71db1878bda6c1d8b",3,""],["[\"f51e8519d-aa82-431b-8dfd-c79eccf01e51:get:/receipts\",\"out\",\"200 application/json\",\"$.signedCredit\"]","39f887bff64c4b8eeb7c87864f00c76ace756e538e7854c71db1878bda6c1d8b",2,""]]],{"name":"amount","path":"$.amount","type":"integer","required":true,"arrays":[],"when":[],"nullable":false,"description":"返品承認額","origin":"credits.yaml#/paths/~1credits/post/requestBody/content/application~1json/schema/properties/amount","constraints":{"minimum":0,"maximum":1000},"op":"fd20f2a0d-641c-484a-9560-5c99db73bb3d:post:/credits","id":"[\"fd20f2a0d-641c-484a-9560-5c99db73bb3d:post:/credits\",\"in\",\"application/json\",\"$.amount\"]","normalName":"amount","meaning":"返品承認額"},[],[],["[[[\"f51e8519d-aa82-431b-8dfd-c79eccf01e51:get:/receipts\",\"\",\"200 application/json\",\"source\",\"39f887bff64c4b8eeb7c87864f00c76ace756e538e7854c71db1878bda6c1d8b\"],null]]"],null]'
+        at: '2026-12-13T07:48:12.911Z'
+    audit:
+      - op: fd20f2a0d-641c-484a-9560-5c99db73bb3d:post:/credits
+        field: '["fd20f2a0d-641c-484a-9560-5c99db73bb3d:post:/credits","in","application/json","$.amount"]'
+        detail: $.amount　書式・範囲・単位などの制約を確認
+        owner: 合成試験
+        evidence: ローカルの制約確認を試す
+        basis: '[["[\"fd20f2a0d-641c-484a-9560-5c99db73bb3d:post:/credits\",\"in\",\"application/json\",\"$.amount\"]","copy","",null,["[\"f51e8519d-aa82-431b-8dfd-c79eccf01e51:get:/receipts\",\"out\",\"200 application/json\",\"$.invoiceGross\"]"],[["[\"f51e8519d-aa82-431b-8dfd-c79eccf01e51:get:/receipts\",\"out\",\"200 application/json\",\"$.authorizedCredit\"]","39f887bff64c4b8eeb7c87864f00c76ace756e538e7854c71db1878bda6c1d8b",3,""],["[\"f51e8519d-aa82-431b-8dfd-c79eccf01e51:get:/receipts\",\"out\",\"200 application/json\",\"$.signedCredit\"]","39f887bff64c4b8eeb7c87864f00c76ace756e538e7854c71db1878bda6c1d8b",2,""]]],{"name":"amount","path":"$.amount","type":"integer","required":true,"arrays":[],"when":[],"nullable":false,"description":"返品承認額","origin":"credits.yaml#/paths/~1credits/post/requestBody/content/application~1json/schema/properties/amount","constraints":{"minimum":0,"maximum":1000},"op":"fd20f2a0d-641c-484a-9560-5c99db73bb3d:post:/credits","id":"[\"fd20f2a0d-641c-484a-9560-5c99db73bb3d:post:/credits\",\"in\",\"application/json\",\"$.amount\"]","normalName":"amount","meaning":"返品承認額"},[],[],["[[[\"f51e8519d-aa82-431b-8dfd-c79eccf01e51:get:/receipts\",\"\",\"200 application/json\",\"source\",\"39f887bff64c4b8eeb7c87864f00c76ace756e538e7854c71db1878bda6c1d8b\"],null]]"],null]'
+        at: '2026-12-13T07:48:12.911Z'
+        action: answer
+      - designId: e56feb39206c4aaf33bc86ee46100ddd8e651ff165585b9d70959ec61b164c93
+        owner: 合成試験
+        evidence: 返品の仮想実行を確認する
+        at: '2026-12-13T07:48:12.911Z'
+        action: approve
+    approval:
+      designId: e56feb39206c4aaf33bc86ee46100ddd8e651ff165585b9d70959ec61b164c93
+      owner: 合成試験
+      evidence: 返品の仮想実行を確認する
+      at: '2026-12-13T07:48:12.911Z'
+  - name: 業務確認待ち
+    excluded: []
+    bindings:
+      '["fd20f2a0d-641c-484a-9560-5c99db73bb3d:post:/credits","in","application/json","$.amount"]':
+        kind: omit
+        sources: []
+    join: null
+    notes: {}
+    answers: {}
+    audit: []
+current: 2
+history: []
+removed: []
+files:
+  - id: f51e8519d-aa82-431b-8dfd-c79eccf01e51
+    name: receipts.json
+    system: 購買承認
+    bytes: 743
+    hash: 797ecf738590f8bddc2fdef8b2a88051809cf80ba8220074a6a4b7a953ad7008
+    doc:
+      openapi: 3.1.0
+      info:
+        title: 購買承認
+        version: '1'
+      paths:
+        /receipts:
+          get:
+            responses:
+              '200':
+                description: 返品査定
+                content:
+                  application/json:
+                    schema:
+                      type: object
+                      required:
+                        - authorizedCredit
+                        - signedCredit
+                        - invoiceGross
+                      properties:
+                        authorizedCredit:
+                          type: integer
+                          minimum: 0
+                          maximum: 1000
+                          description: 返品承認額
+                        signedCredit:
+                          type: integer
+                          minimum: 0
+                          maximum: 1000
+                          description: 署名済み返品承認額
+                        invoiceGross:
+                          type: integer
+                          minimum: 0
+                          description: 元請求額
+  - id: fd20f2a0d-641c-484a-9560-5c99db73bb3d
+    name: credits.yaml
+    system: 買掛
+    bytes: 430
+    hash: c1158d11d7de8e0480b32fae756dfcba2ef2381f1f9686eefc3cbf038d8c5d99
+    doc:
+      openapi: 3.1.0
+      info:
+        title: 買掛
+        version: '1'
+      paths:
+        /credits:
+          post:
+            requestBody:
+              required: true
+              content:
+                application/json:
+                  schema:
+                    type: object
+                    required:
+                      - amount
+                    properties:
+                      amount:
+                        type: integer
+                        minimum: 0
+                        maximum: 1000
+                        description: 返品承認額
+            responses:
+              '201':
+                description: 返品反映
+snapshotDigest: 1c4420b0f3925c12207a6de0eca29d3d44e9b8284105ad5ccd87491f19065f5b

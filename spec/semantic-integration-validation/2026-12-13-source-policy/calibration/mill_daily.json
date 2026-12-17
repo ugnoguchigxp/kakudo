@@ -1,0 +1,177 @@
+{
+  "openapi": "3.1.0",
+  "x-system-id": "mill_daily",
+  "info": {
+    "title": "製粉所",
+    "version": "KT-02"
+  },
+  "paths": {
+    "/daily": {
+      "get": {
+        "operationId": "totals_mill",
+        "responses": {
+          "200": {
+            "description": "製粉日誌の転記",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "wheat",
+                    "sifted",
+                    "bran",
+                    "flour",
+                    "waste",
+                    "sacks",
+                    "bulk",
+                    "lots",
+                    "samples",
+                    "screens",
+                    "dust",
+                    "downtime",
+                    "motor_hours",
+                    "power",
+                    "water",
+                    "cleaning",
+                    "shifts",
+                    "inspections",
+                    "repairs_done",
+                    "pallets",
+                    "trace_note"
+                  ],
+                  "properties": {
+                    "wheat": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 999999999,
+                      "description": "原麦投入量グラム"
+                    },
+                    "sifted": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 999999999,
+                      "description": "ふるい通過量グラム"
+                    },
+                    "bran": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 999999999,
+                      "description": "ふすま量グラム"
+                    },
+                    "flour": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 999999999,
+                      "description": "小麦粉出来高グラム"
+                    },
+                    "waste": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 999999999,
+                      "description": "廃棄原料グラム"
+                    },
+                    "sacks": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 999999999,
+                      "description": "小袋包装数"
+                    },
+                    "bulk": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 999999999,
+                      "description": "業務袋包装数"
+                    },
+                    "lots": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 999999999,
+                      "description": "製造ロット数"
+                    },
+                    "samples": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 999999999,
+                      "description": "品質検体数"
+                    },
+                    "screens": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 999999999,
+                      "description": "交換ふるい数"
+                    },
+                    "dust": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 999999999,
+                      "description": "集塵量グラム"
+                    },
+                    "downtime": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 999999999,
+                      "description": "停止分数"
+                    },
+                    "motor_hours": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 999999999,
+                      "description": "主電動機稼働時間"
+                    },
+                    "power": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 999999999,
+                      "description": "消費電力量Wh"
+                    },
+                    "water": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 999999999,
+                      "description": "加水量ミリリットル"
+                    },
+                    "cleaning": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 999999999,
+                      "description": "清掃回数"
+                    },
+                    "shifts": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 999999999,
+                      "description": "稼働班数"
+                    },
+                    "inspections": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 999999999,
+                      "description": "設備点検回数"
+                    },
+                    "repairs_done": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 999999999,
+                      "description": "部品交換回数"
+                    },
+                    "pallets": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 999999999,
+                      "description": "製品パレット数"
+                    },
+                    "trace_note": {
+                      "type": "string",
+                      "maxLength": 512,
+                      "description": "原料追跡に関する申し送り全文"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

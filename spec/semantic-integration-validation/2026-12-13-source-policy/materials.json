@@ -1,0 +1,6 @@
+{
+  "deposit": {
+    "project": "project.json",
+    "input": "../2026-12-13-fictional-materials/controls/input.json"
+  }
+}

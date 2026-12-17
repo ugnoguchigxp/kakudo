@@ -1,11 +1,11 @@
 (() => {
   "use strict";
 
-  const { design, project: files } = Kakudo.integration;
+  const { design, project: files, sourcePolicy: rules } = Kakudo.integration;
   const letters = "ABCDEFGHIJKL";
   function renderDesign(ctx) {
     const {project, reports, view, render, changed, modal, dialog, notify, h, button, row, tag, method,
-      select, input, checkbox, label, heading, saveDialog, confirmChange, history} = ctx;
+      select, input, checkbox, label, heading, saveDialog, confirmChange, history, editPolicy, policyButton} = ctx;
     const report = reports[project.current], plan = report.plan;
     const verdict=(r,i=project.current)=>!view.sdk ? r.status :
       view.sdk.plans[i].adoption==="READY"?"検証範囲で採用可":"採用保留";
@@ -104,9 +104,10 @@
     function editField(mapping, preferred) {
       const target = mapping.target, op = report.byId.get(target.op);
       const candidates = report.fields.filter(f=>f.op!==target.op);
+      const allowed = f => rules.permits(mapping.rule,f.id);
       const sources = [...mapping.sources];
       if (preferred) {
-        const best = mapping.options.find(o=>o.source.op===preferred)?.source || candidates.find(s=>s.op===preferred);
+        const best = mapping.options.find(o=>o.source.op===preferred)?.source || candidates.find(s=>s.op===preferred && allowed(s));
         if (best) sources.splice(0,sources.length,best);
       }
       const codes=h("textarea");
@@ -116,7 +117,7 @@
       const cardinality = select(Object.entries(design.quantities), mapping.cardinality, "件数規則");
       const controls = h("div","stack"), error = h("p","error");
       const sourceText = f=>opTitle(report.byId.get(f.op))+"　"+f.path+" ("+f.type+")";
-      const opts = [["","選択してください"], ...candidates.map(f=>[f.id,sourceText(f)])];
+      const opts = [["","選択してください"], ...candidates.map(f=>[f.id,(allowed(f)?"":"禁止　")+sourceText(f)])];
       function build() {
         const multi = ["sum","concat"].includes(kind.value);
         const min=cardinality.value==="aggregate" ? 1 : 2;
@@ -132,6 +133,7 @@
             sources[i]=candidates.find(f=>f.id===id);
             detail(sources[i]);
           });
+          if (mapping.rule) candidates.forEach((f,j)=>{ctrl.options[j+1].disabled=!allowed(f);});
           detail(sources[i]);
           controls.append(label("取得元 "+(i+1),ctrl),info);
         }
@@ -146,10 +148,16 @@
       const show = h("div","contract",h("code","",target.path),tag(target.type),target.required ? tag("必須","blue") : "任意",
         h("span","",target.description),h("small","hint origin",target.origin),
         h("small","hint origin",Object.entries(target.constraints).map(([k,v])=>k+"="+JSON.stringify(v)).join("　")));
-      modal(op.name+" の項目設定",show,label("変換方法",kind),controls,
+      modal(op.name+" の項目設定",show,
+        row(button(mapping.rule ? "取得元ルールを編集" : "取得元ルールを設定",()=>editPolicy(target),"small"),
+          mapping.rule ? h("span","hint",mapping.rule.reason) : null),
+        label("変換方法",kind),controls,
         candidates.some(f=>f.arrays.length) && !target.arrays.length ? label("一覧から単一項目に渡す件数規則",cardinality):null,error,
         row(button("取得元を固定",()=>{
           const ids = [...controls.querySelectorAll("select")].map(s=>s.value);
+          if (ids.some(id=>id && !rules.permits(mapping.rule,id))) {
+            error.textContent="取得元ルールに合う項目を選んでください。";return;
+          }
           if (ids.includes("") || ids.length !== new Set(ids).size) {
             error.textContent="異なる取得元を選んでください。";return;
           }
@@ -373,6 +381,7 @@
       if(view.sdk){
         lines.push(["仮想実行",...view.sdk.plans.map(p=>runStatus(p))],
           ["仮想呼出し",...view.sdk.plans.map(p=>p.attempts+"件（受領済み "+p.reused+"件）")],
+          ["新規更新",...view.sdk.plans.map(p=>p.writes+"件")],
           ["入力条件による所要時間",...view.sdk.plans.map(p=>p.estimateMs==null?"未設定":p.estimateMs+" ms")],
           ["入力条件による費用",...view.sdk.plans.map(p=>p.estimateYen==null?"未設定":p.estimateYen+" 円")],
           ["設計の判定",...view.sdk.plans.map(p=>p.adoption==="READY" ? "検証範囲で採用可" : p.reasons.join("・"))]);
@@ -407,15 +416,19 @@
           const data = reports.map(r=>{
             const found=r.rows.find(row=>row.target.id===field.id);
             const value=found?.sources.map(s=>opTitle(r.byId.get(s.op))+" "+s.path).join(" + ");
-            return value ? value+" · "+[design.methods[found.kind],found.codes && JSON.stringify(found.codes),found.cardinality && design.quantities[found.cardinality]].filter(Boolean).join("・") : "候補なし";
+            if (!value) return {text:"候補なし", flagged:true};
+            const violation=found.sources.some(s=>!rules.permits(found.rule,s.id));
+            const method=[design.methods[found.kind],found.codes && JSON.stringify(found.codes),
+              found.cardinality && design.quantities[found.cardinality]].filter(Boolean).join("・");
+            return {text:(violation ? "禁止　" : "")+value+" · "+method, flagged:violation};
           });
-          if (distinct(data) || reports.length===1) diff.push([h("div","",op.name,h("code","block",field.path)),
-            ...data.map((v,i)=>button(v,()=>choose(i,op.id,field.id),v==="候補なし" ? "red-link" : "link"))]);
+          if (distinct(data.map(d=>d.text)) || reports.length===1) diff.push([h("div","",op.name,h("code","block",field.path)),
+            ...data.map((d,i)=>button(d.text,()=>choose(i,op.id,field.id),d.flagged ? "red-link" : "link"))]);
         }
       }
       const columns=reports.map((r,i)=>group(planName(i),i===project.current,()=>choose(i)));
       return [heading("連携案の比較","更新先 "+base.targets.length+"操作　同じ業務条件で比較します。",
-        button("比較表を出力",()=>output("md")),button("検証・出力 →",()=>render("export"),"primary")),
+        policyButton(),button("比較表を出力",()=>output("md")),button("検証・出力 →",()=>render("export"),"primary")),
         h("div","between plans",
           row(tag(view.sdk ? "検証範囲で採用可 "+view.sdk.plans.filter(p=>p.adoption==="READY").length+"案" :
             reports.some(r=>r.pending.length)?"確認事項あり":"比較のみ",view.sdk?"blue":"amber"),"候補数は承認済みの数と異なります。"),
@@ -467,7 +480,9 @@
       }
       const status=run?.adoption==="READY" ? "検証範囲で採用可" : run ? "採用保留" : "仮想実行前";
       const instructions=h("details","sdk-help",h("summary","","ローカルでの検証手順"),
-        h("ol","",h("li","","未解決の項目に回答し、件数規則と取得元を確定します。承認前でも仮想実行できます。"),
+        h("ol","",h("li","",project.sourcePolicy ?
+          "取得元ルールが適用されています。未解決の項目を修正し、承認を記録してから仮想実行します。" :
+          "未解決の項目に回答し、件数規則と取得元を確定します。承認前でも仮想実行できます。"),
           h("li","","案件をJSONで保存し、仮想入力のひな形に匿名の要求と応答を入力します。同じ操作を複数回使う場合は使用IDごとに記入します。"),
           h("li","","リポジトリのルートで実行します。ファイルの場所は保存先に合わせてください。"),
           h("code","sdk-command","python -m kakudo.integration.openapi_project integration.json --data input.json --state local.sqlite --out result.json"),
@@ -475,6 +490,7 @@
       const box=h("section","card pad stack sdk-summary",
         h("div","between",row(h("h2","","SDKで仮想実行"),tag(status,run?.adoption==="READY"?"get":"amber")),
           row(approve,plan.approval ? button("承認を取り消す",()=>{files.revokeApproval(plan);saveChanges();},"small"):null)),
+        project.sourcePolicy ? h("p","hint","取得元ルール "+project.sourcePolicy.revision+" 適用中。未承認の案は仮想実行を開始しません。") : null,
         approvalInfo,
         row(button("仮想入力のひな形",template,"small"),button("結果JSONを開く",()=>document.getElementById("sdk-result").click(),"small")),instructions);
       if(run) {
@@ -515,7 +531,7 @@
           issue.blocking ? null : button("回答する",()=>record(issue.op,issue),"small"))
       ]);
       return [heading("検証・出力","仕様の確認結果と、ローカルでの仮想実行を照合します。実APIには接続しません。",
-        button("案件を保存",saveDialog,"primary")),
+        policyButton(),button("案件を保存",saveDialog,"primary")),
         row(...tabs),
         h("section","card pad",h("div","between",row(h("h2","","必須項目の候補 "+report.coverage),tag(verdict(report),view.sdk?.plans[project.current].adoption==="READY"?"get":"amber")),
           row(button("質問票 CSV",()=>output("csv")),button("比較表 Markdown",()=>output("md")),

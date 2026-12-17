@@ -1,0 +1,9 @@
+format: kakudo.if-source-policy.v1
+revision: KT-REFUND-02
+rules:
+  - target: {system: 店舗精算, method: POST, path: /refunds, field: $.refund}
+    mode: allow
+    sources:
+      - {system: 回収台帳, method: GET, path: /collections, field: $.authorized}
+      - {system: 回収台帳, method: GET, path: /collections, field: $.reconciled}
+    reason: 返却額は回収承認額または照合済み精算額に限る。預り総額は同額でも使用しない。

@@ -1,0 +1,458 @@
+{
+  "format": "kakudo.open-api-comparison.v2",
+  "name": "北浜共同流通・架空演習 P2",
+  "config": {
+    "fa4157db8-2e7e-480b-be92-633baea967c9:get:/orders": {
+      "enabled": true,
+      "role": "source",
+      "request": "",
+      "response": "200 application/json"
+    },
+    "fa4157db8-2e7e-480b-be92-633baea967c9:post:/accepted": {
+      "enabled": true,
+      "role": "target",
+      "request": "application/json",
+      "response": "204"
+    },
+    "ff5a4fe6c-3d65-4409-91b7-5110af02137c:get:/inspection": {
+      "enabled": true,
+      "role": "source",
+      "request": "",
+      "response": "200 application/json"
+    },
+    "ff5a4fe6c-3d65-4409-91b7-5110af02137c:post:/supply": {
+      "enabled": true,
+      "role": "target",
+      "request": "application/json",
+      "response": "204"
+    }
+  },
+  "plans": [
+    {
+      "name": "検品済",
+      "excluded": [],
+      "bindings": {
+        "[\"fa4157db8-2e7e-480b-be92-633baea967c9:post:/accepted\",\"in\",\"application/json\",\"$.ticket\"]": {
+          "kind": "copy",
+          "sources": [
+            "[\"ff5a4fe6c-3d65-4409-91b7-5110af02137c:get:/inspection\",\"out\",\"200 application/json\",\"$.previous\"]"
+          ]
+        },
+        "[\"fa4157db8-2e7e-480b-be92-633baea967c9:post:/accepted\",\"in\",\"application/json\",\"$.verified\"]": {
+          "kind": "copy",
+          "sources": [
+            "[\"ff5a4fe6c-3d65-4409-91b7-5110af02137c:get:/inspection\",\"out\",\"200 application/json\",\"$.passed\"]"
+          ]
+        },
+        "[\"ff5a4fe6c-3d65-4409-91b7-5110af02137c:post:/supply\",\"in\",\"application/json\",\"$.orderRef\"]": {
+          "kind": "copy",
+          "sources": [
+            "[\"fa4157db8-2e7e-480b-be92-633baea967c9:get:/orders\",\"out\",\"200 application/json\",\"$.instruction\"]"
+          ]
+        },
+        "[\"ff5a4fe6c-3d65-4409-91b7-5110af02137c:post:/supply\",\"in\",\"application/json\",\"$.units\"]": {
+          "kind": "copy",
+          "sources": [
+            "[\"fa4157db8-2e7e-480b-be92-633baea967c9:get:/orders\",\"out\",\"200 application/json\",\"$.requestUnits\"]"
+          ]
+        }
+      },
+      "join": null,
+      "notes": {},
+      "answers": {
+        "[\"fa4157db8-2e7e-480b-be92-633baea967c9:post:/accepted\",\"[\\\"fa4157db8-2e7e-480b-be92-633baea967c9:post:/accepted\\\",\\\"in\\\",\\\"application/json\\\",\\\"$.verified\\\"]\",\"$.verified　書式・範囲・単位などの制約を確認\"]": {
+          "op": "fa4157db8-2e7e-480b-be92-633baea967c9:post:/accepted",
+          "field": "[\"fa4157db8-2e7e-480b-be92-633baea967c9:post:/accepted\",\"in\",\"application/json\",\"$.verified\"]",
+          "detail": "$.verified　書式・範囲・単位などの制約を確認",
+          "owner": "業務担当役（演習）",
+          "evidence": "KT-INSPECTION-02 の規則と入力例を確認。演習仕様の型・範囲に限定。",
+          "basis": "[[\"[\\\"fa4157db8-2e7e-480b-be92-633baea967c9:post:/accepted\\\",\\\"in\\\",\\\"application/json\\\",\\\"$.verified\\\"]\",\"copy\",\"\",null,[\"[\\\"ff5a4fe6c-3d65-4409-91b7-5110af02137c:get:/inspection\\\",\\\"out\\\",\\\"200 application/json\\\",\\\"$.passed\\\"]\"],[],\"KT-INSPECTION-02\",{\"target\":\"[\\\"fa4157db8-2e7e-480b-be92-633baea967c9:post:/accepted\\\",\\\"in\\\",\\\"application/json\\\",\\\"$.verified\\\"]\",\"mode\":\"allow\",\"sources\":[\"[\\\"ff5a4fe6c-3d65-4409-91b7-5110af02137c:get:/inspection\\\",\\\"out\\\",\\\"200 application/json\\\",\\\"$.passed\\\"]\"],\"reason\":\"前便の合格数だけを購買に返す。検品前の受領数による代用は禁止する。\"}],{\"name\":\"verified\",\"path\":\"$.verified\",\"type\":\"integer\",\"required\":true,\"arrays\":[],\"when\":[],\"nullable\":false,\"description\":\"\",\"origin\":\"api-1.json#/paths/~1accepted/post/requestBody/content/application~1json/schema/properties/verified\",\"constraints\":{\"minimum\":0,\"maximum\":30},\"op\":\"fa4157db8-2e7e-480b-be92-633baea967c9:post:/accepted\",\"id\":\"[\\\"fa4157db8-2e7e-480b-be92-633baea967c9:post:/accepted\\\",\\\"in\\\",\\\"application/json\\\",\\\"$.verified\\\"]\",\"normalName\":\"verified\",\"meaning\":\"\"},[],[],[\"[[[\\\"ff5a4fe6c-3d65-4409-91b7-5110af02137c:get:/inspection\\\",\\\"\\\",\\\"200 application/json\\\",\\\"source\\\",\\\"997277af870ff65bce16200502e43432de337a8ff2ee0b3869ee2fa00f41d573\\\"],null]]\"],null]",
+          "at": "2026-12-13T09:50:10.583Z"
+        },
+        "[\"ff5a4fe6c-3d65-4409-91b7-5110af02137c:post:/supply\",\"[\\\"ff5a4fe6c-3d65-4409-91b7-5110af02137c:post:/supply\\\",\\\"in\\\",\\\"application/json\\\",\\\"$.units\\\"]\",\"$.units　書式・範囲・単位などの制約を確認\"]": {
+          "op": "ff5a4fe6c-3d65-4409-91b7-5110af02137c:post:/supply",
+          "field": "[\"ff5a4fe6c-3d65-4409-91b7-5110af02137c:post:/supply\",\"in\",\"application/json\",\"$.units\"]",
+          "detail": "$.units　書式・範囲・単位などの制約を確認",
+          "owner": "業務担当役（演習）",
+          "evidence": "KT-INSPECTION-02 の規則と入力例を確認。演習仕様の型・範囲に限定。",
+          "basis": "[[\"[\\\"ff5a4fe6c-3d65-4409-91b7-5110af02137c:post:/supply\\\",\\\"in\\\",\\\"application/json\\\",\\\"$.units\\\"]\",\"copy\",\"\",null,[\"[\\\"fa4157db8-2e7e-480b-be92-633baea967c9:get:/orders\\\",\\\"out\\\",\\\"200 application/json\\\",\\\"$.requestUnits\\\"]\"],[],\"KT-INSPECTION-02\",{\"target\":\"[\\\"ff5a4fe6c-3d65-4409-91b7-5110af02137c:post:/supply\\\",\\\"in\\\",\\\"application/json\\\",\\\"$.units\\\"]\",\"mode\":\"allow\",\"sources\":[\"[\\\"fa4157db8-2e7e-480b-be92-633baea967c9:get:/orders\\\",\\\"out\\\",\\\"200 application/json\\\",\\\"$.requestUnits\\\"]\"],\"reason\":\"補充数は今便の発注数で決める。\"}],{\"name\":\"units\",\"path\":\"$.units\",\"type\":\"integer\",\"required\":true,\"arrays\":[],\"when\":[],\"nullable\":false,\"description\":\"\",\"origin\":\"api-2.yaml#/paths/~1supply/post/requestBody/content/application~1json/schema/properties/units\",\"constraints\":{\"minimum\":0,\"maximum\":100},\"op\":\"ff5a4fe6c-3d65-4409-91b7-5110af02137c:post:/supply\",\"id\":\"[\\\"ff5a4fe6c-3d65-4409-91b7-5110af02137c:post:/supply\\\",\\\"in\\\",\\\"application/json\\\",\\\"$.units\\\"]\",\"normalName\":\"units\",\"meaning\":\"\"},[],[],[\"[[[\\\"fa4157db8-2e7e-480b-be92-633baea967c9:get:/orders\\\",\\\"\\\",\\\"200 application/json\\\",\\\"source\\\",\\\"19f9fc9c133dc4cff925d5aeb095286e5da372e8f6406f25607f346f7ff4e46e\\\"],null]]\"],null]",
+          "at": "2026-12-13T09:50:10.583Z"
+        }
+      },
+      "audit": [
+        {
+          "op": "fa4157db8-2e7e-480b-be92-633baea967c9:post:/accepted",
+          "field": "[\"fa4157db8-2e7e-480b-be92-633baea967c9:post:/accepted\",\"in\",\"application/json\",\"$.verified\"]",
+          "detail": "$.verified　書式・範囲・単位などの制約を確認",
+          "owner": "演習上の担当役",
+          "evidence": "境界値を仮想実行で検査する",
+          "basis": "[[\"[\\\"fa4157db8-2e7e-480b-be92-633baea967c9:post:/accepted\\\",\\\"in\\\",\\\"application/json\\\",\\\"$.verified\\\"]\",\"copy\",\"\",null,[\"[\\\"ff5a4fe6c-3d65-4409-91b7-5110af02137c:get:/inspection\\\",\\\"out\\\",\\\"200 application/json\\\",\\\"$.passed\\\"]\"],[]],{\"name\":\"verified\",\"path\":\"$.verified\",\"type\":\"integer\",\"required\":true,\"arrays\":[],\"when\":[],\"nullable\":false,\"description\":\"\",\"origin\":\"api-1.json#/paths/~1accepted/post/requestBody/content/application~1json/schema/properties/verified\",\"constraints\":{\"minimum\":0,\"maximum\":30},\"op\":\"fa4157db8-2e7e-480b-be92-633baea967c9:post:/accepted\",\"id\":\"[\\\"fa4157db8-2e7e-480b-be92-633baea967c9:post:/accepted\\\",\\\"in\\\",\\\"application/json\\\",\\\"$.verified\\\"]\",\"normalName\":\"verified\",\"meaning\":\"\"},[],[],[\"[[[\\\"ff5a4fe6c-3d65-4409-91b7-5110af02137c:get:/inspection\\\",\\\"\\\",\\\"200 application/json\\\",\\\"source\\\",\\\"997277af870ff65bce16200502e43432de337a8ff2ee0b3869ee2fa00f41d573\\\"],null]]\"],null]",
+          "at": "2026-12-13T08:10:54.013Z",
+          "action": "answer"
+        },
+        {
+          "op": "ff5a4fe6c-3d65-4409-91b7-5110af02137c:post:/supply",
+          "field": "[\"ff5a4fe6c-3d65-4409-91b7-5110af02137c:post:/supply\",\"in\",\"application/json\",\"$.units\"]",
+          "detail": "$.units　書式・範囲・単位などの制約を確認",
+          "owner": "演習上の担当役",
+          "evidence": "境界値を仮想実行で検査する",
+          "basis": "[[\"[\\\"ff5a4fe6c-3d65-4409-91b7-5110af02137c:post:/supply\\\",\\\"in\\\",\\\"application/json\\\",\\\"$.units\\\"]\",\"copy\",\"\",null,[\"[\\\"fa4157db8-2e7e-480b-be92-633baea967c9:get:/orders\\\",\\\"out\\\",\\\"200 application/json\\\",\\\"$.requestUnits\\\"]\"],[]],{\"name\":\"units\",\"path\":\"$.units\",\"type\":\"integer\",\"required\":true,\"arrays\":[],\"when\":[],\"nullable\":false,\"description\":\"\",\"origin\":\"api-2.yaml#/paths/~1supply/post/requestBody/content/application~1json/schema/properties/units\",\"constraints\":{\"minimum\":0,\"maximum\":100},\"op\":\"ff5a4fe6c-3d65-4409-91b7-5110af02137c:post:/supply\",\"id\":\"[\\\"ff5a4fe6c-3d65-4409-91b7-5110af02137c:post:/supply\\\",\\\"in\\\",\\\"application/json\\\",\\\"$.units\\\"]\",\"normalName\":\"units\",\"meaning\":\"\"},[],[],[\"[[[\\\"fa4157db8-2e7e-480b-be92-633baea967c9:get:/orders\\\",\\\"\\\",\\\"200 application/json\\\",\\\"source\\\",\\\"19f9fc9c133dc4cff925d5aeb095286e5da372e8f6406f25607f346f7ff4e46e\\\"],null]]\"],null]",
+          "at": "2026-12-13T08:10:54.013Z",
+          "action": "answer"
+        },
+        {
+          "designId": "57fb2cf443e9922c4e393f5677ca774cb713a78cb265b5a2e41bc0511f36b9be",
+          "owner": "架空案件の演習役",
+          "evidence": "仮想入力のテスト専用。本番採用承認ではない",
+          "at": "2026-12-13T08:10:54.014Z",
+          "action": "approve"
+        },
+        {
+          "designId": "57fb2cf443e9922c4e393f5677ca774cb713a78cb265b5a2e41bc0511f36b9be",
+          "owner": "架空案件の演習役",
+          "evidence": "仮想入力のテスト専用。本番採用承認ではない",
+          "at": "2026-12-13T09:50:10.582Z",
+          "action": "withdraw"
+        },
+        {
+          "op": "fa4157db8-2e7e-480b-be92-633baea967c9:post:/accepted",
+          "field": "[\"fa4157db8-2e7e-480b-be92-633baea967c9:post:/accepted\",\"in\",\"application/json\",\"$.verified\"]",
+          "detail": "$.verified　書式・範囲・単位などの制約を確認",
+          "owner": "業務担当役（演習）",
+          "evidence": "KT-INSPECTION-02 の規則と入力例を確認。演習仕様の型・範囲に限定。",
+          "basis": "[[\"[\\\"fa4157db8-2e7e-480b-be92-633baea967c9:post:/accepted\\\",\\\"in\\\",\\\"application/json\\\",\\\"$.verified\\\"]\",\"copy\",\"\",null,[\"[\\\"ff5a4fe6c-3d65-4409-91b7-5110af02137c:get:/inspection\\\",\\\"out\\\",\\\"200 application/json\\\",\\\"$.passed\\\"]\"],[],\"KT-INSPECTION-02\",{\"target\":\"[\\\"fa4157db8-2e7e-480b-be92-633baea967c9:post:/accepted\\\",\\\"in\\\",\\\"application/json\\\",\\\"$.verified\\\"]\",\"mode\":\"allow\",\"sources\":[\"[\\\"ff5a4fe6c-3d65-4409-91b7-5110af02137c:get:/inspection\\\",\\\"out\\\",\\\"200 application/json\\\",\\\"$.passed\\\"]\"],\"reason\":\"前便の合格数だけを購買に返す。検品前の受領数による代用は禁止する。\"}],{\"name\":\"verified\",\"path\":\"$.verified\",\"type\":\"integer\",\"required\":true,\"arrays\":[],\"when\":[],\"nullable\":false,\"description\":\"\",\"origin\":\"api-1.json#/paths/~1accepted/post/requestBody/content/application~1json/schema/properties/verified\",\"constraints\":{\"minimum\":0,\"maximum\":30},\"op\":\"fa4157db8-2e7e-480b-be92-633baea967c9:post:/accepted\",\"id\":\"[\\\"fa4157db8-2e7e-480b-be92-633baea967c9:post:/accepted\\\",\\\"in\\\",\\\"application/json\\\",\\\"$.verified\\\"]\",\"normalName\":\"verified\",\"meaning\":\"\"},[],[],[\"[[[\\\"ff5a4fe6c-3d65-4409-91b7-5110af02137c:get:/inspection\\\",\\\"\\\",\\\"200 application/json\\\",\\\"source\\\",\\\"997277af870ff65bce16200502e43432de337a8ff2ee0b3869ee2fa00f41d573\\\"],null]]\"],null]",
+          "at": "2026-12-13T09:50:10.583Z",
+          "action": "answer"
+        },
+        {
+          "op": "ff5a4fe6c-3d65-4409-91b7-5110af02137c:post:/supply",
+          "field": "[\"ff5a4fe6c-3d65-4409-91b7-5110af02137c:post:/supply\",\"in\",\"application/json\",\"$.units\"]",
+          "detail": "$.units　書式・範囲・単位などの制約を確認",
+          "owner": "業務担当役（演習）",
+          "evidence": "KT-INSPECTION-02 の規則と入力例を確認。演習仕様の型・範囲に限定。",
+          "basis": "[[\"[\\\"ff5a4fe6c-3d65-4409-91b7-5110af02137c:post:/supply\\\",\\\"in\\\",\\\"application/json\\\",\\\"$.units\\\"]\",\"copy\",\"\",null,[\"[\\\"fa4157db8-2e7e-480b-be92-633baea967c9:get:/orders\\\",\\\"out\\\",\\\"200 application/json\\\",\\\"$.requestUnits\\\"]\"],[],\"KT-INSPECTION-02\",{\"target\":\"[\\\"ff5a4fe6c-3d65-4409-91b7-5110af02137c:post:/supply\\\",\\\"in\\\",\\\"application/json\\\",\\\"$.units\\\"]\",\"mode\":\"allow\",\"sources\":[\"[\\\"fa4157db8-2e7e-480b-be92-633baea967c9:get:/orders\\\",\\\"out\\\",\\\"200 application/json\\\",\\\"$.requestUnits\\\"]\"],\"reason\":\"補充数は今便の発注数で決める。\"}],{\"name\":\"units\",\"path\":\"$.units\",\"type\":\"integer\",\"required\":true,\"arrays\":[],\"when\":[],\"nullable\":false,\"description\":\"\",\"origin\":\"api-2.yaml#/paths/~1supply/post/requestBody/content/application~1json/schema/properties/units\",\"constraints\":{\"minimum\":0,\"maximum\":100},\"op\":\"ff5a4fe6c-3d65-4409-91b7-5110af02137c:post:/supply\",\"id\":\"[\\\"ff5a4fe6c-3d65-4409-91b7-5110af02137c:post:/supply\\\",\\\"in\\\",\\\"application/json\\\",\\\"$.units\\\"]\",\"normalName\":\"units\",\"meaning\":\"\"},[],[],[\"[[[\\\"fa4157db8-2e7e-480b-be92-633baea967c9:get:/orders\\\",\\\"\\\",\\\"200 application/json\\\",\\\"source\\\",\\\"19f9fc9c133dc4cff925d5aeb095286e5da372e8f6406f25607f346f7ff4e46e\\\"],null]]\"],null]",
+          "at": "2026-12-13T09:50:10.583Z",
+          "action": "answer"
+        },
+        {
+          "designId": "ff7ba661d66262acdbabd703e786ffa2ad40359d38454faadecb0a6032d0e04b",
+          "owner": "業務担当役（演習）",
+          "evidence": "KT-INSPECTION-02 の仮想入出力に限る",
+          "at": "2026-12-13T09:50:10.583Z",
+          "action": "approve"
+        }
+      ],
+      "approval": {
+        "designId": "ff7ba661d66262acdbabd703e786ffa2ad40359d38454faadecb0a6032d0e04b",
+        "owner": "業務担当役（演習）",
+        "evidence": "KT-INSPECTION-02 の仮想入出力に限る",
+        "at": "2026-12-13T09:50:10.583Z"
+      }
+    },
+    {
+      "name": "検品前",
+      "excluded": [],
+      "bindings": {
+        "[\"fa4157db8-2e7e-480b-be92-633baea967c9:post:/accepted\",\"in\",\"application/json\",\"$.ticket\"]": {
+          "kind": "copy",
+          "sources": [
+            "[\"ff5a4fe6c-3d65-4409-91b7-5110af02137c:get:/inspection\",\"out\",\"200 application/json\",\"$.previous\"]"
+          ]
+        },
+        "[\"fa4157db8-2e7e-480b-be92-633baea967c9:post:/accepted\",\"in\",\"application/json\",\"$.verified\"]": {
+          "kind": "omit",
+          "sources": []
+        },
+        "[\"ff5a4fe6c-3d65-4409-91b7-5110af02137c:post:/supply\",\"in\",\"application/json\",\"$.orderRef\"]": {
+          "kind": "copy",
+          "sources": [
+            "[\"fa4157db8-2e7e-480b-be92-633baea967c9:get:/orders\",\"out\",\"200 application/json\",\"$.instruction\"]"
+          ]
+        },
+        "[\"ff5a4fe6c-3d65-4409-91b7-5110af02137c:post:/supply\",\"in\",\"application/json\",\"$.units\"]": {
+          "kind": "copy",
+          "sources": [
+            "[\"fa4157db8-2e7e-480b-be92-633baea967c9:get:/orders\",\"out\",\"200 application/json\",\"$.requestUnits\"]"
+          ]
+        }
+      },
+      "join": null,
+      "notes": {},
+      "answers": {
+        "[\"ff5a4fe6c-3d65-4409-91b7-5110af02137c:post:/supply\",\"[\\\"ff5a4fe6c-3d65-4409-91b7-5110af02137c:post:/supply\\\",\\\"in\\\",\\\"application/json\\\",\\\"$.units\\\"]\",\"$.units　書式・範囲・単位などの制約を確認\"]": {
+          "op": "ff5a4fe6c-3d65-4409-91b7-5110af02137c:post:/supply",
+          "field": "[\"ff5a4fe6c-3d65-4409-91b7-5110af02137c:post:/supply\",\"in\",\"application/json\",\"$.units\"]",
+          "detail": "$.units　書式・範囲・単位などの制約を確認",
+          "owner": "業務担当役（演習）",
+          "evidence": "KT-INSPECTION-02 の規則と入力例を確認。演習仕様の型・範囲に限定。",
+          "basis": "[[\"[\\\"ff5a4fe6c-3d65-4409-91b7-5110af02137c:post:/supply\\\",\\\"in\\\",\\\"application/json\\\",\\\"$.units\\\"]\",\"copy\",\"\",null,[\"[\\\"fa4157db8-2e7e-480b-be92-633baea967c9:get:/orders\\\",\\\"out\\\",\\\"200 application/json\\\",\\\"$.requestUnits\\\"]\"],[],\"KT-INSPECTION-02\",{\"target\":\"[\\\"ff5a4fe6c-3d65-4409-91b7-5110af02137c:post:/supply\\\",\\\"in\\\",\\\"application/json\\\",\\\"$.units\\\"]\",\"mode\":\"allow\",\"sources\":[\"[\\\"fa4157db8-2e7e-480b-be92-633baea967c9:get:/orders\\\",\\\"out\\\",\\\"200 application/json\\\",\\\"$.requestUnits\\\"]\"],\"reason\":\"補充数は今便の発注数で決める。\"}],{\"name\":\"units\",\"path\":\"$.units\",\"type\":\"integer\",\"required\":true,\"arrays\":[],\"when\":[],\"nullable\":false,\"description\":\"\",\"origin\":\"api-2.yaml#/paths/~1supply/post/requestBody/content/application~1json/schema/properties/units\",\"constraints\":{\"minimum\":0,\"maximum\":100},\"op\":\"ff5a4fe6c-3d65-4409-91b7-5110af02137c:post:/supply\",\"id\":\"[\\\"ff5a4fe6c-3d65-4409-91b7-5110af02137c:post:/supply\\\",\\\"in\\\",\\\"application/json\\\",\\\"$.units\\\"]\",\"normalName\":\"units\",\"meaning\":\"\"},[],[],[\"[[[\\\"fa4157db8-2e7e-480b-be92-633baea967c9:get:/orders\\\",\\\"\\\",\\\"200 application/json\\\",\\\"source\\\",\\\"19f9fc9c133dc4cff925d5aeb095286e5da372e8f6406f25607f346f7ff4e46e\\\"],null]]\"],null]",
+          "at": "2026-12-13T09:50:10.583Z"
+        }
+      },
+      "audit": [
+        {
+          "op": "ff5a4fe6c-3d65-4409-91b7-5110af02137c:post:/supply",
+          "field": "[\"ff5a4fe6c-3d65-4409-91b7-5110af02137c:post:/supply\",\"in\",\"application/json\",\"$.units\"]",
+          "detail": "$.units　書式・範囲・単位などの制約を確認",
+          "owner": "業務担当役（演習）",
+          "evidence": "KT-INSPECTION-02 の規則と入力例を確認。演習仕様の型・範囲に限定。",
+          "basis": "[[\"[\\\"ff5a4fe6c-3d65-4409-91b7-5110af02137c:post:/supply\\\",\\\"in\\\",\\\"application/json\\\",\\\"$.units\\\"]\",\"copy\",\"\",null,[\"[\\\"fa4157db8-2e7e-480b-be92-633baea967c9:get:/orders\\\",\\\"out\\\",\\\"200 application/json\\\",\\\"$.requestUnits\\\"]\"],[],\"KT-INSPECTION-02\",{\"target\":\"[\\\"ff5a4fe6c-3d65-4409-91b7-5110af02137c:post:/supply\\\",\\\"in\\\",\\\"application/json\\\",\\\"$.units\\\"]\",\"mode\":\"allow\",\"sources\":[\"[\\\"fa4157db8-2e7e-480b-be92-633baea967c9:get:/orders\\\",\\\"out\\\",\\\"200 application/json\\\",\\\"$.requestUnits\\\"]\"],\"reason\":\"補充数は今便の発注数で決める。\"}],{\"name\":\"units\",\"path\":\"$.units\",\"type\":\"integer\",\"required\":true,\"arrays\":[],\"when\":[],\"nullable\":false,\"description\":\"\",\"origin\":\"api-2.yaml#/paths/~1supply/post/requestBody/content/application~1json/schema/properties/units\",\"constraints\":{\"minimum\":0,\"maximum\":100},\"op\":\"ff5a4fe6c-3d65-4409-91b7-5110af02137c:post:/supply\",\"id\":\"[\\\"ff5a4fe6c-3d65-4409-91b7-5110af02137c:post:/supply\\\",\\\"in\\\",\\\"application/json\\\",\\\"$.units\\\"]\",\"normalName\":\"units\",\"meaning\":\"\"},[],[],[\"[[[\\\"fa4157db8-2e7e-480b-be92-633baea967c9:get:/orders\\\",\\\"\\\",\\\"200 application/json\\\",\\\"source\\\",\\\"19f9fc9c133dc4cff925d5aeb095286e5da372e8f6406f25607f346f7ff4e46e\\\"],null]]\"],null]",
+          "at": "2026-12-13T09:50:10.583Z",
+          "action": "answer"
+        }
+      ]
+    }
+  ],
+  "current": 0,
+  "history": [
+    "取得元ルール　なし → KT-INSPECTION-02"
+  ],
+  "removed": [],
+  "repeats": [],
+  "lookupOffered": false,
+  "sourcePolicy": {
+    "format": "kakudo.if-source-policy.v1",
+    "revision": "KT-INSPECTION-02",
+    "rules": [
+      {
+        "target": {
+          "system": "入荷倉庫",
+          "method": "POST",
+          "path": "/supply",
+          "field": "$.orderRef"
+        },
+        "mode": "allow",
+        "sources": [
+          {
+            "system": "購買",
+            "method": "GET",
+            "path": "/orders",
+            "field": "$.instruction"
+          }
+        ],
+        "reason": "補充先には今便の購買指示番号を渡す。"
+      },
+      {
+        "target": {
+          "system": "入荷倉庫",
+          "method": "POST",
+          "path": "/supply",
+          "field": "$.units"
+        },
+        "mode": "allow",
+        "sources": [
+          {
+            "system": "購買",
+            "method": "GET",
+            "path": "/orders",
+            "field": "$.requestUnits"
+          }
+        ],
+        "reason": "補充数は今便の発注数で決める。"
+      },
+      {
+        "target": {
+          "system": "購買",
+          "method": "POST",
+          "path": "/accepted",
+          "field": "$.ticket"
+        },
+        "mode": "allow",
+        "sources": [
+          {
+            "system": "入荷倉庫",
+            "method": "GET",
+            "path": "/inspection",
+            "field": "$.previous"
+          }
+        ],
+        "reason": "合格数を戻す伝票には倉庫が検品した前便の番号を使う。"
+      },
+      {
+        "target": {
+          "system": "購買",
+          "method": "POST",
+          "path": "/accepted",
+          "field": "$.verified"
+        },
+        "mode": "allow",
+        "sources": [
+          {
+            "system": "入荷倉庫",
+            "method": "GET",
+            "path": "/inspection",
+            "field": "$.passed"
+          }
+        ],
+        "reason": "前便の合格数だけを購買に返す。検品前の受領数による代用は禁止する。"
+      }
+    ]
+  },
+  "files": [
+    {
+      "id": "fa4157db8-2e7e-480b-be92-633baea967c9",
+      "name": "api-1.json",
+      "system": "購買",
+      "bytes": 1667,
+      "hash": "219d1b84a68575d9c789bfa594765145aedc9a006aa6ce37ccbb7eafcaa557b2",
+      "doc": {
+        "openapi": "3.1.0",
+        "info": {
+          "title": "購買",
+          "version": "KT-01"
+        },
+        "paths": {
+          "/orders": {
+            "get": {
+              "responses": {
+                "200": {
+                  "description": "確定情報",
+                  "content": {
+                    "application/json": {
+                      "schema": {
+                        "type": "object",
+                        "required": [
+                          "instruction",
+                          "requestUnits"
+                        ],
+                        "properties": {
+                          "instruction": {
+                            "type": "string"
+                          },
+                          "requestUnits": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 999999
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "/accepted": {
+            "post": {
+              "requestBody": {
+                "required": true,
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "type": "object",
+                      "required": [
+                        "ticket",
+                        "verified"
+                      ],
+                      "properties": {
+                        "ticket": {
+                          "type": "string"
+                        },
+                        "verified": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 30
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "responses": {
+                "204": {
+                  "description": "登録済み"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "ff5a4fe6c-3d65-4409-91b7-5110af02137c",
+      "name": "api-2.yaml",
+      "system": "入荷倉庫",
+      "bytes": 1199,
+      "hash": "18bfd751df0327421ff0a20bda40421d494b2234dd5384b11a434584fb9ef227",
+      "doc": {
+        "openapi": "3.1.0",
+        "info": {
+          "title": "入荷倉庫",
+          "version": "KT-01"
+        },
+        "paths": {
+          "/inspection": {
+            "get": {
+              "responses": {
+                "200": {
+                  "description": "確定情報",
+                  "content": {
+                    "application/json": {
+                      "schema": {
+                        "type": "object",
+                        "required": [
+                          "previous",
+                          "passed",
+                          "arrived"
+                        ],
+                        "properties": {
+                          "previous": {
+                            "type": "string"
+                          },
+                          "passed": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 999999
+                          },
+                          "arrived": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 999999
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "/supply": {
+            "post": {
+              "requestBody": {
+                "required": true,
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "type": "object",
+                      "required": [
+                        "orderRef",
+                        "units"
+                      ],
+                      "properties": {
+                        "orderRef": {
+                          "type": "string"
+                        },
+                        "units": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 100
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "responses": {
+                "204": {
+                  "description": "登録済み"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  ],
+  "snapshotDigest": "554924e2f275425850e8f935fdadd1f533bd6bab790c5a5969bc419f5d7c765e"
+}

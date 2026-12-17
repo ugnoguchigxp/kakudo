@@ -1,0 +1,281 @@
+{
+  "kind": "synthetic-development-only",
+  "route_control": {
+    "accepted": [
+      true,
+      true,
+      true
+    ],
+    "after": [
+      84001.0,
+      84001.0,
+      84001.0
+    ],
+    "before": [
+      84000.0,
+      84000.0,
+      84000.0
+    ],
+    "equivalent": true,
+    "freshness_equals_runtime_ms": true,
+    "missing_operation_keys": [
+      "kind",
+      "max_freshness_ms",
+      "max_latency_ms",
+      "months",
+      "required_count",
+      "retry_ref",
+      "reviewer",
+      "rights_ref",
+      "rubric_ref",
+      "trials",
+      "work",
+      "workload_ref"
+    ],
+    "operating_record_kind": "synthetic",
+    "operation_status": {
+      "15": "evidence_required",
+      "16": "independent_check_required",
+      "independent_check": true
+    }
+  },
+  "sdk_approval": {
+    "approved_after_edit": true,
+    "changed_decision": "READY",
+    "design_id_same": true,
+    "new_field": "$.reconciled",
+    "original_decision": "READY",
+    "original_field": "$.authorized",
+    "revision_same": true,
+    "virtual_writes": 1
+  },
+  "selection": {
+    "added_groups": 9,
+    "added_observations": 209,
+    "no_role": {
+      "editor": {
+        "competing": 0,
+        "matching_unflagged": 120,
+        "targets": 126,
+        "unflagged": 120
+      },
+      "expanded335": {
+        "added_group_overlap": 5,
+        "automatic": 47,
+        "candidates": 275,
+        "competing": 73,
+        "correct": 47,
+        "correct_first": 119,
+        "correct_first_using_base_tiebreak": 120,
+        "correct_in_top3": 120,
+        "groups": 34,
+        "no_candidate": 6,
+        "nonmatching_first": [
+          {
+            "expected": "desk:read_rounds:response:$.route",
+            "first": [
+              "desk:read_rounds:response:$.route_class"
+            ],
+            "first_two": [
+              {
+                "base_score": 93.14,
+                "candidate_id": "copy:route:bc71e29e",
+                "score": 100.0,
+                "sources": [
+                  "desk:read_rounds:response:$.route_class"
+                ]
+              },
+              {
+                "base_score": 100.0,
+                "candidate_id": "copy:route:f0e3e375",
+                "score": 100.0,
+                "sources": [
+                  "desk:read_rounds:response:$.route"
+                ]
+              }
+            ],
+            "status": "review",
+            "target": "delivery:record_rounds:request:$.route"
+          }
+        ],
+        "outside_84": 21,
+        "targets_missing": 73,
+        "tied_first": 4
+      },
+      "joint_shortage": {
+        "best_one": 0,
+        "best_pair": 5,
+        "coverage_lower_bounds": {
+          "additional_correct_needed": 61,
+          "minimum_groups": 22,
+          "minimum_observations": 2124
+        },
+        "example_pair": [
+          {
+            "families": 4,
+            "group": "47c23e1ffac5a7d94cd2da3d7ae858b63df213b16fc6c7d06b5125bfd54320bf",
+            "n": 21
+          },
+          {
+            "families": 0,
+            "group": "e2088cd42f98b88be621f4b0bcedc6ec2fb3c774508240ebacbdc5a889b3186f",
+            "n": 0
+          }
+        ],
+        "largest_single_reach": 55,
+        "target_counts_by_missing_groups": {
+          "2": 32,
+          "3": 19,
+          "4": 15,
+          "5": 6,
+          "6": 1
+        },
+        "uncalibrated_groups": 32
+      },
+      "old230": {
+        "added_group_overlap": 5,
+        "automatic": 47,
+        "candidates": 275,
+        "competing": 73,
+        "correct": 47,
+        "correct_first": 119,
+        "correct_first_using_base_tiebreak": 120,
+        "correct_in_top3": 120,
+        "groups": 34,
+        "no_candidate": 6,
+        "nonmatching_first": [
+          {
+            "expected": "desk:read_rounds:response:$.route",
+            "first": [
+              "desk:read_rounds:response:$.route_class"
+            ],
+            "first_two": [
+              {
+                "base_score": 93.14,
+                "candidate_id": "copy:route:bc71e29e",
+                "score": 100.0,
+                "sources": [
+                  "desk:read_rounds:response:$.route_class"
+                ]
+              },
+              {
+                "base_score": 100.0,
+                "candidate_id": "copy:route:f0e3e375",
+                "score": 100.0,
+                "sources": [
+                  "desk:read_rounds:response:$.route"
+                ]
+              }
+            ],
+            "status": "review",
+            "target": "delivery:record_rounds:request:$.route"
+          }
+        ],
+        "outside_84": 21,
+        "targets_missing": 73,
+        "tied_first": 4
+      },
+      "policy_counts": {
+        "balanced": {
+          "automatic": 47,
+          "correct": 47
+        },
+        "coverage": {
+          "automatic": 47,
+          "correct": 47
+        },
+        "precision": {
+          "automatic": 47,
+          "correct": 47
+        }
+      }
+    },
+    "original": {
+      "editor": {
+        "competing": 0,
+        "matching_unflagged": 120,
+        "targets": 126,
+        "unflagged": 120
+      },
+      "expanded335": {
+        "added_group_overlap": 0,
+        "automatic": 120,
+        "candidates": 120,
+        "competing": 0,
+        "correct": 120,
+        "correct_first": 120,
+        "correct_first_using_base_tiebreak": 120,
+        "correct_in_top3": 120,
+        "groups": 2,
+        "no_candidate": 6,
+        "nonmatching_first": [],
+        "outside_84": 0,
+        "targets_missing": 0,
+        "tied_first": 0
+      },
+      "old230": {
+        "added_group_overlap": 0,
+        "automatic": 120,
+        "candidates": 120,
+        "competing": 0,
+        "correct": 120,
+        "correct_first": 120,
+        "correct_first_using_base_tiebreak": 120,
+        "correct_in_top3": 120,
+        "groups": 2,
+        "no_candidate": 6,
+        "nonmatching_first": [],
+        "outside_84": 0,
+        "targets_missing": 0,
+        "tied_first": 0
+      }
+    },
+    "shadow_calibration": {
+      "current": {
+        "annotated_automatic": 0,
+        "automatic": 0,
+        "correct": 0,
+        "sufficient": 0,
+        "training_groups": 39
+      },
+      "rank": {
+        "annotated_automatic": 0,
+        "automatic": 38,
+        "correct": 38,
+        "sufficient": 2,
+        "training_groups": 5
+      },
+      "rank_and_score": {
+        "annotated_automatic": 0,
+        "automatic": 0,
+        "correct": 0,
+        "sufficient": 0,
+        "training_groups": 14
+      }
+    }
+  },
+  "versions": {
+    "calibration_version": "KT-cast-02",
+    "checked_gates": {
+      "12": "fail",
+      "18": "blocked",
+      "19": "blocked",
+      "20": "blocked"
+    },
+    "empty_groups": 72,
+    "final_gates": {
+      "12": "fail",
+      "18": "blocked",
+      "19": "blocked",
+      "20": "blocked"
+    },
+    "groups": 84,
+    "missing": 7978,
+    "prior_passes": {},
+    "protected_revisions": 6,
+    "replay_revisions": 6,
+    "replay_version": "KT-study-01",
+    "shared_revisions": 0,
+    "sufficient": 2
+  }
+}

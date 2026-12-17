@@ -1,0 +1,400 @@
+{
+  "kind": "synthetic",
+  "routing_revision": "synthetic-split-1",
+  "design_id": "e1a5d35805fa790c23f8bff65e3790f8f6a6f541ec16549d930ffe023fd11e53",
+  "lost_acknowledgements": [
+    "WMS accepted",
+    "ERP accepted"
+  ],
+  "remaining_pcs": [
+    54,
+    42,
+    0
+  ],
+  "totals": {
+    "shipped_qty": 60,
+    "merchandise_jpy": 102001,
+    "tax_jpy": 10201,
+    "common_expense_jpy": 5
+  },
+  "receipts": [
+    {
+      "plan": {
+        "shipment": {
+          "shipment_id": "ACTUAL-01",
+          "sequence": 1,
+          "zone": "AMBIENT",
+          "waybill_no": "ACTUAL-WB-01",
+          "confirmed_at_utc": "2026-12-06T00:00:01Z",
+          "quantities_pcs": {
+            "0030": 5,
+            "0010": 1
+          }
+        },
+        "partition_ref": "SPL-969424e0ed46f3535c7580987c96",
+        "partition_event": "evt-ord-SPL-969424e0ed46f3535c7580987c96-v1",
+        "settlement_id": "2d6a69bcd2a4b1fb84af4d3d0edfe2d8c0491fde35d392c8220f4e4f83ef25ae",
+        "request": {
+          "order_no": "ORD-2026-0001",
+          "shipment_ref_no": "ACTUAL-01",
+          "shipment_version": 2,
+          "tracking_no": "ACTUAL-WB-01",
+          "lines": [
+            {
+              "line_no": "0010",
+              "item_cd": "ITM-1001",
+              "shipped_qty": 1,
+              "merchandise_jpy": 1500,
+              "tax_jpy": 150,
+              "common_expense_jpy": 0
+            },
+            {
+              "line_no": "0030",
+              "item_cd": "ITM-1001",
+              "shipped_qty": 5,
+              "merchandise_jpy": 7500,
+              "tax_jpy": 750,
+              "common_expense_jpy": 0
+            }
+          ],
+          "shipped_at_jst": "2026-12-06T09:00:01+09:00",
+          "remaining_pcs": 54,
+          "settlement": {
+            "revision": "settlement-synthetic-v1",
+            "evidence": "split-settlement/synthetic-rule",
+            "basis": "2d6a69bcd2a4b1fb84af4d3d0edfe2d8c0491fde35d392c8220f4e4f83ef25ae",
+            "merchandise_jpy": 9000,
+            "tax_jpy": 900,
+            "common_expense_jpy": 0
+          }
+        },
+        "wms_lines": {
+          "0010": "SKU-7001",
+          "0030": "SKU-7001"
+        },
+        "partition_remaining_pcs": 42
+      },
+      "wms": {
+        "outbound_id": "OUT-2026-0001",
+        "shipment_id": "ACTUAL-01",
+        "source_order_ref": "SPL-969424e0ed46f3535c7580987c96",
+        "waybill_no": "ACTUAL-WB-01",
+        "confirmed_at_utc": "2026-12-06T00:00:01Z",
+        "shipped_lines": [
+          {
+            "line_seq": 10,
+            "sku_id": "SKU-7001",
+            "confirmed_qty_pcs": 1
+          },
+          {
+            "line_seq": 30,
+            "sku_id": "SKU-7001",
+            "confirmed_qty_pcs": 5
+          }
+        ],
+        "total_shipped_pcs": 6,
+        "remaining_pcs": 42
+      },
+      "erp": {
+        "accepted": true,
+        "order_no": "ORD-2026-0001",
+        "status_cd": "20",
+        "remaining_pcs": 54,
+        "tracking_no": "ACTUAL-WB-01",
+        "lines": [
+          {
+            "line_no": "0010",
+            "item_cd": "ITM-1001",
+            "shipped_qty": 1,
+            "merchandise_jpy": 1500,
+            "tax_jpy": 150,
+            "common_expense_jpy": 0
+          },
+          {
+            "line_no": "0030",
+            "item_cd": "ITM-1001",
+            "shipped_qty": 5,
+            "merchandise_jpy": 7500,
+            "tax_jpy": 750,
+            "common_expense_jpy": 0
+          }
+        ],
+        "settlement": {
+          "revision": "settlement-synthetic-v1",
+          "evidence": "split-settlement/synthetic-rule",
+          "basis": "2d6a69bcd2a4b1fb84af4d3d0edfe2d8c0491fde35d392c8220f4e4f83ef25ae",
+          "merchandise_jpy": 9000,
+          "tax_jpy": 900,
+          "common_expense_jpy": 0
+        },
+        "shipped_at_jst": "2026-12-06T09:00:01+09:00",
+        "shipment_ref_no": "ACTUAL-01"
+      }
+    },
+    {
+      "plan": {
+        "shipment": {
+          "shipment_id": "ACTUAL-02",
+          "sequence": 2,
+          "zone": "CHILLED",
+          "waybill_no": "ACTUAL-WB-02",
+          "confirmed_at_utc": "2026-12-06T00:00:02Z",
+          "quantities_pcs": {
+            "0020": 12
+          }
+        },
+        "partition_ref": "SPL-262d8249ebadfdfc9d6421675598",
+        "partition_event": "evt-ord-SPL-262d8249ebadfdfc9d6421675598-v1",
+        "settlement_id": "2d6a69bcd2a4b1fb84af4d3d0edfe2d8c0491fde35d392c8220f4e4f83ef25ae",
+        "request": {
+          "order_no": "ORD-2026-0001",
+          "shipment_ref_no": "ACTUAL-02",
+          "shipment_version": 2,
+          "tracking_no": "ACTUAL-WB-02",
+          "lines": [
+            {
+              "line_no": "0020",
+              "item_cd": "ITM-1002",
+              "shipped_qty": 12,
+              "merchandise_jpy": 30000,
+              "tax_jpy": 3000,
+              "common_expense_jpy": 1
+            }
+          ],
+          "shipped_at_jst": "2026-12-06T09:00:02+09:00",
+          "remaining_pcs": 42,
+          "settlement": {
+            "revision": "settlement-synthetic-v1",
+            "evidence": "split-settlement/synthetic-rule",
+            "basis": "2d6a69bcd2a4b1fb84af4d3d0edfe2d8c0491fde35d392c8220f4e4f83ef25ae",
+            "merchandise_jpy": 30000,
+            "tax_jpy": 3000,
+            "common_expense_jpy": 1
+          }
+        },
+        "wms_lines": {
+          "0020": "SKU-7002"
+        },
+        "partition_remaining_pcs": 0
+      },
+      "wms": {
+        "outbound_id": "OUT-2026-0002",
+        "shipment_id": "ACTUAL-02",
+        "source_order_ref": "SPL-262d8249ebadfdfc9d6421675598",
+        "waybill_no": "ACTUAL-WB-02",
+        "confirmed_at_utc": "2026-12-06T00:00:02Z",
+        "shipped_lines": [
+          {
+            "line_seq": 20,
+            "sku_id": "SKU-7002",
+            "confirmed_qty_pcs": 12
+          }
+        ],
+        "total_shipped_pcs": 12,
+        "remaining_pcs": 0
+      },
+      "erp": {
+        "accepted": true,
+        "order_no": "ORD-2026-0001",
+        "status_cd": "20",
+        "remaining_pcs": 42,
+        "tracking_no": "ACTUAL-WB-02",
+        "lines": [
+          {
+            "line_no": "0020",
+            "item_cd": "ITM-1002",
+            "shipped_qty": 12,
+            "merchandise_jpy": 30000,
+            "tax_jpy": 3000,
+            "common_expense_jpy": 1
+          }
+        ],
+        "settlement": {
+          "revision": "settlement-synthetic-v1",
+          "evidence": "split-settlement/synthetic-rule",
+          "basis": "2d6a69bcd2a4b1fb84af4d3d0edfe2d8c0491fde35d392c8220f4e4f83ef25ae",
+          "merchandise_jpy": 30000,
+          "tax_jpy": 3000,
+          "common_expense_jpy": 1
+        },
+        "shipped_at_jst": "2026-12-06T09:00:02+09:00",
+        "shipment_ref_no": "ACTUAL-02"
+      }
+    },
+    {
+      "plan": {
+        "shipment": {
+          "shipment_id": "ACTUAL-03",
+          "sequence": 3,
+          "zone": "AMBIENT",
+          "waybill_no": "ACTUAL-WB-03",
+          "confirmed_at_utc": "2026-12-06T00:00:03Z",
+          "quantities_pcs": {
+            "0010": 35,
+            "0030": 7
+          }
+        },
+        "partition_ref": "SPL-969424e0ed46f3535c7580987c96",
+        "partition_event": "evt-ord-SPL-969424e0ed46f3535c7580987c96-v1",
+        "settlement_id": "2d6a69bcd2a4b1fb84af4d3d0edfe2d8c0491fde35d392c8220f4e4f83ef25ae",
+        "request": {
+          "order_no": "ORD-2026-0001",
+          "shipment_ref_no": "ACTUAL-03",
+          "shipment_version": 2,
+          "tracking_no": "ACTUAL-WB-03",
+          "lines": [
+            {
+              "line_no": "0010",
+              "item_cd": "ITM-1001",
+              "shipped_qty": 35,
+              "merchandise_jpy": 52500,
+              "tax_jpy": 5251,
+              "common_expense_jpy": 3
+            },
+            {
+              "line_no": "0030",
+              "item_cd": "ITM-1001",
+              "shipped_qty": 7,
+              "merchandise_jpy": 10501,
+              "tax_jpy": 1050,
+              "common_expense_jpy": 1
+            }
+          ],
+          "shipped_at_jst": "2026-12-06T09:00:03+09:00",
+          "remaining_pcs": 0,
+          "settlement": {
+            "revision": "settlement-synthetic-v1",
+            "evidence": "split-settlement/synthetic-rule",
+            "basis": "2d6a69bcd2a4b1fb84af4d3d0edfe2d8c0491fde35d392c8220f4e4f83ef25ae",
+            "merchandise_jpy": 63001,
+            "tax_jpy": 6301,
+            "common_expense_jpy": 4
+          }
+        },
+        "wms_lines": {
+          "0010": "SKU-7001",
+          "0030": "SKU-7001"
+        },
+        "partition_remaining_pcs": 0
+      },
+      "wms": {
+        "outbound_id": "OUT-2026-0001",
+        "shipment_id": "ACTUAL-03",
+        "source_order_ref": "SPL-969424e0ed46f3535c7580987c96",
+        "waybill_no": "ACTUAL-WB-03",
+        "confirmed_at_utc": "2026-12-06T00:00:03Z",
+        "shipped_lines": [
+          {
+            "line_seq": 10,
+            "sku_id": "SKU-7001",
+            "confirmed_qty_pcs": 35
+          },
+          {
+            "line_seq": 30,
+            "sku_id": "SKU-7001",
+            "confirmed_qty_pcs": 7
+          }
+        ],
+        "total_shipped_pcs": 42,
+        "remaining_pcs": 0
+      },
+      "erp": {
+        "accepted": true,
+        "order_no": "ORD-2026-0001",
+        "status_cd": "30",
+        "remaining_pcs": 0,
+        "tracking_no": "ACTUAL-WB-03",
+        "lines": [
+          {
+            "line_no": "0010",
+            "item_cd": "ITM-1001",
+            "shipped_qty": 35,
+            "merchandise_jpy": 52500,
+            "tax_jpy": 5251,
+            "common_expense_jpy": 3
+          },
+          {
+            "line_no": "0030",
+            "item_cd": "ITM-1001",
+            "shipped_qty": 7,
+            "merchandise_jpy": 10501,
+            "tax_jpy": 1050,
+            "common_expense_jpy": 1
+          }
+        ],
+        "settlement": {
+          "revision": "settlement-synthetic-v1",
+          "evidence": "split-settlement/synthetic-rule",
+          "basis": "2d6a69bcd2a4b1fb84af4d3d0edfe2d8c0491fde35d392c8220f4e4f83ef25ae",
+          "merchandise_jpy": 63001,
+          "tax_jpy": 6301,
+          "common_expense_jpy": 4
+        },
+        "shipped_at_jst": "2026-12-06T09:00:03+09:00",
+        "shipment_ref_no": "ACTUAL-03"
+      }
+    }
+  ],
+  "split_delivery_audit": [
+    {
+      "event_id": "evt-split-ship-ACTUAL-01",
+      "subscriber": "system_b_wms",
+      "action": "FAILED",
+      "detail": "WMS accepted"
+    },
+    {
+      "event_id": "evt-split-ship-ACTUAL-01",
+      "subscriber": "system_b_wms",
+      "action": "RECEIVED",
+      "detail": "7ef6b6a0900f59f70518f17086e1929713632c11049de1727c71d14df4c808a7"
+    },
+    {
+      "event_id": "evt-split-ship-ACTUAL-01",
+      "subscriber": "system_a_erp",
+      "action": "FAILED",
+      "detail": "ERP accepted"
+    },
+    {
+      "event_id": "evt-split-ship-ACTUAL-01",
+      "subscriber": "system_a_erp",
+      "action": "RECEIVED",
+      "detail": "f06987d888236196d7ef5cb0c0547679a2d043f108b6fbdde8c6d4a6da73f3ad"
+    },
+    {
+      "event_id": "evt-split-ship-ACTUAL-03",
+      "subscriber": "system_b_wms",
+      "action": "DEFERRED",
+      "detail": "WAITING_FOR_RECEIPT split shipment:2"
+    },
+    {
+      "event_id": "evt-split-ship-ACTUAL-02",
+      "subscriber": "system_b_wms",
+      "action": "RECEIVED",
+      "detail": "1e7783a562a8d6340e16d6c7849affc44aed706a69dee77c9ac93f1b2e5aa6aa"
+    },
+    {
+      "event_id": "evt-split-ship-ACTUAL-02",
+      "subscriber": "system_a_erp",
+      "action": "RECEIVED",
+      "detail": "e1d5181e27b88b2d4b84c1da1bfb26e71fec900cf062fb43c2bb0d2840c1abd2"
+    },
+    {
+      "event_id": "evt-split-ship-ACTUAL-03",
+      "subscriber": "system_b_wms",
+      "action": "RECEIVED",
+      "detail": "89853b38d30d3a02ca52833b74534ff549c24b31b6f571a5c3ed41e993db3398"
+    },
+    {
+      "event_id": "evt-split-ship-ACTUAL-03",
+      "subscriber": "system_a_erp",
+      "action": "RECEIVED",
+      "detail": "43551be202c6be63ad94752c5d9e7efa8214e77f3551a36a6e46fcea836e3514"
+    }
+  ],
+  "fanout_receivers": {
+    "system_b_wms": 2,
+    "system_c_tms": 2,
+    "system_d_billing": 2
+  },
+  "replay_new_receipts": 0
+}

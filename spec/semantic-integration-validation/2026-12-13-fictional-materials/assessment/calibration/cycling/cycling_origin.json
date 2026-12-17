@@ -1,0 +1,308 @@
+{
+  "openapi": "3.1.0",
+  "x-system-id": "cycling_origin",
+  "info": {
+    "title": "自転車レンタル",
+    "version": "KT-study-01"
+  },
+  "paths": {
+    "/cycling": {
+      "get": {
+        "operationId": "read_cycling",
+        "summary": "返却時の点検",
+        "responses": {
+          "200": {
+            "description": "確定情報",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "serial",
+                    "frame",
+                    "fork",
+                    "chain",
+                    "brake",
+                    "saddle",
+                    "paint",
+                    "basket",
+                    "station",
+                    "lock",
+                    "gears",
+                    "mileage",
+                    "battery",
+                    "spokes",
+                    "rentals",
+                    "maker",
+                    "model",
+                    "radius",
+                    "sticker",
+                    "wrench",
+                    "bell",
+                    "ticket",
+                    "rider_tag",
+                    "trip_minutes",
+                    "front_pressure",
+                    "rear_pressure",
+                    "rental_day",
+                    "repair_value",
+                    "depot_title",
+                    "lane_label",
+                    "return_time",
+                    "cycle_total",
+                    "service_day",
+                    "receipt_key",
+                    "badge_tint",
+                    "meter_value",
+                    "scratch_total",
+                    "vehicle_kind",
+                    "handler_tag",
+                    "tyre_grade",
+                    "wheel_kind",
+                    "cabling_state",
+                    "capacity_value",
+                    "inspection_minutes",
+                    "usage_limit",
+                    "fault_detail"
+                  ],
+                  "properties": {
+                    "serial": {
+                      "type": "string",
+                      "description": "車体通番",
+                      "x-semantic-role": "車体通番"
+                    },
+                    "frame": {
+                      "type": "string",
+                      "description": "フレーム素材",
+                      "x-semantic-role": "フレーム素材"
+                    },
+                    "fork": {
+                      "type": "string",
+                      "description": "フォーク仕様",
+                      "x-semantic-role": "フォーク仕様"
+                    },
+                    "chain": {
+                      "type": "string",
+                      "description": "チェーン型式",
+                      "x-semantic-role": "チェーン型式"
+                    },
+                    "brake": {
+                      "type": "string",
+                      "description": "制動方式",
+                      "x-semantic-role": "制動方式"
+                    },
+                    "saddle": {
+                      "type": "string",
+                      "description": "サドル型式",
+                      "x-semantic-role": "サドル型式"
+                    },
+                    "paint": {
+                      "type": "string",
+                      "description": "塗装色",
+                      "x-semantic-role": "塗装色"
+                    },
+                    "basket": {
+                      "type": "string",
+                      "description": "かご型式",
+                      "x-semantic-role": "かご型式"
+                    },
+                    "station": {
+                      "type": "string",
+                      "description": "返却拠点",
+                      "x-semantic-role": "返却拠点"
+                    },
+                    "lock": {
+                      "type": "string",
+                      "description": "施錠状態",
+                      "x-semantic-role": "施錠状態"
+                    },
+                    "gears": {
+                      "type": "integer",
+                      "description": "変速段数",
+                      "x-semantic-role": "変速段数"
+                    },
+                    "mileage": {
+                      "type": "integer",
+                      "description": "走行距離キロ",
+                      "x-semantic-role": "走行距離キロ"
+                    },
+                    "battery": {
+                      "type": "integer",
+                      "description": "充電百分率",
+                      "x-semantic-role": "充電百分率"
+                    },
+                    "spokes": {
+                      "type": "integer",
+                      "description": "スポーク本数",
+                      "x-semantic-role": "スポーク本数"
+                    },
+                    "rentals": {
+                      "type": "integer",
+                      "description": "貸出回数",
+                      "x-semantic-role": "貸出回数"
+                    },
+                    "maker": {
+                      "type": "string",
+                      "description": "メーカー名",
+                      "x-semantic-role": "メーカー名"
+                    },
+                    "model": {
+                      "type": "string",
+                      "description": "モデル名",
+                      "x-semantic-role": "モデル名"
+                    },
+                    "radius": {
+                      "type": "integer",
+                      "description": "車輪半径ミリ",
+                      "x-semantic-role": "車輪半径ミリ"
+                    },
+                    "sticker": {
+                      "type": "string",
+                      "description": "登録シール",
+                      "x-semantic-role": "登録シール"
+                    },
+                    "wrench": {
+                      "type": "string",
+                      "description": "工具分類",
+                      "x-semantic-role": "工具分類"
+                    },
+                    "bell": {
+                      "type": "string",
+                      "description": "ベル点検結果",
+                      "x-semantic-role": "ベル点検結果"
+                    },
+                    "ticket": {
+                      "type": "string",
+                      "description": "整備票",
+                      "x-semantic-role": "整備票"
+                    },
+                    "rider_tag": {
+                      "type": "string",
+                      "description": "利用者識別子",
+                      "x-semantic-role": "利用者識別子"
+                    },
+                    "trip_minutes": {
+                      "type": "integer",
+                      "description": "利用分数",
+                      "x-semantic-role": "利用分数"
+                    },
+                    "front_pressure": {
+                      "type": "integer",
+                      "description": "前輪空気圧kPa",
+                      "x-semantic-role": "前輪空気圧kPa"
+                    },
+                    "rear_pressure": {
+                      "type": "integer",
+                      "description": "後輪空気圧kPa",
+                      "x-semantic-role": "後輪空気圧kPa"
+                    },
+                    "rental_day": {
+                      "type": "string",
+                      "description": "貸出日",
+                      "x-semantic-role": "貸出日"
+                    },
+                    "repair_value": {
+                      "type": "integer",
+                      "description": "修理見積円",
+                      "x-semantic-role": "修理見積円"
+                    },
+                    "depot_title": {
+                      "type": "string",
+                      "description": "整備基地名",
+                      "x-semantic-role": "整備基地名"
+                    },
+                    "lane_label": {
+                      "type": "string",
+                      "description": "整備レーン",
+                      "x-semantic-role": "整備レーン"
+                    },
+                    "return_time": {
+                      "type": "string",
+                      "description": "返却時刻",
+                      "x-semantic-role": "返却時刻"
+                    },
+                    "cycle_total": {
+                      "type": "integer",
+                      "description": "充電回数",
+                      "x-semantic-role": "充電回数"
+                    },
+                    "service_day": {
+                      "type": "string",
+                      "description": "次回点検日",
+                      "x-semantic-role": "次回点検日"
+                    },
+                    "receipt_key": {
+                      "type": "string",
+                      "description": "受領票番号",
+                      "x-semantic-role": "受領票番号"
+                    },
+                    "badge_tint": {
+                      "type": "string",
+                      "description": "管理札色",
+                      "x-semantic-role": "管理札色"
+                    },
+                    "meter_value": {
+                      "type": "integer",
+                      "description": "積算計キロ",
+                      "x-semantic-role": "積算計キロ"
+                    },
+                    "scratch_total": {
+                      "type": "integer",
+                      "description": "傷数",
+                      "x-semantic-role": "傷数"
+                    },
+                    "vehicle_kind": {
+                      "type": "string",
+                      "description": "車種区分",
+                      "x-semantic-role": "車種区分"
+                    },
+                    "handler_tag": {
+                      "type": "string",
+                      "description": "担当者識別子",
+                      "x-semantic-role": "担当者識別子"
+                    },
+                    "tyre_grade": {
+                      "type": "string",
+                      "description": "タイヤ評価",
+                      "x-semantic-role": "タイヤ評価"
+                    },
+                    "wheel_kind": {
+                      "type": "string",
+                      "description": "車輪区分",
+                      "x-semantic-role": "車輪区分"
+                    },
+                    "cabling_state": {
+                      "type": "string",
+                      "description": "配線状態",
+                      "x-semantic-role": "配線状態"
+                    },
+                    "capacity_value": {
+                      "type": "integer",
+                      "description": "蓄電容量Wh",
+                      "x-semantic-role": "蓄電容量Wh"
+                    },
+                    "inspection_minutes": {
+                      "type": "integer",
+                      "description": "検査分数",
+                      "x-semantic-role": "検査分数"
+                    },
+                    "usage_limit": {
+                      "type": "integer",
+                      "description": "稼働上限日数",
+                      "x-semantic-role": "稼働上限日数"
+                    },
+                    "fault_detail": {
+                      "type": "string",
+                      "description": "故障申告",
+                      "x-semantic-role": "故障申告"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

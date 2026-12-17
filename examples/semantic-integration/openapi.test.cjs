@@ -265,3 +265,110 @@ test("single-column sum requires explicit aggregation",async()=>{
   const restored=await p.restore("sum.json",await p.checkedSave(project,false));
   assert.ok(p.results(restored)[0].pending.every(i=>!i.blocking));
 });
+
+const validation = join(__dirname,"../../spec/semantic-integration-validation");
+const protectedFile = file=>readFileSync(join(validation,"2026-12-13-source-policy",file),"utf8");
+const policy = () => io.parse("policy.yaml",protectedFile("source-policy.yaml"));
+
+test("source rules apply to all plans, cannot be answered away and invalidate prior approvals",async ()=>{
+  const old=join(validation,"2026-12-13-fictional-materials");
+  const project=await p.restore("project.json",readFileSync(join(old,"projects/deposit/project.json"),"utf8"));
+  assert.equal((await p.compile(project)).plans[2].approval.owner.length>0,true);
+  const rules=policy();
+  assert.equal(p.setSourcePolicy(project,rules),true);
+  assert.ok(project.plans.every(plan=>!plan.approval));
+  const reports=p.results(project);
+  assert.deepEqual(reports.map(r=>r.coverage),["2 / 2","2 / 2","1 / 2","1 / 2"]);
+  project.current=2;
+  const issue=reports[2].pending.find(i=>i.detail.includes("取得元ルール違反"));
+  assert.ok(issue.blocking);
+  assert.throws(()=>d.answer(reports[2],issue,"担当","同額のため承認"));
+  await assert.rejects(p.approve(project,"担当","同額のため承認"),/未解決/);
+  const exports=p.exportsFor(project,reports);
+  assert.match(exports.markdown,/KT-REFUND-02/);
+  assert.match(exports.csv,/取得元ルール違反/);
+  await assert.rejects(p.readReport(project,readFileSync(join(old,"results/sdk/deposit.json"),"utf8")),/別の案件/);
+});
+
+test("protected project round-trips, fails closed on bad rules, and revokes approvals on revision or removal",async ()=>{
+  const project=await p.restore("case.json",protectedFile("project.json"));
+  const frozen=await p.compile(project);
+  assert.equal(frozen.format,"kakudo.virtual-plan.v2");
+  assert.ok(frozen.plans[0].approval);
+  for (const yaml of [false,true]) {
+    const restored=await p.restore(yaml?"p.yaml":"p.json",await p.checkedSave(project,yaml));
+    assert.deepEqual(await p.compile(restored),frozen);
+    await p.readReport(restored,protectedFile("result.json"));
+  }
+  for (const damage of [
+    r=>{r.rules[0].target.field="$.unknown";}, r=>{r.rules[0].mode="admit";},
+    r=>{r.rules[0].sources=[];}, r=>{r.rules.push(r.rules[0]);},
+    r=>{r.rules[0].sources[0].system="unknown";}, r=>{r.rules[0].allow=[];},
+  ]){
+    const replacement=policy();
+    damage(replacement);
+    assert.throws(()=>p.setSourcePolicy(project,replacement));
+    assert.deepEqual(await p.compile(project),frozen);
+  }
+  assert.equal(p.setSourcePolicy(project,policy()),false);
+  p.setSourcePolicy(project,{...policy(),revision:"new"});
+  assert.ok(!project.plans[0].approval);
+  assert.ok(p.results(project)[0].stale.length);
+  await assert.rejects(p.readReport(project,protectedFile("result.json")),/別の案件/);
+  p.setSourcePolicy(project,null);
+  assert.equal((await p.compile(project)).format,"kakudo.virtual-plan.v1");
+  assert.equal(project.plans[0].approval,undefined);
+  const saved=JSON.parse(protectedFile("project.json"));
+  delete saved.sourcePolicy;
+  delete saved.snapshotDigest;
+  await assert.rejects(p.restore("invalid.json",JSON.stringify(saved)),/形式と版/);
+});
+
+test("deny removes automatic alternatives and every repeated use, including the second sum operand",async ()=>{
+  const project=await p.restore("case.json",protectedFile("project.json"));
+  const origin=project.ops.find(o=>o.path==="/collections");
+  const edit=structuredClone(project.files);
+  const props=edit[0].doc.paths["/collections"].get.responses["200"].content["application/json"].schema;
+  props.properties.refund={type:"integer"};
+  props.required.push("refund");
+  const next=await p.repeat(await p.refresh(project,edit),origin,"別伝票");
+  const rule=policy();
+  const entry=rule.rules[0];
+  entry.mode="deny";
+  entry.sources=[{...entry.sources[0],field:"$.refund"}];
+  const find=r=>r.rows.find(row=>row.target.path==="$.refund");
+  const field=find(p.results(next)[0]).target.id;
+  const plan=next.plans[0];
+  delete plan.bindings[field];
+  p.setSourcePolicy(next,null);
+  assert.equal(find(p.results(next)[0]).options.length,2);
+  p.setSourcePolicy(next,rule);
+  const r=p.results(next)[0];
+  assert.equal(find(r).options.length,0);
+  assert.equal(find(r).sources.length,0);
+  const ids=r.fields.filter(f=>f.path==="$.refund").map(f=>f.id);
+  const good=r.fields.find(f=>f.path==="$.authorized").id;
+  for (const bad of ids) {
+    plan.bindings[field]={kind:"sum",sources:[good,bad]};
+    assert.match(find(p.results(next)[0]).problem,/取得元ルール違反/);
+  }
+  const again=await p.add(next,[{name:"duplicate.json",text:JSON.stringify(edit[0].doc)}]);
+  assert.throws(()=>p.results(again.project),/特定できません/);
+  next.config[origin.id].enabled=false;
+  next.config[next.repeats[0].id].enabled=false;
+  assert.throws(()=>p.results(next),/特定できません/);
+});
+
+test("comparison reports reject an execution that contradicts a protected stop",async ()=>{
+  const project=await p.restore("case.json",protectedFile("project.json"));
+  const result=await p.readReport(project,protectedFile("result.json"));
+  const report=p.exportsFor(project,p.results(project),result).markdown;
+  assert.match(report,/仮想呼出し 2件　新規更新 1件/);
+  assert.match(report,/仮想呼出し 0件　新規更新 0件/);
+  for (const invalid of [{attempts:1,writes:1},{reused:1},{calls:[{}]},{success:false},{writes:-1}]) {
+    const {checksum,...fake}=structuredClone(result);
+    Object.assign(fake.plans[2],invalid);
+    const text=JSON.stringify({...fake,checksum:await p.digest(fake)});
+    await assert.rejects(p.readReport(project,text),/承認状態/);
+  }
+});

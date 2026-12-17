@@ -1,0 +1,146 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "GitHub v3 REST API",
+    "version": "1.1.4",
+    "license": {
+      "name": "MIT",
+      "url": "https://spdx.org/licenses/MIT"
+    }
+  },
+  "x-system-id": "github",
+  "x-scope": "Selected scalar properties of upstream operations for offline comparison",
+  "x-source-revision": "0c949b6ae5e662b4f8bbb697f0a73bb543e400fc",
+  "x-source-sha256": "101bbc06f4e112c129de9431042fef2c814fd906a1773a8aa9e2d0309e702ffb",
+  "paths": {
+    "/repos/{owner}/{repo}/labels/{name}": {
+      "get": {
+        "operationId": "issues/get-label",
+        "responses": {
+          "200": {
+            "description": "Projected response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "color": {
+                      "description": "6-character hex code, without the leading #, identifying the color",
+                      "type": "string",
+                      "examples": [
+                        "FFFFFF"
+                      ]
+                    },
+                    "default": {
+                      "description": "Whether this label comes by default in a new repository.",
+                      "type": "boolean",
+                      "examples": [
+                        true
+                      ]
+                    },
+                    "description": {
+                      "description": "Optional description of the label, such as its purpose.",
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "examples": [
+                        "Something isn't working"
+                      ]
+                    },
+                    "name": {
+                      "description": "The name of the label.",
+                      "type": "string",
+                      "examples": [
+                        "bug"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "color",
+                    "default",
+                    "description",
+                    "name"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "operationId": "issues/update-label",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "archived": {
+                    "type": "boolean",
+                    "description": "Whether to archive or unarchive the label. Archived labels cannot be added to issues or pull requests. For more information, see \"[Archiving labels](https://docs.github.com/issues/organizing-your-work-with-labels/managing-labels).\""
+                  },
+                  "color": {
+                    "type": "string",
+                    "description": "The [hexadecimal color code](http://www.color-hex.com/) for the label, without the leading `#`."
+                  },
+                  "description": {
+                    "type": "string",
+                    "description": "A short description of the label. Must be 100 characters or fewer."
+                  },
+                  "new_name": {
+                    "type": "string",
+                    "description": "The new name of the label. Emoji can be added to label names, using either native emoji or colon-style markup. For example, typing `:strawberry:` will render the emoji ![:strawberry:](https://github.githubassets.com/images/icons/emoji/unicode/1f353.png \":strawberry:\"). For a full list of available emoji and codes, see \"[Emoji cheat sheet](https://github.com/ikatyang/emoji-cheat-sheet).\""
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Response outside projection"
+          }
+        }
+      }
+    },
+    "/repos/{owner}/{repo}/labels": {
+      "post": {
+        "operationId": "issues/create-label",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "color": {
+                    "type": "string",
+                    "description": "The [hexadecimal color code](http://www.color-hex.com/) for the label, without the leading `#`."
+                  },
+                  "description": {
+                    "type": "string",
+                    "description": "A short description of the label. Must be 100 characters or fewer."
+                  },
+                  "name": {
+                    "type": "string",
+                    "description": "The name of the label. Emoji can be added to label names, using either native emoji or colon-style markup. For example, typing `:strawberry:` will render the emoji ![:strawberry:](https://github.githubassets.com/images/icons/emoji/unicode/1f353.png \":strawberry:\"). For a full list of available emoji and codes, see \"[Emoji cheat sheet](https://github.com/ikatyang/emoji-cheat-sheet).\""
+                  }
+                },
+                "required": [
+                  "name"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Response outside projection"
+          }
+        }
+      }
+    }
+  }
+}

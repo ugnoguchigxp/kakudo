@@ -188,3 +188,7 @@ dialog::backdrop { background: #102d2570; }
 .sdk-help li { margin-block: 8px; }
 .sdk-command { display:block; background:#f0f5f2; padding:12px; border-radius:6px; overflow-wrap:anywhere; }
 .sdk-summary .warn { margin:0; }
+
+.policy-list { max-height: min(34vh, 320px); overflow: auto; padding: 10px; border: 1px solid var(--rule); border-radius: 8px; }
+.policy-list .row { flex-wrap: nowrap; align-items: flex-start; }
+.policy-list label, .policy-list code { overflow-wrap: anywhere; }

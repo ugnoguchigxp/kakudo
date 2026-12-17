@@ -1,0 +1,478 @@
+{
+  "date": "2026-12-13",
+  "base_commit": "ef6c9fadc5cde10f6c0ceb16120bc302f84a6df3",
+  "acceptance": {
+    "verified_historical_passes": [
+      1,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      13,
+      14
+    ],
+    "previous_acceptance_points": 60,
+    "new_points": 0,
+    "previous_provisional_total": 87
+  },
+  "bundled_scenarios": {
+    "cases": {
+      "unidirectional": {
+        "none": true,
+        "missing_required": false,
+        "unknown_product": false,
+        "master_mismatch": false,
+        "unknown_unit": false,
+        "unknown_status": false,
+        "null_value": false,
+        "precision_overflow": false,
+        "api_timeout": false,
+        "transient_503": true,
+        "duplicate_write": true,
+        "stale_cache": false,
+        "spec_mismatch": false
+      },
+      "bidirectional": {
+        "none": true,
+        "partial_shipment_roundtrip": true,
+        "partial_shipment_completion": true,
+        "echo_loop_attempt": true,
+        "conversion_key_missing": false,
+        "stale_conversion_table": false,
+        "out_of_order_events": true
+      },
+      "four_system": {
+        "none": true,
+        "partial_fanout_failure": true,
+        "conversion_key_missing": false,
+        "stale_conversion_table": false,
+        "out_of_order_events": true
+      }
+    },
+    "success_or_recovery": 11,
+    "expected_stop": 14,
+    "four_system_direct_required": [
+      31,
+      34
+    ]
+  },
+  "bundled_calibration": {
+    "active_candidates": 208,
+    "active_groups": 78,
+    "collection_matches": true
+  },
+  "mixed_load": {
+    "trials": 14,
+    "pass": true,
+    "warehouse_checks": [
+      {
+        "key": "江東区|AMBIENT",
+        "expected": null,
+        "actual": null
+      },
+      {
+        "key": "東京都|AMBIENT",
+        "expected": "WH-TOKYO-01",
+        "actual": "WH-TOKYO-01"
+      }
+    ],
+    "mapping_mutations": {
+      "baseline_f1": 0.9333,
+      "trials": [
+        {
+          "field": "system_b_wms:wms_create_outbound_order:request:$.order_status",
+          "f1": 0.8667,
+          "success": false,
+          "new_outbound": 0,
+          "error": "ORDER_CONSERVATION order_status"
+        },
+        {
+          "field": "system_b_wms:wms_create_outbound_order:request:$.priority_level",
+          "f1": 0.8667,
+          "success": false,
+          "new_outbound": 0,
+          "error": "ORDER_CONSERVATION priority_level"
+        },
+        {
+          "field": "system_b_wms:wms_create_outbound_order:request:$.lines[*].quantity_pcs",
+          "f1": 0.8667,
+          "success": false,
+          "new_outbound": 0,
+          "error": "Missing unit conversion factor"
+        },
+        {
+          "field": "system_b_wms:wms_create_outbound_order:request:$.total_quantity_pcs",
+          "f1": 0.8667,
+          "success": false,
+          "new_outbound": 0,
+          "error": "ORDER_CONSERVATION"
+        },
+        {
+          "field": "system_b_wms:wms_create_outbound_order:request:$.ship_to_address",
+          "f1": 0.8667,
+          "success": false,
+          "new_outbound": 0,
+          "error": "ORDER_CONSERVATION"
+        },
+        {
+          "field": "system_b_wms:wms_create_outbound_order:request:$.partner_id",
+          "f1": 0.8667,
+          "success": false,
+          "new_outbound": 0,
+          "error": "INVALID_LOOKUP wms_lookup_partner query.unrelated_ref"
+        },
+        {
+          "field": "system_b_wms:wms_create_outbound_order:request:$.lines[*].sku_id",
+          "f1": 0.8667,
+          "success": false,
+          "new_outbound": 0,
+          "error": "INVALID_LOOKUP wms_lookup_sku query.unrelated_ref"
+        }
+      ],
+      "pass": true
+    }
+  },
+  "virtual_routes": {
+    "kind": "synthetic",
+    "trials": 360,
+    "equivalent": true,
+    "routes": {
+      "direct_mesh": {
+        "cases": {
+          "normal": {
+            "trials": 20,
+            "completed_orders": 20,
+            "pass": 20,
+            "p50_ms": 8.657,
+            "p95_ms": 13.208,
+            "orders_per_second": 106.05747254437179,
+            "freshness_p95_ms": 13.208166,
+            "pending_max": 0,
+            "recovery_p50_ms": null
+          },
+          "duplicate": {
+            "trials": 20,
+            "completed_orders": 20,
+            "pass": 20,
+            "p50_ms": 16.429499999999997,
+            "p95_ms": 22.896,
+            "orders_per_second": 57.1812502680371,
+            "freshness_p95_ms": null,
+            "pending_max": 0,
+            "recovery_p50_ms": 8.334104
+          },
+          "lost_ack": {
+            "trials": 20,
+            "completed_orders": 20,
+            "pass": 20,
+            "p50_ms": 17.579,
+            "p95_ms": 28.901,
+            "orders_per_second": 50.15170891948143,
+            "freshness_p95_ms": null,
+            "pending_max": 2,
+            "recovery_p50_ms": 8.950229499999999
+          },
+          "offline": {
+            "trials": 20,
+            "completed_orders": 20,
+            "pass": 20,
+            "p50_ms": 17.337,
+            "p95_ms": 25.154,
+            "orders_per_second": 54.775911745051005,
+            "freshness_p95_ms": null,
+            "pending_max": 2,
+            "recovery_p50_ms": 8.9196665
+          },
+          "stale": {
+            "trials": 20,
+            "completed_orders": 0,
+            "pass": 20,
+            "p50_ms": 7.843500000000001,
+            "p95_ms": 13.308,
+            "orders_per_second": 0.0,
+            "freshness_p95_ms": null,
+            "pending_max": 0,
+            "recovery_p50_ms": null
+          },
+          "master_update": {
+            "trials": 20,
+            "completed_orders": 20,
+            "pass": 20,
+            "p50_ms": 15.244,
+            "p95_ms": 22.984,
+            "orders_per_second": 59.7186059288632,
+            "freshness_p95_ms": 22.983917,
+            "pending_max": 0,
+            "recovery_p50_ms": 7.7703545
+          }
+        },
+        "oldest_pending_max_ms": {
+          "lost_ack": 24.616,
+          "offline": 6.658167
+        },
+        "backlog_after_retry_max": 0
+      },
+      "canonical_hub_outbox": {
+        "cases": {
+          "normal": {
+            "trials": 20,
+            "completed_orders": 20,
+            "pass": 20,
+            "p50_ms": 9.128,
+            "p95_ms": 11.313,
+            "orders_per_second": 105.33356506717648,
+            "freshness_p95_ms": 11.313083,
+            "pending_max": 0,
+            "recovery_p50_ms": null
+          },
+          "duplicate": {
+            "trials": 20,
+            "completed_orders": 20,
+            "pass": 20,
+            "p50_ms": 18.576999999999998,
+            "p95_ms": 29.607,
+            "orders_per_second": 49.91203004704208,
+            "freshness_p95_ms": null,
+            "pending_max": 0,
+            "recovery_p50_ms": 8.651771
+          },
+          "lost_ack": {
+            "trials": 20,
+            "completed_orders": 20,
+            "pass": 20,
+            "p50_ms": 19.402,
+            "p95_ms": 31.701,
+            "orders_per_second": 47.00485090061295,
+            "freshness_p95_ms": null,
+            "pending_max": 2,
+            "recovery_p50_ms": 9.326875
+          },
+          "offline": {
+            "trials": 20,
+            "completed_orders": 20,
+            "pass": 20,
+            "p50_ms": 18.8335,
+            "p95_ms": 23.174,
+            "orders_per_second": 51.940227186553706,
+            "freshness_p95_ms": null,
+            "pending_max": 2,
+            "recovery_p50_ms": 9.422708499999999
+          },
+          "stale": {
+            "trials": 20,
+            "completed_orders": 0,
+            "pass": 20,
+            "p50_ms": 8.439,
+            "p95_ms": 10.351,
+            "orders_per_second": 0.0,
+            "freshness_p95_ms": null,
+            "pending_max": 0,
+            "recovery_p50_ms": null
+          },
+          "master_update": {
+            "trials": 20,
+            "completed_orders": 20,
+            "pass": 20,
+            "p50_ms": 17.316,
+            "p95_ms": 26.394,
+            "orders_per_second": 52.30207586939125,
+            "freshness_p95_ms": 26.393958,
+            "pending_max": 0,
+            "recovery_p50_ms": 9.2238335
+          }
+        },
+        "oldest_pending_max_ms": {
+          "lost_ack": 19.44025,
+          "offline": 5.799792
+        },
+        "backlog_after_retry_max": 0
+      },
+      "hybrid_hub": {
+        "cases": {
+          "normal": {
+            "trials": 20,
+            "completed_orders": 20,
+            "pass": 20,
+            "p50_ms": 9.844999999999999,
+            "p95_ms": 14.644,
+            "orders_per_second": 89.76539813198207,
+            "freshness_p95_ms": 14.643875,
+            "pending_max": 0,
+            "recovery_p50_ms": null
+          },
+          "duplicate": {
+            "trials": 20,
+            "completed_orders": 20,
+            "pass": 20,
+            "p50_ms": 19.555,
+            "p95_ms": 41.872,
+            "orders_per_second": 44.230173824583126,
+            "freshness_p95_ms": null,
+            "pending_max": 0,
+            "recovery_p50_ms": 9.5201875
+          },
+          "lost_ack": {
+            "trials": 20,
+            "completed_orders": 20,
+            "pass": 20,
+            "p50_ms": 19.039,
+            "p95_ms": 33.551,
+            "orders_per_second": 47.36182778765798,
+            "freshness_p95_ms": null,
+            "pending_max": 2,
+            "recovery_p50_ms": 9.315437
+          },
+          "offline": {
+            "trials": 20,
+            "completed_orders": 20,
+            "pass": 20,
+            "p50_ms": 17.762500000000003,
+            "p95_ms": 25.504,
+            "orders_per_second": 50.97372559314301,
+            "freshness_p95_ms": null,
+            "pending_max": 2,
+            "recovery_p50_ms": 8.68525
+          },
+          "stale": {
+            "trials": 20,
+            "completed_orders": 0,
+            "pass": 20,
+            "p50_ms": 8.378499999999999,
+            "p95_ms": 11.373,
+            "orders_per_second": 0.0,
+            "freshness_p95_ms": null,
+            "pending_max": 0,
+            "recovery_p50_ms": null
+          },
+          "master_update": {
+            "trials": 20,
+            "completed_orders": 20,
+            "pass": 20,
+            "p50_ms": 18.9595,
+            "p95_ms": 32.286,
+            "orders_per_second": 46.0715906447028,
+            "freshness_p95_ms": 32.285542,
+            "pending_max": 0,
+            "recovery_p50_ms": 10.446207999999999
+          }
+        },
+        "oldest_pending_max_ms": {
+          "lost_ack": 9.018667,
+          "offline": 7.551917
+        },
+        "backlog_after_retry_max": 0
+      }
+    }
+  },
+  "synthetic_assessment_boundaries": {
+    "cost_reversal_months": {
+      "5": "direct_mesh",
+      "6": "direct_mesh = canonical_hub_outbox",
+      "7": "canonical_hub_outbox"
+    },
+    "latency_cap_ms": {
+      "180": "hybrid_hub",
+      "140": "hybrid_hub",
+      "139": "HOLD"
+    },
+    "case_tests": [
+      "95% coverage inclusive",
+      "below 95%",
+      "manual accuracy higher",
+      "adoption contradicts answer",
+      "required confirmation missing"
+    ],
+    "paired_time_ratios": [
+      0.5,
+      0.8,
+      1.1
+    ],
+    "paired_median_ratio": 0.8
+  },
+  "verified_inputs_and_implementations_sha256": {
+    "benchmarks/semantic_integration_mapping_review.py": "e100d3f654d531b3bf09a210f9fc1b737540712097b7e88b7d0d56844c2af898",
+    "benchmarks/semantic_integration_operations.py": "ad40fc2af9c43394d26f3f8bb8ce5e32270661ac42c35b38dbfb8813e396a4a8",
+    "benchmarks/semantic_integration_public_openapi.py": "93a5a4dbcb7b533b3a31b2cc9b3b2bb3840d90ab2f68cd08b4c64f077d97323c",
+    "benchmarks/semantic_integration_quality.py": "3159c0bc5a0425bdb023bf89778869541ea800ecf9cc2885e604ba525cb32fb9",
+    "benchmarks/semantic_integration_routes.py": "2c0a6a604d6171f3596a4b5ab48b69f7ec94fe39c8a7ae7c69513401e16a07ad",
+    "examples/semantic-integration/benchmark/mapping-review/answers.yaml": "233dff5607192c279db12b15409b859cd2eadc34d42b4dca061d770f57e2eb7b",
+    "examples/semantic-integration/benchmark/mapping-review/credits.yaml": "c1158d11d7de8e0480b32fae756dfcba2ef2381f1f9686eefc3cbf038d8c5d99",
+    "examples/semantic-integration/benchmark/mapping-review/fixture.cjs": "c4e62795aa53e4e57cb910b6aa966fb0b10434596511f9486c5b9ad772a648b1",
+    "examples/semantic-integration/benchmark/mapping-review/input.json": "e1962adf80046628966ddcbb3607fc98047d77be5fc654a412929b1d020a9e61",
+    "examples/semantic-integration/benchmark/mapping-review/receipts.json": "797ecf738590f8bddc2fdef8b2a88051809cf80ba8220074a6a4b7a953ad7008",
+    "examples/semantic-integration/benchmark/split-settlement/first.yaml": "6b0db33131fb441d5a34dfd6431d048752f41e68aafc28d5a9d6f729e628a52a",
+    "examples/semantic-integration/benchmark/split-settlement/remaining.json": "186efffcce2a79916c5d93df35c2db8d084b699cc0544a98df707c1f326b111b",
+    "examples/semantic-integration/benchmark/split-settlement/routing-and-settlement.json": "3123b6b64602923c77cdaed3a3bccdce405522b9d6f5f7c2845867b865cdaab0",
+    "spec/assets/semantic-integration-calibration-2026-12-13.csv": "07e83ccc0f977a765370ca5c27c3c346fab8d263b57247d33c2e32aa79d14515",
+    "src/kakudo/integration/__init__.py": "d9a0298242f367d1bfd7dc6066285cef2e4b99f00ff1193821f0fb225b35ecff",
+    "src/kakudo/integration/delivery.py": "8fe0ebc3426b7ff5ee82e9bc14cec2a464a42627a99a829b160bfcb8d6f882d9",
+    "src/kakudo/integration/exporter.py": "e65e7644d5f44c4f28e405c1ece89631f7500089835cd56d27f0d24f8c50cd36",
+    "src/kakudo/integration/hub_simulator.py": "d35e2a7a6b50992b3305088079b31ae642bdb77b58a9b2fac297288139b120b5",
+    "src/kakudo/integration/middleware.py": "fc4b8fbc30760af7c22b57ddf0759d5aeb5a7dd4bf4e7654808c5e32d616ed99",
+    "src/kakudo/integration/openapi_project.py": "b957d06496600ddab8798dd4757829b81af3f961262d6a86a728ba858ce6d27d",
+    "src/kakudo/integration/schema.py": "e7052b3738143bb376cfe3dd88192b2377aa5a2b9fe77756ca0c2bf81b7b2e99",
+    "src/kakudo/integration/simulator.py": "4a5080d0a1a39a8e5e3bf88a2155ecfb06c10956632b815f5531ef7e39bfbc50",
+    "src/kakudo/integration/split_shipments.py": "1fc29f2ccc730e413a2a2454192197b66d98e8619ae11ef680ef29fb81be6ae3",
+    "tests/test_if_delivery.py": "7ff9f6c2f76b3775e4506020cd74f6b1e73928183b75e8bd6127a0eb37d77803",
+    "tests/test_if_openapi_project.py": "1305cdd8fc21e8f1924d281516579b3111b83b5e8c5fe053c37fa5267a257920",
+    "tests/test_semantic_integration_evidence.py": "b566c75f55a8139b5ebe9b0136cb6fe33c15547381ad1beac602832cbf66821f",
+    "tests/test_semantic_integration_mapping_review.py": "b45c7886ab3f0ac5e1fb0454da4d305fb84874fba114a215a0a899d8f87f92ba",
+    "tests/test_semantic_integration_public_openapi.py": "595a01e77e312fffcee80a71144da84e72258aee5883c521ec14bb1a4cb42e34"
+  },
+  "generated_evidence_sha256": {
+    "mapping-materials.yaml": "cb0c4596c3a28b806e4520fccd21a455154f59c401458c220798bf5f5c79b724",
+    "mapping-project.yaml": "48133f8059092da5dab2dc46692ac3295d0d4e8e22fc4dac910e029212e38a83",
+    "mapping-registration.json": "cfbe81918d3ca6943c9dd623a3d579f9ed1d97cca25878adbe72bacbd1de074f",
+    "mapping-result.json": "4681bf4ec43d22a289b9031845947691505f74cb9c2017b04fbf9c3734a88284",
+    "public/documentation-labels.json": "56976ea891f04c3e6f1559876ca930c4b3ceb4e6d42f88e93f4f609db2aa4aa2",
+    "public/result.json": "80d1082cffa9c5c850a1b0b41c3cd2b24cd4e706218b8b41f662b25936798a8a",
+    "public/sources.json": "13f745aa9011d21960164f3cec35d813f2abb431ba86fdfe3f16eabc3a4fba56",
+    "settlement-result.json": "dfdd07c16af227df181d27f3ee57f6409d440f32645dfd5973d4d197f316cba3"
+  },
+  "test_results": {
+    "python_focused": {
+      "passed": 65
+    },
+    "python_full": {
+      "passed": 665,
+      "skipped": 1,
+      "dependency_deprecation_warnings": 3
+    },
+    "javascript": {
+      "passed": 14
+    },
+    "chromium": {
+      "passed": 5
+    },
+    "ruff": "passed",
+    "pyright": "0 errors, 0 warnings, 0 informations",
+    "public_rebuild_from_pinned_originals": "identical views and report",
+    "sdk_mapping_replay": "matched all four decisions"
+  },
+  "saved_network_replay": {
+    "kind": "synthetic",
+    "formats": [
+      "yaml",
+      "json"
+    ],
+    "design_id": "e0418234c892abd1a061343393a6f93927a5d22111671fd256c16a38b39f552a",
+    "success": [
+      true,
+      true
+    ],
+    "adoption": [
+      "HOLD",
+      "HOLD"
+    ],
+    "original_remaining_pcs": [
+      12,
+      0
+    ],
+    "replay_new_receipts": 0
+  }
+}

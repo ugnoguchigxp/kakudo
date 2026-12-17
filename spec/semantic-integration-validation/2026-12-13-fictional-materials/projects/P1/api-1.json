@@ -1,0 +1,45 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "発行",
+    "version": "KT-01"
+  },
+  "paths": {
+    "/vouchers": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "確定情報",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "campaign",
+                    "reserved",
+                    "ceiling"
+                  ],
+                  "properties": {
+                    "campaign": {
+                      "type": "string"
+                    },
+                    "reserved": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 999999
+                    },
+                    "ceiling": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 999999
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

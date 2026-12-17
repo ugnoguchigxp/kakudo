@@ -1,0 +1,308 @@
+{
+  "openapi": "3.1.0",
+  "x-system-id": "orchid_origin",
+  "info": {
+    "title": "花卉市場",
+    "version": "KT-study-01"
+  },
+  "paths": {
+    "/orchid": {
+      "get": {
+        "operationId": "read_orchid",
+        "summary": "生花の入荷",
+        "responses": {
+          "200": {
+            "description": "確定情報",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "cultivar",
+                    "species",
+                    "variety",
+                    "bloom",
+                    "nursery",
+                    "origin",
+                    "harvest",
+                    "lot",
+                    "grade",
+                    "tint",
+                    "stems",
+                    "blooms",
+                    "height",
+                    "width",
+                    "moisture",
+                    "temperature",
+                    "light",
+                    "wrapping",
+                    "fragrance",
+                    "bucket",
+                    "quarantine",
+                    "room",
+                    "grower_tag",
+                    "crate_total",
+                    "pickup_day",
+                    "stemlength_mm",
+                    "bundle_total",
+                    "targetlow_value",
+                    "targethigh_value",
+                    "tray_kind",
+                    "market_label",
+                    "buyer_key",
+                    "auction_time",
+                    "watering_cycle",
+                    "packing_material",
+                    "feed_volume",
+                    "inspection_day",
+                    "flower_origin",
+                    "storage_days",
+                    "reject_total",
+                    "accepted_total",
+                    "cultivation_style",
+                    "auction_value",
+                    "route_tag",
+                    "season_label",
+                    "container_kind"
+                  ],
+                  "properties": {
+                    "cultivar": {
+                      "type": "string",
+                      "description": "品種",
+                      "x-semantic-role": "品種"
+                    },
+                    "species": {
+                      "type": "string",
+                      "description": "種名",
+                      "x-semantic-role": "種名"
+                    },
+                    "variety": {
+                      "type": "string",
+                      "description": "系統名",
+                      "x-semantic-role": "系統名"
+                    },
+                    "bloom": {
+                      "type": "string",
+                      "description": "開花段階",
+                      "x-semantic-role": "開花段階"
+                    },
+                    "nursery": {
+                      "type": "string",
+                      "description": "育苗所",
+                      "x-semantic-role": "育苗所"
+                    },
+                    "origin": {
+                      "type": "string",
+                      "description": "産地",
+                      "x-semantic-role": "産地"
+                    },
+                    "harvest": {
+                      "type": "string",
+                      "description": "収穫日",
+                      "x-semantic-role": "収穫日"
+                    },
+                    "lot": {
+                      "type": "string",
+                      "description": "ロット番号",
+                      "x-semantic-role": "ロット番号"
+                    },
+                    "grade": {
+                      "type": "string",
+                      "description": "等級",
+                      "x-semantic-role": "等級"
+                    },
+                    "tint": {
+                      "type": "string",
+                      "description": "花色",
+                      "x-semantic-role": "花色"
+                    },
+                    "stems": {
+                      "type": "integer",
+                      "description": "総本数",
+                      "x-semantic-role": "総本数"
+                    },
+                    "blooms": {
+                      "type": "integer",
+                      "description": "総輪数",
+                      "x-semantic-role": "総輪数"
+                    },
+                    "height": {
+                      "type": "integer",
+                      "description": "高さミリ",
+                      "x-semantic-role": "高さミリ"
+                    },
+                    "width": {
+                      "type": "integer",
+                      "description": "幅ミリ",
+                      "x-semantic-role": "幅ミリ"
+                    },
+                    "moisture": {
+                      "type": "integer",
+                      "description": "湿度百分率",
+                      "x-semantic-role": "湿度百分率"
+                    },
+                    "temperature": {
+                      "type": "integer",
+                      "description": "保管温度℃",
+                      "x-semantic-role": "保管温度℃"
+                    },
+                    "light": {
+                      "type": "string",
+                      "description": "照度区分",
+                      "x-semantic-role": "照度区分"
+                    },
+                    "wrapping": {
+                      "type": "string",
+                      "description": "包装種別",
+                      "x-semantic-role": "包装種別"
+                    },
+                    "fragrance": {
+                      "type": "string",
+                      "description": "香り区分",
+                      "x-semantic-role": "香り区分"
+                    },
+                    "bucket": {
+                      "type": "string",
+                      "description": "水桶番号",
+                      "x-semantic-role": "水桶番号"
+                    },
+                    "quarantine": {
+                      "type": "string",
+                      "description": "隔離区分",
+                      "x-semantic-role": "隔離区分"
+                    },
+                    "room": {
+                      "type": "string",
+                      "description": "区画名",
+                      "x-semantic-role": "区画名"
+                    },
+                    "grower_tag": {
+                      "type": "string",
+                      "description": "生産者識別子",
+                      "x-semantic-role": "生産者識別子"
+                    },
+                    "crate_total": {
+                      "type": "integer",
+                      "description": "木箱数",
+                      "x-semantic-role": "木箱数"
+                    },
+                    "pickup_day": {
+                      "type": "string",
+                      "description": "集荷日",
+                      "x-semantic-role": "集荷日"
+                    },
+                    "stemlength_mm": {
+                      "type": "integer",
+                      "description": "茎長ミリ",
+                      "x-semantic-role": "茎長ミリ"
+                    },
+                    "bundle_total": {
+                      "type": "integer",
+                      "description": "束数",
+                      "x-semantic-role": "束数"
+                    },
+                    "targetlow_value": {
+                      "type": "integer",
+                      "description": "温度下限℃",
+                      "x-semantic-role": "温度下限℃"
+                    },
+                    "targethigh_value": {
+                      "type": "integer",
+                      "description": "温度上限℃",
+                      "x-semantic-role": "温度上限℃"
+                    },
+                    "tray_kind": {
+                      "type": "string",
+                      "description": "受皿種別",
+                      "x-semantic-role": "受皿種別"
+                    },
+                    "market_label": {
+                      "type": "string",
+                      "description": "市場名",
+                      "x-semantic-role": "市場名"
+                    },
+                    "buyer_key": {
+                      "type": "string",
+                      "description": "買受人番号",
+                      "x-semantic-role": "買受人番号"
+                    },
+                    "auction_time": {
+                      "type": "string",
+                      "description": "競り時刻",
+                      "x-semantic-role": "競り時刻"
+                    },
+                    "watering_cycle": {
+                      "type": "string",
+                      "description": "水やり間隔",
+                      "x-semantic-role": "水やり間隔"
+                    },
+                    "packing_material": {
+                      "type": "string",
+                      "description": "包装材",
+                      "x-semantic-role": "包装材"
+                    },
+                    "feed_volume": {
+                      "type": "integer",
+                      "description": "養液量ミリリットル",
+                      "x-semantic-role": "養液量ミリリットル"
+                    },
+                    "inspection_day": {
+                      "type": "string",
+                      "description": "検品日",
+                      "x-semantic-role": "検品日"
+                    },
+                    "flower_origin": {
+                      "type": "string",
+                      "description": "原産地方",
+                      "x-semantic-role": "原産地方"
+                    },
+                    "storage_days": {
+                      "type": "integer",
+                      "description": "保管日数",
+                      "x-semantic-role": "保管日数"
+                    },
+                    "reject_total": {
+                      "type": "integer",
+                      "description": "不合格本数",
+                      "x-semantic-role": "不合格本数"
+                    },
+                    "accepted_total": {
+                      "type": "integer",
+                      "description": "合格本数",
+                      "x-semantic-role": "合格本数"
+                    },
+                    "cultivation_style": {
+                      "type": "string",
+                      "description": "栽培方法",
+                      "x-semantic-role": "栽培方法"
+                    },
+                    "auction_value": {
+                      "type": "integer",
+                      "description": "落札額円",
+                      "x-semantic-role": "落札額円"
+                    },
+                    "route_tag": {
+                      "type": "string",
+                      "description": "配送路識別子",
+                      "x-semantic-role": "配送路識別子"
+                    },
+                    "season_label": {
+                      "type": "string",
+                      "description": "季節名",
+                      "x-semantic-role": "季節名"
+                    },
+                    "container_kind": {
+                      "type": "string",
+                      "description": "花器分類",
+                      "x-semantic-role": "花器分類"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

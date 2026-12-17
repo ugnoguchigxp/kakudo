@@ -4,12 +4,19 @@ import json
 from copy import deepcopy
 from pathlib import Path
 import pytest
-from kakudo.integration import MultiSystemOrchestrator, VirtualApiError, load_middleware_catalog
+from kakudo.integration import (
+    MultiSystemOrchestrator,
+    SplitShipmentBatch,
+    VirtualApiError,
+    load_middleware_catalog,
+    load_split_shipment_batch,
+)
 from kakudo.integration.topology import TopologyResult
 
 ROOT = Path(__file__).parents[1] / "examples/semantic-integration"
 ORDER = "ORD-2026-0001"
 LOAD_TABLE = json.loads((ROOT / "benchmark/mixed-load.json").read_text())
+SETTLEMENT = ROOT / "benchmark/split-settlement"
 
 
 @pytest.fixture(scope="module")
@@ -26,6 +33,212 @@ def build(examples, mode, **kwargs):
         ROOT / "specs/middleware-hub-v1.yaml", scope="bidirectional" if mode == "bidirectional" else None
     )
     return MultiSystemOrchestrator(catalog, design=plan, **kwargs)
+
+
+def split_settlement(examples, state=":memory:"):
+    orch = build(examples, "four_system", db_path=str(state))
+    rule = json.loads((SETTLEMENT / "routing-and-settlement.json").read_text())
+    orch.catalog = orch.catalog.model_validate({**orch.catalog.model_dump(), "split_load_rules": [rule]})
+    order = orch.sys_a.orders[ORDER]
+    order["lines"].append({
+        **order["lines"][0], "line_no": "0030", "order_qty": 1, "unit_price": 18001, "line_amount": 18001,
+    })
+    order["total_amount"] = 102001
+    return orch
+
+
+def test_split_shipment_restores_original_lines_after_both_types_of_lost_ack(examples, tmp_path):
+    state = tmp_path / "settlement.sqlite"
+    first = split_settlement(examples, state)
+    wms = first.sys_b.confirm_shipment
+
+    def lose_wms_ack(*args, **kwargs):
+        wms(*args, **kwargs)
+        raise TimeoutError("WMS accepted")
+
+    first.sys_b.confirm_shipment = lose_wms_ack
+    batch = load_split_shipment_batch(SETTLEMENT / "first.yaml")
+    lost = first.execute_end_to_end(split_shipments=batch)
+    assert not lost.success and "WMS accepted" in lost.error
+    assert not first.sys_a.shipments_by_ref and len(first.sys_b._shipments) == 1
+
+    second = split_settlement(examples, state)
+    erp = second.sys_a.post_shipment_result
+
+    def lose_erp_ack(body):
+        erp(body)
+        raise TimeoutError("ERP accepted")
+
+    second.sys_a.post_shipment_result = lose_erp_ack
+    lost = second.execute_end_to_end()
+    assert not lost.success and "ERP accepted" in lost.error
+    assert len(second.sys_a.shipments_by_ref) == len(second.sys_b._shipments) == 1
+
+    third = split_settlement(examples, state)
+    partial = third.execute_end_to_end(split_shipments=batch)
+    assert partial.success, partial.error
+    assert partial.split_shipments[0].erp == {
+        "accepted": True, "shipment_ref_no": "ACTUAL-01", "tracking_no": "ACTUAL-WB-01",
+        "order_no": ORDER, "remaining_pcs": 54, "status_cd": "20",
+        "shipped_at_jst": "2026-12-06T09:00:01+09:00",
+        "settlement": {
+            "revision": "settlement-synthetic-v1", "evidence": "split-settlement/synthetic-rule",
+            "basis": partial.split_shipments[0].plan.settlement_id,
+            "merchandise_jpy": 9000, "tax_jpy": 900, "common_expense_jpy": 0,
+        },
+        "lines": [
+            {"line_no": "0010", "item_cd": "ITM-1001", "shipped_qty": 1,
+             "merchandise_jpy": 1500, "tax_jpy": 150, "common_expense_jpy": 0},
+            {"line_no": "0030", "item_cd": "ITM-1001", "shipped_qty": 5,
+             "merchandise_jpy": 7500, "tax_jpy": 750, "common_expense_jpy": 0},
+        ],
+    }
+    confirmed = []
+    confirm = third.sys_b.confirm_shipment
+
+    def observed_confirmation(*args, **kwargs):
+        confirmed.append(kwargs["shipment_id"])
+        return confirm(*args, **kwargs)
+
+    third.sys_b.confirm_shipment = observed_confirmation
+    final = third.execute_end_to_end(split_shipments=load_split_shipment_batch(SETTLEMENT / "remaining.json"))
+    assert final.success, final.error
+    assert confirmed == ["ACTUAL-02", "ACTUAL-03"]
+    assert [record.erp["remaining_pcs"] for record in final.split_shipments] == [54, 42, 0]
+    assert [record.erp["status_cd"] for record in final.split_shipments] == ["20", "20", "30"]
+    assert [record.wms["remaining_pcs"] for record in final.split_shipments] == [42, 0, 0]
+    split_audit = [
+        (row["event_id"], row["subscriber"], row["action"]) for row in final.db_snapshots["delivery_audit"]
+        if row["event_id"].startswith("evt-split-ship") and row["action"] in {"DEFERRED", "RECEIVED"}
+    ]
+    assert split_audit[2:5] == [
+        ("evt-split-ship-ACTUAL-03", "system_b_wms", "DEFERRED"),
+        ("evt-split-ship-ACTUAL-02", "system_b_wms", "RECEIVED"),
+        ("evt-split-ship-ACTUAL-02", "system_a_erp", "RECEIVED"),
+    ]
+    assert [(key, sum(line[key] for row in final.split_shipments for line in row.erp["lines"]))
+            for key in ("shipped_qty", "merchandise_jpy", "tax_jpy", "common_expense_jpy")] == [
+        ("shipped_qty", 60), ("merchandise_jpy", 102001), ("tax_jpy", 10201), ("common_expense_jpy", 5),
+    ]
+    for line_no, count in (("0010", 36), ("0020", 12), ("0030", 12)):
+        assert third.sys_a._shipped[(ORDER, line_no)] == count
+    fourth = split_settlement(examples, state)
+    replay = fourth.execute_end_to_end(split_shipments=load_split_shipment_batch(SETTLEMENT / "remaining.json"))
+    assert replay.success and replay.split_shipments == final.split_shipments
+    assert replay.db_snapshots["delivery_audit"] == final.db_snapshots["delivery_audit"]
+    assert len(fourth.sys_b._shipments) == len(fourth.sys_a.shipments_by_ref) == 3
+
+
+@pytest.mark.parametrize("fault", ["later_excess", "gap", "wrong_line", "tax", "revision", "unresolved", "missing"])
+def test_split_shipment_rejects_bad_entire_batch_before_outbound_writes(examples, fault):
+    orch = split_settlement(examples)
+    initial = load_split_shipment_batch(SETTLEMENT / "first.yaml").model_dump(mode="json")
+    rest = load_split_shipment_batch(SETTLEMENT / "remaining.json").model_dump(mode="json")
+    initial["shipments"].extend(rest["shipments"])
+    if fault == "later_excess":
+        initial["shipments"][1]["quantities_pcs"]["0030"] = 8
+    if fault == "gap":
+        initial["shipments"].pop()
+    if fault == "wrong_line":
+        initial["shipments"][-1]["quantities_pcs"] = {"0010": 1}
+    if fault == "tax":
+        initial["tax_jpy"] -= 1
+    if fault == "revision":
+        initial["rule_revision"] = "unknown"
+    if fault == "unresolved":
+        orch.catalog.split_load_rules[0].settlement.unresolved.append("按分根拠の確認")
+    if fault == "missing":
+        orch.catalog.split_load_rules[0].settlement = None
+    result = orch.execute_end_to_end(split_shipments=SplitShipmentBatch.model_validate(initial))
+    assert not result.success and result.error
+    for name in ("canonical_orders", "outbox_events", "delivery_requests"):
+        assert result.db_snapshots[name] == []
+    assert not orch.sys_b.outbound_orders and not orch.sys_b._shipments and not orch.sys_a.shipments_by_ref
+    assert not orch.sys_c.dispatches and not orch.sys_d.journals
+
+
+def test_split_shipment_forbids_rule_and_shipment_changes_after_first_commit(examples, tmp_path):
+    path = tmp_path / "resume.sqlite"
+    orch = split_settlement(examples, path)
+    first = load_split_shipment_batch(SETTLEMENT / "first.yaml")
+    result = orch.execute_end_to_end(split_shipments=first)
+    assert result.success, result.error
+    changes = first.model_dump(mode="json")
+    changes["shipments"][0]["waybill_no"] = "OTHER-WAYBILL"
+    changed = orch.execute_end_to_end(split_shipments=SplitShipmentBatch.model_validate(changes))
+    assert not changed.success and "REPLAY_CONFLICT" in changed.error
+    duplicate = load_split_shipment_batch(SETTLEMENT / "remaining.json")
+    duplicate.shipments[-1].shipment_id = first.shipments[0].shipment_id
+    changed = orch.execute_end_to_end(split_shipments=duplicate)
+    assert not changed.success and "REPLAY_CONFLICT" in changed.error
+    next_batch = load_split_shipment_batch(SETTLEMENT / "remaining.json")
+    next_batch.common_expense_jpy += 1
+    changed = orch.execute_end_to_end(split_shipments=next_batch)
+    assert not changed.success and "REPLAY_CONFLICT" in changed.error
+    orch.catalog.split_load_rules[0].settlement.evidence = "changed rule citation"
+    changed = orch.execute_end_to_end()
+    assert not changed.success and "REPLAY_CONFLICT" in changed.error
+    assert changed.db_snapshots["delivery_audit"] == result.db_snapshots["delivery_audit"]
+
+
+def test_yaml_shipment_timestamp_and_quoted_line_numbers_roundtrip(tmp_path):
+    sample = (SETTLEMENT / "first.yaml").read_text()
+    alternate = tmp_path / "shipment.yaml"
+    alternate.write_text(sample.replace('"2026-12-06T00:00:01Z"', "2026-12-06T00:00:01Z"))
+    assert load_split_shipment_batch(alternate) == load_split_shipment_batch(SETTLEMENT / "first.yaml")
+
+
+@pytest.mark.parametrize("field", ["shipment_id", "confirmed_at_utc", "shipped_lines"])
+def test_split_shipment_detects_wrong_confirmation_before_erp(examples, field):
+    orch = split_settlement(examples)
+    confirm = orch.sys_b.confirm_shipment
+
+    def wrong_confirmation(*args, **kwargs):
+        result = confirm(*args, **kwargs)
+        if field == "shipped_lines":
+            result[field][0]["sku_id"] = "WRONG-SKU"
+        else:
+            result[field] = "WRONG"
+        return result
+
+    orch.sys_b.confirm_shipment = wrong_confirmation
+    result = orch.execute_end_to_end(split_shipments=load_split_shipment_batch(SETTLEMENT / "first.yaml"))
+    assert not result.success and "SPLIT_WMS_CONFIRMATION_MISMATCH" in result.error
+    assert not orch.sys_a.shipments_by_ref
+    assert result.split_shipments[0].erp is None
+
+
+def test_unresolved_split_settlement_stops_even_before_a_shipment_arrives(examples):
+    orch = split_settlement(examples)
+    orch.catalog.split_load_rules[0].settlement.unresolved = ["仕訳の按分が未決"]
+    result = orch.execute_end_to_end()
+    assert not result.success and "仕訳の按分が未決" in result.error
+    assert not result.db_snapshots["delivery_requests"] and not result.db_snapshots["canonical_orders"]
+    assert not orch.sys_b.outbound_orders and not orch.sys_c.dispatches and not orch.sys_d.journals
+
+
+@pytest.mark.parametrize("receipt_fault", [False, True])
+def test_split_erp_receipt_uses_original_line_keys_and_strict_types(examples, receipt_fault):
+    orch = split_settlement(examples)
+    orch.sys_a.orders[ORDER]["lines"].reverse()
+    post = orch.sys_a.post_shipment_result
+
+    def reordered_receipt(body):
+        receipt = post(body)
+        receipt["lines"].reverse()
+        if receipt_fault:
+            receipt["accepted"] = 1
+        return receipt
+
+    orch.sys_a.post_shipment_result = reordered_receipt
+    result = orch.execute_end_to_end(split_shipments=load_split_shipment_batch(SETTLEMENT / "first.yaml"))
+    if receipt_fault:
+        assert not result.success and "SPLIT_ERP_RECEIPT_MISMATCH" in result.error
+        assert result.split_shipments[0].erp is None
+    else:
+        assert result.success, result.error
+        assert [line["line_no"] for line in result.split_shipments[0].erp["lines"]] == ["0030", "0010"]
+    assert len(orch.sys_a.shipments_by_ref) == 1
 
 
 @pytest.mark.parametrize("mode", ["bidirectional", "four_system"])

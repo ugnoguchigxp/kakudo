@@ -1,0 +1,382 @@
+{
+  "format": "kakudo.open-api-comparison.v1",
+  "name": "北浜共同流通・架空演習 P3",
+  "config": {
+    "f3e23ff95-fb01-4193-9bfa-0c4b0a7522a4:get:/events": {
+      "enabled": true,
+      "role": "source",
+      "request": "",
+      "response": "200 application/json"
+    },
+    "fa0c31911-9861-4cdb-9498-4dd26814bf29:post:/pack": {
+      "enabled": true,
+      "role": "target",
+      "request": "application/json",
+      "response": "204"
+    },
+    "f43c3e97d-0b81-45d2-b90d-35ea2c7d66f1:post:/transport": {
+      "enabled": true,
+      "role": "target",
+      "request": "application/json",
+      "response": "204"
+    },
+    "fa187ae91-e0a0-4ab7-98e6-732a15b9a2f5:post:/expenses": {
+      "enabled": true,
+      "role": "target",
+      "request": "application/json",
+      "response": "204"
+    }
+  },
+  "plans": [
+    {
+      "name": "便未定",
+      "excluded": [],
+      "bindings": {
+        "[\"fa0c31911-9861-4cdb-9498-4dd26814bf29:post:/pack\",\"in\",\"application/json\",\"$.packingRef\"]": {
+          "kind": "copy",
+          "sources": [
+            "[\"f3e23ff95-fb01-4193-9bfa-0c4b0a7522a4:get:/events\",\"out\",\"200 application/json\",\"$.fair\"]"
+          ]
+        },
+        "[\"fa0c31911-9861-4cdb-9498-4dd26814bf29:post:/pack\",\"in\",\"application/json\",\"$.crates\"]": {
+          "kind": "copy",
+          "sources": [
+            "[\"f3e23ff95-fb01-4193-9bfa-0c4b0a7522a4:get:/events\",\"out\",\"200 application/json\",\"$.units\"]"
+          ]
+        },
+        "[\"f43c3e97d-0b81-45d2-b90d-35ea2c7d66f1:post:/transport\",\"in\",\"application/json\",\"$.tripRef\"]": {
+          "kind": "copy",
+          "sources": [
+            "[\"f3e23ff95-fb01-4193-9bfa-0c4b0a7522a4:get:/events\",\"out\",\"200 application/json\",\"$.fair\"]"
+          ]
+        },
+        "[\"f43c3e97d-0b81-45d2-b90d-35ea2c7d66f1:post:/transport\",\"in\",\"application/json\",\"$.window\"]": {
+          "kind": "omit",
+          "sources": []
+        },
+        "[\"fa187ae91-e0a0-4ab7-98e6-732a15b9a2f5:post:/expenses\",\"in\",\"application/json\",\"$.costRef\"]": {
+          "kind": "copy",
+          "sources": [
+            "[\"f3e23ff95-fb01-4193-9bfa-0c4b0a7522a4:get:/events\",\"out\",\"200 application/json\",\"$.fair\"]"
+          ]
+        },
+        "[\"fa187ae91-e0a0-4ab7-98e6-732a15b9a2f5:post:/expenses\",\"in\",\"application/json\",\"$.amount\"]": {
+          "kind": "copy",
+          "sources": [
+            "[\"f3e23ff95-fb01-4193-9bfa-0c4b0a7522a4:get:/events\",\"out\",\"200 application/json\",\"$.fee\"]"
+          ]
+        }
+      },
+      "join": null,
+      "notes": {},
+      "answers": {},
+      "audit": []
+    },
+    {
+      "name": "三者確定",
+      "excluded": [],
+      "bindings": {
+        "[\"fa0c31911-9861-4cdb-9498-4dd26814bf29:post:/pack\",\"in\",\"application/json\",\"$.packingRef\"]": {
+          "kind": "copy",
+          "sources": [
+            "[\"f3e23ff95-fb01-4193-9bfa-0c4b0a7522a4:get:/events\",\"out\",\"200 application/json\",\"$.fair\"]"
+          ]
+        },
+        "[\"fa0c31911-9861-4cdb-9498-4dd26814bf29:post:/pack\",\"in\",\"application/json\",\"$.crates\"]": {
+          "kind": "copy",
+          "sources": [
+            "[\"f3e23ff95-fb01-4193-9bfa-0c4b0a7522a4:get:/events\",\"out\",\"200 application/json\",\"$.units\"]"
+          ]
+        },
+        "[\"f43c3e97d-0b81-45d2-b90d-35ea2c7d66f1:post:/transport\",\"in\",\"application/json\",\"$.tripRef\"]": {
+          "kind": "copy",
+          "sources": [
+            "[\"f3e23ff95-fb01-4193-9bfa-0c4b0a7522a4:get:/events\",\"out\",\"200 application/json\",\"$.fair\"]"
+          ]
+        },
+        "[\"f43c3e97d-0b81-45d2-b90d-35ea2c7d66f1:post:/transport\",\"in\",\"application/json\",\"$.window\"]": {
+          "kind": "copy",
+          "sources": [
+            "[\"f3e23ff95-fb01-4193-9bfa-0c4b0a7522a4:get:/events\",\"out\",\"200 application/json\",\"$.slot\"]"
+          ]
+        },
+        "[\"fa187ae91-e0a0-4ab7-98e6-732a15b9a2f5:post:/expenses\",\"in\",\"application/json\",\"$.costRef\"]": {
+          "kind": "copy",
+          "sources": [
+            "[\"f3e23ff95-fb01-4193-9bfa-0c4b0a7522a4:get:/events\",\"out\",\"200 application/json\",\"$.fair\"]"
+          ]
+        },
+        "[\"fa187ae91-e0a0-4ab7-98e6-732a15b9a2f5:post:/expenses\",\"in\",\"application/json\",\"$.amount\"]": {
+          "kind": "copy",
+          "sources": [
+            "[\"f3e23ff95-fb01-4193-9bfa-0c4b0a7522a4:get:/events\",\"out\",\"200 application/json\",\"$.fee\"]"
+          ]
+        }
+      },
+      "join": null,
+      "notes": {},
+      "answers": {
+        "[\"fa0c31911-9861-4cdb-9498-4dd26814bf29:post:/pack\",\"[\\\"fa0c31911-9861-4cdb-9498-4dd26814bf29:post:/pack\\\",\\\"in\\\",\\\"application/json\\\",\\\"$.crates\\\"]\",\"$.crates　書式・範囲・単位などの制約を確認\"]": {
+          "op": "fa0c31911-9861-4cdb-9498-4dd26814bf29:post:/pack",
+          "field": "[\"fa0c31911-9861-4cdb-9498-4dd26814bf29:post:/pack\",\"in\",\"application/json\",\"$.crates\"]",
+          "detail": "$.crates　書式・範囲・単位などの制約を確認",
+          "owner": "演習上の担当役",
+          "evidence": "境界値を仮想実行で検査する",
+          "basis": "[[\"[\\\"fa0c31911-9861-4cdb-9498-4dd26814bf29:post:/pack\\\",\\\"in\\\",\\\"application/json\\\",\\\"$.crates\\\"]\",\"copy\",\"\",null,[\"[\\\"f3e23ff95-fb01-4193-9bfa-0c4b0a7522a4:get:/events\\\",\\\"out\\\",\\\"200 application/json\\\",\\\"$.units\\\"]\"],[]],{\"name\":\"crates\",\"path\":\"$.crates\",\"type\":\"integer\",\"required\":true,\"arrays\":[],\"when\":[],\"nullable\":false,\"description\":\"\",\"origin\":\"api-2.yaml#/paths/~1pack/post/requestBody/content/application~1json/schema/properties/crates\",\"constraints\":{\"minimum\":0,\"maximum\":120},\"op\":\"fa0c31911-9861-4cdb-9498-4dd26814bf29:post:/pack\",\"id\":\"[\\\"fa0c31911-9861-4cdb-9498-4dd26814bf29:post:/pack\\\",\\\"in\\\",\\\"application/json\\\",\\\"$.crates\\\"]\",\"normalName\":\"crates\",\"meaning\":\"\"},[],[],[\"[[[\\\"f3e23ff95-fb01-4193-9bfa-0c4b0a7522a4:get:/events\\\",\\\"\\\",\\\"200 application/json\\\",\\\"source\\\",\\\"7d5f80acd166bc3e34d4e919573452a4d99524c5ae1ba93ce05d407cf88ebb2d\\\"],null]]\"],null]",
+          "at": "2026-12-13T08:10:54.017Z"
+        },
+        "[\"fa187ae91-e0a0-4ab7-98e6-732a15b9a2f5:post:/expenses\",\"[\\\"fa187ae91-e0a0-4ab7-98e6-732a15b9a2f5:post:/expenses\\\",\\\"in\\\",\\\"application/json\\\",\\\"$.amount\\\"]\",\"$.amount　書式・範囲・単位などの制約を確認\"]": {
+          "op": "fa187ae91-e0a0-4ab7-98e6-732a15b9a2f5:post:/expenses",
+          "field": "[\"fa187ae91-e0a0-4ab7-98e6-732a15b9a2f5:post:/expenses\",\"in\",\"application/json\",\"$.amount\"]",
+          "detail": "$.amount　書式・範囲・単位などの制約を確認",
+          "owner": "演習上の担当役",
+          "evidence": "境界値を仮想実行で検査する",
+          "basis": "[[\"[\\\"fa187ae91-e0a0-4ab7-98e6-732a15b9a2f5:post:/expenses\\\",\\\"in\\\",\\\"application/json\\\",\\\"$.amount\\\"]\",\"copy\",\"\",null,[\"[\\\"f3e23ff95-fb01-4193-9bfa-0c4b0a7522a4:get:/events\\\",\\\"out\\\",\\\"200 application/json\\\",\\\"$.fee\\\"]\"],[]],{\"name\":\"amount\",\"path\":\"$.amount\",\"type\":\"integer\",\"required\":true,\"arrays\":[],\"when\":[],\"nullable\":false,\"description\":\"\",\"origin\":\"api-4.yaml#/paths/~1expenses/post/requestBody/content/application~1json/schema/properties/amount\",\"constraints\":{\"minimum\":0,\"maximum\":20000},\"op\":\"fa187ae91-e0a0-4ab7-98e6-732a15b9a2f5:post:/expenses\",\"id\":\"[\\\"fa187ae91-e0a0-4ab7-98e6-732a15b9a2f5:post:/expenses\\\",\\\"in\\\",\\\"application/json\\\",\\\"$.amount\\\"]\",\"normalName\":\"amount\",\"meaning\":\"\"},[],[],[\"[[[\\\"f3e23ff95-fb01-4193-9bfa-0c4b0a7522a4:get:/events\\\",\\\"\\\",\\\"200 application/json\\\",\\\"source\\\",\\\"7d5f80acd166bc3e34d4e919573452a4d99524c5ae1ba93ce05d407cf88ebb2d\\\"],null]]\"],null]",
+          "at": "2026-12-13T08:10:54.017Z"
+        }
+      },
+      "audit": [
+        {
+          "op": "fa0c31911-9861-4cdb-9498-4dd26814bf29:post:/pack",
+          "field": "[\"fa0c31911-9861-4cdb-9498-4dd26814bf29:post:/pack\",\"in\",\"application/json\",\"$.crates\"]",
+          "detail": "$.crates　書式・範囲・単位などの制約を確認",
+          "owner": "演習上の担当役",
+          "evidence": "境界値を仮想実行で検査する",
+          "basis": "[[\"[\\\"fa0c31911-9861-4cdb-9498-4dd26814bf29:post:/pack\\\",\\\"in\\\",\\\"application/json\\\",\\\"$.crates\\\"]\",\"copy\",\"\",null,[\"[\\\"f3e23ff95-fb01-4193-9bfa-0c4b0a7522a4:get:/events\\\",\\\"out\\\",\\\"200 application/json\\\",\\\"$.units\\\"]\"],[]],{\"name\":\"crates\",\"path\":\"$.crates\",\"type\":\"integer\",\"required\":true,\"arrays\":[],\"when\":[],\"nullable\":false,\"description\":\"\",\"origin\":\"api-2.yaml#/paths/~1pack/post/requestBody/content/application~1json/schema/properties/crates\",\"constraints\":{\"minimum\":0,\"maximum\":120},\"op\":\"fa0c31911-9861-4cdb-9498-4dd26814bf29:post:/pack\",\"id\":\"[\\\"fa0c31911-9861-4cdb-9498-4dd26814bf29:post:/pack\\\",\\\"in\\\",\\\"application/json\\\",\\\"$.crates\\\"]\",\"normalName\":\"crates\",\"meaning\":\"\"},[],[],[\"[[[\\\"f3e23ff95-fb01-4193-9bfa-0c4b0a7522a4:get:/events\\\",\\\"\\\",\\\"200 application/json\\\",\\\"source\\\",\\\"7d5f80acd166bc3e34d4e919573452a4d99524c5ae1ba93ce05d407cf88ebb2d\\\"],null]]\"],null]",
+          "at": "2026-12-13T08:10:54.017Z",
+          "action": "answer"
+        },
+        {
+          "op": "fa187ae91-e0a0-4ab7-98e6-732a15b9a2f5:post:/expenses",
+          "field": "[\"fa187ae91-e0a0-4ab7-98e6-732a15b9a2f5:post:/expenses\",\"in\",\"application/json\",\"$.amount\"]",
+          "detail": "$.amount　書式・範囲・単位などの制約を確認",
+          "owner": "演習上の担当役",
+          "evidence": "境界値を仮想実行で検査する",
+          "basis": "[[\"[\\\"fa187ae91-e0a0-4ab7-98e6-732a15b9a2f5:post:/expenses\\\",\\\"in\\\",\\\"application/json\\\",\\\"$.amount\\\"]\",\"copy\",\"\",null,[\"[\\\"f3e23ff95-fb01-4193-9bfa-0c4b0a7522a4:get:/events\\\",\\\"out\\\",\\\"200 application/json\\\",\\\"$.fee\\\"]\"],[]],{\"name\":\"amount\",\"path\":\"$.amount\",\"type\":\"integer\",\"required\":true,\"arrays\":[],\"when\":[],\"nullable\":false,\"description\":\"\",\"origin\":\"api-4.yaml#/paths/~1expenses/post/requestBody/content/application~1json/schema/properties/amount\",\"constraints\":{\"minimum\":0,\"maximum\":20000},\"op\":\"fa187ae91-e0a0-4ab7-98e6-732a15b9a2f5:post:/expenses\",\"id\":\"[\\\"fa187ae91-e0a0-4ab7-98e6-732a15b9a2f5:post:/expenses\\\",\\\"in\\\",\\\"application/json\\\",\\\"$.amount\\\"]\",\"normalName\":\"amount\",\"meaning\":\"\"},[],[],[\"[[[\\\"f3e23ff95-fb01-4193-9bfa-0c4b0a7522a4:get:/events\\\",\\\"\\\",\\\"200 application/json\\\",\\\"source\\\",\\\"7d5f80acd166bc3e34d4e919573452a4d99524c5ae1ba93ce05d407cf88ebb2d\\\"],null]]\"],null]",
+          "at": "2026-12-13T08:10:54.017Z",
+          "action": "answer"
+        },
+        {
+          "designId": "01b1d44c6a7726526d77268bdc7a9b9dc42043edb96b8acf1140f77ae823658b",
+          "owner": "架空案件の演習役",
+          "evidence": "仮想入力のテスト専用。本番採用承認ではない",
+          "at": "2026-12-13T08:10:54.017Z",
+          "action": "approve"
+        }
+      ],
+      "approval": {
+        "designId": "01b1d44c6a7726526d77268bdc7a9b9dc42043edb96b8acf1140f77ae823658b",
+        "owner": "架空案件の演習役",
+        "evidence": "仮想入力のテスト専用。本番採用承認ではない",
+        "at": "2026-12-13T08:10:54.017Z"
+      }
+    }
+  ],
+  "current": 1,
+  "history": [],
+  "removed": [],
+  "files": [
+    {
+      "id": "f3e23ff95-fb01-4193-9bfa-0c4b0a7522a4",
+      "name": "api-1.json",
+      "system": "催事",
+      "bytes": 1173,
+      "hash": "9f613bc91318a0ac3410a81f92ac5570a03c91c455f2fd49cf340e71b82c14ba",
+      "doc": {
+        "openapi": "3.1.0",
+        "info": {
+          "title": "催事",
+          "version": "KT-01"
+        },
+        "paths": {
+          "/events": {
+            "get": {
+              "responses": {
+                "200": {
+                  "description": "確定情報",
+                  "content": {
+                    "application/json": {
+                      "schema": {
+                        "type": "object",
+                        "required": [
+                          "fair",
+                          "units",
+                          "slot",
+                          "fee"
+                        ],
+                        "properties": {
+                          "fair": {
+                            "type": "string"
+                          },
+                          "units": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 999999
+                          },
+                          "slot": {
+                            "type": "string"
+                          },
+                          "fee": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 999999
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "fa0c31911-9861-4cdb-9498-4dd26814bf29",
+      "name": "api-2.yaml",
+      "system": "梱包所",
+      "bytes": 560,
+      "hash": "931deb1451cf5df23d5c8069139945916cd4db93b87d22fa44ce29c4241092dc",
+      "doc": {
+        "openapi": "3.1.0",
+        "info": {
+          "title": "梱包所",
+          "version": "KT-01"
+        },
+        "paths": {
+          "/pack": {
+            "post": {
+              "requestBody": {
+                "required": true,
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "type": "object",
+                      "required": [
+                        "packingRef",
+                        "crates"
+                      ],
+                      "properties": {
+                        "packingRef": {
+                          "type": "string"
+                        },
+                        "crates": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 120
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "responses": {
+                "204": {
+                  "description": "登録済み"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "f43c3e97d-0b81-45d2-b90d-35ea2c7d66f1",
+      "name": "api-3.json",
+      "system": "配送",
+      "bytes": 816,
+      "hash": "deea37fb9bf95861432624202440c20ce18f5a0997f3d29ded2141b117598069",
+      "doc": {
+        "openapi": "3.1.0",
+        "info": {
+          "title": "配送",
+          "version": "KT-01"
+        },
+        "paths": {
+          "/transport": {
+            "post": {
+              "requestBody": {
+                "required": true,
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "type": "object",
+                      "required": [
+                        "tripRef",
+                        "window"
+                      ],
+                      "properties": {
+                        "tripRef": {
+                          "type": "string"
+                        },
+                        "window": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "responses": {
+                "204": {
+                  "description": "登録済み"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "fa187ae91-e0a0-4ab7-98e6-732a15b9a2f5",
+      "name": "api-4.yaml",
+      "system": "費用精算",
+      "bytes": 563,
+      "hash": "d17747ccc364e5266ced413e3f19bd79bee0371c2f162324d71618a77c068bdb",
+      "doc": {
+        "openapi": "3.1.0",
+        "info": {
+          "title": "費用精算",
+          "version": "KT-01"
+        },
+        "paths": {
+          "/expenses": {
+            "post": {
+              "requestBody": {
+                "required": true,
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "type": "object",
+                      "required": [
+                        "costRef",
+                        "amount"
+                      ],
+                      "properties": {
+                        "costRef": {
+                          "type": "string"
+                        },
+                        "amount": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 20000
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "responses": {
+                "204": {
+                  "description": "登録済み"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  ],
+  "snapshotDigest": "827238d561c8563c49d6e05694b84c250c01cb0053854387078424cc84a42945"
+}

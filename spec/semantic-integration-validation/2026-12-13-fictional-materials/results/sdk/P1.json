@@ -1,0 +1,179 @@
+{
+  "format": "kakudo.virtual-result.v1",
+  "plans": [
+    {
+      "name": "上限数",
+      "revision": "87bde3e2bd863a35a3608886e968a8bd155b2dbda55f9803f6c7d4ebf10d90b1",
+      "designId": "37b5347ea3e720072bef2d38cc81f7a843218428042faf8fd1522295812e67cd",
+      "runId": "842c3a171b5346f58b113a7ef5fb6651",
+      "coverage": "2 / 2",
+      "optimization": {
+        "status": "OPTIMAL",
+        "required": 2,
+        "optional": 0,
+        "operations": 2,
+        "bindings": {
+          "[\"f242a0408-78af-420a-b405-a9affa86be25:post:/allocations\",\"in\",\"application/json\",\"$.promotion\"]": [
+            "[\"f2435dccd-a170-407e-a752-31616f996f82:get:/vouchers\",\"out\",\"200 application/json\",\"$.campaign\"]"
+          ],
+          "[\"f242a0408-78af-420a-b405-a9affa86be25:post:/allocations\",\"in\",\"application/json\",\"$.count\"]": [
+            "[\"f2435dccd-a170-407e-a752-31616f996f82:get:/vouchers\",\"out\",\"200 application/json\",\"$.ceiling\"]"
+          ]
+        }
+      },
+      "attempts": 1,
+      "estimateMs": null,
+      "estimateYen": null,
+      "success": false,
+      "calls": [
+        {
+          "operation": "f2435dccd-a170-407e-a752-31616f996f82:get:/vouchers",
+          "path": "/vouchers",
+          "method": "GET",
+          "requestHash": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+          "status": "200",
+          "fields": []
+        }
+      ],
+      "writes": 0,
+      "reused": 0,
+      "adoption": "HOLD",
+      "reasons": [
+        "$.count 数値の範囲・精度違反です",
+        "仮想実行が未完了です"
+      ],
+      "scope": "入力仕様・提示された仮想データの範囲。実APIの挙動と本番稼働は未検証",
+      "evidence": {
+        "design_id": "37b5347ea3e720072bef2d38cc81f7a843218428042faf8fd1522295812e67cd",
+        "run_id": "842c3a171b5346f58b113a7ef5fb6651",
+        "scenario": "openapi",
+        "error": "$.count 数値の範囲・精度違反です",
+        "state_assertions": [
+          {
+            "name": "virtual_calls",
+            "passed": false,
+            "actual": "1"
+          }
+        ],
+        "success": false,
+        "adoption": "HOLD",
+        "reasons": [
+          "$.count 数値の範囲・精度違反です",
+          "仮想実行が未完了です"
+        ],
+        "scope": "入力仕様・提示された仮想データの範囲。実APIの挙動と本番稼働は未検証"
+      }
+    },
+    {
+      "name": "確定引当",
+      "revision": "8d04b09b1201c39383a164d757f0dff0c89605e0349a86f788be4416a5ee1691",
+      "designId": "12446366edc3ecef96a86c09b8c65e8aca8c6f956d3dac98307b3a79eadbb6e2",
+      "runId": "8a7569e771714e1e99f9f6e1c162a5d2",
+      "coverage": "2 / 2",
+      "optimization": {
+        "status": "OPTIMAL",
+        "required": 2,
+        "optional": 0,
+        "operations": 2,
+        "bindings": {
+          "[\"f242a0408-78af-420a-b405-a9affa86be25:post:/allocations\",\"in\",\"application/json\",\"$.promotion\"]": [
+            "[\"f2435dccd-a170-407e-a752-31616f996f82:get:/vouchers\",\"out\",\"200 application/json\",\"$.campaign\"]"
+          ],
+          "[\"f242a0408-78af-420a-b405-a9affa86be25:post:/allocations\",\"in\",\"application/json\",\"$.count\"]": [
+            "[\"f2435dccd-a170-407e-a752-31616f996f82:get:/vouchers\",\"out\",\"200 application/json\",\"$.reserved\"]"
+          ]
+        }
+      },
+      "attempts": 2,
+      "estimateMs": null,
+      "estimateYen": null,
+      "success": true,
+      "calls": [
+        {
+          "operation": "f2435dccd-a170-407e-a752-31616f996f82:get:/vouchers",
+          "path": "/vouchers",
+          "method": "GET",
+          "requestHash": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+          "status": "200",
+          "fields": []
+        },
+        {
+          "operation": "f242a0408-78af-420a-b405-a9affa86be25:post:/allocations",
+          "path": "/allocations",
+          "method": "POST",
+          "requestHash": "c0349f1104a6c5ea9503dc8f360f5e56079269516a932f4a8bceee27541ae13b",
+          "status": "204",
+          "fields": [
+            {
+              "target": "$.promotion",
+              "sources": [
+                "[\"f2435dccd-a170-407e-a752-31616f996f82:get:/vouchers\",\"out\",\"200 application/json\",\"$.campaign\"]"
+              ]
+            },
+            {
+              "target": "$.count",
+              "sources": [
+                "[\"f2435dccd-a170-407e-a752-31616f996f82:get:/vouchers\",\"out\",\"200 application/json\",\"$.reserved\"]"
+              ]
+            }
+          ],
+          "idempotencyKey": "b5d8970dfd04dc5b1aa157c7292a470cd7689ed60a3fff5a30f94668c01ea7f2"
+        }
+      ],
+      "writes": 1,
+      "reused": 0,
+      "adoption": "READY",
+      "reasons": [],
+      "scope": "入力仕様・提示された仮想データの範囲。実APIの挙動と本番稼働は未検証",
+      "evidence": {
+        "design_id": "12446366edc3ecef96a86c09b8c65e8aca8c6f956d3dac98307b3a79eadbb6e2",
+        "run_id": "8a7569e771714e1e99f9f6e1c162a5d2",
+        "scenario": "openapi",
+        "error": null,
+        "state_assertions": [
+          {
+            "name": "virtual_calls",
+            "passed": true,
+            "actual": "2"
+          }
+        ],
+        "success": true,
+        "adoption": "READY",
+        "reasons": [],
+        "scope": "入力仕様・提示された仮想データの範囲。実APIの挙動と本番稼働は未検証"
+      }
+    }
+  ],
+  "inputHash": "83a0dd48801ddb55db456a0c51b5196bbb3d8212c948bfae5c4be1b58911af43",
+  "reviewCase": {
+    "case_id": "P1",
+    "material_digest": "be4fba52ac67423b933d53d61c3d50facdccc5d2154dc842f0b09a78f9dbba9a"
+  },
+  "reviewEvidence": {
+    "format": "kakudo.if-adoption-evidence.v1",
+    "inputHash": "83a0dd48801ddb55db456a0c51b5196bbb3d8212c948bfae5c4be1b58911af43",
+    "plans": [
+      {
+        "designId": "37b5347ea3e720072bef2d38cc81f7a843218428042faf8fd1522295812e67cd",
+        "revision": "87bde3e2bd863a35a3608886e968a8bd155b2dbda55f9803f6c7d4ebf10d90b1",
+        "runId": "842c3a171b5346f58b113a7ef5fb6651",
+        "coverage": "2 / 2",
+        "success": false,
+        "adoption": "HOLD",
+        "pending": [],
+        "reasonCount": 2
+      },
+      {
+        "designId": "12446366edc3ecef96a86c09b8c65e8aca8c6f956d3dac98307b3a79eadbb6e2",
+        "revision": "8d04b09b1201c39383a164d757f0dff0c89605e0349a86f788be4416a5ee1691",
+        "runId": "8a7569e771714e1e99f9f6e1c162a5d2",
+        "coverage": "2 / 2",
+        "success": true,
+        "adoption": "READY",
+        "pending": [],
+        "reasonCount": 0
+      }
+    ]
+  },
+  "checksum": "20c09f2d505f4587680ece2a21347e6dc871b0b3b25a54e090c57cab12639862"
+}

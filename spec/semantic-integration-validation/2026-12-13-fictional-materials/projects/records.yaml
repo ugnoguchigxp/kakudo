@@ -1,0 +1,101 @@
+kind: synthetic
+phases:
+- preparation
+- normalization
+- candidates
+- ledger
+- decision
+- report
+deadline_seconds: 2700
+permission: 演習用の架空資料のみ。実在の案件・利用許諾・人間の作業実績を含まない。
+cases:
+  P1:
+    shape: unidirectional
+    reasons:
+      上限数: 1,000枚は登録上限600枚を超える
+      確定引当: 確定した480枚を引き当てる
+    responses:
+    - - 演習甲
+      - manual
+      - - 125
+        - 150
+        - 235
+        - 180
+        - 205
+        - 105
+      - - 確定引当
+        - 1
+        - 480
+        - VC-45
+    - - 演習乙
+      - kakudo
+      - - 140
+        - 85
+        - 95
+        - 110
+        - 148
+        - 102
+      - - 確定引当
+        - 1
+        - 480
+        - VC-45
+  P2:
+    shape: bidirectional
+    reasons:
+      検品済: 前便の合格29個のみ確定
+      検品前: 検品合格数が欠落
+    responses:
+    - - 演習乙
+      - manual
+      - - 150
+        - 210
+        - 320
+        - 240
+        - 385
+        - 195
+      - - 検品済
+        - 2
+        - PO-703
+        - 29
+    - - 演習甲
+      - kakudo
+      - - 150
+        - 140
+        - 165
+        - 195
+        - 290
+        - 170
+      - - 検品済
+        - 2
+        - PO-703
+        - 29
+  P3:
+    shape: four_system
+    reasons:
+      三者確定: 同一催事番号と配送枠が揃う
+      便未定: 配送枠が未確定
+    responses:
+    - - 演習甲
+      - manual
+      - - 190
+        - 260
+        - 390
+        - 330
+        - 410
+        - 220
+      - - 三者確定
+        - 3
+        - AM-2
+        - 8350
+    - - 演習乙
+      - kakudo
+      - - 200
+        - 395
+        - 375
+        - 265
+        - 430
+        - 225
+      - - 三者確定
+        - 3
+        - AM-2
+        - 8350

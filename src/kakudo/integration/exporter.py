@@ -24,6 +24,7 @@ from .simulator import (
     VirtualSystemA,
     VirtualSystemB,
 )
+from .split_shipments import SplitShipmentBatch
 from .topology import TopologyResult
 from .verifier import VerificationSuiteResult
 
@@ -261,6 +262,7 @@ def execute_network_bundle(
     *,
     fault: DistributedFaultScenario = "none",
     db_path: str = ":memory:",
+    split_shipments: SplitShipmentBatch | None = None,
 ) -> dict:
     """Replay a saved multi-system design against the matching catalog, without a solver or model."""
     data = _read_bundle(bundle) if isinstance(bundle, Path) else bundle
@@ -277,9 +279,13 @@ def execute_network_bundle(
     from .adoption import network_decision
 
     orch = MultiSystemOrchestrator(catalog, design=plan, db_path=db_path)
-    run = orch.execute_bidirectional if data["scenario"] == "bidirectional" else orch.execute_end_to_end
     try:
-        result = run(order_no, scenario=fault)
+        if data["scenario"] == "bidirectional":
+            if split_shipments is not None:
+                raise ValueError("分割出荷の反映には4システムの保存設計が必要です")
+            result = orch.execute_bidirectional(order_no, scenario=fault)
+        else:
+            result = orch.execute_end_to_end(order_no, scenario=fault, split_shipments=split_shipments)
     finally:
         orch.close()
     return {

@@ -1,0 +1,24 @@
+{
+  "kind": "synthetic",
+  "warehouse": {"東京都|AMBIENT":"WH-TOKYO-01","江東区|AMBIENT":null},
+  "variants": {
+    "常温のみ": {
+      "items":["ITM-1001","ITM-1001"],
+      "zones":{"AMBIENT":[36,3554]}
+    },
+    "冷蔵のみ": {
+      "items":["ITM-1002","ITM-1002"],
+      "zones":{"CHILLED":[18,3554]}
+    },
+    "混載": {
+      "items":["ITM-1001","ITM-1002","ITM-1001"],
+      "zones":{"AMBIENT":[36,3554],"CHILLED":[18,2451]}
+    },
+    "冷凍の規程なし": {
+      "items":["ITM-1001","ITM-1002","ITM-1001"],
+      "changed_temperatures":{"ITM-1002":"FROZEN"},
+      "zones":{},
+      "expected_error":"MIXED_LOAD_REVIEW_REQUIRED"
+    }
+  }
+}

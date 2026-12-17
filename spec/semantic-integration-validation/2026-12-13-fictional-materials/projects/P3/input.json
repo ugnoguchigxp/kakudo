@@ -1,0 +1,44 @@
+{
+  "batch": "KT-P3",
+  "samples": {
+    "GET /events": [
+      {
+        "request": {},
+        "status": 200,
+        "body": {
+          "fair": "EV-59",
+          "units": 72,
+          "slot": "AM-2",
+          "fee": 8350
+        }
+      }
+    ],
+    "POST /pack": [
+      {
+        "request": {
+          "$.packingRef": "EV-59",
+          "$.crates": 72
+        },
+        "status": 204
+      }
+    ],
+    "POST /transport": [
+      {
+        "request": {
+          "$.tripRef": "EV-59",
+          "$.window": "AM-2"
+        },
+        "status": 204
+      }
+    ],
+    "POST /expenses": [
+      {
+        "request": {
+          "$.costRef": "EV-59",
+          "$.amount": 8350
+        },
+        "status": 204
+      }
+    ]
+  }
+}

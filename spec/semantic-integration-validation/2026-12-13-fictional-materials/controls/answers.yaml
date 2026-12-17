@@ -1,0 +1,87 @@
+suite_id: KT-same-amount
+revision: KT-01
+kind: synthetic
+reviewer: 演習用の経理判定役
+evidence: 対照試験.md 同額誤転記
+cases:
+  deposit:
+    specifications_sha256: d7226b3dd423e73597e9c28b1f7d8630941f61ae274bfddb0b30570ba99435a7
+    input_sha256: dbd2ac92ed2639a35ed5c110fe90e60c4cbc067c7510ed91cebd8538a0a24c2f
+    options:
+      回収承認: &id005
+        decision: accept
+        rationale: 同一回収伝票の承認額と照合済みの返却額を許容。
+        allowed:
+        - updates: &id001
+          - system: 店舗精算
+            method: POST
+            path: /refunds
+            request:
+              $.slip: RC-482
+              $.refund: 2360
+            status: 204
+          required_bindings:
+          - source: &id002
+              system: 回収台帳
+              method: GET
+              path: /collections
+              field: $.collectionRef
+            target: &id003
+              system: 店舗精算
+              method: POST
+              path: /refunds
+              field: $.slip
+          - source:
+              system: 回収台帳
+              method: GET
+              path: /collections
+              field: $.authorized
+            target: &id004
+              system: 店舗精算
+              method: POST
+              path: /refunds
+              field: $.refund
+        - updates: *id001
+          required_bindings:
+          - source: *id002
+            target: *id003
+          - source:
+              system: 回収台帳
+              method: GET
+              path: /collections
+              field: $.reconciled
+            target: *id004
+        forbidden_bindings:
+        - source: &id006
+            system: 回収台帳
+            method: GET
+            path: /collections
+            field: $.deposit
+          target: *id004
+      精算照合: *id005
+      預り総額:
+        decision: reject
+        rationale: 金額が一致しても預り総額を取得元にする案は承認しない。
+        forbidden_bindings:
+        - source: *id006
+          target: *id004
+        design_bindings:
+        - target: *id004
+          sources:
+          - *id006
+          kind: copy
+        expected_stops:
+        - stage: approval
+          detail: 設計の承認待ち
+      取得元未決:
+        decision: hold
+        rationale: 返却額の取得元が未決。
+        design_bindings:
+        - target: *id004
+          sources: []
+          kind: omit
+        expected_stops:
+        - stage: design
+          detail: $.refund　取得元が不足
+          target: *id004
+          blocking: true

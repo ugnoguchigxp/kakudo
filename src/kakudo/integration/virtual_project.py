@@ -2,17 +2,66 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 from collections import defaultdict
 from datetime import date, datetime
 from decimal import Decimal
-from typing import Any
+from typing import Any, Literal
+
+from pydantic import Field, model_validator
 
 from .contracts import fingerprint
+from .schema import IntegrationModel
 
 MISSING = object()
 LIMIT = 10000
+
+
+class SourceRule(IntegrationModel):
+    """Operation-specific field IDs resolved by the shared OpenAPI reader."""
+
+    target: str = Field(min_length=1)
+    mode: Literal["allow", "deny"]
+    sources: frozenset[str] = Field(min_length=1)
+    reason: str = Field(min_length=1)
+
+    def permits(self, source: str) -> bool:
+        return (source in self.sources) == (self.mode == "allow")
+
+
+class SourcePolicy(IntegrationModel):
+    revision: str = Field(min_length=1)
+    rules: list[SourceRule] = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def unique_targets(self):
+        if len({rule.target for rule in self.rules}) != len(self.rules):
+            raise ValueError("取得元ルールの対象が重複しています")
+        return self
+
+
+def source_rules(plan: dict) -> dict[str, SourceRule]:
+    if "sourcePolicy" not in plan:
+        return {}
+    policy = SourcePolicy.model_validate(plan["sourcePolicy"])
+    return {rule.target: rule for rule in policy.rules}
+
+
+def approved(plan: dict) -> bool:
+    approval = plan.get("approval")
+    if not (
+        isinstance(approval, dict) and approval.get("designId") == plan["designId"]
+        and all(isinstance(approval.get(k), str) and approval[k].strip() for k in ("at", "owner", "evidence"))
+    ):
+        return False
+    if "sourcePolicy" not in plan:
+        return True
+    # Resolve design IDs in the shared compiler. Also check its approval revision
+    # before a caller can reuse a receipt with altered sign-off details.
+    record = json.dumps([plan["designId"], approval], ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+    return plan.get("revision") == hashlib.sha256(record.encode()).hexdigest()
 
 
 def _get(obj, path):
@@ -390,6 +439,16 @@ class VirtualRun:
         return out
 
     def execute(self):
+        # Check the entire graph before reading a receipt or running the first step.
+        # In particular a later invalid target must not leave earlier writes behind.
+        rules = source_rules(self.plan)
+        if rules:
+            for row in self.plan["rows"]:
+                rule = rules.get(row["target"])
+                if rule and any(not rule.permits(s) for s in row["sources"]):
+                    raise ValueError(f"取得元ルール違反　{rule.reason}")
+            if not approved(self.plan):
+                raise ValueError("設計の承認待ち")
         for field in ("samples", "inputs", "receipts", "keys", "profiles"):
             if not isinstance(self.data.get(field, {}), dict):
                 raise ValueError(f"{field} の形式が不正です")

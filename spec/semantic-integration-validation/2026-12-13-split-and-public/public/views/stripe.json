@@ -1,0 +1,139 @@
+{
+  "openapi": "3.0.0",
+  "info": {
+    "title": "Stripe API",
+    "version": "2026-09-30.endive"
+  },
+  "x-system-id": "stripe",
+  "x-scope": "Selected scalar properties of upstream operations for offline comparison",
+  "x-source-revision": "7d19ec6c85c678e9f812b7188cea3fc5fe79970e",
+  "x-source-sha256": "7cff4cc46d0654101a36a3302f7544640f5f73e4f3cad6f264f0e23c19fa1776",
+  "paths": {
+    "/v1/products/{id}": {
+      "get": {
+        "operationId": "GetProductsId",
+        "responses": {
+          "200": {
+            "description": "Projected response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "active": {
+                      "description": "Whether the product is currently available for purchase.",
+                      "type": "boolean"
+                    },
+                    "description": {
+                      "description": "The product's description, meant to be displayable to the customer. Use this field to optionally store a long form explanation of the product being sold for your own rendering purposes.",
+                      "maxLength": 5000,
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "id": {
+                      "description": "Unique identifier for the object.",
+                      "maxLength": 5000,
+                      "type": "string"
+                    },
+                    "name": {
+                      "description": "The product's name, meant to be displayable to the customer.",
+                      "maxLength": 5000,
+                      "type": "string"
+                    },
+                    "shippable": {
+                      "description": "Whether this product is shipped (i.e., physical goods).",
+                      "nullable": true,
+                      "type": "boolean"
+                    },
+                    "url": {
+                      "description": "A URL of a publicly-accessible webpage for this product.",
+                      "maxLength": 2048,
+                      "nullable": true,
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "active",
+                    "id",
+                    "name"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "PostProductsId",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "active": {
+                    "description": "Whether the product is available for purchase.",
+                    "type": "boolean"
+                  },
+                  "name": {
+                    "description": "The product's name, meant to be displayable to the customer.",
+                    "maxLength": 5000,
+                    "type": "string"
+                  },
+                  "shippable": {
+                    "description": "Whether this product is shipped (i.e., physical goods).",
+                    "type": "boolean"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Response outside projection"
+          }
+        }
+      }
+    },
+    "/v1/products": {
+      "post": {
+        "operationId": "PostProducts",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "active": {
+                    "description": "Whether the product is currently available for purchase. Defaults to `true`.",
+                    "type": "boolean"
+                  },
+                  "name": {
+                    "description": "The product's name, meant to be displayable to the customer.",
+                    "maxLength": 5000,
+                    "type": "string"
+                  },
+                  "shippable": {
+                    "description": "Whether this product is shipped (i.e., physical goods).",
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "name"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Response outside projection"
+          }
+        }
+      }
+    }
+  }
+}

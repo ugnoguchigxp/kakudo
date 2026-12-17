@@ -79,6 +79,7 @@ from .simulator import (
     VirtualSystemA,
     VirtualSystemB,
 )
+from .split_shipments import SplitSettlementRule, SplitShipment, SplitShipmentBatch, load_split_shipment_batch
 from .synthesis import CandidateSynthesizer, LLMProvider, MappingCandidate, OpenAILLMProvider, SnapshotLLMProvider
 from .topology import (
     DirectionKind,
@@ -182,6 +183,9 @@ __all__ = [
     "ScalingPoint",
     "SelectedTableUsage",
     "SnapshotLLMProvider",
+    "SplitSettlementRule",
+    "SplitShipment",
+    "SplitShipmentBatch",
     "SpecChangeItem",
     "StagingTableSpec",
     "SystemSpec",
@@ -225,6 +229,7 @@ __all__ = [
     "load_and_execute_bundle",
     "load_middleware_catalog",
     "load_openapi_system",
+    "load_split_shipment_batch",
     "optimize_mapping_cpsat",
     "optimize_topology_cpsat",
     "run_benchmark",

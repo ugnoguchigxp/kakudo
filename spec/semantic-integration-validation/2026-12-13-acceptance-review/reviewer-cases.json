@@ -1,0 +1,53 @@
+{
+  "kind": "synthetic",
+  "origin": "separate technical reviewer",
+  "business_approval": null,
+  "baseline": "ef6c9fadc5cde10f6c0ceb16120bc302f84a6df3",
+  "version": "if-reviewer-fixtures-1",
+  "split": {
+    "order": "ORD-2026-0001",
+    "currency": "JPY",
+    "lines": [
+      {"line_no":"0048","item_cd":"ITM-1001","order_qty":2,"qty_unit":"BOX","unit_price":1711,"line_amount":3422},
+      {"line_no":"0007","item_cd":"ITM-1002","order_qty":3,"qty_unit":"BOX","unit_price":1002,"line_amount":3006},
+      {"line_no":"0094","item_cd":"ITM-1001","order_qty":1,"qty_unit":"BOX","unit_price":1582,"line_amount":1582}
+    ],
+    "rule": "Split by temperature; distribute known tax and common fee separately, by net merchandise weight in JPY, floor shares then allocate leftover yen by largest fractional remainder. No real tax interpretation.",
+    "total": {"pieces":54,"net":8010,"tax":801,"fee":157,"gross":8968},
+    "expected": {
+      "AMBIENT":{"pieces":36,"net":5004,"tax":500,"fee":98,"gross":5602,"lines":["0048","0094"],"account":"4110-STD","carrier":"EXP-DRY-STD"},
+      "CHILLED":{"pieces":18,"net":3006,"tax":301,"fee":59,"gross":3366,"lines":["0007"],"account":"4120-COLD","carrier":"EXP-COOL-24H"}
+    },
+    "partial_shipments": [
+      {"reference":"R-C1","zone":"CHILLED","pieces_by_line":{"0007":13},"remaining":41},
+      {"reference":"R-A1","zone":"AMBIENT","pieces_by_line":{"0048":19,"0094":12},"remaining":10},
+      {"reference":"R-C2","zone":"CHILLED","pieces_by_line":{"0007":5},"remaining":5},
+      {"reference":"R-A2","zone":"AMBIENT","pieces_by_line":{"0048":5},"remaining":0}
+    ],
+    "checks": [
+      "Reversing input lines preserves partition identity, amounts and original line keys.",
+      "Replay each identical receipt twice; quantity, journals and totals do not increase.",
+      "Reusing a receipt reference with a different quantity does not change stock or ERP.",
+      "The order completes only once all lines are fulfilled. Reopening after ERP commits but before its receipt arrives must not post it again.",
+      "Unresolved money allocation blocks the entire order before updates."
+    ]
+  },
+  "mapping": {
+    "scope": "Returned rentals. A customer credit equals the sum of approved return lines in yen. The billed amount and warehouse arrival time are not substitute sources, even when values happen to match.",
+    "samples":[
+      {"return.approved":5307,"invoice.billed":5307,"return.lines.credit":[101,4804,402],"rma.id":"R-71","item.id":"P-842","credit_issued_at":"2026-10-15T01:34:00Z","arrived_at":"2026-10-14T09:00:00Z"},
+      {"return.approved":5204,"invoice.billed":5307,"return.lines.credit":[4000,104,1100],"rma.id":"R-72","item.id":"P-842","credit_issued_at":"2026-10-16T09:01:00Z","arrived_at":"2026-10-15T08:00:00Z"}
+    ],
+    "cases": [
+      {"id":"approved","decision":"accept","target":"credit_jpy","op":"Copy","source":"return.approved","output":[5307,5204]},
+      {"id":"line_sum","decision":"accept","target":"credit_jpy","op":"Aggregate","aggregation":"sum","source":"return.lines.credit","output":[5307,5204]},
+      {"id":"billed","decision":"reject","target":"credit_jpy","op":"Copy","source":"invoice.billed"},
+      {"id":"count","decision":"reject","target":"credit_jpy","op":"Aggregate","aggregation":"count","source":"return.lines.credit"},
+      {"id":"reference","decision":"accept","target":"return_reference","op":"Copy","source":"rma.id","output":["R-71","R-72"]},
+      {"id":"product","decision":"reject","target":"return_reference","op":"Copy","source":"item.id"},
+      {"id":"issue_time","decision":"accept","target":"credited_at","op":"Copy","source":"credit_issued_at","output":["2026-10-15T01:34:00Z","2026-10-16T09:01:00Z"]},
+      {"id":"arrival","decision":"reject","target":"credited_at","op":"Copy","source":"arrived_at"},
+      {"id":"unresolved","decision":"hold","target":"credit_account","op":null,"source":null}
+    ]
+  }
+}

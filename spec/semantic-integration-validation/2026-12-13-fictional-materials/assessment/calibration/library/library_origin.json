@@ -1,0 +1,308 @@
+{
+  "openapi": "3.1.0",
+  "x-system-id": "library_origin",
+  "info": {
+    "title": "蔵書管理",
+    "version": "KT-study-01"
+  },
+  "paths": {
+    "/library": {
+      "get": {
+        "operationId": "read_library",
+        "summary": "図書の移管",
+        "responses": {
+          "200": {
+            "description": "確定情報",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "isbn",
+                    "title",
+                    "author",
+                    "edition",
+                    "imprint",
+                    "locale",
+                    "binding",
+                    "pages",
+                    "copies",
+                    "shelf",
+                    "stack",
+                    "cover",
+                    "series",
+                    "barcode",
+                    "subject",
+                    "genre",
+                    "contributor",
+                    "classification",
+                    "volume",
+                    "year",
+                    "translator",
+                    "illustrator",
+                    "library_key",
+                    "intake_date",
+                    "renewal_limit",
+                    "loan_policy",
+                    "storage_zone",
+                    "parcel_mass",
+                    "reading_level",
+                    "jacket_hue",
+                    "donor_title",
+                    "lender_branch",
+                    "reserve_total",
+                    "access_class",
+                    "repair_flag",
+                    "catalogue_link",
+                    "deposit_stamp",
+                    "print_run",
+                    "curator_tag",
+                    "box_total",
+                    "loanperiod_days",
+                    "language_family",
+                    "vendor_label",
+                    "rental_charge",
+                    "aisle_tag",
+                    "record_stamp"
+                  ],
+                  "properties": {
+                    "isbn": {
+                      "type": "string",
+                      "description": "書籍識別番号",
+                      "x-semantic-role": "書籍識別番号"
+                    },
+                    "title": {
+                      "type": "string",
+                      "description": "書名",
+                      "x-semantic-role": "書名"
+                    },
+                    "author": {
+                      "type": "string",
+                      "description": "著者",
+                      "x-semantic-role": "著者"
+                    },
+                    "edition": {
+                      "type": "string",
+                      "description": "版",
+                      "x-semantic-role": "版"
+                    },
+                    "imprint": {
+                      "type": "string",
+                      "description": "発行元",
+                      "x-semantic-role": "発行元"
+                    },
+                    "locale": {
+                      "type": "string",
+                      "description": "本文言語",
+                      "x-semantic-role": "本文言語"
+                    },
+                    "binding": {
+                      "type": "string",
+                      "description": "製本方式",
+                      "x-semantic-role": "製本方式"
+                    },
+                    "pages": {
+                      "type": "integer",
+                      "description": "総ページ数",
+                      "x-semantic-role": "総ページ数"
+                    },
+                    "copies": {
+                      "type": "integer",
+                      "description": "冊数",
+                      "x-semantic-role": "冊数"
+                    },
+                    "shelf": {
+                      "type": "string",
+                      "description": "書架番号",
+                      "x-semantic-role": "書架番号"
+                    },
+                    "stack": {
+                      "type": "string",
+                      "description": "書庫",
+                      "x-semantic-role": "書庫"
+                    },
+                    "cover": {
+                      "type": "string",
+                      "description": "装丁",
+                      "x-semantic-role": "装丁"
+                    },
+                    "series": {
+                      "type": "string",
+                      "description": "叢書名",
+                      "x-semantic-role": "叢書名"
+                    },
+                    "barcode": {
+                      "type": "string",
+                      "description": "蔵書バーコード",
+                      "x-semantic-role": "蔵書バーコード"
+                    },
+                    "subject": {
+                      "type": "string",
+                      "description": "分野",
+                      "x-semantic-role": "分野"
+                    },
+                    "genre": {
+                      "type": "string",
+                      "description": "ジャンル",
+                      "x-semantic-role": "ジャンル"
+                    },
+                    "contributor": {
+                      "type": "string",
+                      "description": "寄稿者",
+                      "x-semantic-role": "寄稿者"
+                    },
+                    "classification": {
+                      "type": "string",
+                      "description": "分類記号",
+                      "x-semantic-role": "分類記号"
+                    },
+                    "volume": {
+                      "type": "integer",
+                      "description": "巻数",
+                      "x-semantic-role": "巻数"
+                    },
+                    "year": {
+                      "type": "integer",
+                      "description": "刊行年",
+                      "x-semantic-role": "刊行年"
+                    },
+                    "translator": {
+                      "type": "string",
+                      "description": "翻訳者",
+                      "x-semantic-role": "翻訳者"
+                    },
+                    "illustrator": {
+                      "type": "string",
+                      "description": "挿絵担当",
+                      "x-semantic-role": "挿絵担当"
+                    },
+                    "library_key": {
+                      "type": "string",
+                      "description": "図書館識別子",
+                      "x-semantic-role": "図書館識別子"
+                    },
+                    "intake_date": {
+                      "type": "string",
+                      "description": "受入日",
+                      "x-semantic-role": "受入日"
+                    },
+                    "renewal_limit": {
+                      "type": "integer",
+                      "description": "更新上限回数",
+                      "x-semantic-role": "更新上限回数"
+                    },
+                    "loan_policy": {
+                      "type": "string",
+                      "description": "貸出規則",
+                      "x-semantic-role": "貸出規則"
+                    },
+                    "storage_zone": {
+                      "type": "string",
+                      "description": "保管区分",
+                      "x-semantic-role": "保管区分"
+                    },
+                    "parcel_mass": {
+                      "type": "integer",
+                      "description": "発送重量グラム",
+                      "x-semantic-role": "発送重量グラム"
+                    },
+                    "reading_level": {
+                      "type": "string",
+                      "description": "読書難度",
+                      "x-semantic-role": "読書難度"
+                    },
+                    "jacket_hue": {
+                      "type": "string",
+                      "description": "表紙色",
+                      "x-semantic-role": "表紙色"
+                    },
+                    "donor_title": {
+                      "type": "string",
+                      "description": "寄贈者名",
+                      "x-semantic-role": "寄贈者名"
+                    },
+                    "lender_branch": {
+                      "type": "string",
+                      "description": "貸出元拠点",
+                      "x-semantic-role": "貸出元拠点"
+                    },
+                    "reserve_total": {
+                      "type": "integer",
+                      "description": "予約件数",
+                      "x-semantic-role": "予約件数"
+                    },
+                    "access_class": {
+                      "type": "string",
+                      "description": "閲覧区分",
+                      "x-semantic-role": "閲覧区分"
+                    },
+                    "repair_flag": {
+                      "type": "string",
+                      "description": "補修要否",
+                      "x-semantic-role": "補修要否"
+                    },
+                    "catalogue_link": {
+                      "type": "string",
+                      "description": "書誌URL",
+                      "x-semantic-role": "書誌URL"
+                    },
+                    "deposit_stamp": {
+                      "type": "string",
+                      "description": "納本日",
+                      "x-semantic-role": "納本日"
+                    },
+                    "print_run": {
+                      "type": "integer",
+                      "description": "発行部数",
+                      "x-semantic-role": "発行部数"
+                    },
+                    "curator_tag": {
+                      "type": "string",
+                      "description": "選書担当識別子",
+                      "x-semantic-role": "選書担当識別子"
+                    },
+                    "box_total": {
+                      "type": "integer",
+                      "description": "移送箱数",
+                      "x-semantic-role": "移送箱数"
+                    },
+                    "loanperiod_days": {
+                      "type": "integer",
+                      "description": "貸出日数",
+                      "x-semantic-role": "貸出日数"
+                    },
+                    "language_family": {
+                      "type": "string",
+                      "description": "言語系統",
+                      "x-semantic-role": "言語系統"
+                    },
+                    "vendor_label": {
+                      "type": "string",
+                      "description": "調達先名称",
+                      "x-semantic-role": "調達先名称"
+                    },
+                    "rental_charge": {
+                      "type": "integer",
+                      "description": "貸出料円",
+                      "x-semantic-role": "貸出料円"
+                    },
+                    "aisle_tag": {
+                      "type": "string",
+                      "description": "書架通路記号",
+                      "x-semantic-role": "書架通路記号"
+                    },
+                    "record_stamp": {
+                      "type": "string",
+                      "description": "登録時刻",
+                      "x-semantic-role": "登録時刻"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

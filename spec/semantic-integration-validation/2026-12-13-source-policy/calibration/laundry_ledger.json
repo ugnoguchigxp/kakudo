@@ -1,0 +1,160 @@
+{
+  "openapi": "3.1.0",
+  "x-system-id": "laundry_ledger",
+  "info": {
+    "title": "宿泊棟の在庫台帳",
+    "version": "KT-02"
+  },
+  "paths": {
+    "/daily": {
+      "post": {
+        "operationId": "submit_laundry",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "sheets",
+                  "pillowcases",
+                  "quilts",
+                  "bathrobes",
+                  "towels",
+                  "mats",
+                  "aprons",
+                  "blankets",
+                  "curtains",
+                  "bags",
+                  "hangers",
+                  "trolleys",
+                  "pressings",
+                  "cycles",
+                  "rewashes",
+                  "repairs",
+                  "losses",
+                  "rejects",
+                  "bundles",
+                  "weight",
+                  "damage_report"
+                ],
+                "properties": {
+                  "sheets": {
+                    "type": "string",
+                    "maxLength": 9,
+                    "description": "シーツ枚数"
+                  },
+                  "pillowcases": {
+                    "type": "string",
+                    "maxLength": 9,
+                    "description": "枕カバー枚数"
+                  },
+                  "quilts": {
+                    "type": "string",
+                    "maxLength": 9,
+                    "description": "掛布団枚数"
+                  },
+                  "bathrobes": {
+                    "type": "string",
+                    "maxLength": 9,
+                    "description": "ガウン着数"
+                  },
+                  "towels": {
+                    "type": "string",
+                    "maxLength": 9,
+                    "description": "バスタオル枚数"
+                  },
+                  "mats": {
+                    "type": "string",
+                    "maxLength": 9,
+                    "description": "足拭きマット数"
+                  },
+                  "aprons": {
+                    "type": "string",
+                    "maxLength": 9,
+                    "description": "作業エプロン数"
+                  },
+                  "blankets": {
+                    "type": "string",
+                    "maxLength": 9,
+                    "description": "毛布枚数"
+                  },
+                  "curtains": {
+                    "type": "string",
+                    "maxLength": 9,
+                    "description": "カーテン枚数"
+                  },
+                  "bags": {
+                    "type": "string",
+                    "maxLength": 9,
+                    "description": "回収袋数"
+                  },
+                  "hangers": {
+                    "type": "string",
+                    "maxLength": 9,
+                    "description": "ハンガー本数"
+                  },
+                  "trolleys": {
+                    "type": "string",
+                    "maxLength": 9,
+                    "description": "台車返却数"
+                  },
+                  "pressings": {
+                    "type": "string",
+                    "maxLength": 9,
+                    "description": "プレス済み枚数"
+                  },
+                  "cycles": {
+                    "type": "string",
+                    "maxLength": 9,
+                    "description": "洗濯工程回数"
+                  },
+                  "rewashes": {
+                    "type": "string",
+                    "maxLength": 9,
+                    "description": "再洗い点数"
+                  },
+                  "repairs": {
+                    "type": "string",
+                    "maxLength": 9,
+                    "description": "補修済み点数"
+                  },
+                  "losses": {
+                    "type": "string",
+                    "maxLength": 9,
+                    "description": "紛失点数"
+                  },
+                  "rejects": {
+                    "type": "string",
+                    "maxLength": 9,
+                    "description": "廃棄枚数"
+                  },
+                  "bundles": {
+                    "type": "string",
+                    "maxLength": 9,
+                    "description": "結束数"
+                  },
+                  "weight": {
+                    "type": "string",
+                    "maxLength": 9,
+                    "description": "乾燥後総重量グラム"
+                  },
+                  "damage_report": {
+                    "type": "string",
+                    "maxLength": 64,
+                    "description": "破損の申告全文"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "記録済み"
+          }
+        }
+      }
+    }
+  }
+}

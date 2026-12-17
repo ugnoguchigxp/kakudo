@@ -464,11 +464,15 @@ def _load_structured(path: Path) -> dict[str, Any]:
     return data
 
 
-def load_openapi_system(openapi_path: Path, semantic_overlay_path: Path | None = None) -> SystemSpec:
-    """Parse an OpenAPI 3.1 file and optional semantic overlay into a SystemSpec."""
+def load_openapi_system(
+    openapi_path: Path, semantic_overlay_path: Path | None = None, *, comparison_request_media: str | None = None,
+) -> SystemSpec:
+    """Parse 3.1 contracts, or catalog a scoped 3.0/3.1 view for offline field comparison."""
     doc = _load_structured(openapi_path)
-    if not str(doc.get("openapi", "")).startswith("3.1"):
+    version = str(doc.get("openapi", ""))
+    if not version.startswith("3.1") and not (comparison_request_media and version.startswith("3.0.")):
         raise ValueError(f"{openapi_path.name}: OpenAPI 3.1 is required")
+    request_media = comparison_request_media or "application/json"
 
     overlay = _load_structured(semantic_overlay_path) if semantic_overlay_path else {}
     info = doc.get("info", {})
@@ -531,11 +535,11 @@ def load_openapi_system(openapi_path: Path, semantic_overlay_path: Path | None =
                 req_body, _ = _resolve_node(doc, op["requestBody"])
                 req_schema = (
                     req_body.get("content", {})
-                    .get("application/json", {})
+                    .get(request_media, {})
                     .get("schema")
                 )
                 if req_schema is not None:
-                    pointer = f"{operation_pointer}/requestBody/content/application~1json/schema"
+                    pointer = f"{operation_pointer}/requestBody/content/{_pointer_token(request_media)}/schema"
                     request_fields = _flatten_schema(
                         _normalize_schema(doc, req_schema, f"{source_doc}{pointer}"),
                         system_id=system_id,

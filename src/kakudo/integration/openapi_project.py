@@ -21,7 +21,7 @@ from kakudo.project_store import StoreError, open_store
 
 from .adoption import decision
 from .schema import IntegrationModel
-from .virtual_project import VirtualRun
+from .virtual_project import VirtualRun, approved, source_rules
 
 MAX_BYTES = 32 * 1024**2
 
@@ -87,7 +87,7 @@ def archive(model: dict, report: dict, parent: str | None = None) -> dict:
             prev["project_id"] if prev else None,
             "openapi_project",
             {
-                "schema_version": "kakudo.open-api-comparison.v1",
+                "schema_version": json.loads(snapshot)["format"],
                 "snapshot": snapshot,
                 "revisions": revisions,
                 "parent": parent,
@@ -135,11 +135,15 @@ def optimize(plan: dict, budget: int | None = None, exclusive=()) -> dict:
     required, optional, weights, options = [], [], [], []
     objectives = {"required": 0, "optional": 0}
     roles = {o["id"]: o["role"] for o in ops}
+    rules = source_rules(plan)
     for row in plan["rows"]:
         target = fields[row["target"]]
         dest = target["op"]
         if roles[dest] == "source":
             continue
+        rule = rules.get(row["target"])
+        if rule and any(not rule.permits(src) for src in row["sources"]):
+            return {"status": "POLICY_BLOCKED", "bindings": {}, "reason": rule.reason}
         candidates = (
             [(row["sources"], 5)]
             if row["manual"] and row["sources"]
@@ -149,6 +153,8 @@ def optimize(plan: dict, budget: int | None = None, exclusive=()) -> dict:
         )
         variables = []
         for sources, score in candidates:
+            if rule and any(not rule.permits(src) for src in sources):
+                continue
             if len(options) >= 25000:
                 raise ValueError("候補数が25,000件を超えました。操作を絞ってください")
             x = model.new_bool_var("")
@@ -197,10 +203,15 @@ def optimize(plan: dict, budget: int | None = None, exclusive=()) -> dict:
 def evaluate(
     project: dict, data: dict | None = None, *, db_path: str = ":memory:", review_case: ReviewCase | None = None
 ) -> dict:
-    if project.get("format") != "kakudo.virtual-plan.v1":
-        raise ValueError("持込案件の形式を確認してください")
-    if not project.get("plans"):
+    protected = project.get("format") == "kakudo.virtual-plan.v2"
+    if not isinstance(project.get("plans"), list) or not project["plans"]:
         raise ValueError("操作を選択し、連携案を作成してから保存してください")
+    if (not protected and project.get("format") != "kakudo.virtual-plan.v1") or any(
+        not isinstance(p, dict) or ("sourcePolicy" in p) != protected for p in project["plans"]
+    ):
+        raise ValueError("持込案件の形式を確認してください")
+    if protected and any(p["sourcePolicy"] != project["plans"][0]["sourcePolicy"] for p in project["plans"]):
+        raise ValueError("案件内で取得元ルールが一致しません")
     if data and not isinstance(data.get("exclusive", []), list):
         raise ValueError("排他条件を配列で指定してください")
     results = []
@@ -211,8 +222,13 @@ def evaluate(
             pending = list(dict.fromkeys(i["detail"] for i in plan["pending"]))
             optimum = optimize(plan, (data or {}).get("max_operations"), (data or {}).get("exclusive", []))
             blockers = list(pending)
-            if optimum["status"] != "OPTIMAL":
+            if optimum["status"] == "POLICY_BLOCKED":
+                if not pending:
+                    blockers.append("取得元ルール違反　" + optimum["reason"])
+            elif optimum["status"] != "OPTIMAL":
                 blockers.append("探索未完了または制約を満たす案がありません")
+            if protected and not approved(plan):
+                blockers.append("設計の承認待ち")
             if not data:
                 blockers.append("仮想入力が未指定です")
             if not any(o["role"] == "target" for o in plan["ops"]):
@@ -234,15 +250,7 @@ def evaluate(
                     blockers.append(str(exc))
                     run = False
             failure = blockers[-1] if run is False else None
-            approval = plan.get("approval")
-            if (
-                not approval
-                or approval.get("designId") != plan["designId"]
-                or not all(
-                    isinstance(approval.get(k), str) and approval[k].strip()
-                    for k in ("at", "owner", "evidence")
-                )
-            ):
+            if not protected and not approved(plan):
                 blockers.append("設計の承認待ち")
             results.append(
                 {

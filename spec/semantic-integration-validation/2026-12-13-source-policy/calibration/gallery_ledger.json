@@ -1,0 +1,160 @@
+{
+  "openapi": "3.1.0",
+  "x-system-id": "gallery_ledger",
+  "info": {
+    "title": "館務集計",
+    "version": "KT-02"
+  },
+  "paths": {
+    "/daily": {
+      "post": {
+        "operationId": "submit_gallery",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "adults",
+                  "students",
+                  "children",
+                  "members",
+                  "groups",
+                  "tours",
+                  "headsets",
+                  "returns",
+                  "lockers",
+                  "reentries",
+                  "exhibitions",
+                  "rentals",
+                  "cancellations",
+                  "events",
+                  "workshops",
+                  "catalogues",
+                  "online",
+                  "complimentary",
+                  "counter",
+                  "wait",
+                  "closure_note"
+                ],
+                "properties": {
+                  "adults": {
+                    "type": "string",
+                    "maxLength": 9,
+                    "description": "一般来館者数"
+                  },
+                  "students": {
+                    "type": "string",
+                    "maxLength": 9,
+                    "description": "学生来館者数"
+                  },
+                  "children": {
+                    "type": "string",
+                    "maxLength": 9,
+                    "description": "子どもの入場者数"
+                  },
+                  "members": {
+                    "type": "string",
+                    "maxLength": 9,
+                    "description": "会員入場者数"
+                  },
+                  "groups": {
+                    "type": "string",
+                    "maxLength": 9,
+                    "description": "団体件数"
+                  },
+                  "tours": {
+                    "type": "string",
+                    "maxLength": 9,
+                    "description": "解説ツアー回数"
+                  },
+                  "headsets": {
+                    "type": "string",
+                    "maxLength": 9,
+                    "description": "音声ガイド貸出数"
+                  },
+                  "returns": {
+                    "type": "string",
+                    "maxLength": 9,
+                    "description": "ガイド返却数"
+                  },
+                  "lockers": {
+                    "type": "string",
+                    "maxLength": 9,
+                    "description": "ロッカー利用回数"
+                  },
+                  "reentries": {
+                    "type": "string",
+                    "maxLength": 9,
+                    "description": "再入場回数"
+                  },
+                  "exhibitions": {
+                    "type": "string",
+                    "maxLength": 9,
+                    "description": "公開展示室数"
+                  },
+                  "rentals": {
+                    "type": "string",
+                    "maxLength": 9,
+                    "description": "貸出図録数"
+                  },
+                  "cancellations": {
+                    "type": "string",
+                    "maxLength": 9,
+                    "description": "予約取消数"
+                  },
+                  "events": {
+                    "type": "string",
+                    "maxLength": 9,
+                    "description": "催事開催数"
+                  },
+                  "workshops": {
+                    "type": "string",
+                    "maxLength": 9,
+                    "description": "体験会参加者数"
+                  },
+                  "catalogues": {
+                    "type": "string",
+                    "maxLength": 9,
+                    "description": "図録販売数"
+                  },
+                  "online": {
+                    "type": "string",
+                    "maxLength": 9,
+                    "description": "電子券利用数"
+                  },
+                  "complimentary": {
+                    "type": "string",
+                    "maxLength": 9,
+                    "description": "招待券利用数"
+                  },
+                  "counter": {
+                    "type": "string",
+                    "maxLength": 9,
+                    "description": "当日窓口販売枚数"
+                  },
+                  "wait": {
+                    "type": "string",
+                    "maxLength": 9,
+                    "description": "最大待ち時間分"
+                  },
+                  "closure_note": {
+                    "type": "string",
+                    "maxLength": 64,
+                    "description": "臨時休館に関する全文"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "記録済み"
+          }
+        }
+      }
+    }
+  }
+}

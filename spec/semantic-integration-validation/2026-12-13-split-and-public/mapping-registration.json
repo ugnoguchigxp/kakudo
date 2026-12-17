@@ -1,0 +1,23 @@
+{
+  "answer_key_sha256": "233dff5607192c279db12b15409b859cd2eadc34d42b4dca061d770f57e2eb7b",
+  "cases": {
+    "credit": {
+      "承認額": {
+        "design_id": "89163151c847e306e145147643ff8f72f32ef15b9b2f187a001cf3a9b3928fcb",
+        "revision": "0b90de58df2f90f479c42b1fa448110a59c7159e5ed3a23a3a5d4615662c6628"
+      },
+      "署名済み承認額": {
+        "design_id": "2ebb6ef567054f1b25a7a2786d029d92397a1adbe3c6106e395bc089b561b301",
+        "revision": "dc4ab5177ac6370bf6a89ceb348f642e9585b8bc5aa71d2a7b935a9f7d3d91e9"
+      },
+      "請求額": {
+        "design_id": "e56feb39206c4aaf33bc86ee46100ddd8e651ff165585b9d70959ec61b164c93",
+        "revision": "a9d585ec323245e2eaef0cdebc8f7220a5e0785d14bcd66927d36503882f716d"
+      },
+      "業務確認待ち": {
+        "design_id": "c849c29bc63221f95989211b44c0dde28e4a66aceffff307a103f46c938d8673",
+        "revision": "c94639ab854f389f80018961c96d42f8388744a5cb171116c5ee517e17c49281"
+      }
+    }
+  }
+}

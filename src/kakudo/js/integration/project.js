@@ -4,8 +4,11 @@
   const node = typeof module === "object";
   const reader = node ? require("./openapi.js") : Kakudo.integration.openapi;
   const design = node ? require("./design.js") : Kakudo.integration.design;
+  const policy = node ? require("./source-policy.js") : Kakudo.integration.sourcePolicy;
   const { toCsv } = node ? require("../data/csv.js") : Kakudo.data.csv;
   const version = "kakudo.open-api-comparison.v1";
+  // Older readers must reject a protected project instead of discarding its policy.
+  const protectedVersion = "kakudo.open-api-comparison.v2";
   const cap = 32 * 1024 ** 2;
   const newProject = () => ({ name: "新しい案件", files: [], ops: [], config: {}, plans: [], current: 0, history: [] });
 
@@ -84,8 +87,21 @@
     return { project: await refresh(project, files), errors };
   }
 
+  function setSourcePolicy(project, next) {
+    // Resolve the entire replacement before altering the project or its approvals.
+    if (next !== null) policy.bind(next, design.select(project.ops, project.config));
+    const old = project.sourcePolicy ?? null;
+    if (JSON.stringify(old) === JSON.stringify(next)) return false;
+    for (const plan of project.plans) revokeApproval(plan);
+    if (next === null) delete project.sourcePolicy;
+    else project.sourcePolicy = structuredClone(next);
+    project.history.unshift("取得元ルール　" + (old?.revision ?? "なし") + " → " + (next?.revision ?? "なし"));
+    return true;
+  }
+
   function results(project) {
     const selected = design.select(project.ops, project.config);
+    const rules = Object.hasOwn(project,"sourcePolicy") ? policy.bind(project.sourcePolicy, selected) : undefined;
     if (!selected.some(op => op.role === "target")) throw Error("更新先の操作を1つ以上選んでください。");
     if (selected.length < 2) throw Error("データを渡す操作と受け取る操作を選んでください。");
     if (project.removed?.length) throw Error("選択した操作が削除されました。API一覧で変更を確認してください。");
@@ -102,7 +118,7 @@
     if (lookups.length) project.lookupOffered = true;
     return project.plans.map(p => {
       if (p.direct) p.excluded = lookups;
-      return design.calculate(selected, p);
+      return design.calculate(selected, p, rules);
     });
   }
 
@@ -152,7 +168,7 @@
   }
   function serialize(project, asYaml) {
     const { ops, files, ...settings } = project;
-    const snapshot = { format: version, ...settings, files:sanitized(files) };
+    const snapshot = { format: project.sourcePolicy ? protectedVersion : version, ...settings, files:sanitized(files) };
     const text = asYaml ? reader.dump(snapshot) : JSON.stringify(snapshot,null,2);
     const parsed=reader.parse(asYaml ? "case.yaml":"case.json",text,cap);
     if (JSON.stringify(reader.catalog(files))!==JSON.stringify(reader.catalog(parsed.files))) {
@@ -179,7 +195,8 @@
   async function restore(name, text) {
     const data = reader.parse(name, text, cap);
     const invalid = () => { throw Error("保存した連携案件の形式と版を確認してください。"); };
-    if (data.format !== version || !Array.isArray(data.files) || !record(data.config) || !Array.isArray(data.plans)
+    const expected = Object.hasOwn(data,"sourcePolicy") ? protectedVersion : version;
+    if (data.format !== expected || !Array.isArray(data.files) || !record(data.config) || !Array.isArray(data.plans)
       || !Number.isInteger(data.current) || data.current < 0 || data.current >= Math.max(1, data.plans.length)
       || !strings(data.history) || !strings(data.removed ?? []) || typeof data.name !== "string" || data.plans.length > 12) invalid();
     if (Object.hasOwn(data,"snapshotDigest")) {
@@ -226,6 +243,10 @@
     const { config, plans, current, history, removed = [] } = data;
     const saved = { ...newProject(), name: data.name, config, plans, current, history, removed, repeats,
       lookupOffered: data.lookupOffered === true };
+    if (Object.hasOwn(data,"sourcePolicy")) {
+      if (!data.snapshotDigest) invalid();
+      saved.sourcePolicy = policy.validate(data.sourcePolicy);
+    }
     const loaded = await refresh(saved, data.files);
     if (Object.keys(config).some(id => !loaded.config[id])) invalid();
     return loaded;
@@ -235,6 +256,14 @@
     const csv = [["案","操作","項目","確認事項","担当","解除条件","状態"]];
     const escape = v => String(v).replace(/[\r\n]+/g, " ").replace(/[\\|<>`*_!&[\]]/g, "\\$&");
     const lines = ["# " + escape(project.name), "", "仕様上の候補を比較。実システムへの接続・検証は未実施。", ""];
+    if (project.sourcePolicy) {
+      lines.push("## 取得元ルール　"+escape(project.sourcePolicy.revision), "");
+      for (const rule of project.sourcePolicy.rules) {
+        const mode = rule.mode === "allow" ? "指定した取得元のみ許可" : "指定した取得元を禁止";
+        lines.push("- "+escape([policy.describe(rule.target),mode,rule.sources.map(policy.describe).join("、"),rule.reason].join("　")));
+      }
+      lines.push("");
+    }
     for (const r of reports) {
       const p = r.plan;
       const execution=sdk?.plans[reports.indexOf(r)];
@@ -246,6 +275,7 @@
         csv.push([p.name,"SDK",execution.designId,execution.reasons.join("、"),p.approval?.owner || "",execution.runId,
           execution.adoption==="READY"?"検証範囲で採用可":"採用保留"]);
         lines.push("設計ID　"+escape(execution.designId),"","仮想実行　"+escape(execution.runId)+"　"+(execution.adoption==="READY"?"検証範囲で採用可":"採用保留"),
+          "仮想呼出し "+execution.attempts+"件　新規更新 "+execution.writes+"件　受領済み "+execution.reused+"件",
           escape(execution.scope),...execution.reasons.map(s=>"- "+escape(s)),"");
       }
       lines.push("| 操作 | 入力 | 取得元 | 方法 |", "| --- | --- | --- | --- |");
@@ -281,7 +311,8 @@
         choices:options.map(o=>({id:o.source.id,score:o.score,check:o.check}))
       }));
       return {name:r.plan.name,ops,rows,join:r.join,pending,coverage:r.coverage,
-        required:r.total,selected:r.covered,answers:r.plan.answers ?? {},notes:r.plan.notes};
+        required:r.total,selected:r.covered,answers:r.plan.answers ?? {},notes:r.plan.notes,
+        ...(r.sourcePolicy ? {sourcePolicy:r.sourcePolicy} : {})};
   }
   async function compile(project) {
     const reports=results(project);
@@ -292,7 +323,7 @@
       const approval=r.plan.approval?.designId===designId ? r.plan.approval : null;
       plans.push({...model,designId,approval,revision:await digest([designId,approval])});
     }
-    return {format:"kakudo.virtual-plan.v1",plans};
+    return {format:project.sourcePolicy ? "kakudo.virtual-plan.v2" : "kakudo.virtual-plan.v1",plans};
   }
   async function approve(project,owner,evidence) {
     const model=(await compile(project)).plans[project.current];
@@ -317,6 +348,15 @@
        (p.adoption==="READY" && (p.success!==true || !model.plans[i].approval || model.plans[i].pending.length ||
          p.reasons.length || p.optimization.status!=="OPTIMAL"))))
       throw Error("別の案件・設計版の結果です。再計算してください。");
+    for (const [i,run] of data.plans.entries()) {
+      const plan=model.plans[i];
+      const stopped=plan.sourcePolicy && (!plan.approval || plan.pending.length);
+      if (![run.attempts,run.writes,run.reused].every(n=>Number.isSafeInteger(n) && n>=0)
+          || run.writes>run.attempts
+          || (stopped && (run.attempts || run.calls.length || run.reused || run.success!==null))) {
+        throw Error("設計の承認状態と仮想実行の件数を確認してください。");
+      }
+    }
     const evidence = data.reviewEvidence;
     if (evidence && (evidence.format !== "kakudo.if-adoption-evidence.v1" ||
       evidence.inputHash !== data.inputHash || !Array.isArray(evidence.plans) || evidence.plans.length !== data.plans.length ||
@@ -336,7 +376,7 @@
       adoption:p.adoption,pending:p.pending,reasonCount:p.reasonCount,
     }))};
   }
-  const api = { planModel, newProject, refresh, repeat, compile, approve, revokeApproval, readReport, reviewEvidence, add, results, serialize, checkedSave, digest, restore, exportsFor, cap };
+  const api = { planModel, newProject, refresh, repeat, compile, approve, revokeApproval, readReport, reviewEvidence, add, results, serialize, checkedSave, digest, restore, exportsFor, setSourcePolicy, cap };
   if (node) module.exports = api;
   else Kakudo.integration.project = api;
 })();

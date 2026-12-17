@@ -1,0 +1,251 @@
+openapi: 3.1.0
+x-system-id: orchid_register
+info:
+  title: 温室台帳
+  version: KT-study-01
+paths:
+  /orchid:
+    post:
+      operationId: record_orchid
+      summary: 生花の入荷
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - cultivar
+              - species
+              - variety
+              - bloom
+              - nursery
+              - origin
+              - harvest
+              - lot
+              - grade
+              - tint
+              - stems
+              - blooms
+              - height
+              - width
+              - moisture
+              - temperature
+              - light
+              - wrapping
+              - fragrance
+              - bucket
+              - quarantine
+              - room
+              - grower_ref
+              - crate_count
+              - pickup_date
+              - stemlength_millimeters
+              - bundle_count
+              - targetlow_degrees
+              - targethigh_degrees
+              - tray_type
+              - market_name
+              - buyer_ref
+              - auction_stamp
+              - watering_interval
+              - packing_medium
+              - feed_ml
+              - inspection_date
+              - flower_region
+              - storage_period
+              - reject_count
+              - accepted_count
+              - cultivation_method
+              - auction_yen
+              - route_ref
+              - season_name
+              - container_type
+              properties:
+                cultivar:
+                  type: string
+                  description: 品種
+                  x-semantic-role: 品種
+                species:
+                  type: string
+                  description: 種名
+                  x-semantic-role: 種名
+                variety:
+                  type: string
+                  description: 系統名
+                  x-semantic-role: 系統名
+                bloom:
+                  type: string
+                  description: 開花段階
+                  x-semantic-role: 開花段階
+                nursery:
+                  type: string
+                  description: 育苗所
+                  x-semantic-role: 育苗所
+                origin:
+                  type: string
+                  description: 産地
+                  x-semantic-role: 産地
+                harvest:
+                  type: string
+                  description: 収穫日
+                  x-semantic-role: 収穫日
+                lot:
+                  type: string
+                  description: ロット番号
+                  x-semantic-role: ロット番号
+                grade:
+                  type: string
+                  description: 等級
+                  x-semantic-role: 等級
+                tint:
+                  type: string
+                  description: 花色
+                  x-semantic-role: 花色
+                stems:
+                  type: integer
+                  description: 総本数
+                  x-semantic-role: 総本数
+                blooms:
+                  type: integer
+                  description: 総輪数
+                  x-semantic-role: 総輪数
+                height:
+                  type: integer
+                  description: 高さミリ
+                  x-semantic-role: 高さミリ
+                width:
+                  type: integer
+                  description: 幅ミリ
+                  x-semantic-role: 幅ミリ
+                moisture:
+                  type: integer
+                  description: 湿度百分率
+                  x-semantic-role: 湿度百分率
+                temperature:
+                  type: integer
+                  description: 保管温度℃
+                  x-semantic-role: 保管温度℃
+                light:
+                  type: string
+                  description: 照度区分
+                  x-semantic-role: 照度区分
+                wrapping:
+                  type: string
+                  description: 包装種別
+                  x-semantic-role: 包装種別
+                fragrance:
+                  type: string
+                  description: 香り区分
+                  x-semantic-role: 香り区分
+                bucket:
+                  type: string
+                  description: 水桶番号
+                  x-semantic-role: 水桶番号
+                quarantine:
+                  type: string
+                  description: 隔離区分
+                  x-semantic-role: 隔離区分
+                room:
+                  type: string
+                  description: 区画名
+                  x-semantic-role: 区画名
+                grower_ref:
+                  type: string
+                  description: 生産者識別子
+                  x-semantic-role: 生産者識別子
+                crate_count:
+                  type: integer
+                  description: 木箱数
+                  x-semantic-role: 木箱数
+                pickup_date:
+                  type: string
+                  description: 集荷日
+                  x-semantic-role: 集荷日
+                stemlength_millimeters:
+                  type: integer
+                  description: 茎長ミリ
+                  x-semantic-role: 茎長ミリ
+                bundle_count:
+                  type: integer
+                  description: 束数
+                  x-semantic-role: 束数
+                targetlow_degrees:
+                  type: integer
+                  description: 温度下限℃
+                  x-semantic-role: 温度下限℃
+                targethigh_degrees:
+                  type: integer
+                  description: 温度上限℃
+                  x-semantic-role: 温度上限℃
+                tray_type:
+                  type: string
+                  description: 受皿種別
+                  x-semantic-role: 受皿種別
+                market_name:
+                  type: string
+                  description: 市場名
+                  x-semantic-role: 市場名
+                buyer_ref:
+                  type: string
+                  description: 買受人番号
+                  x-semantic-role: 買受人番号
+                auction_stamp:
+                  type: string
+                  description: 競り時刻
+                  x-semantic-role: 競り時刻
+                watering_interval:
+                  type: string
+                  description: 水やり間隔
+                  x-semantic-role: 水やり間隔
+                packing_medium:
+                  type: string
+                  description: 包装材
+                  x-semantic-role: 包装材
+                feed_ml:
+                  type: integer
+                  description: 養液量ミリリットル
+                  x-semantic-role: 養液量ミリリットル
+                inspection_date:
+                  type: string
+                  description: 検品日
+                  x-semantic-role: 検品日
+                flower_region:
+                  type: string
+                  description: 原産地方
+                  x-semantic-role: 原産地方
+                storage_period:
+                  type: integer
+                  description: 保管日数
+                  x-semantic-role: 保管日数
+                reject_count:
+                  type: integer
+                  description: 不合格本数
+                  x-semantic-role: 不合格本数
+                accepted_count:
+                  type: integer
+                  description: 合格本数
+                  x-semantic-role: 合格本数
+                cultivation_method:
+                  type: string
+                  description: 栽培方法
+                  x-semantic-role: 栽培方法
+                auction_yen:
+                  type: integer
+                  description: 落札額円
+                  x-semantic-role: 落札額円
+                route_ref:
+                  type: string
+                  description: 配送路識別子
+                  x-semantic-role: 配送路識別子
+                season_name:
+                  type: string
+                  description: 季節名
+                  x-semantic-role: 季節名
+                container_type:
+                  type: string
+                  description: 花器分類
+                  x-semantic-role: 花器分類
+      responses:
+        '204':
+          description: 記録済み

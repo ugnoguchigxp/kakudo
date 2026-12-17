@@ -2,7 +2,7 @@
   "use strict";
 
   const { el, download, setOptions } = KakudoDom;
-  const { project: files, design, openapi } = Kakudo.integration;
+  const { project: files, design, openapi, sourcePolicy: rules } = Kakudo.integration;
   const get = id => document.getElementById(id);
   const main = get("content"), dialog = get("dialog");
   const h = (tag, className, ...children) => el(tag, { className, children: children.flat().filter(c => c != null) });
@@ -103,6 +103,108 @@
     if (file.size > max) throw Error(file.name + "　ファイルの容量上限を超えました。");
     try { return new TextDecoder("utf-8",{fatal:true}).decode(await file.arrayBuffer()); }
     catch { throw Error(file.name + "　UTF-8で保存してください。"); }
+  }
+
+  function applyPolicy(policy, error) {
+    try {
+      const applied = files.setSourcePolicy(project, policy);
+      dialog.close();
+      if (!applied) return notify("登録済みの取得元ルールと同じです。");
+      changed();
+      render();
+      notify("全案の取得元ルールを変更しました。確認事項を見直し、設計を再承認してください。");
+    } catch (e) { error.textContent = e.message; }
+  }
+
+  function managePolicy(replacement) {
+    const policy = replacement ?? project.sourcePolicy;
+    const error = h("p","error");
+    error.setAttribute("role","alert");
+    const picker = h("input");
+    picker.type = "file";
+    picker.accept = ".json,.yaml,.yml";
+    picker.hidden = true;
+    picker.onchange = async () => {
+      const file = picker.files[0];
+      if (!file) return;
+      picker.value = "";
+      try {
+        const text = await readFile(file, openapi.limits.bytes);
+        if (!picker.isConnected || !dialog.open) return;
+        const next = openapi.parse(file.name,text);
+        rules.bind(next,design.select(project.ops,project.config));
+        managePolicy(next);
+      } catch (e) { error.textContent = e.message; }
+    };
+    modal(replacement ? "取得元ルールを確認" : "取得元ルール",
+      h("p","hint","同じ更新項目を使う全案に適用します。変更や解除で全案の承認が外れます。"),
+      policy ? h("strong","",policy.revision+"　"+policy.rules.length+"件") :
+        h("p","","未設定です。連携図で項目の「編集」を開くと、許可・禁止する取得元を選べます。"),
+      policy ? h("div","policy-list stack",policy.rules.map(rule => h("div","option stack",
+        h("strong","",rules.describe(rule.target)), h("span","",rule.mode==="allow" ? "次の取得元のみ許可" : "次の取得元を禁止"),
+        rule.sources.map(s=>h("code","",rules.describe(s))),h("small","hint",rule.reason)))) : null,
+      error,picker,row(
+        replacement ? button("全案に適用",()=>applyPolicy(policy,error),"primary") :
+          button("ルールを読み込む",()=>picker.click(),"primary"),
+        replacement ? button("戻る",()=>managePolicy()) : null,
+        policy && !replacement ? button("JSONで書き出す",()=>download("source-policy.json",
+          JSON.stringify(policy,null,2),{type:"application/json"})) : null,
+        policy && !replacement ? button("全て解除",()=>confirmChange(
+          "全案のルールと設計承認を解除します。解除後は従来の仮想実行が可能になります。",()=>applyPolicy(null,error)),"danger") : null));
+  }
+
+  function editPolicy(field) {
+    const selected = design.select(project.ops, project.config);
+    const target = rules.ref(selected.find(o=>o.id===field.op),field.path);
+    const key = point => JSON.stringify(rules.ref(point,point.field));
+    const rest = [], choices = new Map();
+    let current;
+    for (const r of project.sourcePolicy?.rules ?? []) {
+      if (key(r.target)===key(target)) current = r;
+      else rest.push(r);
+    }
+    for (const op of selected) if (op.id!==field.op) {
+      for (const f of op.outputs) {
+        const point = rules.ref(op,f.path);
+        choices.set(key(point),point);
+      }
+    }
+    const checked = new Set(current?.sources.map(key));
+    const version = input(project.sourcePolicy?.revision ?? "1","ルール版");
+    const mode = select([["allow","選んだ取得元のみ許可"],["deny","選んだ取得元を禁止"]],current?.mode ?? "allow","適用条件");
+    const reason = input(current?.reason ?? "","判断の根拠");
+    reason.maxLength=500;
+    const search = input("","取得元を検索"), list = h("div","policy-list stack"), error = h("p","error");
+    search.type = "search";
+    search.placeholder = "システム名・API・項目で絞り込み";
+    error.setAttribute("role","alert");
+    const count = h("small","hint");
+    const update = () => {count.textContent = checked.size+"件を選択中";};
+    function show() {
+      const entries = [...choices].filter(([,point])=>rules.describe(point).toLowerCase().includes(search.value.toLowerCase()));
+      list.replaceChildren(...entries.map(([id,point])=>{
+        const name=rules.describe(point);
+        return h("label","row",checkbox(name,checked.has(id),v=>{if(v) checked.add(id);else checked.delete(id);update();}),name);
+      }));
+      if (!entries.length) list.append(h("small","hint","該当する取得元がありません。"));
+      update();
+    }
+    search.oninput = show;
+    show();
+    const build = ruleset => ({format:rules.format, revision:version.value.trim(), rules:ruleset});
+    modal("項目の取得元ルール",h("strong","",rules.describe(target)),label("適用条件",mode),search,count,list,
+      label("ルール版",version),label("判断の根拠",reason),
+      h("p","hint","全案に適用し、変更時は全案の承認を取り消します。各案の接続は変更しません。"),error,
+      row(button("全案に適用",()=>{
+        const rule = {target, mode:mode.value, sources:[...checked].map(id=>choices.get(id)), reason:reason.value.trim()};
+        applyPolicy(build([...rest,rule]),error);
+      },"primary"), current ? button("この項目のルールを解除",()=>confirmChange(
+        "全案からこの項目のルールを解除し、承認を取り消します。",()=>applyPolicy(rest.length ? build(rest) : null,error)),"danger") : null));
+  }
+
+  function policyButton() {
+    const policy = project.sourcePolicy;
+    return button("取得元ルール"+(policy ? "　"+policy.rules.length+"件" : ""),()=>managePolicy());
   }
 
   function pick(id = null) {
@@ -233,6 +335,7 @@
     const header = heading("連携するAPIを選ぶ",project.files.length ?
       project.files.length + "ファイル・" + ops.length + "操作のうち " + selected.length + "操作を選択中" :
       "複数の仕様を読み込んで、取得・参照・更新の組み合わせを比較します。",
+      project.files.length ? policyButton() : null,
       project.files.length ? button("＋ OpenAPIを追加",()=>pick(),"primary") : null);
     if (!project.files.length) {
       return [header,h("div","welcome",
@@ -326,7 +429,7 @@
     }
     const nodes = tab==="list" ? catalog() : renderOpenApiDesign({
       project, reports, view, render, changed, modal, dialog, notify, h, button, row, tag, method,
-      select, input, checkbox, label, heading, saveDialog, confirmChange, history,
+      select, input, checkbox, label, heading, saveDialog, confirmChange, history, editPolicy, policyButton,
     });
     main.replaceChildren(...nodes.filter(Boolean));
     if (before !== tab) {

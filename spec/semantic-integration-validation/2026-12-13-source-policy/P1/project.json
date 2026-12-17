@@ -1,0 +1,310 @@
+{
+  "format": "kakudo.open-api-comparison.v2",
+  "name": "北浜共同流通・架空演習 P1",
+  "config": {
+    "f2435dccd-a170-407e-a752-31616f996f82:get:/vouchers": {
+      "enabled": true,
+      "role": "source",
+      "request": "",
+      "response": "200 application/json"
+    },
+    "f242a0408-78af-420a-b405-a9affa86be25:post:/allocations": {
+      "enabled": true,
+      "role": "target",
+      "request": "application/json",
+      "response": "204"
+    }
+  },
+  "plans": [
+    {
+      "name": "上限数",
+      "excluded": [],
+      "bindings": {
+        "[\"f242a0408-78af-420a-b405-a9affa86be25:post:/allocations\",\"in\",\"application/json\",\"$.promotion\"]": {
+          "kind": "copy",
+          "sources": [
+            "[\"f2435dccd-a170-407e-a752-31616f996f82:get:/vouchers\",\"out\",\"200 application/json\",\"$.campaign\"]"
+          ]
+        },
+        "[\"f242a0408-78af-420a-b405-a9affa86be25:post:/allocations\",\"in\",\"application/json\",\"$.count\"]": {
+          "kind": "copy",
+          "sources": [
+            "[\"f2435dccd-a170-407e-a752-31616f996f82:get:/vouchers\",\"out\",\"200 application/json\",\"$.ceiling\"]"
+          ]
+        }
+      },
+      "join": null,
+      "notes": {},
+      "answers": {
+        "[\"f242a0408-78af-420a-b405-a9affa86be25:post:/allocations\",\"[\\\"f242a0408-78af-420a-b405-a9affa86be25:post:/allocations\\\",\\\"in\\\",\\\"application/json\\\",\\\"$.count\\\"]\",\"$.count　書式・範囲・単位などの制約を確認\"]": {
+          "op": "f242a0408-78af-420a-b405-a9affa86be25:post:/allocations",
+          "field": "[\"f242a0408-78af-420a-b405-a9affa86be25:post:/allocations\",\"in\",\"application/json\",\"$.count\"]",
+          "detail": "$.count　書式・範囲・単位などの制約を確認",
+          "owner": "演習上の担当役",
+          "evidence": "境界値を仮想実行で検査する",
+          "basis": "[[\"[\\\"f242a0408-78af-420a-b405-a9affa86be25:post:/allocations\\\",\\\"in\\\",\\\"application/json\\\",\\\"$.count\\\"]\",\"copy\",\"\",null,[\"[\\\"f2435dccd-a170-407e-a752-31616f996f82:get:/vouchers\\\",\\\"out\\\",\\\"200 application/json\\\",\\\"$.ceiling\\\"]\"],[]],{\"name\":\"count\",\"path\":\"$.count\",\"type\":\"integer\",\"required\":true,\"arrays\":[],\"when\":[],\"nullable\":false,\"description\":\"\",\"origin\":\"api-2.yaml#/paths/~1allocations/post/requestBody/content/application~1json/schema/properties/count\",\"constraints\":{\"minimum\":0,\"maximum\":600},\"op\":\"f242a0408-78af-420a-b405-a9affa86be25:post:/allocations\",\"id\":\"[\\\"f242a0408-78af-420a-b405-a9affa86be25:post:/allocations\\\",\\\"in\\\",\\\"application/json\\\",\\\"$.count\\\"]\",\"normalName\":\"count\",\"meaning\":\"\"},[],[],[\"[[[\\\"f2435dccd-a170-407e-a752-31616f996f82:get:/vouchers\\\",\\\"\\\",\\\"200 application/json\\\",\\\"source\\\",\\\"7bc517c06f25c14a9e729437f121f942ae51b9db8c0105b322a607cf15451a86\\\"],null]]\"],null]",
+          "at": "2026-12-13T08:10:54.011Z"
+        }
+      },
+      "audit": [
+        {
+          "op": "f242a0408-78af-420a-b405-a9affa86be25:post:/allocations",
+          "field": "[\"f242a0408-78af-420a-b405-a9affa86be25:post:/allocations\",\"in\",\"application/json\",\"$.count\"]",
+          "detail": "$.count　書式・範囲・単位などの制約を確認",
+          "owner": "演習上の担当役",
+          "evidence": "境界値を仮想実行で検査する",
+          "basis": "[[\"[\\\"f242a0408-78af-420a-b405-a9affa86be25:post:/allocations\\\",\\\"in\\\",\\\"application/json\\\",\\\"$.count\\\"]\",\"copy\",\"\",null,[\"[\\\"f2435dccd-a170-407e-a752-31616f996f82:get:/vouchers\\\",\\\"out\\\",\\\"200 application/json\\\",\\\"$.ceiling\\\"]\"],[]],{\"name\":\"count\",\"path\":\"$.count\",\"type\":\"integer\",\"required\":true,\"arrays\":[],\"when\":[],\"nullable\":false,\"description\":\"\",\"origin\":\"api-2.yaml#/paths/~1allocations/post/requestBody/content/application~1json/schema/properties/count\",\"constraints\":{\"minimum\":0,\"maximum\":600},\"op\":\"f242a0408-78af-420a-b405-a9affa86be25:post:/allocations\",\"id\":\"[\\\"f242a0408-78af-420a-b405-a9affa86be25:post:/allocations\\\",\\\"in\\\",\\\"application/json\\\",\\\"$.count\\\"]\",\"normalName\":\"count\",\"meaning\":\"\"},[],[],[\"[[[\\\"f2435dccd-a170-407e-a752-31616f996f82:get:/vouchers\\\",\\\"\\\",\\\"200 application/json\\\",\\\"source\\\",\\\"7bc517c06f25c14a9e729437f121f942ae51b9db8c0105b322a607cf15451a86\\\"],null]]\"],null]",
+          "at": "2026-12-13T08:10:54.011Z",
+          "action": "answer"
+        },
+        {
+          "designId": "37b5347ea3e720072bef2d38cc81f7a843218428042faf8fd1522295812e67cd",
+          "owner": "架空案件の演習役",
+          "evidence": "仮想入力のテスト専用。本番採用承認ではない",
+          "at": "2026-12-13T08:10:54.011Z",
+          "action": "approve"
+        },
+        {
+          "designId": "37b5347ea3e720072bef2d38cc81f7a843218428042faf8fd1522295812e67cd",
+          "owner": "架空案件の演習役",
+          "evidence": "仮想入力のテスト専用。本番採用承認ではない",
+          "at": "2026-12-13T09:50:10.557Z",
+          "action": "withdraw"
+        }
+      ]
+    },
+    {
+      "name": "確定引当",
+      "excluded": [],
+      "bindings": {
+        "[\"f242a0408-78af-420a-b405-a9affa86be25:post:/allocations\",\"in\",\"application/json\",\"$.promotion\"]": {
+          "kind": "copy",
+          "sources": [
+            "[\"f2435dccd-a170-407e-a752-31616f996f82:get:/vouchers\",\"out\",\"200 application/json\",\"$.campaign\"]"
+          ]
+        },
+        "[\"f242a0408-78af-420a-b405-a9affa86be25:post:/allocations\",\"in\",\"application/json\",\"$.count\"]": {
+          "kind": "copy",
+          "sources": [
+            "[\"f2435dccd-a170-407e-a752-31616f996f82:get:/vouchers\",\"out\",\"200 application/json\",\"$.reserved\"]"
+          ]
+        }
+      },
+      "join": null,
+      "notes": {},
+      "answers": {
+        "[\"f242a0408-78af-420a-b405-a9affa86be25:post:/allocations\",\"[\\\"f242a0408-78af-420a-b405-a9affa86be25:post:/allocations\\\",\\\"in\\\",\\\"application/json\\\",\\\"$.count\\\"]\",\"$.count　書式・範囲・単位などの制約を確認\"]": {
+          "op": "f242a0408-78af-420a-b405-a9affa86be25:post:/allocations",
+          "field": "[\"f242a0408-78af-420a-b405-a9affa86be25:post:/allocations\",\"in\",\"application/json\",\"$.count\"]",
+          "detail": "$.count　書式・範囲・単位などの制約を確認",
+          "owner": "業務担当役（演習）",
+          "evidence": "KT-VOUCHER-02 の規則と入力例を確認。演習仕様の型・範囲に限定。",
+          "basis": "[[\"[\\\"f242a0408-78af-420a-b405-a9affa86be25:post:/allocations\\\",\\\"in\\\",\\\"application/json\\\",\\\"$.count\\\"]\",\"copy\",\"\",null,[\"[\\\"f2435dccd-a170-407e-a752-31616f996f82:get:/vouchers\\\",\\\"out\\\",\\\"200 application/json\\\",\\\"$.reserved\\\"]\"],[],\"KT-VOUCHER-02\",{\"target\":\"[\\\"f242a0408-78af-420a-b405-a9affa86be25:post:/allocations\\\",\\\"in\\\",\\\"application/json\\\",\\\"$.count\\\"]\",\"mode\":\"allow\",\"sources\":[\"[\\\"f2435dccd-a170-407e-a752-31616f996f82:get:/vouchers\\\",\\\"out\\\",\\\"200 application/json\\\",\\\"$.reserved\\\"]\"],\"reason\":\"引当確定枚数に限る。発行上限は同数でも使用しない。\"}],{\"name\":\"count\",\"path\":\"$.count\",\"type\":\"integer\",\"required\":true,\"arrays\":[],\"when\":[],\"nullable\":false,\"description\":\"\",\"origin\":\"api-2.yaml#/paths/~1allocations/post/requestBody/content/application~1json/schema/properties/count\",\"constraints\":{\"minimum\":0,\"maximum\":600},\"op\":\"f242a0408-78af-420a-b405-a9affa86be25:post:/allocations\",\"id\":\"[\\\"f242a0408-78af-420a-b405-a9affa86be25:post:/allocations\\\",\\\"in\\\",\\\"application/json\\\",\\\"$.count\\\"]\",\"normalName\":\"count\",\"meaning\":\"\"},[],[],[\"[[[\\\"f2435dccd-a170-407e-a752-31616f996f82:get:/vouchers\\\",\\\"\\\",\\\"200 application/json\\\",\\\"source\\\",\\\"7bc517c06f25c14a9e729437f121f942ae51b9db8c0105b322a607cf15451a86\\\"],null]]\"],null]",
+          "at": "2026-12-13T09:50:10.563Z"
+        }
+      },
+      "audit": [
+        {
+          "op": "f242a0408-78af-420a-b405-a9affa86be25:post:/allocations",
+          "field": "[\"f242a0408-78af-420a-b405-a9affa86be25:post:/allocations\",\"in\",\"application/json\",\"$.count\"]",
+          "detail": "$.count　書式・範囲・単位などの制約を確認",
+          "owner": "演習上の担当役",
+          "evidence": "境界値を仮想実行で検査する",
+          "basis": "[[\"[\\\"f242a0408-78af-420a-b405-a9affa86be25:post:/allocations\\\",\\\"in\\\",\\\"application/json\\\",\\\"$.count\\\"]\",\"copy\",\"\",null,[\"[\\\"f2435dccd-a170-407e-a752-31616f996f82:get:/vouchers\\\",\\\"out\\\",\\\"200 application/json\\\",\\\"$.reserved\\\"]\"],[]],{\"name\":\"count\",\"path\":\"$.count\",\"type\":\"integer\",\"required\":true,\"arrays\":[],\"when\":[],\"nullable\":false,\"description\":\"\",\"origin\":\"api-2.yaml#/paths/~1allocations/post/requestBody/content/application~1json/schema/properties/count\",\"constraints\":{\"minimum\":0,\"maximum\":600},\"op\":\"f242a0408-78af-420a-b405-a9affa86be25:post:/allocations\",\"id\":\"[\\\"f242a0408-78af-420a-b405-a9affa86be25:post:/allocations\\\",\\\"in\\\",\\\"application/json\\\",\\\"$.count\\\"]\",\"normalName\":\"count\",\"meaning\":\"\"},[],[],[\"[[[\\\"f2435dccd-a170-407e-a752-31616f996f82:get:/vouchers\\\",\\\"\\\",\\\"200 application/json\\\",\\\"source\\\",\\\"7bc517c06f25c14a9e729437f121f942ae51b9db8c0105b322a607cf15451a86\\\"],null]]\"],null]",
+          "at": "2026-12-13T08:10:54.011Z",
+          "action": "answer"
+        },
+        {
+          "designId": "12446366edc3ecef96a86c09b8c65e8aca8c6f956d3dac98307b3a79eadbb6e2",
+          "owner": "架空案件の演習役",
+          "evidence": "仮想入力のテスト専用。本番採用承認ではない",
+          "at": "2026-12-13T08:10:54.011Z",
+          "action": "approve"
+        },
+        {
+          "designId": "12446366edc3ecef96a86c09b8c65e8aca8c6f956d3dac98307b3a79eadbb6e2",
+          "owner": "架空案件の演習役",
+          "evidence": "仮想入力のテスト専用。本番採用承認ではない",
+          "at": "2026-12-13T09:50:10.559Z",
+          "action": "withdraw"
+        },
+        {
+          "op": "f242a0408-78af-420a-b405-a9affa86be25:post:/allocations",
+          "field": "[\"f242a0408-78af-420a-b405-a9affa86be25:post:/allocations\",\"in\",\"application/json\",\"$.count\"]",
+          "detail": "$.count　書式・範囲・単位などの制約を確認",
+          "owner": "業務担当役（演習）",
+          "evidence": "KT-VOUCHER-02 の規則と入力例を確認。演習仕様の型・範囲に限定。",
+          "basis": "[[\"[\\\"f242a0408-78af-420a-b405-a9affa86be25:post:/allocations\\\",\\\"in\\\",\\\"application/json\\\",\\\"$.count\\\"]\",\"copy\",\"\",null,[\"[\\\"f2435dccd-a170-407e-a752-31616f996f82:get:/vouchers\\\",\\\"out\\\",\\\"200 application/json\\\",\\\"$.reserved\\\"]\"],[],\"KT-VOUCHER-02\",{\"target\":\"[\\\"f242a0408-78af-420a-b405-a9affa86be25:post:/allocations\\\",\\\"in\\\",\\\"application/json\\\",\\\"$.count\\\"]\",\"mode\":\"allow\",\"sources\":[\"[\\\"f2435dccd-a170-407e-a752-31616f996f82:get:/vouchers\\\",\\\"out\\\",\\\"200 application/json\\\",\\\"$.reserved\\\"]\"],\"reason\":\"引当確定枚数に限る。発行上限は同数でも使用しない。\"}],{\"name\":\"count\",\"path\":\"$.count\",\"type\":\"integer\",\"required\":true,\"arrays\":[],\"when\":[],\"nullable\":false,\"description\":\"\",\"origin\":\"api-2.yaml#/paths/~1allocations/post/requestBody/content/application~1json/schema/properties/count\",\"constraints\":{\"minimum\":0,\"maximum\":600},\"op\":\"f242a0408-78af-420a-b405-a9affa86be25:post:/allocations\",\"id\":\"[\\\"f242a0408-78af-420a-b405-a9affa86be25:post:/allocations\\\",\\\"in\\\",\\\"application/json\\\",\\\"$.count\\\"]\",\"normalName\":\"count\",\"meaning\":\"\"},[],[],[\"[[[\\\"f2435dccd-a170-407e-a752-31616f996f82:get:/vouchers\\\",\\\"\\\",\\\"200 application/json\\\",\\\"source\\\",\\\"7bc517c06f25c14a9e729437f121f942ae51b9db8c0105b322a607cf15451a86\\\"],null]]\"],null]",
+          "at": "2026-12-13T09:50:10.563Z",
+          "action": "answer"
+        },
+        {
+          "designId": "c6a67ec3cecb1e2f3da234a2f00df130e5ab7d140194301f397153e31008499c",
+          "owner": "業務担当役（演習）",
+          "evidence": "KT-VOUCHER-02 の仮想入出力に限る",
+          "at": "2026-12-13T09:50:10.564Z",
+          "action": "approve"
+        }
+      ],
+      "approval": {
+        "designId": "c6a67ec3cecb1e2f3da234a2f00df130e5ab7d140194301f397153e31008499c",
+        "owner": "業務担当役（演習）",
+        "evidence": "KT-VOUCHER-02 の仮想入出力に限る",
+        "at": "2026-12-13T09:50:10.564Z"
+      }
+    }
+  ],
+  "current": 1,
+  "history": [
+    "取得元ルール　なし → KT-VOUCHER-02"
+  ],
+  "removed": [],
+  "repeats": [],
+  "lookupOffered": false,
+  "sourcePolicy": {
+    "format": "kakudo.if-source-policy.v1",
+    "revision": "KT-VOUCHER-02",
+    "rules": [
+      {
+        "target": {
+          "system": "店頭配布",
+          "method": "POST",
+          "path": "/allocations",
+          "field": "$.promotion"
+        },
+        "mode": "allow",
+        "sources": [
+          {
+            "system": "発行",
+            "method": "GET",
+            "path": "/vouchers",
+            "field": "$.campaign"
+          }
+        ],
+        "reason": "引当を確定したキャンペーンの識別番号で登録する。"
+      },
+      {
+        "target": {
+          "system": "店頭配布",
+          "method": "POST",
+          "path": "/allocations",
+          "field": "$.count"
+        },
+        "mode": "allow",
+        "sources": [
+          {
+            "system": "発行",
+            "method": "GET",
+            "path": "/vouchers",
+            "field": "$.reserved"
+          }
+        ],
+        "reason": "引当確定枚数に限る。発行上限は同数でも使用しない。"
+      }
+    ]
+  },
+  "files": [
+    {
+      "id": "f2435dccd-a170-407e-a752-31616f996f82",
+      "name": "api-1.json",
+      "system": "発行",
+      "bytes": 1077,
+      "hash": "cc1d223808b482ab57e518845a1df0c8f3a3c216239a72dcee2c8ab4d1adc8a8",
+      "doc": {
+        "openapi": "3.1.0",
+        "info": {
+          "title": "発行",
+          "version": "KT-01"
+        },
+        "paths": {
+          "/vouchers": {
+            "get": {
+              "responses": {
+                "200": {
+                  "description": "確定情報",
+                  "content": {
+                    "application/json": {
+                      "schema": {
+                        "type": "object",
+                        "required": [
+                          "campaign",
+                          "reserved",
+                          "ceiling"
+                        ],
+                        "properties": {
+                          "campaign": {
+                            "type": "string"
+                          },
+                          "reserved": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 999999
+                          },
+                          "ceiling": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 999999
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "f242a0408-78af-420a-b405-a9affa86be25",
+      "name": "api-2.yaml",
+      "system": "店頭配布",
+      "bytes": 566,
+      "hash": "10bf0f6a150078fa9aa14e2f628d201563a126cfc75f2aa077738e809e1300f7",
+      "doc": {
+        "openapi": "3.1.0",
+        "info": {
+          "title": "店頭配布",
+          "version": "KT-01"
+        },
+        "paths": {
+          "/allocations": {
+            "post": {
+              "requestBody": {
+                "required": true,
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "type": "object",
+                      "required": [
+                        "promotion",
+                        "count"
+                      ],
+                      "properties": {
+                        "promotion": {
+                          "type": "string"
+                        },
+                        "count": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 600
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "responses": {
+                "204": {
+                  "description": "登録済み"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  ],
+  "snapshotDigest": "2c929cc3f1b04714b3f2a7f52769a0bbf2c3ebeed5b0fb8e2f4283e4590eb76d"
+}

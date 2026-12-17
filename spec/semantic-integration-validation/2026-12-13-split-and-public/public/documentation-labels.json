@@ -1,0 +1,222 @@
+{
+  "revision": "public-doc-controls-2026-12-13",
+  "claims": [
+    {
+      "family": "github",
+      "response": "$.name",
+      "request": "$.new_name",
+      "forbidden_responses": [
+        "$.description",
+        "$.color"
+      ],
+      "evidence": [
+        "https://docs.github.com/en/rest/issues/labels#get-a-label",
+        "https://docs.github.com/en/rest/issues/labels#update-a-label"
+      ],
+      "scope": "同じリポジトリの同じラベルの現値を更新表現へ移す。文字列は非null。更新先のパスは登録済みの名前で指定する。",
+      "read_operation": "issues/get-label",
+      "write_operation": "issues/update-label"
+    },
+    {
+      "family": "github",
+      "response": "$.color",
+      "request": "$.color",
+      "forbidden_responses": [
+        "$.name",
+        "$.description"
+      ],
+      "evidence": [
+        "https://docs.github.com/en/rest/issues/labels#get-a-label",
+        "https://docs.github.com/en/rest/issues/labels#update-a-label"
+      ],
+      "scope": "同じリポジトリの同じラベルの現値を更新表現へ移す。文字列は非null。更新先のパスは登録済みの名前で指定する。",
+      "read_operation": "issues/get-label",
+      "write_operation": "issues/update-label"
+    },
+    {
+      "family": "github",
+      "response": "$.description",
+      "request": "$.description",
+      "forbidden_responses": [
+        "$.name",
+        "$.color"
+      ],
+      "evidence": [
+        "https://docs.github.com/en/rest/issues/labels#get-a-label",
+        "https://docs.github.com/en/rest/issues/labels#update-a-label"
+      ],
+      "scope": "同じリポジトリの同じラベルの現値を更新表現へ移す。文字列は非null。更新先のパスは登録済みの名前で指定する。",
+      "read_operation": "issues/get-label",
+      "write_operation": "issues/update-label"
+    },
+    {
+      "family": "stripe",
+      "response": "$.name",
+      "request": "$.name",
+      "forbidden_responses": [
+        "$.description"
+      ],
+      "evidence": [
+        "https://docs.stripe.com/api/products/object",
+        "https://docs.stripe.com/api/products/update"
+      ],
+      "scope": "同じProductの現値を対応する更新パラメータに移す。説明は文字列が存在する場合。文字列・真偽値の転記だけを対象とする。",
+      "read_operation": "GetProductsId",
+      "write_operation": "PostProductsId"
+    },
+    {
+      "family": "stripe",
+      "response": "$.active",
+      "request": "$.active",
+      "forbidden_responses": [
+        "$.shippable"
+      ],
+      "evidence": [
+        "https://docs.stripe.com/api/products/object",
+        "https://docs.stripe.com/api/products/update"
+      ],
+      "scope": "同じProductの現値を対応する更新パラメータに移す。説明は文字列が存在する場合。文字列・真偽値の転記だけを対象とする。",
+      "read_operation": "GetProductsId",
+      "write_operation": "PostProductsId"
+    },
+    {
+      "family": "twilio",
+      "response": "$.friendly_name",
+      "request": "$.FriendlyName",
+      "forbidden_responses": [
+        "$.unique_name",
+        "$.sid"
+      ],
+      "evidence": [
+        "https://www.twilio.com/docs/sync/api/service"
+      ],
+      "scope": "同じSync Service SIDのプロパティと更新パラメータを照合。FriendlyNameは同じサービスの人間可読名。値が定義済みの場合を対象とする。",
+      "read_operation": "FetchService",
+      "write_operation": "UpdateService"
+    },
+    {
+      "family": "twilio",
+      "response": "$.acl_enabled",
+      "request": "$.AclEnabled",
+      "forbidden_responses": [
+        "$.reachability_webhooks_enabled"
+      ],
+      "evidence": [
+        "https://www.twilio.com/docs/sync/api/service"
+      ],
+      "scope": "同じSync Service SIDのプロパティと更新パラメータを照合。FriendlyNameは同じサービスの人間可読名。値が定義済みの場合を対象とする。",
+      "read_operation": "FetchService",
+      "write_operation": "UpdateService"
+    },
+    {
+      "family": "twilio",
+      "response": "$.reachability_webhooks_enabled",
+      "request": "$.ReachabilityWebhooksEnabled",
+      "forbidden_responses": [
+        "$.acl_enabled"
+      ],
+      "evidence": [
+        "https://www.twilio.com/docs/sync/api/service"
+      ],
+      "scope": "同じSync Service SIDのプロパティと更新パラメータを照合。FriendlyNameは同じサービスの人間可読名。値が定義済みの場合を対象とする。",
+      "read_operation": "FetchService",
+      "write_operation": "UpdateService"
+    },
+    {
+      "family": "digitalocean",
+      "response": "$.project.name",
+      "request": "$.name",
+      "forbidden_responses": [
+        "$.project.description"
+      ],
+      "evidence": [
+        "https://docs.digitalocean.com/products/projects/reference/api/projects/"
+      ],
+      "scope": "同じプロジェクトIDのProjectを照合し、内容を変更しない部分更新で同じ属性を保持する。別の事業者や別のリソース単位への転記は対象外。",
+      "read_operation": "projects_get",
+      "write_operation": "projects_patch"
+    },
+    {
+      "family": "digitalocean",
+      "response": "$.project.description",
+      "request": "$.description",
+      "forbidden_responses": [
+        "$.project.name"
+      ],
+      "evidence": [
+        "https://docs.digitalocean.com/products/projects/reference/api/projects/"
+      ],
+      "scope": "同じプロジェクトIDのProjectを照合し、内容を変更しない部分更新で同じ属性を保持する。別の事業者や別のリソース単位への転記は対象外。",
+      "read_operation": "projects_get",
+      "write_operation": "projects_patch"
+    },
+    {
+      "family": "digitalocean",
+      "response": "$.project.purpose",
+      "request": "$.purpose",
+      "forbidden_responses": [
+        "$.project.environment"
+      ],
+      "evidence": [
+        "https://docs.digitalocean.com/products/projects/reference/api/projects/"
+      ],
+      "scope": "同じプロジェクトIDのProjectを照合し、内容を変更しない部分更新で同じ属性を保持する。別の事業者や別のリソース単位への転記は対象外。",
+      "read_operation": "projects_get",
+      "write_operation": "projects_patch"
+    },
+    {
+      "family": "digitalocean",
+      "response": "$.project.environment",
+      "request": "$.environment",
+      "forbidden_responses": [
+        "$.project.purpose"
+      ],
+      "evidence": [
+        "https://docs.digitalocean.com/products/projects/reference/api/projects/"
+      ],
+      "scope": "同じプロジェクトIDのProjectを照合し、内容を変更しない部分更新で同じ属性を保持する。別の事業者や別のリソース単位への転記は対象外。",
+      "read_operation": "projects_get",
+      "write_operation": "projects_patch"
+    },
+    {
+      "family": "kubernetes",
+      "response": "$.spec.replicas",
+      "request": "$.spec.replicas",
+      "forbidden_responses": [
+        "$.status.replicas"
+      ],
+      "evidence": [
+        "https://kubernetes.io/docs/reference/kubernetes-api/workload-resources/deployment-v1/"
+      ],
+      "scope": "同じDeploymentの希望状態を同じ変更先のspecに維持する制御例。status.replicasは観測された状態で、希望レプリカ数の根拠には使わない。",
+      "read_operation": "readAppsV1NamespacedDeployment",
+      "write_operation": "replaceAppsV1NamespacedDeployment"
+    },
+    {
+      "family": "kubernetes",
+      "response": "$.spec.minReadySeconds",
+      "request": "$.spec.minReadySeconds",
+      "forbidden_responses": [
+        "$.spec.replicas"
+      ],
+      "evidence": [
+        "https://kubernetes.io/docs/reference/kubernetes-api/workload-resources/deployment-v1/"
+      ],
+      "scope": "同じDeploymentの希望状態を同じ変更先のspecに維持する制御例。status.replicasは観測された状態で、希望レプリカ数の根拠には使わない。",
+      "read_operation": "readAppsV1NamespacedDeployment",
+      "write_operation": "replaceAppsV1NamespacedDeployment"
+    },
+    {
+      "family": "kubernetes",
+      "response": "$.spec.paused",
+      "request": "$.spec.paused",
+      "forbidden_responses": [],
+      "evidence": [
+        "https://kubernetes.io/docs/reference/kubernetes-api/workload-resources/deployment-v1/"
+      ],
+      "scope": "同じDeploymentの希望状態を同じ変更先のspecに維持する制御例。status.replicasは観測された状態で、希望レプリカ数の根拠には使わない。",
+      "read_operation": "readAppsV1NamespacedDeployment",
+      "write_operation": "replaceAppsV1NamespacedDeployment"
+    }
+  ]
+}

@@ -1,0 +1,303 @@
+{
+  "openapi": "3.1.0",
+  "x-system-id": "works",
+  "info": {
+    "title": "加工指示",
+    "version": "KT-study-01"
+  },
+  "paths": {
+    "/machining": {
+      "get": {
+        "operationId": "read_machining",
+        "summary": "加工指図",
+        "responses": {
+          "200": {
+            "description": "確定情報",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "batch",
+                    "material",
+                    "drawing",
+                    "version",
+                    "quantity",
+                    "diameter_um",
+                    "length_um",
+                    "allowance_um",
+                    "roughness_nm",
+                    "machine",
+                    "coolant",
+                    "turns",
+                    "feed",
+                    "passes",
+                    "start",
+                    "limit",
+                    "fixture",
+                    "rack",
+                    "vendor_ref",
+                    "setup_minutes"
+                  ],
+                  "properties": {
+                    "batch": {
+                      "type": "string",
+                      "description": "製造ロット",
+                      "x-semantic-role": "製造ロット"
+                    },
+                    "material": {
+                      "type": "string",
+                      "description": "素材規格",
+                      "x-semantic-role": "素材規格"
+                    },
+                    "drawing": {
+                      "type": "string",
+                      "description": "図面番号",
+                      "x-semantic-role": "図面番号"
+                    },
+                    "version": {
+                      "type": "string",
+                      "description": "図面改訂日",
+                      "x-semantic-role": "図面改訂日"
+                    },
+                    "quantity": {
+                      "type": "integer",
+                      "description": "予定本数",
+                      "x-semantic-role": "予定本数"
+                    },
+                    "diameter_um": {
+                      "type": "integer",
+                      "description": "目標外径μm",
+                      "x-semantic-role": "目標外径μm"
+                    },
+                    "length_um": {
+                      "type": "integer",
+                      "description": "目標全長μm",
+                      "x-semantic-role": "目標全長μm"
+                    },
+                    "allowance_um": {
+                      "type": "integer",
+                      "description": "取り代μm",
+                      "x-semantic-role": "取り代μm"
+                    },
+                    "roughness_nm": {
+                      "type": "integer",
+                      "description": "許容粗さnm",
+                      "x-semantic-role": "許容粗さnm"
+                    },
+                    "machine": {
+                      "type": "string",
+                      "description": "加工機番号",
+                      "x-semantic-role": "加工機番号"
+                    },
+                    "coolant": {
+                      "type": "string",
+                      "description": "切削液種別",
+                      "x-semantic-role": "切削液種別"
+                    },
+                    "turns": {
+                      "type": "integer",
+                      "description": "毎分回転数",
+                      "x-semantic-role": "毎分回転数"
+                    },
+                    "feed": {
+                      "type": "integer",
+                      "description": "送り速度mm毎分",
+                      "x-semantic-role": "送り速度mm毎分"
+                    },
+                    "passes": {
+                      "type": "integer",
+                      "description": "工程回数",
+                      "x-semantic-role": "工程回数"
+                    },
+                    "start": {
+                      "type": "string",
+                      "description": "加工開始日",
+                      "x-semantic-role": "加工開始日"
+                    },
+                    "limit": {
+                      "type": "string",
+                      "description": "検査期限",
+                      "x-semantic-role": "検査期限"
+                    },
+                    "fixture": {
+                      "type": "string",
+                      "description": "治具番号",
+                      "x-semantic-role": "治具番号"
+                    },
+                    "rack": {
+                      "type": "string",
+                      "description": "搬入棚",
+                      "x-semantic-role": "搬入棚"
+                    },
+                    "vendor_ref": {
+                      "type": "string",
+                      "description": "材料仕入先番号",
+                      "x-semantic-role": "材料仕入先番号"
+                    },
+                    "setup_minutes": {
+                      "type": "integer",
+                      "description": "段取分数",
+                      "x-semantic-role": "段取分数"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/inspection": {
+      "post": {
+        "operationId": "record_inspection",
+        "summary": "検査成績",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "report",
+                  "job",
+                  "lot",
+                  "accepted",
+                  "discarded",
+                  "rework",
+                  "largest_um",
+                  "smallest_um",
+                  "actual_um",
+                  "max_nm",
+                  "temperature_c",
+                  "instrument",
+                  "calibrated",
+                  "inspector",
+                  "issue",
+                  "decision",
+                  "completed",
+                  "tray",
+                  "evidence_link",
+                  "reading_count",
+                  "exceptionMemo"
+                ],
+                "properties": {
+                  "report": {
+                    "type": "string",
+                    "description": "検査成績書番号",
+                    "x-semantic-role": "検査成績書番号"
+                  },
+                  "job": {
+                    "type": "string",
+                    "description": "検査対象作業番号",
+                    "x-semantic-role": "検査対象作業番号"
+                  },
+                  "lot": {
+                    "type": "string",
+                    "description": "検査ロット",
+                    "x-semantic-role": "検査ロット"
+                  },
+                  "accepted": {
+                    "type": "integer",
+                    "description": "合格本数",
+                    "x-semantic-role": "合格本数"
+                  },
+                  "discarded": {
+                    "type": "integer",
+                    "description": "廃棄本数",
+                    "x-semantic-role": "廃棄本数"
+                  },
+                  "rework": {
+                    "type": "integer",
+                    "description": "要手直し本数",
+                    "x-semantic-role": "要手直し本数"
+                  },
+                  "largest_um": {
+                    "type": "integer",
+                    "description": "最大外径μm",
+                    "x-semantic-role": "最大外径μm"
+                  },
+                  "smallest_um": {
+                    "type": "integer",
+                    "description": "最小外径μm",
+                    "x-semantic-role": "最小外径μm"
+                  },
+                  "actual_um": {
+                    "type": "integer",
+                    "description": "実測全長μm",
+                    "x-semantic-role": "実測全長μm"
+                  },
+                  "max_nm": {
+                    "type": "integer",
+                    "description": "実測最大粗さnm",
+                    "x-semantic-role": "実測最大粗さnm"
+                  },
+                  "temperature_c": {
+                    "type": "integer",
+                    "description": "検査室温度℃",
+                    "x-semantic-role": "検査室温度℃"
+                  },
+                  "instrument": {
+                    "type": "string",
+                    "description": "測定機器番号",
+                    "x-semantic-role": "測定機器番号"
+                  },
+                  "calibrated": {
+                    "type": "string",
+                    "description": "校正日",
+                    "x-semantic-role": "校正日"
+                  },
+                  "inspector": {
+                    "type": "string",
+                    "description": "検査担当班",
+                    "x-semantic-role": "検査担当班"
+                  },
+                  "issue": {
+                    "type": "string",
+                    "description": "不適合コード",
+                    "x-semantic-role": "不適合コード"
+                  },
+                  "decision": {
+                    "type": "string",
+                    "description": "検査判定",
+                    "x-semantic-role": "検査判定"
+                  },
+                  "completed": {
+                    "type": "string",
+                    "description": "検査終了時刻",
+                    "x-semantic-role": "検査終了時刻"
+                  },
+                  "tray": {
+                    "type": "string",
+                    "description": "返却トレー",
+                    "x-semantic-role": "返却トレー"
+                  },
+                  "evidence_link": {
+                    "type": "string",
+                    "description": "成績書URL",
+                    "x-semantic-role": "成績書URL"
+                  },
+                  "reading_count": {
+                    "type": "integer",
+                    "description": "測定点数",
+                    "x-semantic-role": "測定点数"
+                  },
+                  "exceptionMemo": {
+                    "type": "string",
+                    "description": "要個別審査の例外承認理由",
+                    "x-semantic-role": "要個別審査の例外承認理由"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "記録済み"
+          }
+        }
+      }
+    }
+  }
+}

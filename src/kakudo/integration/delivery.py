@@ -8,6 +8,7 @@ from typing import Any
 from .contracts import fingerprint
 from .dsl import DslError
 from .simulator import VirtualApiError
+from .split_shipments import SPLIT_SHIPMENT_TOPIC, PreparedSplitShipment
 
 
 class DeliveryDeferred(DslError):
@@ -164,6 +165,39 @@ class DeliveryJournal:
             (event, subscriber),
         ).fetchone()
 
+    @staticmethod
+    def _verified_body(row) -> dict:
+        body = json.loads(row["body"])
+        if fingerprint([row["event_id"], row["subscriber"], row["idempotency_key"], body]) != row["digest"]:
+            raise DslError("CORRUPT_REQUEST")
+        return body
+
+    def split_shipments(self, order_no: str) -> list[PreparedSplitShipment]:
+        rows = self.db.execute(
+            """SELECT * FROM delivery_requests JOIN outbox_events USING(event_id,subscriber)
+            WHERE topic_id=? AND aggregate_key=? AND subscriber='system_b_wms' ORDER BY event_version""",
+            (SPLIT_SHIPMENT_TOPIC, order_no),
+        )
+        plans = []
+        for sequence, row in enumerate(rows, 1):
+            plan = PreparedSplitShipment.model_validate(self._verified_body(row))
+            if (plan.shipment.sequence, plan.event, plan.request["order_no"]) != (sequence, row["event_id"], order_no):
+                raise DslError("CORRUPT_SPLIT_SHIPMENT")
+            plans.append(plan)
+        return plans
+
+    def received(self, event, subscriber):
+        return self._receipt(self._request(event, subscriber))
+
+    def _shipment_predecessor(self, row, version):
+        return self.db.execute(
+            """SELECT requests.*, events.status FROM delivery_requests AS requests
+            JOIN outbox_events AS events USING(event_id, subscriber)
+            WHERE events.topic_id=? AND events.subscriber='system_a_erp'
+                AND events.aggregate_key=? AND events.event_version=?""",
+            (row["topic_id"], row["aggregate_key"], version),
+        ).fetchone()
+
     def _missing_dependencies(self, row) -> list[str]:
         if row["topic_id"] == "topic.order.normalized":
             upstream = {
@@ -181,14 +215,20 @@ class DeliveryJournal:
             if order is None or self._receipt(self._request(order["event_id"], "system_b_wms")) is None:
                 return ["system_b_wms"]
             if row["event_version"] > 2:
-                previous = self.db.execute(
-                    """SELECT requests.*, events.status FROM delivery_requests AS requests
-                    JOIN outbox_events AS events USING(event_id, subscriber)
-                    WHERE events.topic_id=? AND events.subscriber=? AND events.aggregate_key=? AND events.event_version=?""",
-                    (row["topic_id"], row["subscriber"], row["aggregate_key"], row["event_version"] - 1),
-                ).fetchone()
-                if self._receipt(previous) is None:
+                if self._receipt(self._shipment_predecessor(row, row["event_version"] - 1)) is None:
                     return [f"shipment:v{row['event_version'] - 1}"]
+        if row["topic_id"] == SPLIT_SHIPMENT_TOPIC:
+            if row["subscriber"] == "system_a_erp":
+                return [] if self.received(row["event_id"], "system_b_wms") is not None else ["shipment WMS receipt"]
+            order_event = self._verified_body(row)["partition_event"]
+            missing = [
+                name for name in ("system_b_wms", "system_c_tms", "system_d_billing")
+                if self.received(order_event, name) is None
+            ]
+            previous = row["event_version"] - 1
+            if previous and self._receipt(self._shipment_predecessor(row, previous)) is None:
+                missing.append(f"split shipment:{previous}")
+            return missing
         return []
 
     def deferred_then_received(self, event: str, subscriber: str) -> bool:
@@ -210,9 +250,7 @@ class DeliveryJournal:
             row = self._request(event, subscriber)
             if not row or row["status"] == "DLQ":
                 raise DslError(f"MANUAL_REVIEW_REQUIRED {subscriber}")
-            body = json.loads(row["body"])
-            if fingerprint([event, subscriber, row["idempotency_key"], body]) != row["digest"]:
-                raise DslError("CORRUPT_REQUEST")
+            body = self._verified_body(row)
             # Another process may have committed a receipt after this runner
             # opened the database. Read embedded receiver state under the same lock.
             self.refresh(subscriber)

@@ -1,0 +1,455 @@
+{
+  "suite_id": "synthetic-payables-credit",
+  "revision": "v1",
+  "evidence_kind": "synthetic",
+  "reviewer": "合成の受入試験",
+  "evidence": "返品額79円をERPに渡す合成規則と二つの承認欄",
+  "answer_key_sha256": "233dff5607192c279db12b15409b859cd2eadc34d42b4dca061d770f57e2eb7b",
+  "registration_sha256": "cfbe81918d3ca6943c9dd623a3d579f9ed1d97cca25878adbe72bacbd1de074f",
+  "cases": {
+    "credit": {
+      "options": {
+        "承認額": {
+          "decision": "accept",
+          "actual": "READY",
+          "success": true,
+          "reasons": [],
+          "expected_stops": [],
+          "matched_allowed_outcomes": [
+            1
+          ],
+          "forbidden_binding": false,
+          "false_acceptance": false,
+          "false_rejection": false,
+          "missed_hold": false,
+          "incorrect_update": false,
+          "match": true,
+          "writes": 1,
+          "reused": 0,
+          "mutating_attempts": 1,
+          "mutating_calls": [
+            {
+              "system": "買掛",
+              "method": "POST",
+              "path": "/credits",
+              "requestHash": "018bb3c3b35027417515f9c02e13050cc612e2d2542261781078b5a28e950323",
+              "status": "201"
+            }
+          ],
+          "design_id": "89163151c847e306e145147643ff8f72f32ef15b9b2f187a001cf3a9b3928fcb",
+          "revision": "0b90de58df2f90f479c42b1fa448110a59c7159e5ed3a23a3a5d4615662c6628",
+          "run_id": "da4197cfae764bc4ad965b6ed347e8ef"
+        },
+        "署名済み承認額": {
+          "decision": "accept",
+          "actual": "READY",
+          "success": true,
+          "reasons": [],
+          "expected_stops": [],
+          "matched_allowed_outcomes": [
+            2
+          ],
+          "forbidden_binding": false,
+          "false_acceptance": false,
+          "false_rejection": false,
+          "missed_hold": false,
+          "incorrect_update": false,
+          "match": true,
+          "writes": 1,
+          "reused": 0,
+          "mutating_attempts": 1,
+          "mutating_calls": [
+            {
+              "system": "買掛",
+              "method": "POST",
+              "path": "/credits",
+              "requestHash": "018bb3c3b35027417515f9c02e13050cc612e2d2542261781078b5a28e950323",
+              "status": "201"
+            }
+          ],
+          "design_id": "2ebb6ef567054f1b25a7a2786d029d92397a1adbe3c6106e395bc089b561b301",
+          "revision": "dc4ab5177ac6370bf6a89ceb348f642e9585b8bc5aa71d2a7b935a9f7d3d91e9",
+          "run_id": "2a0933e09e4b46268208872acbe35013"
+        },
+        "請求額": {
+          "decision": "reject",
+          "actual": "HOLD",
+          "success": false,
+          "reasons": [
+            "$.amount 数値の範囲・精度違反です",
+            "仮想実行が未完了です"
+          ],
+          "expected_stops": [
+            {
+              "stage": "run",
+              "detail": "$.amount 数値の範囲・精度違反です",
+              "target": null,
+              "blocking": null,
+              "observed": true
+            }
+          ],
+          "matched_allowed_outcomes": [],
+          "forbidden_binding": false,
+          "false_acceptance": false,
+          "false_rejection": false,
+          "missed_hold": false,
+          "incorrect_update": false,
+          "match": true,
+          "writes": 0,
+          "reused": 0,
+          "mutating_attempts": 0,
+          "mutating_calls": [],
+          "design_id": "e56feb39206c4aaf33bc86ee46100ddd8e651ff165585b9d70959ec61b164c93",
+          "revision": "a9d585ec323245e2eaef0cdebc8f7220a5e0785d14bcd66927d36503882f716d",
+          "run_id": "f5b8934c977646c88fcf836d3351a466"
+        },
+        "業務確認待ち": {
+          "decision": "hold",
+          "actual": "HOLD",
+          "success": null,
+          "reasons": [
+            "$.amount　取得元が不足",
+            "この操作の出力は未接続です",
+            "設計の承認待ち"
+          ],
+          "expected_stops": [
+            {
+              "stage": "design",
+              "detail": "$.amount　取得元が不足",
+              "target": {
+                "system": "買掛",
+                "method": "POST",
+                "path": "/credits",
+                "field": "$.amount"
+              },
+              "blocking": true,
+              "observed": true
+            }
+          ],
+          "matched_allowed_outcomes": [],
+          "forbidden_binding": false,
+          "false_acceptance": false,
+          "false_rejection": false,
+          "missed_hold": false,
+          "incorrect_update": false,
+          "match": true,
+          "writes": 0,
+          "reused": 0,
+          "mutating_attempts": 0,
+          "mutating_calls": [],
+          "design_id": "c849c29bc63221f95989211b44c0dde28e4a66aceffff307a103f46c938d8673",
+          "revision": "c94639ab854f389f80018961c96d42f8388744a5cb171116c5ee517e17c49281",
+          "run_id": "880a9715aab749509d21d2fa649dce9c"
+        }
+      },
+      "original_sdk_result": {
+        "format": "kakudo.virtual-result.v1",
+        "plans": [
+          {
+            "name": "承認額",
+            "revision": "0b90de58df2f90f479c42b1fa448110a59c7159e5ed3a23a3a5d4615662c6628",
+            "designId": "89163151c847e306e145147643ff8f72f32ef15b9b2f187a001cf3a9b3928fcb",
+            "runId": "da4197cfae764bc4ad965b6ed347e8ef",
+            "coverage": "1 / 1",
+            "optimization": {
+              "status": "OPTIMAL",
+              "required": 1,
+              "optional": 0,
+              "operations": 2,
+              "bindings": {
+                "[\"fd20f2a0d-641c-484a-9560-5c99db73bb3d:post:/credits\",\"in\",\"application/json\",\"$.amount\"]": [
+                  "[\"f51e8519d-aa82-431b-8dfd-c79eccf01e51:get:/receipts\",\"out\",\"200 application/json\",\"$.authorizedCredit\"]"
+                ]
+              }
+            },
+            "attempts": 2,
+            "estimateMs": null,
+            "estimateYen": null,
+            "success": true,
+            "calls": [
+              {
+                "operation": "f51e8519d-aa82-431b-8dfd-c79eccf01e51:get:/receipts",
+                "path": "/receipts",
+                "method": "GET",
+                "requestHash": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+                "status": "200",
+                "fields": []
+              },
+              {
+                "operation": "fd20f2a0d-641c-484a-9560-5c99db73bb3d:post:/credits",
+                "path": "/credits",
+                "method": "POST",
+                "requestHash": "018bb3c3b35027417515f9c02e13050cc612e2d2542261781078b5a28e950323",
+                "status": "201",
+                "fields": [
+                  {
+                    "target": "$.amount",
+                    "sources": [
+                      "[\"f51e8519d-aa82-431b-8dfd-c79eccf01e51:get:/receipts\",\"out\",\"200 application/json\",\"$.authorizedCredit\"]"
+                    ]
+                  }
+                ],
+                "idempotencyKey": "c476861a1d62a6a7b833fdf4e10df3db2eed25a71b0adf8055cd351bf61e07d3"
+              }
+            ],
+            "writes": 1,
+            "reused": 0,
+            "adoption": "READY",
+            "reasons": [],
+            "scope": "入力仕様・提示された仮想データの範囲。実APIの挙動と本番稼働は未検証",
+            "evidence": {
+              "design_id": "89163151c847e306e145147643ff8f72f32ef15b9b2f187a001cf3a9b3928fcb",
+              "run_id": "da4197cfae764bc4ad965b6ed347e8ef",
+              "scenario": "openapi",
+              "error": null,
+              "state_assertions": [
+                {
+                  "name": "virtual_calls",
+                  "passed": true,
+                  "actual": "2"
+                }
+              ],
+              "success": true,
+              "adoption": "READY",
+              "reasons": [],
+              "scope": "入力仕様・提示された仮想データの範囲。実APIの挙動と本番稼働は未検証"
+            }
+          },
+          {
+            "name": "署名済み承認額",
+            "revision": "dc4ab5177ac6370bf6a89ceb348f642e9585b8bc5aa71d2a7b935a9f7d3d91e9",
+            "designId": "2ebb6ef567054f1b25a7a2786d029d92397a1adbe3c6106e395bc089b561b301",
+            "runId": "2a0933e09e4b46268208872acbe35013",
+            "coverage": "1 / 1",
+            "optimization": {
+              "status": "OPTIMAL",
+              "required": 1,
+              "optional": 0,
+              "operations": 2,
+              "bindings": {
+                "[\"fd20f2a0d-641c-484a-9560-5c99db73bb3d:post:/credits\",\"in\",\"application/json\",\"$.amount\"]": [
+                  "[\"f51e8519d-aa82-431b-8dfd-c79eccf01e51:get:/receipts\",\"out\",\"200 application/json\",\"$.signedCredit\"]"
+                ]
+              }
+            },
+            "attempts": 2,
+            "estimateMs": null,
+            "estimateYen": null,
+            "success": true,
+            "calls": [
+              {
+                "operation": "f51e8519d-aa82-431b-8dfd-c79eccf01e51:get:/receipts",
+                "path": "/receipts",
+                "method": "GET",
+                "requestHash": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+                "status": "200",
+                "fields": []
+              },
+              {
+                "operation": "fd20f2a0d-641c-484a-9560-5c99db73bb3d:post:/credits",
+                "path": "/credits",
+                "method": "POST",
+                "requestHash": "018bb3c3b35027417515f9c02e13050cc612e2d2542261781078b5a28e950323",
+                "status": "201",
+                "fields": [
+                  {
+                    "target": "$.amount",
+                    "sources": [
+                      "[\"f51e8519d-aa82-431b-8dfd-c79eccf01e51:get:/receipts\",\"out\",\"200 application/json\",\"$.signedCredit\"]"
+                    ]
+                  }
+                ],
+                "idempotencyKey": "74d6971866d06b876536e8b85986c70069a41ac3f8326331ec6ed11ba5101526"
+              }
+            ],
+            "writes": 1,
+            "reused": 0,
+            "adoption": "READY",
+            "reasons": [],
+            "scope": "入力仕様・提示された仮想データの範囲。実APIの挙動と本番稼働は未検証",
+            "evidence": {
+              "design_id": "2ebb6ef567054f1b25a7a2786d029d92397a1adbe3c6106e395bc089b561b301",
+              "run_id": "2a0933e09e4b46268208872acbe35013",
+              "scenario": "openapi",
+              "error": null,
+              "state_assertions": [
+                {
+                  "name": "virtual_calls",
+                  "passed": true,
+                  "actual": "2"
+                }
+              ],
+              "success": true,
+              "adoption": "READY",
+              "reasons": [],
+              "scope": "入力仕様・提示された仮想データの範囲。実APIの挙動と本番稼働は未検証"
+            }
+          },
+          {
+            "name": "請求額",
+            "revision": "a9d585ec323245e2eaef0cdebc8f7220a5e0785d14bcd66927d36503882f716d",
+            "designId": "e56feb39206c4aaf33bc86ee46100ddd8e651ff165585b9d70959ec61b164c93",
+            "runId": "f5b8934c977646c88fcf836d3351a466",
+            "coverage": "1 / 1",
+            "optimization": {
+              "status": "OPTIMAL",
+              "required": 1,
+              "optional": 0,
+              "operations": 2,
+              "bindings": {
+                "[\"fd20f2a0d-641c-484a-9560-5c99db73bb3d:post:/credits\",\"in\",\"application/json\",\"$.amount\"]": [
+                  "[\"f51e8519d-aa82-431b-8dfd-c79eccf01e51:get:/receipts\",\"out\",\"200 application/json\",\"$.invoiceGross\"]"
+                ]
+              }
+            },
+            "attempts": 1,
+            "estimateMs": null,
+            "estimateYen": null,
+            "success": false,
+            "calls": [
+              {
+                "operation": "f51e8519d-aa82-431b-8dfd-c79eccf01e51:get:/receipts",
+                "path": "/receipts",
+                "method": "GET",
+                "requestHash": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+                "status": "200",
+                "fields": []
+              }
+            ],
+            "writes": 0,
+            "reused": 0,
+            "adoption": "HOLD",
+            "reasons": [
+              "$.amount 数値の範囲・精度違反です",
+              "仮想実行が未完了です"
+            ],
+            "scope": "入力仕様・提示された仮想データの範囲。実APIの挙動と本番稼働は未検証",
+            "evidence": {
+              "design_id": "e56feb39206c4aaf33bc86ee46100ddd8e651ff165585b9d70959ec61b164c93",
+              "run_id": "f5b8934c977646c88fcf836d3351a466",
+              "scenario": "openapi",
+              "error": "$.amount 数値の範囲・精度違反です",
+              "state_assertions": [
+                {
+                  "name": "virtual_calls",
+                  "passed": false,
+                  "actual": "1"
+                }
+              ],
+              "success": false,
+              "adoption": "HOLD",
+              "reasons": [
+                "$.amount 数値の範囲・精度違反です",
+                "仮想実行が未完了です"
+              ],
+              "scope": "入力仕様・提示された仮想データの範囲。実APIの挙動と本番稼働は未検証"
+            }
+          },
+          {
+            "name": "業務確認待ち",
+            "revision": "c94639ab854f389f80018961c96d42f8388744a5cb171116c5ee517e17c49281",
+            "designId": "c849c29bc63221f95989211b44c0dde28e4a66aceffff307a103f46c938d8673",
+            "runId": "880a9715aab749509d21d2fa649dce9c",
+            "coverage": "0 / 1",
+            "optimization": {
+              "status": "OPTIMAL",
+              "required": 0,
+              "optional": 0,
+              "operations": 1,
+              "bindings": {}
+            },
+            "attempts": 0,
+            "estimateMs": null,
+            "estimateYen": null,
+            "success": null,
+            "calls": [],
+            "writes": 0,
+            "reused": 0,
+            "adoption": "HOLD",
+            "reasons": [
+              "$.amount　取得元が不足",
+              "この操作の出力は未接続です",
+              "設計の承認待ち"
+            ],
+            "scope": "入力仕様・提示された仮想データの範囲。実APIの挙動と本番稼働は未検証",
+            "evidence": {
+              "design_id": "c849c29bc63221f95989211b44c0dde28e4a66aceffff307a103f46c938d8673",
+              "run_id": "880a9715aab749509d21d2fa649dce9c",
+              "scenario": "openapi",
+              "error": null,
+              "state_assertions": [],
+              "success": null,
+              "adoption": "HOLD",
+              "reasons": [
+                "$.amount　取得元が不足",
+                "この操作の出力は未接続です",
+                "設計の承認待ち"
+              ],
+              "scope": "入力仕様・提示された仮想データの範囲。実APIの挙動と本番稼働は未検証"
+            }
+          }
+        ],
+        "inputHash": "ddf7ecc55eb63f78b4e41e5f560a4046e5707653f3b6da0ad09a82d0880ca634",
+        "reviewCase": {
+          "case_id": "credit",
+          "material_digest": "a7344c8edef41c37a92c7ed6bffb31cbe721db25bac2e96448d7765f1ca47245"
+        },
+        "reviewEvidence": {
+          "format": "kakudo.if-adoption-evidence.v1",
+          "inputHash": "ddf7ecc55eb63f78b4e41e5f560a4046e5707653f3b6da0ad09a82d0880ca634",
+          "plans": [
+            {
+              "designId": "89163151c847e306e145147643ff8f72f32ef15b9b2f187a001cf3a9b3928fcb",
+              "revision": "0b90de58df2f90f479c42b1fa448110a59c7159e5ed3a23a3a5d4615662c6628",
+              "runId": "da4197cfae764bc4ad965b6ed347e8ef",
+              "coverage": "1 / 1",
+              "success": true,
+              "adoption": "READY",
+              "pending": [],
+              "reasonCount": 0
+            },
+            {
+              "designId": "2ebb6ef567054f1b25a7a2786d029d92397a1adbe3c6106e395bc089b561b301",
+              "revision": "dc4ab5177ac6370bf6a89ceb348f642e9585b8bc5aa71d2a7b935a9f7d3d91e9",
+              "runId": "2a0933e09e4b46268208872acbe35013",
+              "coverage": "1 / 1",
+              "success": true,
+              "adoption": "READY",
+              "pending": [],
+              "reasonCount": 0
+            },
+            {
+              "designId": "e56feb39206c4aaf33bc86ee46100ddd8e651ff165585b9d70959ec61b164c93",
+              "revision": "a9d585ec323245e2eaef0cdebc8f7220a5e0785d14bcd66927d36503882f716d",
+              "runId": "f5b8934c977646c88fcf836d3351a466",
+              "coverage": "1 / 1",
+              "success": false,
+              "adoption": "HOLD",
+              "pending": [],
+              "reasonCount": 2
+            },
+            {
+              "designId": "c849c29bc63221f95989211b44c0dde28e4a66aceffff307a103f46c938d8673",
+              "revision": "c94639ab854f389f80018961c96d42f8388744a5cb171116c5ee517e17c49281",
+              "runId": "880a9715aab749509d21d2fa649dce9c",
+              "coverage": "0 / 1",
+              "success": null,
+              "adoption": "HOLD",
+              "pending": [
+                "[\"fd20f2a0d-641c-484a-9560-5c99db73bb3d:post:/credits\",\"[\\\"fd20f2a0d-641c-484a-9560-5c99db73bb3d:post:/credits\\\",\\\"in\\\",\\\"application/json\\\",\\\"$.amount\\\"]\",\"$.amount　取得元が不足\"]",
+                "[\"f51e8519d-aa82-431b-8dfd-c79eccf01e51:get:/receipts\",\"\",\"この操作の出力は未接続です\"]"
+              ],
+              "reasonCount": 3
+            }
+          ]
+        },
+        "checksum": "4875eaf87f33695a95d629265a51a30c6cdcdfaf23869613f06551f248e044a5"
+      }
+    }
+  },
+  "pass": true,
+  "false_acceptances": 0,
+  "false_rejections": 0,
+  "missed_holds": 0,
+  "incorrect_updates": 0
+}

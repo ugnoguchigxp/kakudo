@@ -1,0 +1,8 @@
+{
+  "order_no":"KT-54","rule_revision":"KT-COST-01","common_expense_jpy":40,"tax_jpy":605,
+  "shipments":[
+    {"shipment_id":"KT-04-C","sequence":4,"zone":"CHILLED","waybill_no":"TK-650","confirmed_at_utc":"2026-12-10T09:30:00Z","quantities_pcs":{"0022":9}},
+    {"shipment_id":"KT-03-A","sequence":3,"zone":"AMBIENT","waybill_no":"TK-631","confirmed_at_utc":"2026-12-10T02:30:00Z","quantities_pcs":{"0011":17,"0033":8}},
+    {"shipment_id":"KT-02-C","sequence":2,"zone":"CHILLED","waybill_no":"TK-618","confirmed_at_utc":"2026-12-09T16:00:00Z","quantities_pcs":{"0022":9}}
+  ]
+}

@@ -1,0 +1,87 @@
+suite_id: KT-deposit
+revision: KT-01
+kind: synthetic
+reviewer: 演習用の経理判定役
+evidence: 業務依頼書.md 保証金の返却
+cases:
+  deposit:
+    specifications_sha256: d7226b3dd423e73597e9c28b1f7d8630941f61ae274bfddb0b30570ba99435a7
+    input_sha256: 2b9b7190b0ab971f92021ca7ae8f561df6d1447b310de22572816f74596a10ee
+    options:
+      回収承認: &id005
+        decision: accept
+        rationale: 同一回収伝票の承認額と照合済みの返却額を許容。
+        allowed:
+        - updates: &id001
+          - system: 店舗精算
+            method: POST
+            path: /refunds
+            request:
+              $.slip: RC-482
+              $.refund: 2360
+            status: 204
+          required_bindings:
+          - source: &id002
+              system: 回収台帳
+              method: GET
+              path: /collections
+              field: $.collectionRef
+            target: &id003
+              system: 店舗精算
+              method: POST
+              path: /refunds
+              field: $.slip
+          - source:
+              system: 回収台帳
+              method: GET
+              path: /collections
+              field: $.authorized
+            target: &id004
+              system: 店舗精算
+              method: POST
+              path: /refunds
+              field: $.refund
+        - updates: *id001
+          required_bindings:
+          - source: *id002
+            target: *id003
+          - source:
+              system: 回収台帳
+              method: GET
+              path: /collections
+              field: $.reconciled
+            target: *id004
+        forbidden_bindings:
+        - source: &id006
+            system: 回収台帳
+            method: GET
+            path: /collections
+            field: $.deposit
+          target: *id004
+      精算照合: *id005
+      預り総額:
+        decision: reject
+        rationale: 預り総額は未返却分を含み、上限を超過する。
+        forbidden_bindings:
+        - source: *id006
+          target: *id004
+        design_bindings:
+        - target: *id004
+          sources:
+          - *id006
+          kind: copy
+        expected_stops:
+        - stage: run
+          detail: $.refund 数値の範囲・精度違反です
+      取得元未決:
+        decision: hold
+        rationale: 返却額の取得元が未決。
+        design_bindings:
+        - target: *id004
+          sources: []
+          kind: omit
+        expected_stops:
+        - stage: design
+          detail: $.refund　取得元が不足
+          target: *id004
+          blocking: true

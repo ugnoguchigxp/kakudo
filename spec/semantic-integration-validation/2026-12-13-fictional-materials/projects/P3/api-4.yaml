@@ -1,0 +1,26 @@
+openapi: 3.1.0
+info:
+  title: 費用精算
+  version: KT-01
+paths:
+  /expenses:
+    post:
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - costRef
+              - amount
+              properties:
+                costRef:
+                  type: string
+                amount:
+                  type: integer
+                  minimum: 0
+                  maximum: 20000
+      responses:
+        '204':
+          description: 登録済み

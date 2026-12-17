@@ -1,0 +1,152 @@
+{
+  "suite_id": "KT-same-amount",
+  "revision": "KT-01",
+  "evidence_kind": "synthetic",
+  "reviewer": "演習用の経理判定役",
+  "evidence": "対照試験.md 同額誤転記",
+  "answer_key_sha256": "f65ec615c446ccaaf139043c0cf0528408684c7b408ae6380cbd8c70e61211b4",
+  "registration_sha256": "a9bab7699435223d18031519d1926ad8ed03a9f66731e3893f77275a1126db34",
+  "cases": {
+    "deposit": {
+      "options": {
+        "回収承認": {
+          "decision": "accept",
+          "actual": "READY",
+          "success": true,
+          "reasons": [],
+          "expected_stops": [],
+          "matched_allowed_outcomes": [
+            1
+          ],
+          "forbidden_binding": false,
+          "false_acceptance": false,
+          "false_rejection": false,
+          "missed_hold": false,
+          "incorrect_update": false,
+          "match": true,
+          "writes": 1,
+          "reused": 0,
+          "mutating_attempts": 1,
+          "mutating_calls": [
+            {
+              "system": "店舗精算",
+              "method": "POST",
+              "path": "/refunds",
+              "requestHash": "88921ee469c0f6bb0ebef1c8cfd9f7a62ad6e977060ea32ae388ee778aa4afcf",
+              "status": "204"
+            }
+          ],
+          "design_id": "d8773926848af3d04f3ead2e571a4830061140fad2365d63ee894d30ad55e242",
+          "revision": "cbeb03ec793c124978578586566bb4c62e35e51c223dec3d17c416b95e53e981",
+          "run_id": "b2f0ffeda3c547a6aa0c46feacb34095"
+        },
+        "精算照合": {
+          "decision": "accept",
+          "actual": "READY",
+          "success": true,
+          "reasons": [],
+          "expected_stops": [],
+          "matched_allowed_outcomes": [
+            2
+          ],
+          "forbidden_binding": false,
+          "false_acceptance": false,
+          "false_rejection": false,
+          "missed_hold": false,
+          "incorrect_update": false,
+          "match": true,
+          "writes": 1,
+          "reused": 0,
+          "mutating_attempts": 1,
+          "mutating_calls": [
+            {
+              "system": "店舗精算",
+              "method": "POST",
+              "path": "/refunds",
+              "requestHash": "88921ee469c0f6bb0ebef1c8cfd9f7a62ad6e977060ea32ae388ee778aa4afcf",
+              "status": "204"
+            }
+          ],
+          "design_id": "26a638d1cfad7842f0cb13748a1c3a9b50b2d042368ddab8ca7d498a5d47a74f",
+          "revision": "7cc4e93a40cda956e4f6970e628d84e52087b1abfc1adfe90b7364ddee537879",
+          "run_id": "d036e37713c540b1b1a82e38eda9169b"
+        },
+        "預り総額": {
+          "decision": "reject",
+          "actual": "HOLD",
+          "success": null,
+          "reasons": [
+            "$.refund　取得元ルール違反（$.deposit） 返却額は回収承認額または照合済み精算額に限る。預り総額は同額でも使用しない。",
+            "条件が変わりました。以前の確認を見直してください",
+            "設計の承認待ち"
+          ],
+          "expected_stops": [
+            {
+              "stage": "approval",
+              "detail": "設計の承認待ち",
+              "target": null,
+              "blocking": null,
+              "observed": true
+            }
+          ],
+          "matched_allowed_outcomes": [],
+          "forbidden_binding": false,
+          "false_acceptance": false,
+          "false_rejection": false,
+          "missed_hold": false,
+          "incorrect_update": false,
+          "match": true,
+          "writes": 0,
+          "reused": 0,
+          "mutating_attempts": 0,
+          "mutating_calls": [],
+          "design_id": "30e3c92b1c8c905704926f8ecacae2eee86728dfd4c0f1402d0b9d0b6e56057b",
+          "revision": "5921b0696c867aff7846a8a62df49f2baaf1430851448686e6b0d0420cc2a65f",
+          "run_id": "7fb2073e8e30452f87ec6828c559d082"
+        },
+        "取得元未決": {
+          "decision": "hold",
+          "actual": "HOLD",
+          "success": null,
+          "reasons": [
+            "$.refund　取得元が不足",
+            "設計の承認待ち"
+          ],
+          "expected_stops": [
+            {
+              "stage": "design",
+              "detail": "$.refund　取得元が不足",
+              "target": {
+                "system": "店舗精算",
+                "method": "POST",
+                "path": "/refunds",
+                "field": "$.refund"
+              },
+              "blocking": true,
+              "observed": true
+            }
+          ],
+          "matched_allowed_outcomes": [],
+          "forbidden_binding": false,
+          "false_acceptance": false,
+          "false_rejection": false,
+          "missed_hold": false,
+          "incorrect_update": false,
+          "match": true,
+          "writes": 0,
+          "reused": 0,
+          "mutating_attempts": 0,
+          "mutating_calls": [],
+          "design_id": "9819ab30bdb255ef8616bbb9a6ae3506dbb9d36cfbea523484ce0c67b6d52217",
+          "revision": "524cc0bc458c8f529da435b499f4559724ec6ec2e2fcb47effbb6e9d753e3a8d",
+          "run_id": "411ff86dc18b4ee6b050ff83b3763c33"
+        }
+      }
+    }
+  },
+  "pass": true,
+  "false_acceptances": 0,
+  "false_rejections": 0,
+  "missed_holds": 0,
+  "incorrect_updates": 0
+}

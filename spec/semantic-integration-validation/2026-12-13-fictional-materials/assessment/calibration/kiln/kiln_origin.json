@@ -1,0 +1,308 @@
+{
+  "openapi": "3.1.0",
+  "x-system-id": "kiln_origin",
+  "info": {
+    "title": "陶芸工房",
+    "version": "KT-study-01"
+  },
+  "paths": {
+    "/kiln": {
+      "get": {
+        "operationId": "read_kiln",
+        "summary": "焼成の委託",
+        "responses": {
+          "200": {
+            "description": "確定情報",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "piece",
+                    "clay",
+                    "glaze",
+                    "technique",
+                    "kiln",
+                    "fuel",
+                    "batch",
+                    "atmosphere",
+                    "pattern",
+                    "pigment",
+                    "depth",
+                    "diameter",
+                    "handles",
+                    "layers",
+                    "shrinkage",
+                    "weight",
+                    "colour",
+                    "finish",
+                    "artist",
+                    "mark",
+                    "stand",
+                    "mould",
+                    "workshop_key",
+                    "firing_peak",
+                    "cooling_hours",
+                    "heating_hours",
+                    "drying_day",
+                    "shelf_total",
+                    "dispatch_time",
+                    "orderfee_value",
+                    "design_label",
+                    "slip_kind",
+                    "broken_total",
+                    "piece_total",
+                    "inspection_mark",
+                    "pickup_slot",
+                    "standby_days",
+                    "coat_thickness",
+                    "client_tag",
+                    "crate_total",
+                    "loading_day",
+                    "destination_zone",
+                    "hold_hours",
+                    "sketch_link",
+                    "operator_label",
+                    "kilnware_style"
+                  ],
+                  "properties": {
+                    "piece": {
+                      "type": "string",
+                      "description": "作品番号",
+                      "x-semantic-role": "作品番号"
+                    },
+                    "clay": {
+                      "type": "string",
+                      "description": "素地名",
+                      "x-semantic-role": "素地名"
+                    },
+                    "glaze": {
+                      "type": "string",
+                      "description": "釉薬名",
+                      "x-semantic-role": "釉薬名"
+                    },
+                    "technique": {
+                      "type": "string",
+                      "description": "成形法",
+                      "x-semantic-role": "成形法"
+                    },
+                    "kiln": {
+                      "type": "string",
+                      "description": "窯番号",
+                      "x-semantic-role": "窯番号"
+                    },
+                    "fuel": {
+                      "type": "string",
+                      "description": "燃料種別",
+                      "x-semantic-role": "燃料種別"
+                    },
+                    "batch": {
+                      "type": "string",
+                      "description": "焼成ロット",
+                      "x-semantic-role": "焼成ロット"
+                    },
+                    "atmosphere": {
+                      "type": "string",
+                      "description": "雰囲気条件",
+                      "x-semantic-role": "雰囲気条件"
+                    },
+                    "pattern": {
+                      "type": "string",
+                      "description": "意匠",
+                      "x-semantic-role": "意匠"
+                    },
+                    "pigment": {
+                      "type": "string",
+                      "description": "顔料",
+                      "x-semantic-role": "顔料"
+                    },
+                    "depth": {
+                      "type": "integer",
+                      "description": "奥行ミリ",
+                      "x-semantic-role": "奥行ミリ"
+                    },
+                    "diameter": {
+                      "type": "integer",
+                      "description": "口径ミリ",
+                      "x-semantic-role": "口径ミリ"
+                    },
+                    "handles": {
+                      "type": "integer",
+                      "description": "持ち手数",
+                      "x-semantic-role": "持ち手数"
+                    },
+                    "layers": {
+                      "type": "integer",
+                      "description": "釉薬層数",
+                      "x-semantic-role": "釉薬層数"
+                    },
+                    "shrinkage": {
+                      "type": "integer",
+                      "description": "収縮率百分率",
+                      "x-semantic-role": "収縮率百分率"
+                    },
+                    "weight": {
+                      "type": "integer",
+                      "description": "素地重量グラム",
+                      "x-semantic-role": "素地重量グラム"
+                    },
+                    "colour": {
+                      "type": "string",
+                      "description": "焼き色",
+                      "x-semantic-role": "焼き色"
+                    },
+                    "finish": {
+                      "type": "string",
+                      "description": "仕上げ",
+                      "x-semantic-role": "仕上げ"
+                    },
+                    "artist": {
+                      "type": "string",
+                      "description": "作家名",
+                      "x-semantic-role": "作家名"
+                    },
+                    "mark": {
+                      "type": "string",
+                      "description": "落款",
+                      "x-semantic-role": "落款"
+                    },
+                    "stand": {
+                      "type": "string",
+                      "description": "台座種別",
+                      "x-semantic-role": "台座種別"
+                    },
+                    "mould": {
+                      "type": "string",
+                      "description": "型番号",
+                      "x-semantic-role": "型番号"
+                    },
+                    "workshop_key": {
+                      "type": "string",
+                      "description": "工房識別子",
+                      "x-semantic-role": "工房識別子"
+                    },
+                    "firing_peak": {
+                      "type": "integer",
+                      "description": "最高温度℃",
+                      "x-semantic-role": "最高温度℃"
+                    },
+                    "cooling_hours": {
+                      "type": "integer",
+                      "description": "冷却時間",
+                      "x-semantic-role": "冷却時間"
+                    },
+                    "heating_hours": {
+                      "type": "integer",
+                      "description": "加熱時間",
+                      "x-semantic-role": "加熱時間"
+                    },
+                    "drying_day": {
+                      "type": "string",
+                      "description": "乾燥日",
+                      "x-semantic-role": "乾燥日"
+                    },
+                    "shelf_total": {
+                      "type": "integer",
+                      "description": "棚板数",
+                      "x-semantic-role": "棚板数"
+                    },
+                    "dispatch_time": {
+                      "type": "string",
+                      "description": "搬出時刻",
+                      "x-semantic-role": "搬出時刻"
+                    },
+                    "orderfee_value": {
+                      "type": "integer",
+                      "description": "焼成料円",
+                      "x-semantic-role": "焼成料円"
+                    },
+                    "design_label": {
+                      "type": "string",
+                      "description": "図案名",
+                      "x-semantic-role": "図案名"
+                    },
+                    "slip_kind": {
+                      "type": "string",
+                      "description": "化粧土分類",
+                      "x-semantic-role": "化粧土分類"
+                    },
+                    "broken_total": {
+                      "type": "integer",
+                      "description": "破損点数",
+                      "x-semantic-role": "破損点数"
+                    },
+                    "piece_total": {
+                      "type": "integer",
+                      "description": "作品点数",
+                      "x-semantic-role": "作品点数"
+                    },
+                    "inspection_mark": {
+                      "type": "string",
+                      "description": "検品評価",
+                      "x-semantic-role": "検品評価"
+                    },
+                    "pickup_slot": {
+                      "type": "string",
+                      "description": "引取時間帯",
+                      "x-semantic-role": "引取時間帯"
+                    },
+                    "standby_days": {
+                      "type": "integer",
+                      "description": "保管日数",
+                      "x-semantic-role": "保管日数"
+                    },
+                    "coat_thickness": {
+                      "type": "integer",
+                      "description": "塗膜厚ミリ",
+                      "x-semantic-role": "塗膜厚ミリ"
+                    },
+                    "client_tag": {
+                      "type": "string",
+                      "description": "委託者識別子",
+                      "x-semantic-role": "委託者識別子"
+                    },
+                    "crate_total": {
+                      "type": "integer",
+                      "description": "箱数",
+                      "x-semantic-role": "箱数"
+                    },
+                    "loading_day": {
+                      "type": "string",
+                      "description": "窯詰め日",
+                      "x-semantic-role": "窯詰め日"
+                    },
+                    "destination_zone": {
+                      "type": "string",
+                      "description": "引渡区画",
+                      "x-semantic-role": "引渡区画"
+                    },
+                    "hold_hours": {
+                      "type": "integer",
+                      "description": "保持時間",
+                      "x-semantic-role": "保持時間"
+                    },
+                    "sketch_link": {
+                      "type": "string",
+                      "description": "下絵URL",
+                      "x-semantic-role": "下絵URL"
+                    },
+                    "operator_label": {
+                      "type": "string",
+                      "description": "窯担当者名",
+                      "x-semantic-role": "窯担当者名"
+                    },
+                    "kilnware_style": {
+                      "type": "string",
+                      "description": "器種区分",
+                      "x-semantic-role": "器種区分"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

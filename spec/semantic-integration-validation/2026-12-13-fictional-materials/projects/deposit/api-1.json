@@ -1,0 +1,51 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "回収台帳",
+    "version": "KT-01"
+  },
+  "paths": {
+    "/collections": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "確定情報",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "collectionRef",
+                    "authorized",
+                    "reconciled",
+                    "deposit"
+                  ],
+                  "properties": {
+                    "collectionRef": {
+                      "type": "string"
+                    },
+                    "authorized": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 999999
+                    },
+                    "reconciled": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 999999
+                    },
+                    "deposit": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 999999
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

@@ -81,6 +81,7 @@ const sdkScripts = new Set([
   "information-value/policy.js",
   "information-value/value.js",
   "integration/openapi.js",
+  "integration/source-policy.js",
   "integration/design.js",
   "integration/project.js",
   "performance/empirical.js",

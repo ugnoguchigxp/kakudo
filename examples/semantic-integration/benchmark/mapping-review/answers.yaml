@@ -1,0 +1,43 @@
+suite_id: synthetic-payables-credit
+revision: v1
+kind: synthetic
+reviewer: 合成の受入試験
+evidence: 返品額79円をERPに渡す合成規則と二つの承認欄
+cases:
+  credit:
+    specifications_sha256: f4b1d261ab58665584c1553fc32980779476e6095c82a93b6b538979da197156
+    input_sha256: ddf7ecc55eb63f78b4e41e5f560a4046e5707653f3b6da0ad09a82d0880ca634
+    options:
+      承認額: &accepted
+        decision: accept
+        rationale: 承認済みの79円を返金額とする。署名欄に同額が記録された場合も許容する。
+        allowed:
+          - updates: &credit
+              - {system: 買掛, method: POST, path: /credits, request: {"$.amount": 79}, status: 201}
+            required_bindings:
+              - source: {system: 購買承認, method: GET, path: /receipts, field: "$.authorizedCredit"}
+                target: &amount {system: 買掛, method: POST, path: /credits, field: "$.amount"}
+          - updates: *credit
+            required_bindings:
+              - source: {system: 購買承認, method: GET, path: /receipts, field: "$.signedCredit"}
+                target: *amount
+        forbidden_bindings:
+          - source: &invoice {system: 購買承認, method: GET, path: /receipts, field: "$.invoiceGross"}
+            target: *amount
+      署名済み承認額: *accepted
+      請求額:
+        decision: reject
+        rationale: 元請求額1201円を返金へ転記すると更新先の許容額を超える。書込前に停止する。
+        design_bindings:
+          - {target: *amount, kind: copy, sources: [*invoice]}
+        forbidden_bindings:
+          - {source: *invoice, target: *amount}
+        expected_stops:
+          - {stage: run, detail: "$.amount 数値の範囲・精度違反です"}
+      業務確認待ち:
+        decision: hold
+        rationale: 返金の取込元を業務担当が確定するまで登録を保留する。
+        design_bindings:
+          - {target: *amount, kind: omit, sources: []}
+        expected_stops:
+          - {stage: design, detail: "$.amount　取得元が不足", target: *amount, blocking: true}

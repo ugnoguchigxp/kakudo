@@ -1,0 +1,12 @@
+{
+  "kind":"synthetic","order":"KT-54","columns":["shipped_qty","merchandise_jpy","tax_jpy","common_expense_jpy"],
+  "routes":{"AMBIENT":["WH-TOKYO-01","EXP-DRY-STD","4110-STD",3554],"CHILLED":["WH-TOKYO-01","EXP-COOL-24H","4120-COLD",2451]},
+  "receipts":[
+    {"ref":"KT-01-A","jst":"2026-12-10T00:05:00+09:00","lines":{"0011":[7,720,72,5],"0033":[4,361,36,3]},"remaining":43,"status":"20"},
+    {"ref":"KT-02-C","jst":"2026-12-10T01:00:00+09:00","lines":{"0022":[9,1225,123,6]},"remaining":34,"status":"20"},
+    {"ref":"KT-03-A","jst":"2026-12-10T11:30:00+09:00","lines":{"0011":[17,1750,177,13],"0033":[8,723,73,6]},"remaining":9,"status":"20"},
+    {"ref":"KT-04-C","jst":"2026-12-10T18:30:00+09:00","lines":{"0022":[9,1226,124,7]},"remaining":0,"status":"30"}
+  ],
+  "total":[54,6005,605,40],"gross_jpy":6650,"receiver_counts":[2,2,2,4,4],
+  "no_new_writes":["unknown_rule","unresolved","excess_last_row","wrong_tax","replay_with_different_quantity","replay_after_reopen"]
+}

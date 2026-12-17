@@ -1,0 +1,15 @@
+{
+  "answers.csv": "a1d44d7778e2348ad7c73b489a33ade1e7cd4a5ac6ac5bd45d43bae0cce488b9",
+  "gallery_daily.json": "87c6247aba2c126b38138fd305d99ef832983333ede63073d53948d3cc9f39fd",
+  "gallery_ledger.json": "2083022584dd57af6f96cb013db67d9b0d9b9f2aa9091091bc2651d8cb998162",
+  "inventory.json": "6c7d863831bb292138f3e56f38e6a7d5e807f574e79067cb8bea325f22e99692",
+  "laundry_daily.json": "adb2b58a18bdbb34d9efeb3de72c8230109a29aeb56a3ef6a5379fe384db579a",
+  "laundry_ledger.json": "d9f7f450fe4016f496f7de0783c750b2290b46a91741a8e9a83e77eff2f44c2b",
+  "mill_daily.json": "4986e22537f7ee782eafcabe05c4479b222dc1edeb2a90474a651174a84ed520",
+  "mill_ledger.json": "8c79e41e1ad560094aec7078cfda31e254f55ddd4756ca00f3d232619238574f",
+  "stadium_daily.json": "aede3aad9e5cf56a89817092d4569c6532bb324e6b6e08226d3758e1877e62db",
+  "stadium_ledger.json": "abfdb8749a43e5cb91b57709fe03fa6796059990bee7047563baf008b7baac14",
+  "training.json": "d8b873c8fb8e5717f87e78c6466e9b9996c168168c0669a3d527da06fd45833f",
+  "tram_daily.json": "87eee54db02341c6c421c2aaed6c61a8de718cfc3bb4d5b610e284979326252f",
+  "tram_ledger.json": "8ea525d1dc5fc8e7e9cef593a7bfd4d7a29e3229a6ac84815d2b6a585a881ef4"
+}

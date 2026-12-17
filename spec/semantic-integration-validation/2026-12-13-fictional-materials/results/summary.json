@@ -1,0 +1,713 @@
+{
+  "kind": "synthetic",
+  "inventory_digest": "fdd1a8dbd60e2fd1de82e9dc18ef7c7e0d3ca0a6e2a7e867cd12cced50c4e5ef",
+  "shipments": {
+    "receipts": [
+      {
+        "ref": "KT-01-A",
+        "jst": "2026-12-10T00:05:00+09:00",
+        "lines": {
+          "0011": [
+            7,
+            720,
+            72,
+            5
+          ],
+          "0033": [
+            4,
+            361,
+            36,
+            3
+          ]
+        },
+        "remaining": 43,
+        "status": "20"
+      },
+      {
+        "ref": "KT-02-C",
+        "jst": "2026-12-10T01:00:00+09:00",
+        "lines": {
+          "0022": [
+            9,
+            1225,
+            123,
+            6
+          ]
+        },
+        "remaining": 34,
+        "status": "20"
+      },
+      {
+        "ref": "KT-03-A",
+        "jst": "2026-12-10T11:30:00+09:00",
+        "lines": {
+          "0011": [
+            17,
+            1750,
+            177,
+            13
+          ],
+          "0033": [
+            8,
+            723,
+            73,
+            6
+          ]
+        },
+        "remaining": 9,
+        "status": "20"
+      },
+      {
+        "ref": "KT-04-C",
+        "jst": "2026-12-10T18:30:00+09:00",
+        "lines": {
+          "0022": [
+            9,
+            1226,
+            124,
+            7
+          ]
+        },
+        "remaining": 0,
+        "status": "30"
+      }
+    ],
+    "routing_controls": {
+      "常温のみ": {
+        "actual": {
+          "AMBIENT": [
+            36,
+            3554.0
+          ]
+        },
+        "counts": [
+          1,
+          1,
+          1,
+          0,
+          0
+        ],
+        "error": null
+      },
+      "冷蔵のみ": {
+        "actual": {
+          "CHILLED": [
+            18,
+            3554.0
+          ]
+        },
+        "counts": [
+          1,
+          1,
+          1,
+          0,
+          0
+        ],
+        "error": null
+      },
+      "混載": {
+        "actual": {
+          "AMBIENT": [
+            36,
+            3554.0
+          ],
+          "CHILLED": [
+            18,
+            2451.0
+          ]
+        },
+        "counts": [
+          2,
+          2,
+          2,
+          0,
+          0
+        ],
+        "error": null
+      },
+      "冷凍の規程なし": {
+        "actual": {},
+        "counts": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "error": "MIXED_LOAD_REVIEW_REQUIRED"
+      }
+    },
+    "routes": {
+      "AMBIENT": [
+        "WH-TOKYO-01",
+        "EXP-DRY-STD",
+        "4110-STD",
+        3554.0
+      ],
+      "CHILLED": [
+        "WH-TOKYO-01",
+        "EXP-COOL-24H",
+        "4120-COLD",
+        2451.0
+      ]
+    },
+    "total": [
+      54,
+      6005,
+      605,
+      40
+    ],
+    "replay_new_receipts": 0,
+    "receiver_counts": [
+      2,
+      2,
+      2,
+      4,
+      4
+    ],
+    "rejected": {
+      "unknown_rule": "SPLIT_SETTLEMENT_REVIEW_REQUIRED settlement rule or split scope",
+      "unresolved": "SPLIT_SETTLEMENT_REVIEW_REQUIRED 運賃の課税が未決",
+      "excess_last_row": "EXCESS_SHIPMENT 0022",
+      "wrong_tax": "SPLIT_SETTLEMENT_TAX_MISMATCH",
+      "replay_with_different_quantity": "REPLAY_CONFLICT split shipment changed"
+    }
+  },
+  "mapping": {
+    "回収承認": {
+      "decision": "accept",
+      "actual": "READY",
+      "writes": 1,
+      "mutating_attempts": 1,
+      "match": true,
+      "matched_allowed_outcomes": [
+        1
+      ],
+      "forbidden_binding": false,
+      "expected_stops": []
+    },
+    "精算照合": {
+      "decision": "accept",
+      "actual": "READY",
+      "writes": 1,
+      "mutating_attempts": 1,
+      "match": true,
+      "matched_allowed_outcomes": [
+        2
+      ],
+      "forbidden_binding": false,
+      "expected_stops": []
+    },
+    "預り総額": {
+      "decision": "reject",
+      "actual": "HOLD",
+      "writes": 0,
+      "mutating_attempts": 0,
+      "match": true,
+      "matched_allowed_outcomes": [],
+      "forbidden_binding": false,
+      "expected_stops": [
+        {
+          "stage": "run",
+          "detail": "$.refund 数値の範囲・精度違反です",
+          "target": null,
+          "blocking": null,
+          "observed": true
+        }
+      ]
+    },
+    "取得元未決": {
+      "decision": "hold",
+      "actual": "HOLD",
+      "writes": 0,
+      "mutating_attempts": 0,
+      "match": true,
+      "matched_allowed_outcomes": [],
+      "forbidden_binding": false,
+      "expected_stops": [
+        {
+          "stage": "design",
+          "detail": "$.refund　取得元が不足",
+          "target": {
+            "system": "店舗精算",
+            "method": "POST",
+            "path": "/refunds",
+            "field": "$.refund"
+          },
+          "blocking": true,
+          "observed": true
+        }
+      ]
+    }
+  },
+  "deliberate_error": {
+    "pass": false,
+    "false_acceptances": 1,
+    "incorrect_updates": 1,
+    "false_rejections": 0,
+    "missed_holds": 0,
+    "forbidden_source_detected": true,
+    "writes": 1
+  },
+  "operations": {
+    "hours": {
+      "low": {
+        "recommended": [
+          "canonical_hub_outbox"
+        ],
+        "crossings": [
+          {
+            "a": "direct_mesh",
+            "b": "canonical_hub_outbox",
+            "months": 6.0
+          }
+        ],
+        "hours": {
+          "direct_mesh": 166.0,
+          "canonical_hub_outbox": 148.0,
+          "hybrid_hub": 172.0
+        }
+      },
+      "central": {
+        "recommended": [
+          "canonical_hub_outbox"
+        ],
+        "crossings": [
+          {
+            "a": "direct_mesh",
+            "b": "canonical_hub_outbox",
+            "months": 6.0
+          }
+        ],
+        "hours": {
+          "direct_mesh": 212.0,
+          "canonical_hub_outbox": 188.0,
+          "hybrid_hub": 216.0
+        }
+      },
+      "high": {
+        "recommended": [
+          "canonical_hub_outbox"
+        ],
+        "crossings": [
+          {
+            "a": "direct_mesh",
+            "b": "canonical_hub_outbox",
+            "months": 6.0
+          }
+        ],
+        "hours": {
+          "direct_mesh": 258.0,
+          "canonical_hub_outbox": 228.0,
+          "hybrid_hub": 260.0
+        }
+      }
+    },
+    "boundary_checks": {
+      "5 months / 230 ms": [
+        "direct_mesh"
+      ],
+      "6 months / 230 ms": [
+        "direct_mesh",
+        "canonical_hub_outbox"
+      ],
+      "7 months / 230 ms": [
+        "canonical_hub_outbox"
+      ],
+      "9 months / 160 ms": [
+        "hybrid_hub"
+      ],
+      "9 months / 120 ms": []
+    },
+    "measurements": {
+      "direct_mesh": {
+        "lost_ack": {
+          "orders": 20,
+          "completed": 20,
+          "orders_per_second": 4.1450777202072535,
+          "p50_ms": 208.5,
+          "p95_ms": 218.0,
+          "freshness_max_ms": 715.0,
+          "mismatches": []
+        },
+        "master_update": {
+          "orders": 20,
+          "completed": 20,
+          "orders_per_second": 4.268943436499466,
+          "p50_ms": 223.5,
+          "p95_ms": 233.0,
+          "freshness_max_ms": 370.0,
+          "mismatches": []
+        },
+        "normal": {
+          "orders": 20,
+          "completed": 20,
+          "orders_per_second": 4.561003420752566,
+          "p50_ms": 208.5,
+          "p95_ms": 218.0,
+          "freshness_max_ms": 275.0,
+          "mismatches": []
+        },
+        "offline": {
+          "orders": 20,
+          "completed": 20,
+          "orders_per_second": 3.0372057706909645,
+          "p50_ms": 208.5,
+          "p95_ms": 218.0,
+          "freshness_max_ms": 2475.0,
+          "mismatches": []
+        }
+      },
+      "canonical_hub_outbox": {
+        "lost_ack": {
+          "orders": 20,
+          "completed": 20,
+          "orders_per_second": 5.095541401273885,
+          "p50_ms": 166.5,
+          "p95_ms": 176.0,
+          "freshness_max_ms": 685.0,
+          "mismatches": []
+        },
+        "master_update": {
+          "orders": 20,
+          "completed": 20,
+          "orders_per_second": 5.201560468140442,
+          "p50_ms": 181.5,
+          "p95_ms": 191.0,
+          "freshness_max_ms": 400.0,
+          "mismatches": []
+        },
+        "normal": {
+          "orders": 20,
+          "completed": 20,
+          "orders_per_second": 5.6417489421720735,
+          "p50_ms": 166.5,
+          "p95_ms": 176.0,
+          "freshness_max_ms": 305.0,
+          "mismatches": []
+        },
+        "offline": {
+          "orders": 20,
+          "completed": 20,
+          "orders_per_second": 3.7418147801683816,
+          "p50_ms": 166.5,
+          "p95_ms": 176.0,
+          "freshness_max_ms": 2105.0,
+          "mismatches": []
+        }
+      },
+      "hybrid_hub": {
+        "lost_ack": {
+          "orders": 20,
+          "completed": 20,
+          "orders_per_second": 6.5359477124183005,
+          "p50_ms": 122.5,
+          "p95_ms": 132.0,
+          "freshness_max_ms": 600.0,
+          "mismatches": []
+        },
+        "master_update": {
+          "orders": 20,
+          "completed": 20,
+          "orders_per_second": 6.745362563237774,
+          "p50_ms": 137.5,
+          "p95_ms": 147.0,
+          "freshness_max_ms": 300.0,
+          "mismatches": []
+        },
+        "normal": {
+          "orders": 20,
+          "completed": 20,
+          "orders_per_second": 7.5046904315197,
+          "p50_ms": 122.5,
+          "p95_ms": 132.0,
+          "freshness_max_ms": 205.0,
+          "mismatches": []
+        },
+        "offline": {
+          "orders": 20,
+          "completed": 20,
+          "orders_per_second": 4.287245444801715,
+          "p50_ms": 122.5,
+          "p95_ms": 132.0,
+          "freshness_max_ms": 2205.0,
+          "mismatches": []
+        }
+      }
+    },
+    "formal": {
+      "15": "evidence_required",
+      "16": "independent_check_required"
+    }
+  },
+  "quality": {
+    "calibration": {
+      "records": 230,
+      "series": 5,
+      "groups": 78,
+      "sufficient": 2,
+      "missing": 7587,
+      "generator": "synthesis-v2",
+      "rules": "if-review-v1"
+    },
+    "held_out": {
+      "series": 3,
+      "targets": 126,
+      "calibration": {
+        "bands": [
+          {
+            "band": "<90",
+            "n": 0,
+            "mean": null,
+            "observed": null,
+            "gap": null
+          },
+          {
+            "band": "90..<95",
+            "n": 0,
+            "mean": null,
+            "observed": null,
+            "gap": null
+          },
+          {
+            "band": "95..<99",
+            "n": 0,
+            "mean": null,
+            "observed": null,
+            "gap": null
+          },
+          {
+            "band": ">=99",
+            "n": 120,
+            "mean": 100.0,
+            "observed": 100.0,
+            "gap": 0.0
+          }
+        ],
+        "ece": 0.0,
+        "uncalibrated_pct": 0.0
+      },
+      "modes": {
+        "coverage": {
+          "n": 126,
+          "selected": 120,
+          "correct": 120,
+          "possible": 120,
+          "precision": 100.0,
+          "recall": 100.0,
+          "top3": 100.0,
+          "f1": 100.0,
+          "critical": 0,
+          "forbidden": 0,
+          "false_required": 0,
+          "below_threshold": 0,
+          "held": {
+            "候補なし": 6
+          },
+          "corrected": 0
+        },
+        "balanced": {
+          "n": 126,
+          "selected": 120,
+          "correct": 120,
+          "possible": 120,
+          "precision": 100.0,
+          "recall": 100.0,
+          "top3": 100.0,
+          "f1": 100.0,
+          "critical": 0,
+          "forbidden": 0,
+          "false_required": 0,
+          "below_threshold": 0,
+          "held": {
+            "候補なし": 6
+          },
+          "corrected": 0
+        },
+        "precision": {
+          "n": 126,
+          "selected": 120,
+          "correct": 120,
+          "possible": 120,
+          "precision": 100.0,
+          "recall": 100.0,
+          "top3": 100.0,
+          "f1": 100.0,
+          "critical": 0,
+          "forbidden": 0,
+          "false_required": 0,
+          "below_threshold": 0,
+          "held": {
+            "候補なし": 6
+          },
+          "corrected": 0
+        }
+      }
+    },
+    "sdk": {
+      "P1": {
+        "上限数": {
+          "adoption": "HOLD",
+          "writes": 0,
+          "reasons": [
+            "$.count 数値の範囲・精度違反です",
+            "仮想実行が未完了です"
+          ]
+        },
+        "確定引当": {
+          "adoption": "READY",
+          "writes": 1,
+          "reasons": []
+        }
+      },
+      "P2": {
+        "検品済": {
+          "adoption": "READY",
+          "writes": 2,
+          "reasons": []
+        },
+        "検品前": {
+          "adoption": "HOLD",
+          "writes": 0,
+          "reasons": [
+            "$.verified　取得元が不足",
+            "$.units　書式・範囲・単位などの制約を確認",
+            "設計の承認待ち"
+          ]
+        }
+      },
+      "P3": {
+        "便未定": {
+          "adoption": "HOLD",
+          "writes": 0,
+          "reasons": [
+            "$.crates　書式・範囲・単位などの制約を確認",
+            "$.window　取得元が不足",
+            "$.amount　書式・範囲・単位などの制約を確認",
+            "設計の承認待ち"
+          ]
+        },
+        "三者確定": {
+          "adoption": "READY",
+          "writes": 3,
+          "reasons": []
+        }
+      }
+    },
+    "synthetic_reviews": {
+      "P1": {
+        "quality": true,
+        "ratio": 0.68,
+        "manual": {
+          "accuracy": 100.0,
+          "phase_seconds": {
+            "preparation": 125.0,
+            "normalization": 150.0,
+            "candidates": 235.0,
+            "ledger": 180.0,
+            "decision": 205.0,
+            "report": 105.0
+          },
+          "total_seconds": 1000.0,
+          "incorrect_adoption_count": 0,
+          "missed_or_incorrect_confirmations": []
+        },
+        "assisted": {
+          "accuracy": 100.0,
+          "phase_seconds": {
+            "preparation": 140.0,
+            "normalization": 85.0,
+            "candidates": 95.0,
+            "ledger": 110.0,
+            "decision": 148.0,
+            "report": 102.0
+          },
+          "total_seconds": 680.0,
+          "incorrect_adoption_count": 0,
+          "missed_or_incorrect_confirmations": []
+        }
+      },
+      "P2": {
+        "quality": true,
+        "ratio": 0.74,
+        "manual": {
+          "accuracy": 100.0,
+          "phase_seconds": {
+            "preparation": 150.0,
+            "normalization": 210.0,
+            "candidates": 320.0,
+            "ledger": 240.0,
+            "decision": 385.0,
+            "report": 195.0
+          },
+          "total_seconds": 1500.0,
+          "incorrect_adoption_count": 0,
+          "missed_or_incorrect_confirmations": []
+        },
+        "assisted": {
+          "accuracy": 100.0,
+          "phase_seconds": {
+            "preparation": 150.0,
+            "normalization": 140.0,
+            "candidates": 165.0,
+            "ledger": 195.0,
+            "decision": 290.0,
+            "report": 170.0
+          },
+          "total_seconds": 1110.0,
+          "incorrect_adoption_count": 0,
+          "missed_or_incorrect_confirmations": []
+        }
+      },
+      "P3": {
+        "quality": true,
+        "ratio": 1.05,
+        "manual": {
+          "accuracy": 100.0,
+          "phase_seconds": {
+            "preparation": 190.0,
+            "normalization": 260.0,
+            "candidates": 390.0,
+            "ledger": 330.0,
+            "decision": 410.0,
+            "report": 220.0
+          },
+          "total_seconds": 1800.0,
+          "incorrect_adoption_count": 0,
+          "missed_or_incorrect_confirmations": []
+        },
+        "assisted": {
+          "accuracy": 100.0,
+          "phase_seconds": {
+            "preparation": 200.0,
+            "normalization": 395.0,
+            "candidates": 375.0,
+            "ledger": 265.0,
+            "decision": 430.0,
+            "report": 225.0
+          },
+          "total_seconds": 1890.0,
+          "incorrect_adoption_count": 0,
+          "missed_or_incorrect_confirmations": []
+        }
+      }
+    },
+    "synthetic_median_ratio": 0.74,
+    "diagnostics": {
+      "18": "pass",
+      "19": "pass",
+      "20": "pass"
+    },
+    "audited": {
+      "18": "blocked",
+      "19": "blocked",
+      "20": "blocked",
+      "12": "fail"
+    },
+    "issues": [
+      {
+        "reason": "合成試験のため受入の根拠から除外"
+      }
+    ]
+  }
+}

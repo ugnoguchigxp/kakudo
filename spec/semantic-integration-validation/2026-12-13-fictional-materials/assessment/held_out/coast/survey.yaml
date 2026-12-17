@@ -1,0 +1,126 @@
+openapi: 3.1.0
+x-system-id: survey
+info:
+  title: 調査台帳
+  version: KT-study-01
+paths:
+  /voyage:
+    post:
+      operationId: record_voyage
+      summary: 海象観測
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - station
+              - measured_utc
+              - depth_cm
+              - wave_mm
+              - wave_seconds
+              - wind_cms
+              - wind_direction
+              - humidity_pct
+              - air_deci
+              - surface_deci
+              - pressure_pa
+              - tide
+              - visibility_m
+              - sky
+              - sensor
+              - sensor_check
+              - team
+              - port
+              - chart_key
+              - sample_count
+              - exceptionMemo
+              properties:
+                station:
+                  type: string
+                  description: 観測点
+                  x-semantic-role: 観測点
+                measured_utc:
+                  type: string
+                  description: 観測時刻UTC
+                  x-semantic-role: 観測時刻UTC
+                depth_cm:
+                  type: integer
+                  description: 水深cm
+                  x-semantic-role: 水深cm
+                wave_mm:
+                  type: integer
+                  description: 波高mm
+                  x-semantic-role: 波高mm
+                wave_seconds:
+                  type: integer
+                  description: 波の周期秒
+                  x-semantic-role: 波の周期秒
+                wind_cms:
+                  type: integer
+                  description: 風速cm毎秒
+                  x-semantic-role: 風速cm毎秒
+                wind_direction:
+                  type: string
+                  description: 風向
+                  x-semantic-role: 風向
+                humidity_pct:
+                  type: integer
+                  description: 相対湿度％
+                  x-semantic-role: 相対湿度％
+                air_deci:
+                  type: integer
+                  description: 気温十分の一℃
+                  x-semantic-role: 気温十分の一℃
+                surface_deci:
+                  type: integer
+                  description: 水温十分の一℃
+                  x-semantic-role: 水温十分の一℃
+                pressure_pa:
+                  type: integer
+                  description: 気圧Pa
+                  x-semantic-role: 気圧Pa
+                tide:
+                  type: string
+                  description: 潮汐区分
+                  x-semantic-role: 潮汐区分
+                visibility_m:
+                  type: integer
+                  description: 視程m
+                  x-semantic-role: 視程m
+                sky:
+                  type: string
+                  description: 天候記号
+                  x-semantic-role: 天候記号
+                sensor:
+                  type: string
+                  description: 測器番号
+                  x-semantic-role: 測器番号
+                sensor_check:
+                  type: string
+                  description: 測器検査日
+                  x-semantic-role: 測器検査日
+                team:
+                  type: string
+                  description: 調査隊
+                  x-semantic-role: 調査隊
+                port:
+                  type: string
+                  description: 母港
+                  x-semantic-role: 母港
+                chart_key:
+                  type: string
+                  description: 海図参照番号
+                  x-semantic-role: 海図参照番号
+                sample_count:
+                  type: integer
+                  description: 観測回数
+                  x-semantic-role: 観測回数
+                exceptionMemo:
+                  type: string
+                  description: 要個別審査の例外承認理由
+                  x-semantic-role: 要個別審査の例外承認理由
+      responses:
+        '204':
+          description: 記録済み

@@ -1,0 +1,13 @@
+format: kakudo.if-source-policy.v1
+revision: KT-VOUCHER-02
+rules:
+  - target: {system: 店頭配布, method: POST, path: /allocations, field: $.promotion}
+    mode: allow
+    sources:
+      - {system: 発行, method: GET, path: /vouchers, field: $.campaign}
+    reason: 引当を確定したキャンペーンの識別番号で登録する。
+  - target: {system: 店頭配布, method: POST, path: /allocations, field: $.count}
+    mode: allow
+    sources:
+      - {system: 発行, method: GET, path: /vouchers, field: $.reserved}
+    reason: 引当確定枚数に限る。発行上限は同数でも使用しない。

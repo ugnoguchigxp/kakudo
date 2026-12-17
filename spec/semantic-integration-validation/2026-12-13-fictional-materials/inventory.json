@@ -1,0 +1,1015 @@
+{
+  "version": "KT-study-01",
+  "kind": "synthetic",
+  "fixed_at": "2026-12-13T17:18:52+09:00",
+  "evaluator": "演習の採点担当役（作成者と同一）",
+  "source": "北浜共同流通の架空資料",
+  "series": [
+    {
+      "family": "library",
+      "split": "calibration",
+      "specification_digests": [
+        "24b034b058f0403b2a01cab8e6f17358a8f555e06d90cf179aa0f9197699df94",
+        "76333e4f73d0312f2698b7bcf0877f6608d730ea29c23ceb01e936ccfa1bd3b9"
+      ],
+      "reference": "assessment/training.json",
+      "design_digest": "cb9624e0d196d96a7de6f111b7d18f23a32dd482c2b7a912358ec76c6a5649bd"
+    },
+    {
+      "family": "orchid",
+      "split": "calibration",
+      "specification_digests": [
+        "ea8ba7abf9a75235053311dec2114d49fbaeb64a9000a3f3abb42969d5e90741",
+        "5c20ef4153547a628ed4c97d5492fbd060db0066992d958b93fc54d9b8eef86d"
+      ],
+      "reference": "assessment/training.json",
+      "design_digest": "f6cd06430d6c02961a20b82307a51b99ca8c236f4bf495ae5613519c60f6d1ea"
+    },
+    {
+      "family": "cycling",
+      "split": "calibration",
+      "specification_digests": [
+        "22ddfd7b8f2aac3de0e39371998683689ef55fbc9c18c94e9c10342b34f0b42e",
+        "c348d2044ff2bfc1fb14d8215ab8752318f4e7abfa353a57b25a27fd1fefccf2"
+      ],
+      "reference": "assessment/training.json",
+      "design_digest": "6ee3ce299ccca9ff424968603415a01218553f75e3ac14a9b89bedb2102a5bfb"
+    },
+    {
+      "family": "studio",
+      "split": "calibration",
+      "specification_digests": [
+        "c19e79234bc346b24094a947c90f6874819f074dd6c96909cd5b74c261f67963",
+        "5315c6c241aa175359c5198579e8ed94eb8103921fa2e31bad7bf98ac4fe4114"
+      ],
+      "reference": "assessment/training.json",
+      "design_digest": "05a7a6baeb34775bb3cbc464cd740a0e8ec5463f2cbffe08d50240bb52045834"
+    },
+    {
+      "family": "kiln",
+      "split": "calibration",
+      "specification_digests": [
+        "ef206c0745e5f04e4b0fda449307090e827e04eaf013cc27cce676f86b2b3cba",
+        "150561b4a1adf1ef0ea821a1e4ac81fd4e5deb06787a638c827250cefa464cc6"
+      ],
+      "reference": "assessment/training.json",
+      "design_digest": "6d33dbd3d75c601d0226e9c2d52b68ab94e746643f55e821d6d639e24cd7e703"
+    },
+    {
+      "family": "coast",
+      "split": "held_out",
+      "specification_digests": [
+        "918cd327616ec7987a95fcdcc1b48d61528d7bfaa0cbf5a7d71a8d5e94ccbb5d",
+        "ac75bf735c344fe7124f64797cc91d75ffb756930aae9faf40c255effd19c1c6"
+      ],
+      "reference": "assessment/designs.json",
+      "design_digest": "faaccff9bda1eaf9d69c77ab4280824f7f30ecd25dbeb6421573572a2361dd25"
+    },
+    {
+      "family": "lathe",
+      "split": "held_out",
+      "specification_digests": [
+        "52cddd8fb9f7af58098e3f228691038ae2e5a55a9c17a7b7aedc3fec9bbcf8cb",
+        "7b2f8027cb77bd597c7874535eb76017b4a5d81eec790c0db4464b9ade6b9d94"
+      ],
+      "reference": "assessment/designs.json",
+      "design_digest": "9145ea7d515512345cbb43f29ace6cd3df9bc0d6d76443fb9cc17957ac5c1f72"
+    },
+    {
+      "family": "press",
+      "split": "held_out",
+      "specification_digests": [
+        "85fe20e51a0c7dedb4fce75e0f2a2c94350866d09bc3706a086b1f52ed134d5d",
+        "af1794552b4661380372be6c7bf245747fa968e6a3fde96f970acf9d71d7f3fc",
+        "2ef8f967f89586974be3b2a418e8acd44190cb85b4c48d2415ff9cd7c3e71d08",
+        "ec75b1351ca7400fd69b2770eab0463cf296cae782f129294eba907c583122e6"
+      ],
+      "reference": "assessment/designs.json",
+      "design_digest": "2a72ce33eac8449fdc0ffa8f9abe3f46ea723d51fc83c1cce54902930332b107"
+    },
+    {
+      "family": "exercise-P1",
+      "split": "cases",
+      "specification_digests": [
+        "cc1d223808b482ab57e518845a1df0c8f3a3c216239a72dcee2c8ab4d1adc8a8",
+        "10bf0f6a150078fa9aa14e2f628d201563a126cfc75f2aa077738e809e1300f7"
+      ],
+      "reference": "projects/P1",
+      "design_digest": null
+    },
+    {
+      "family": "exercise-P2",
+      "split": "cases",
+      "specification_digests": [
+        "219d1b84a68575d9c789bfa594765145aedc9a006aa6ce37ccbb7eafcaa557b2",
+        "18bfd751df0327421ff0a20bda40421d494b2234dd5384b11a434584fb9ef227"
+      ],
+      "reference": "projects/P2",
+      "design_digest": null
+    },
+    {
+      "family": "exercise-P3",
+      "split": "cases",
+      "specification_digests": [
+        "9f613bc91318a0ac3410a81f92ac5570a03c91c455f2fd49cf340e71b82c14ba",
+        "931deb1451cf5df23d5c8069139945916cd4db93b87d22fa44ce29c4241092dc",
+        "deea37fb9bf95861432624202440c20ce18f5a0997f3d29ded2141b117598069",
+        "d17747ccc364e5266ced413e3f19bd79bee0371c2f162324d71618a77c068bdb"
+      ],
+      "reference": "projects/P3",
+      "design_digest": null
+    }
+  ],
+  "groups": [
+    "df08ed8f970ed66b1f8be78977a2326ce81385b06e1f892f7bd837e767e2cc21",
+    "5137229cf5d99de6e071e4d2d879f6ec1b93a1629de2e9554a635480638aecbd",
+    "927649ad5304b890497abc8b8b2709b1a59cfa91b7776cbf9341fae189058cb4",
+    "3ca2b1efea4a5566b031d847bcc872a6b525d7588c1c2f5165e39267a401ea3b",
+    "312d1cecda642ef6aabb987333cb6c4be70c97e4610755d3b8953e48da77875a",
+    "9710d720064a41979c46c39d8085dbe06a41daa3f3f53b6a10e13ac275f0b0f6",
+    "3613f6926cdf1193bb3efbe99a49bd711164c9068638f4f7e753fb674220a686",
+    "4555af8e989a7e7da9ca72c2880068de39af20c81b2b87861eec8b7b27c0ee56",
+    "76e4ed6641bb606c21e0eb3237edcbd646e7c5aa6c2704f114b7a06444c3c1a6",
+    "bc2dc58d0571553e6aec4ad4e5494bf2d88b45a026811b7256f8b2daaddf8758",
+    "1d75029db26c069f0b8e1abc55c5e0779c4046730b694ad8c7c79304dac14825",
+    "2f08a9b282af5ac5687a3f797a99953ec881fd07ddde881bd164d88802ed0bb9",
+    "2f429a4312d8ea1e76d07d7323e77599d0021f0920f7145a92f2ff5d1e82deb0",
+    "3d2a060f57781bad46e5f22fb57988e5731b0c4cb5220abdd855c773b489a06d",
+    "4d1ab83e22c3e8e53c00093aaa9136790ca6144ea3ede585f35152f8570c429e",
+    "84b2b7184be1c7b932cd1667c9c26f8863d852fc8f99ba324f2ff3d1587d1b2b",
+    "910df88cb172b73ec32840cff2df4c291aeff0947e21794027f14f13573c63be",
+    "9948456546811fac0916b83b731c85e53da05f35144c01cda844baacd2623989",
+    "c418230b5653ab72f23d51185f854dfe491fefbf84a13c0fa0d858697bd342ee",
+    "c5aae0f62b69f8d0c9200b8e805b2dcd3331cd8404798394d25de52f8a5acd3c",
+    "541e8ce30eaa18ead864a1fc4af726342b17c9bf516d749758a4fb5793ac7f28",
+    "c96fc58ed5683cec71d11bc3ec0516abbd1fa1da8c569a537677068e2e2bd50d",
+    "e2088cd42f98b88be621f4b0bcedc6ec2fb3c774508240ebacbdc5a889b3186f",
+    "2893ac9b9b69ca9be3395cec1459980b5f68813300c8a9effcb1c0b0336a0092",
+    "31880e742345959b9f3ef2fdc186ec8d79f9d5e0be06a7b492896e5cf08d15d0",
+    "6e336331e5e0c6d973c689cf0e3841d6ab54c8c06990c3a67b238125c8e83025",
+    "01a782c694fd41b4bd6ab1a67d07c5d9ec00b9ad65fbda8d07181cbbe4a21b2a",
+    "6a0931e86129cc3b9afc426b989bde67f6570f9e226db087ab13772c220abeb9",
+    "9e7c7088dbcf0ed329a40ecba9a38ec06eb9e486abb287eb4f6c5de2b3567ff2",
+    "b3dc633acf99855c8d994ac47b89c052a116c8ed9d3a5be8abf3ba63c97cbfa6",
+    "e6aea69abf59ec799efce8bc19ae631ed0c4eff58d1b54bc1a84ab918c7e96f6",
+    "3373510cceae043514388f0f4fb3fb0a10da71134053817cc9aac2e5ad229814",
+    "3e40b975e7a829cd4f01196a750ec7257959ef6fbc9846632c71a14efd61db45",
+    "479daee36eb56d1dd8ffeea4e6a0137c9152c9882a1af06611053974d76713b3",
+    "4a41e9c48fc265ca83cecb357003dac02a32ae304f99d97ffbd45eabd133cf57",
+    "4eb563de2a81ad546f313944cd8ac029fa623f48254e3b12c567b77b397db84c",
+    "50f9788a084721c580afa846698b604ab6369f9ad0df673e343ea21c9e5a6b90",
+    "53f7a366636b253cec8cf25d5ea942afd711ef4f46c7fbe53fd0170c7592f94c",
+    "588be78b4fb10db559edcd0152f49dd29f21999daf939bba7eb8b0dd0b95a727",
+    "59db7dab93a32b2e8cbcc1d6032cc95ea206207eb39097b43c2f5ae9f654e45d",
+    "5b8b1a51a954b66eb22fcc14ffc3c70a91ecf48ce72ae013c3de3bc2de963b30",
+    "63576dd201b1111271df2a40578134a949971e33ca34d0dbeb8df500eba7658f",
+    "65014e3eeeb43bcbbb4408e7c7b2eedf2331f550737b120f791cbe81815432fb",
+    "7d49fd6ae407ae8a7d53245670c00934647a6ccc9db513452d241b7ea1f11b2b",
+    "817111fd56e553c7ea9783258e7c9ba276bae6798f0c3f8d74ba3c3d502d08b4",
+    "8491b26160b1ce282e3160adcda9f4a5344ef1cbcb42a086015fa8c948ee22f6",
+    "95f76ec71c8c29dcc7c2b02dfde23b5c185b15d5d02bfc6d87b47d7767293534",
+    "adee2914ab0d0167e4aa1c32f323e8db5247aca171ed887aa39e397826ceac1a",
+    "ae8e3fe1ed0f261581a38cd434c51313096493793fe10781c9d16c9ed1626f54",
+    "b1e689b2de0375841fd4aff12fe5aad8b7e532af19104861028a2c567e183a1d",
+    "c1669563a57f6eed31da751b1ead7dd27b4dbec095ab764b60cc8fa8ab172807",
+    "ce4a7b9ccd5648698e331ea097f2b637d96c76a9e41cf56b1b19d055e105c076",
+    "d6b73b18a6a9ec5cad98a66b6b0da155a1863fb7550fec217498200c6d82c992",
+    "db35bc97883ebdcaf71b9cd16560a9d563a899e0e1a96c79bbe6cb7967e45af6",
+    "e6311164b39f6954e3d1cf5495521f805b5fde6c8ec4b1474ba584adbc495d87",
+    "e9464323b47e1a5cee65d526534ed2d271ae751eac9d86024e13849cafccb590",
+    "10328813ae1d0aecf2386a1606bda0f86c5ca9ceaace254a157f829b97c1735c",
+    "17581691bda127c8408954c15bbedd74d1862cec4b653100420df518ceb5d6a9",
+    "19c2fb5f990edc5a83282d991aecb4409e99eb459ffdd78fde7e60185ca83737",
+    "224f5af35420e8231722ea7756b54099154ca3b4a4485f59765d8b2e58a19ebb",
+    "25bca882f1979f6e846de4c4c6be19a9634ed2c893c1bcdf63bc9ee1eb59063b",
+    "40e860ffdea3aa5b0dcbac6947728d6d47a93cff268101594272ddbf62cdece9",
+    "45a4fd56c571d14ff75edcd19f48e9f7a6a11fee318d4e9d84c2cafa81b47e88",
+    "46ca7d2e8de2e8619a2dde2fb8c987b67b14630d1a8fcae99f60e36f453c5360",
+    "52e0ea50064551b88f9a53f08eb1bbd37dba23d2dfe6de8b77c81e47fe722e99",
+    "6e822bfecce1cf0d0489f399f49c0524ba04567d44bb09236ad0a9cf8962c7ee",
+    "6f74d2d218c7ae39d6fbef0435e2d7b29a795a39a32d05372139c7bb09599867",
+    "71cb928d7f560a684b40da0b70dffa8166864eb8375c5b4225bdcb8bdd3615e4",
+    "79cc5db0b8f03a899b5b426124ef7217045a400d12025650e128eb1712035852",
+    "7deb5aaaeee68dd85aafbd29e10ecb86260d43e5904987b4c5e8cbd4e8f65307",
+    "9d044980dd23a80cfc52114bc6f15018a03ec18e01d316dcd081f781d43c403f",
+    "b0ef2a217176df6f1465e59d2741e47384a8e856144162fbfe3c6aa8cab54676",
+    "b455e067b03edcf5970fecca46dc4f667d24cb8365436806d35e354593d95092",
+    "c5e4f39b0856114a8d3d045e8131c4ff36f7c8dd60f2ed8b57a34fab21a2047a",
+    "cdaac8eda367756db9edb6497031587591fdfe3ac031d2d5cce7efd94d6a095a",
+    "e0234be2819a7c0b445d7163800b84f1de6bfcffa436c179a9e6db74253e0246",
+    "f30dc65d4e0e6e0277dffd2e2385578e23c90ded7ddd5a4252f5e868e70c0159",
+    "f9ae52102d3f7f0a6d26bf267c80f0bac1ac196c31c194d18cc97e43cb3db28d"
+  ],
+  "targets": [
+    {
+      "family": "coast",
+      "target": "coast_voyage|survey:record_voyage:request:$.station",
+      "shape": "unidirectional",
+      "required": true
+    },
+    {
+      "family": "coast",
+      "target": "coast_voyage|survey:record_voyage:request:$.measured_utc",
+      "shape": "unidirectional",
+      "required": true
+    },
+    {
+      "family": "coast",
+      "target": "coast_voyage|survey:record_voyage:request:$.depth_cm",
+      "shape": "unidirectional",
+      "required": true
+    },
+    {
+      "family": "coast",
+      "target": "coast_voyage|survey:record_voyage:request:$.wave_mm",
+      "shape": "unidirectional",
+      "required": true
+    },
+    {
+      "family": "coast",
+      "target": "coast_voyage|survey:record_voyage:request:$.wave_seconds",
+      "shape": "unidirectional",
+      "required": true
+    },
+    {
+      "family": "coast",
+      "target": "coast_voyage|survey:record_voyage:request:$.wind_cms",
+      "shape": "unidirectional",
+      "required": true
+    },
+    {
+      "family": "coast",
+      "target": "coast_voyage|survey:record_voyage:request:$.wind_direction",
+      "shape": "unidirectional",
+      "required": true
+    },
+    {
+      "family": "coast",
+      "target": "coast_voyage|survey:record_voyage:request:$.humidity_pct",
+      "shape": "unidirectional",
+      "required": true
+    },
+    {
+      "family": "coast",
+      "target": "coast_voyage|survey:record_voyage:request:$.air_deci",
+      "shape": "unidirectional",
+      "required": true
+    },
+    {
+      "family": "coast",
+      "target": "coast_voyage|survey:record_voyage:request:$.surface_deci",
+      "shape": "unidirectional",
+      "required": true
+    },
+    {
+      "family": "coast",
+      "target": "coast_voyage|survey:record_voyage:request:$.pressure_pa",
+      "shape": "unidirectional",
+      "required": true
+    },
+    {
+      "family": "coast",
+      "target": "coast_voyage|survey:record_voyage:request:$.tide",
+      "shape": "unidirectional",
+      "required": true
+    },
+    {
+      "family": "coast",
+      "target": "coast_voyage|survey:record_voyage:request:$.visibility_m",
+      "shape": "unidirectional",
+      "required": true
+    },
+    {
+      "family": "coast",
+      "target": "coast_voyage|survey:record_voyage:request:$.sky",
+      "shape": "unidirectional",
+      "required": true
+    },
+    {
+      "family": "coast",
+      "target": "coast_voyage|survey:record_voyage:request:$.sensor",
+      "shape": "unidirectional",
+      "required": true
+    },
+    {
+      "family": "coast",
+      "target": "coast_voyage|survey:record_voyage:request:$.sensor_check",
+      "shape": "unidirectional",
+      "required": true
+    },
+    {
+      "family": "coast",
+      "target": "coast_voyage|survey:record_voyage:request:$.team",
+      "shape": "unidirectional",
+      "required": true
+    },
+    {
+      "family": "coast",
+      "target": "coast_voyage|survey:record_voyage:request:$.port",
+      "shape": "unidirectional",
+      "required": true
+    },
+    {
+      "family": "coast",
+      "target": "coast_voyage|survey:record_voyage:request:$.chart_key",
+      "shape": "unidirectional",
+      "required": true
+    },
+    {
+      "family": "coast",
+      "target": "coast_voyage|survey:record_voyage:request:$.sample_count",
+      "shape": "unidirectional",
+      "required": true
+    },
+    {
+      "family": "coast",
+      "target": "coast_voyage|survey:record_voyage:request:$.exceptionMemo",
+      "shape": "unidirectional",
+      "required": true
+    },
+    {
+      "family": "lathe",
+      "target": "lathe_machining|gauge:record_machining:request:$.batch",
+      "shape": "bidirectional",
+      "required": true
+    },
+    {
+      "family": "lathe",
+      "target": "lathe_machining|gauge:record_machining:request:$.material",
+      "shape": "bidirectional",
+      "required": true
+    },
+    {
+      "family": "lathe",
+      "target": "lathe_machining|gauge:record_machining:request:$.drawing",
+      "shape": "bidirectional",
+      "required": true
+    },
+    {
+      "family": "lathe",
+      "target": "lathe_machining|gauge:record_machining:request:$.version",
+      "shape": "bidirectional",
+      "required": true
+    },
+    {
+      "family": "lathe",
+      "target": "lathe_machining|gauge:record_machining:request:$.quantity",
+      "shape": "bidirectional",
+      "required": true
+    },
+    {
+      "family": "lathe",
+      "target": "lathe_machining|gauge:record_machining:request:$.diameter_um",
+      "shape": "bidirectional",
+      "required": true
+    },
+    {
+      "family": "lathe",
+      "target": "lathe_machining|gauge:record_machining:request:$.length_um",
+      "shape": "bidirectional",
+      "required": true
+    },
+    {
+      "family": "lathe",
+      "target": "lathe_machining|gauge:record_machining:request:$.allowance_um",
+      "shape": "bidirectional",
+      "required": true
+    },
+    {
+      "family": "lathe",
+      "target": "lathe_machining|gauge:record_machining:request:$.roughness_nm",
+      "shape": "bidirectional",
+      "required": true
+    },
+    {
+      "family": "lathe",
+      "target": "lathe_machining|gauge:record_machining:request:$.machine",
+      "shape": "bidirectional",
+      "required": true
+    },
+    {
+      "family": "lathe",
+      "target": "lathe_machining|gauge:record_machining:request:$.coolant",
+      "shape": "bidirectional",
+      "required": true
+    },
+    {
+      "family": "lathe",
+      "target": "lathe_machining|gauge:record_machining:request:$.turns",
+      "shape": "bidirectional",
+      "required": true
+    },
+    {
+      "family": "lathe",
+      "target": "lathe_machining|gauge:record_machining:request:$.feed",
+      "shape": "bidirectional",
+      "required": true
+    },
+    {
+      "family": "lathe",
+      "target": "lathe_machining|gauge:record_machining:request:$.passes",
+      "shape": "bidirectional",
+      "required": true
+    },
+    {
+      "family": "lathe",
+      "target": "lathe_machining|gauge:record_machining:request:$.start",
+      "shape": "bidirectional",
+      "required": true
+    },
+    {
+      "family": "lathe",
+      "target": "lathe_machining|gauge:record_machining:request:$.limit",
+      "shape": "bidirectional",
+      "required": true
+    },
+    {
+      "family": "lathe",
+      "target": "lathe_machining|gauge:record_machining:request:$.fixture",
+      "shape": "bidirectional",
+      "required": true
+    },
+    {
+      "family": "lathe",
+      "target": "lathe_machining|gauge:record_machining:request:$.rack",
+      "shape": "bidirectional",
+      "required": true
+    },
+    {
+      "family": "lathe",
+      "target": "lathe_machining|gauge:record_machining:request:$.vendor_key",
+      "shape": "bidirectional",
+      "required": true
+    },
+    {
+      "family": "lathe",
+      "target": "lathe_machining|gauge:record_machining:request:$.setup_duration",
+      "shape": "bidirectional",
+      "required": true
+    },
+    {
+      "family": "lathe",
+      "target": "lathe_machining|gauge:record_machining:request:$.exceptionMemo",
+      "shape": "bidirectional",
+      "required": true
+    },
+    {
+      "family": "lathe",
+      "target": "lathe_inspection|works:record_inspection:request:$.report",
+      "shape": "bidirectional",
+      "required": true
+    },
+    {
+      "family": "lathe",
+      "target": "lathe_inspection|works:record_inspection:request:$.job",
+      "shape": "bidirectional",
+      "required": true
+    },
+    {
+      "family": "lathe",
+      "target": "lathe_inspection|works:record_inspection:request:$.lot",
+      "shape": "bidirectional",
+      "required": true
+    },
+    {
+      "family": "lathe",
+      "target": "lathe_inspection|works:record_inspection:request:$.accepted",
+      "shape": "bidirectional",
+      "required": true
+    },
+    {
+      "family": "lathe",
+      "target": "lathe_inspection|works:record_inspection:request:$.discarded",
+      "shape": "bidirectional",
+      "required": true
+    },
+    {
+      "family": "lathe",
+      "target": "lathe_inspection|works:record_inspection:request:$.rework",
+      "shape": "bidirectional",
+      "required": true
+    },
+    {
+      "family": "lathe",
+      "target": "lathe_inspection|works:record_inspection:request:$.largest_um",
+      "shape": "bidirectional",
+      "required": true
+    },
+    {
+      "family": "lathe",
+      "target": "lathe_inspection|works:record_inspection:request:$.smallest_um",
+      "shape": "bidirectional",
+      "required": true
+    },
+    {
+      "family": "lathe",
+      "target": "lathe_inspection|works:record_inspection:request:$.actual_um",
+      "shape": "bidirectional",
+      "required": true
+    },
+    {
+      "family": "lathe",
+      "target": "lathe_inspection|works:record_inspection:request:$.max_nm",
+      "shape": "bidirectional",
+      "required": true
+    },
+    {
+      "family": "lathe",
+      "target": "lathe_inspection|works:record_inspection:request:$.temperature_c",
+      "shape": "bidirectional",
+      "required": true
+    },
+    {
+      "family": "lathe",
+      "target": "lathe_inspection|works:record_inspection:request:$.instrument",
+      "shape": "bidirectional",
+      "required": true
+    },
+    {
+      "family": "lathe",
+      "target": "lathe_inspection|works:record_inspection:request:$.calibrated",
+      "shape": "bidirectional",
+      "required": true
+    },
+    {
+      "family": "lathe",
+      "target": "lathe_inspection|works:record_inspection:request:$.inspector",
+      "shape": "bidirectional",
+      "required": true
+    },
+    {
+      "family": "lathe",
+      "target": "lathe_inspection|works:record_inspection:request:$.issue",
+      "shape": "bidirectional",
+      "required": true
+    },
+    {
+      "family": "lathe",
+      "target": "lathe_inspection|works:record_inspection:request:$.decision",
+      "shape": "bidirectional",
+      "required": true
+    },
+    {
+      "family": "lathe",
+      "target": "lathe_inspection|works:record_inspection:request:$.completed",
+      "shape": "bidirectional",
+      "required": true
+    },
+    {
+      "family": "lathe",
+      "target": "lathe_inspection|works:record_inspection:request:$.tray",
+      "shape": "bidirectional",
+      "required": true
+    },
+    {
+      "family": "lathe",
+      "target": "lathe_inspection|works:record_inspection:request:$.evidence_link",
+      "shape": "bidirectional",
+      "required": true
+    },
+    {
+      "family": "lathe",
+      "target": "lathe_inspection|works:record_inspection:request:$.reading_count",
+      "shape": "bidirectional",
+      "required": true
+    },
+    {
+      "family": "lathe",
+      "target": "lathe_inspection|works:record_inspection:request:$.exceptionMemo",
+      "shape": "bidirectional",
+      "required": true
+    },
+    {
+      "family": "press",
+      "target": "press_edition|printshop:record_edition:request:$.issue",
+      "shape": "four_system",
+      "required": true
+    },
+    {
+      "family": "press",
+      "target": "press_edition|printshop:record_edition:request:$.edition",
+      "shape": "four_system",
+      "required": true
+    },
+    {
+      "family": "press",
+      "target": "press_edition|printshop:record_edition:request:$.publication",
+      "shape": "four_system",
+      "required": true
+    },
+    {
+      "family": "press",
+      "target": "press_edition|printshop:record_edition:request:$.title",
+      "shape": "four_system",
+      "required": true
+    },
+    {
+      "family": "press",
+      "target": "press_edition|printshop:record_edition:request:$.copies",
+      "shape": "four_system",
+      "required": true
+    },
+    {
+      "family": "press",
+      "target": "press_edition|printshop:record_edition:request:$.reserves",
+      "shape": "four_system",
+      "required": true
+    },
+    {
+      "family": "press",
+      "target": "press_edition|printshop:record_edition:request:$.pages",
+      "shape": "four_system",
+      "required": true
+    },
+    {
+      "family": "press",
+      "target": "press_edition|printshop:record_edition:request:$.color",
+      "shape": "four_system",
+      "required": true
+    },
+    {
+      "family": "press",
+      "target": "press_edition|printshop:record_edition:request:$.width_mm",
+      "shape": "four_system",
+      "required": true
+    },
+    {
+      "family": "press",
+      "target": "press_edition|printshop:record_edition:request:$.height_mm",
+      "shape": "four_system",
+      "required": true
+    },
+    {
+      "family": "press",
+      "target": "press_edition|printshop:record_edition:request:$.paper",
+      "shape": "four_system",
+      "required": true
+    },
+    {
+      "family": "press",
+      "target": "press_edition|printshop:record_edition:request:$.weight",
+      "shape": "four_system",
+      "required": true
+    },
+    {
+      "family": "press",
+      "target": "press_edition|printshop:record_edition:request:$.press",
+      "shape": "four_system",
+      "required": true
+    },
+    {
+      "family": "press",
+      "target": "press_edition|printshop:record_edition:request:$.ink",
+      "shape": "four_system",
+      "required": true
+    },
+    {
+      "family": "press",
+      "target": "press_edition|printshop:record_edition:request:$.fold",
+      "shape": "four_system",
+      "required": true
+    },
+    {
+      "family": "press",
+      "target": "press_edition|printshop:record_edition:request:$.proof",
+      "shape": "four_system",
+      "required": true
+    },
+    {
+      "family": "press",
+      "target": "press_edition|printshop:record_edition:request:$.deadline",
+      "shape": "four_system",
+      "required": true
+    },
+    {
+      "family": "press",
+      "target": "press_edition|printshop:record_edition:request:$.plates",
+      "shape": "four_system",
+      "required": true
+    },
+    {
+      "family": "press",
+      "target": "press_edition|printshop:record_edition:request:$.layout_url",
+      "shape": "four_system",
+      "required": true
+    },
+    {
+      "family": "press",
+      "target": "press_edition|printshop:record_edition:request:$.waste_count",
+      "shape": "four_system",
+      "required": true
+    },
+    {
+      "family": "press",
+      "target": "press_edition|printshop:record_edition:request:$.exceptionMemo",
+      "shape": "four_system",
+      "required": true
+    },
+    {
+      "family": "press",
+      "target": "press_rounds|delivery:record_rounds:request:$.route",
+      "shape": "four_system",
+      "required": true
+    },
+    {
+      "family": "press",
+      "target": "press_rounds|delivery:record_rounds:request:$.departure",
+      "shape": "four_system",
+      "required": true
+    },
+    {
+      "family": "press",
+      "target": "press_rounds|delivery:record_rounds:request:$.depot",
+      "shape": "four_system",
+      "required": true
+    },
+    {
+      "family": "press",
+      "target": "press_rounds|delivery:record_rounds:request:$.destination",
+      "shape": "four_system",
+      "required": true
+    },
+    {
+      "family": "press",
+      "target": "press_rounds|delivery:record_rounds:request:$.bundles",
+      "shape": "four_system",
+      "required": true
+    },
+    {
+      "family": "press",
+      "target": "press_rounds|delivery:record_rounds:request:$.loose",
+      "shape": "four_system",
+      "required": true
+    },
+    {
+      "family": "press",
+      "target": "press_rounds|delivery:record_rounds:request:$.per_bundle",
+      "shape": "four_system",
+      "required": true
+    },
+    {
+      "family": "press",
+      "target": "press_rounds|delivery:record_rounds:request:$.inserts",
+      "shape": "four_system",
+      "required": true
+    },
+    {
+      "family": "press",
+      "target": "press_rounds|delivery:record_rounds:request:$.pallets",
+      "shape": "four_system",
+      "required": true
+    },
+    {
+      "family": "press",
+      "target": "press_rounds|delivery:record_rounds:request:$.vehicles",
+      "shape": "four_system",
+      "required": true
+    },
+    {
+      "family": "press",
+      "target": "press_rounds|delivery:record_rounds:request:$.arrival",
+      "shape": "four_system",
+      "required": true
+    },
+    {
+      "family": "press",
+      "target": "press_rounds|delivery:record_rounds:request:$.station",
+      "shape": "four_system",
+      "required": true
+    },
+    {
+      "family": "press",
+      "target": "press_rounds|delivery:record_rounds:request:$.route_class",
+      "shape": "four_system",
+      "required": true
+    },
+    {
+      "family": "press",
+      "target": "press_rounds|delivery:record_rounds:request:$.driver",
+      "shape": "four_system",
+      "required": true
+    },
+    {
+      "family": "press",
+      "target": "press_rounds|delivery:record_rounds:request:$.seal",
+      "shape": "four_system",
+      "required": true
+    },
+    {
+      "family": "press",
+      "target": "press_rounds|delivery:record_rounds:request:$.distance_km",
+      "shape": "four_system",
+      "required": true
+    },
+    {
+      "family": "press",
+      "target": "press_rounds|delivery:record_rounds:request:$.stopovers",
+      "shape": "four_system",
+      "required": true
+    },
+    {
+      "family": "press",
+      "target": "press_rounds|delivery:record_rounds:request:$.consignment",
+      "shape": "four_system",
+      "required": true
+    },
+    {
+      "family": "press",
+      "target": "press_rounds|delivery:record_rounds:request:$.partner_key",
+      "shape": "four_system",
+      "required": true
+    },
+    {
+      "family": "press",
+      "target": "press_rounds|delivery:record_rounds:request:$.limit_mass",
+      "shape": "four_system",
+      "required": true
+    },
+    {
+      "family": "press",
+      "target": "press_rounds|delivery:record_rounds:request:$.exceptionMemo",
+      "shape": "four_system",
+      "required": true
+    },
+    {
+      "family": "press",
+      "target": "press_catalogue|archive:record_catalogue:request:$.accession",
+      "shape": "four_system",
+      "required": true
+    },
+    {
+      "family": "press",
+      "target": "press_catalogue|archive:record_catalogue:request:$.headline",
+      "shape": "four_system",
+      "required": true
+    },
+    {
+      "family": "press",
+      "target": "press_catalogue|archive:record_catalogue:request:$.editor",
+      "shape": "four_system",
+      "required": true
+    },
+    {
+      "family": "press",
+      "target": "press_catalogue|archive:record_catalogue:request:$.area",
+      "shape": "four_system",
+      "required": true
+    },
+    {
+      "family": "press",
+      "target": "press_catalogue|archive:record_catalogue:request:$.language",
+      "shape": "four_system",
+      "required": true
+    },
+    {
+      "family": "press",
+      "target": "press_catalogue|archive:record_catalogue:request:$.rights",
+      "shape": "four_system",
+      "required": true
+    },
+    {
+      "family": "press",
+      "target": "press_catalogue|archive:record_catalogue:request:$.retention",
+      "shape": "four_system",
+      "required": true
+    },
+    {
+      "family": "press",
+      "target": "press_catalogue|archive:record_catalogue:request:$.disclosure",
+      "shape": "four_system",
+      "required": true
+    },
+    {
+      "family": "press",
+      "target": "press_catalogue|archive:record_catalogue:request:$.volumes",
+      "shape": "four_system",
+      "required": true
+    },
+    {
+      "family": "press",
+      "target": "press_catalogue|archive:record_catalogue:request:$.microfilms",
+      "shape": "four_system",
+      "required": true
+    },
+    {
+      "family": "press",
+      "target": "press_catalogue|archive:record_catalogue:request:$.frames",
+      "shape": "four_system",
+      "required": true
+    },
+    {
+      "family": "press",
+      "target": "press_catalogue|archive:record_catalogue:request:$.bytes",
+      "shape": "four_system",
+      "required": true
+    },
+    {
+      "family": "press",
+      "target": "press_catalogue|archive:record_catalogue:request:$.codec",
+      "shape": "four_system",
+      "required": true
+    },
+    {
+      "family": "press",
+      "target": "press_catalogue|archive:record_catalogue:request:$.checksum",
+      "shape": "four_system",
+      "required": true
+    },
+    {
+      "family": "press",
+      "target": "press_catalogue|archive:record_catalogue:request:$.storage",
+      "shape": "four_system",
+      "required": true
+    },
+    {
+      "family": "press",
+      "target": "press_catalogue|archive:record_catalogue:request:$.shelf",
+      "shape": "four_system",
+      "required": true
+    },
+    {
+      "family": "press",
+      "target": "press_catalogue|archive:record_catalogue:request:$.dpi",
+      "shape": "four_system",
+      "required": true
+    },
+    {
+      "family": "press",
+      "target": "press_catalogue|archive:record_catalogue:request:$.bits",
+      "shape": "four_system",
+      "required": true
+    },
+    {
+      "family": "press",
+      "target": "press_catalogue|archive:record_catalogue:request:$.index_url",
+      "shape": "four_system",
+      "required": true
+    },
+    {
+      "family": "press",
+      "target": "press_catalogue|archive:record_catalogue:request:$.article_count",
+      "shape": "four_system",
+      "required": true
+    },
+    {
+      "family": "press",
+      "target": "press_catalogue|archive:record_catalogue:request:$.exceptionMemo",
+      "shape": "four_system",
+      "required": true
+    }
+  ],
+  "cases": [
+    {
+      "case_id": "P1",
+      "family": "exercise-P1",
+      "shape": "unidirectional",
+      "rubric_digest": "277c535bc5418604a77a1982c3763e528a596e04d65c1dffa6a8b672d29c98aa",
+      "input_hash": "83a0dd48801ddb55db456a0c51b5196bbb3d8212c948bfae5c4be1b58911af43",
+      "plans": {
+        "上限数": {
+          "design_id": "37b5347ea3e720072bef2d38cc81f7a843218428042faf8fd1522295812e67cd",
+          "revision": "87bde3e2bd863a35a3608886e968a8bd155b2dbda55f9803f6c7d4ebf10d90b1"
+        },
+        "確定引当": {
+          "design_id": "12446366edc3ecef96a86c09b8c65e8aca8c6f956d3dac98307b3a79eadbb6e2",
+          "revision": "8d04b09b1201c39383a164d757f0dff0c89605e0349a86f788be4416a5ee1691"
+        }
+      }
+    },
+    {
+      "case_id": "P2",
+      "family": "exercise-P2",
+      "shape": "bidirectional",
+      "rubric_digest": "2550cc03493bdea7c75da08f2a05548074e31fad60932d68d89f208c198d15a7",
+      "input_hash": "960fa897561d942036681d31b69216ee4fb7729ce9754c53b683c5d70c39878e",
+      "plans": {
+        "検品済": {
+          "design_id": "57fb2cf443e9922c4e393f5677ca774cb713a78cb265b5a2e41bc0511f36b9be",
+          "revision": "0de329d56250efd16597791fdeb3956ab400afa9230c4fde91d1cf4773e542a7"
+        },
+        "検品前": {
+          "design_id": "07d2c5fd21edff53a824e10eff967de68b478b27c83f4f4b7c5c523233fa82b9",
+          "revision": "a06f2a4db3d66bb250d784e580242060933bc941f6d8cf82bcefebe501ca8307"
+        }
+      }
+    },
+    {
+      "case_id": "P3",
+      "family": "exercise-P3",
+      "shape": "four_system",
+      "rubric_digest": "7dbbcdb3666fc29f79ba66c49d6a0ae8e5dbc920bc7515d5625732d15e74bfb8",
+      "input_hash": "22c768c624f7272edb780a0e442a17a638dbd731978c618027701302348bfc6e",
+      "plans": {
+        "便未定": {
+          "design_id": "a38d49e817b1e26e5c9b9ada64c6f145aa6db258a92ca6b9a926508381de870c",
+          "revision": "4f5218c47d5e1c7641faa4f261e5cdde8751a5114df0a5eb26d6dc9b6d0193c5"
+        },
+        "三者確定": {
+          "design_id": "01b1d44c6a7726526d77268bdc7a9b9dc42043edb96b8acf1140f77ae823658b",
+          "revision": "82f4442e0f76b1e1eb5d58d1910db4127f40be187ea19c8f26d9665553625db6"
+        }
+      }
+    }
+  ],
+  "held_out_key_digest": "007b602bc694baa4912ca2ecf97f5f43643ae29a9135ba3eb6f3a44bb72fadc0"
+}

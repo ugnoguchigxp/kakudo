@@ -1,0 +1,160 @@
+{
+  "openapi": "3.1.0",
+  "x-system-id": "tram_ledger",
+  "info": {
+    "title": "交通統計",
+    "version": "KT-02"
+  },
+  "paths": {
+    "/daily": {
+      "post": {
+        "operationId": "submit_tram",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "vehicles",
+                  "scheduled",
+                  "operated",
+                  "additional",
+                  "suspended",
+                  "kilometers",
+                  "travelled",
+                  "alighted",
+                  "transfers",
+                  "passes",
+                  "cash",
+                  "stored_value",
+                  "refunds",
+                  "terminal",
+                  "late",
+                  "duration",
+                  "signals",
+                  "depots",
+                  "drivers",
+                  "detours",
+                  "disruption_notice"
+                ],
+                "properties": {
+                  "vehicles": {
+                    "type": "string",
+                    "maxLength": 9,
+                    "description": "運用車両数"
+                  },
+                  "scheduled": {
+                    "type": "string",
+                    "maxLength": 9,
+                    "description": "計画運行本数"
+                  },
+                  "operated": {
+                    "type": "string",
+                    "maxLength": 9,
+                    "description": "実運行本数"
+                  },
+                  "additional": {
+                    "type": "string",
+                    "maxLength": 9,
+                    "description": "増発本数"
+                  },
+                  "suspended": {
+                    "type": "string",
+                    "maxLength": 9,
+                    "description": "運休本数"
+                  },
+                  "kilometers": {
+                    "type": "string",
+                    "maxLength": 9,
+                    "description": "走行距離キロ"
+                  },
+                  "travelled": {
+                    "type": "string",
+                    "maxLength": 9,
+                    "description": "乗車人員"
+                  },
+                  "alighted": {
+                    "type": "string",
+                    "maxLength": 9,
+                    "description": "降車人員"
+                  },
+                  "transfers": {
+                    "type": "string",
+                    "maxLength": 9,
+                    "description": "乗継件数"
+                  },
+                  "passes": {
+                    "type": "string",
+                    "maxLength": 9,
+                    "description": "定期券利用数"
+                  },
+                  "cash": {
+                    "type": "string",
+                    "maxLength": 9,
+                    "description": "現金乗車件数"
+                  },
+                  "stored_value": {
+                    "type": "string",
+                    "maxLength": 9,
+                    "description": "電子券決済件数"
+                  },
+                  "refunds": {
+                    "type": "string",
+                    "maxLength": 9,
+                    "description": "払戻件数"
+                  },
+                  "terminal": {
+                    "type": "string",
+                    "maxLength": 9,
+                    "description": "終点到着本数"
+                  },
+                  "late": {
+                    "type": "string",
+                    "maxLength": 9,
+                    "description": "遅延本数"
+                  },
+                  "duration": {
+                    "type": "string",
+                    "maxLength": 9,
+                    "description": "最長遅延秒数"
+                  },
+                  "signals": {
+                    "type": "string",
+                    "maxLength": 9,
+                    "description": "信号待ち回数"
+                  },
+                  "depots": {
+                    "type": "string",
+                    "maxLength": 9,
+                    "description": "入庫件数"
+                  },
+                  "drivers": {
+                    "type": "string",
+                    "maxLength": 9,
+                    "description": "乗務員数"
+                  },
+                  "detours": {
+                    "type": "string",
+                    "maxLength": 9,
+                    "description": "迂回便数"
+                  },
+                  "disruption_notice": {
+                    "type": "string",
+                    "maxLength": 64,
+                    "description": "運行変更のお知らせ全文"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "記録済み"
+          }
+        }
+      }
+    }
+  }
+}

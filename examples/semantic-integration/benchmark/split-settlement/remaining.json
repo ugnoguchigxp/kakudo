@@ -1,0 +1,24 @@
+{
+  "order_no": "ORD-2026-0001",
+  "rule_revision": "settlement-synthetic-v1",
+  "common_expense_jpy": 5,
+  "tax_jpy": 10201,
+  "shipments": [
+    {
+      "shipment_id": "ACTUAL-03",
+      "sequence": 3,
+      "zone": "AMBIENT",
+      "waybill_no": "ACTUAL-WB-03",
+      "confirmed_at_utc": "2026-12-06T00:00:03Z",
+      "quantities_pcs": {"0010": 35, "0030": 7}
+    },
+    {
+      "shipment_id": "ACTUAL-02",
+      "sequence": 2,
+      "zone": "CHILLED",
+      "waybill_no": "ACTUAL-WB-02",
+      "confirmed_at_utc": "2026-12-06T00:00:02Z",
+      "quantities_pcs": {"0020": 12}
+    }
+  ]
+}

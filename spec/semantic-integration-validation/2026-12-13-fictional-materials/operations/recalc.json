@@ -1,0 +1,57 @@
+{
+  "reviewer": "架空演習・検算役",
+  "reference": "conditions.md",
+  "bands": {
+    "low": {
+      "recommended": [
+        "canonical_hub_outbox"
+      ],
+      "hours": {
+        "direct_mesh": 166,
+        "canonical_hub_outbox": 148,
+        "hybrid_hub": 172
+      },
+      "crossings": [
+        {
+          "a": "direct_mesh",
+          "b": "canonical_hub_outbox",
+          "months": 6
+        }
+      ]
+    },
+    "central": {
+      "recommended": [
+        "canonical_hub_outbox"
+      ],
+      "hours": {
+        "direct_mesh": 212,
+        "canonical_hub_outbox": 188,
+        "hybrid_hub": 216
+      },
+      "crossings": [
+        {
+          "a": "direct_mesh",
+          "b": "canonical_hub_outbox",
+          "months": 6
+        }
+      ]
+    },
+    "high": {
+      "recommended": [
+        "canonical_hub_outbox"
+      ],
+      "hours": {
+        "direct_mesh": 258,
+        "canonical_hub_outbox": 228,
+        "hybrid_hub": 260
+      },
+      "crossings": [
+        {
+          "a": "direct_mesh",
+          "b": "canonical_hub_outbox",
+          "months": 6
+        }
+      ]
+    }
+  }
+}

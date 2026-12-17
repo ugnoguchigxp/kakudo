@@ -1,0 +1,160 @@
+{
+  "openapi": "3.1.0",
+  "x-system-id": "stadium_ledger",
+  "info": {
+    "title": "大会事務局",
+    "version": "KT-02"
+  },
+  "paths": {
+    "/daily": {
+      "post": {
+        "operationId": "submit_stadium",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "entrants",
+                  "clubs",
+                  "officials",
+                  "volunteers",
+                  "bibs",
+                  "races",
+                  "jumps",
+                  "throws",
+                  "relays",
+                  "heats",
+                  "finishers",
+                  "withdrawals",
+                  "disqualifications",
+                  "protests",
+                  "records",
+                  "certificates",
+                  "spikes",
+                  "buses",
+                  "delay",
+                  "lost_items",
+                  "ruling_text"
+                ],
+                "properties": {
+                  "entrants": {
+                    "type": "string",
+                    "maxLength": 9,
+                    "description": "選手登録数"
+                  },
+                  "clubs": {
+                    "type": "string",
+                    "maxLength": 9,
+                    "description": "参加団体数"
+                  },
+                  "officials": {
+                    "type": "string",
+                    "maxLength": 9,
+                    "description": "審判員数"
+                  },
+                  "volunteers": {
+                    "type": "string",
+                    "maxLength": 9,
+                    "description": "運営補助員数"
+                  },
+                  "bibs": {
+                    "type": "string",
+                    "maxLength": 9,
+                    "description": "配布ゼッケン数"
+                  },
+                  "races": {
+                    "type": "string",
+                    "maxLength": 9,
+                    "description": "走競技数"
+                  },
+                  "jumps": {
+                    "type": "string",
+                    "maxLength": 9,
+                    "description": "跳躍種目数"
+                  },
+                  "throws": {
+                    "type": "string",
+                    "maxLength": 9,
+                    "description": "投てき種目数"
+                  },
+                  "relays": {
+                    "type": "string",
+                    "maxLength": 9,
+                    "description": "リレー出場組数"
+                  },
+                  "heats": {
+                    "type": "string",
+                    "maxLength": 9,
+                    "description": "予選組数"
+                  },
+                  "finishers": {
+                    "type": "string",
+                    "maxLength": 9,
+                    "description": "完走者数"
+                  },
+                  "withdrawals": {
+                    "type": "string",
+                    "maxLength": 9,
+                    "description": "棄権者数"
+                  },
+                  "disqualifications": {
+                    "type": "string",
+                    "maxLength": 9,
+                    "description": "失格件数"
+                  },
+                  "protests": {
+                    "type": "string",
+                    "maxLength": 9,
+                    "description": "異議申立件数"
+                  },
+                  "records": {
+                    "type": "string",
+                    "maxLength": 9,
+                    "description": "大会新記録数"
+                  },
+                  "certificates": {
+                    "type": "string",
+                    "maxLength": 9,
+                    "description": "賞状発行数"
+                  },
+                  "spikes": {
+                    "type": "string",
+                    "maxLength": 9,
+                    "description": "用具検査数"
+                  },
+                  "buses": {
+                    "type": "string",
+                    "maxLength": 9,
+                    "description": "送迎便数"
+                  },
+                  "delay": {
+                    "type": "string",
+                    "maxLength": 9,
+                    "description": "進行遅延秒数"
+                  },
+                  "lost_items": {
+                    "type": "string",
+                    "maxLength": 9,
+                    "description": "落とし物件数"
+                  },
+                  "ruling_text": {
+                    "type": "string",
+                    "maxLength": 64,
+                    "description": "審判裁定の原文"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "記録済み"
+          }
+        }
+      }
+    }
+  }
+}

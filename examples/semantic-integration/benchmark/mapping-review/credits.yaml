@@ -1,0 +1,16 @@
+openapi: 3.1.0
+info: {title: 買掛, version: "1"}
+paths:
+  /credits:
+    post:
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [amount]
+              properties:
+                amount: {type: integer, minimum: 0, maximum: 1000, description: 返品承認額}
+      responses:
+        "201": {description: 返品反映}
