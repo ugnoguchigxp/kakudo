@@ -1,6 +1,7 @@
 """The types published by the Kakudo MCP server."""
 
-from datetime import date
+from datetime import date, datetime
+import re
 from typing import Annotated, Any, Generic, Literal, TypeVar
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -239,6 +240,7 @@ class SystemEstimateDraft(Contract):
     asOf: str | None = None
     deadline: Annotated[str, Field(pattern=r"^\d{4}-\d{2}-\d{2}$")] | None = None
     budget: Annotated[float, Field(ge=0, le=1e14)] | None = None
+    cap: Annotated[float, Field(ge=0, le=1e14)] | None = None
     holidays: Annotated[list[Annotated[str, Field(pattern=r"^\d{4}-\d{2}-\d{2}$")]], Field(max_length=400)] = Field(default_factory=list)
     seed: Annotated[int, Field(ge=0, le=0xFFFFFFFF)] = 2026
     trials: Annotated[int, Field(ge=1, le=10000)] = 400
@@ -247,7 +249,17 @@ class SystemEstimateDraft(Contract):
     work: Annotated[list[SystemDraftWork], Field(min_length=1, max_length=100)]
     tests: Annotated[list[SystemDraftTest], Field(max_length=30)] = Field(default_factory=list)
     questions: Annotated[list[SystemDraftQuestion], Field(max_length=18)] = Field(default_factory=list)
-    answers: dict[str, str] = Field(default_factory=dict)
+    answers: dict[str, Literal["baseline", "alternative"]] = Field(default_factory=dict)
+
+    @field_validator("asOf")
+    @classmethod
+    def check_as_of(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        if not re.match(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$", value):
+            raise ValueError("asOf must be a UTC ISO-8601 timestamp with milliseconds (e.g. '2026-12-21T00:00:00.000Z')")
+        datetime.fromisoformat(value.replace("Z", "+00:00"))
+        return value
 
     @field_validator("startDate", "deadline")
     @classmethod

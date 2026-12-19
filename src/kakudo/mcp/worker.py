@@ -1,4 +1,4 @@
-"""A cancellable, separate process for the existing test planner."""
+"""Cancellable separate process for test planning, constraint checking, and workload scanning."""
 
 import json
 import os

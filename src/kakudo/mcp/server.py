@@ -107,7 +107,11 @@ async def run_worker(config: HostConfiguration, command: list[str], request: dic
                      *, input_limit: int = INPUT_LIMIT) -> dict:
     payload = encode(request)
     if len(payload) > input_limit:
-        raise ToolFailure("invalid_input")
+        raise ToolFailure("invalid_input", {
+            "reason": "invalid_input",
+            "message": f"payload exceeds input limit ({input_limit} bytes)",
+            "fields": [],
+        })
     # Shield the launch so every spawned process is either adopted here or stopped here.
     process: asyncio.subprocess.Process | None = None
     with CancelScope(shield=True):
@@ -127,7 +131,11 @@ async def run_worker(config: HostConfiguration, command: list[str], request: dic
             while chunk := await process.stdout.read(65536):
                 output.extend(chunk)
                 if len(output) > RESULT_LIMIT:
-                    raise ToolFailure("result_too_large")
+                    raise ToolFailure("result_too_large", {
+                        "reason": "result_too_large",
+                        "message": f"worker output exceeds limit ({RESULT_LIMIT} bytes)",
+                        "fields": [],
+                    })
             exit_code = await process.wait()
             completed = True
             if exit_code != 0:
@@ -196,14 +204,17 @@ class Calculations:
         except (OSError, ValueError, ScanDeadline):
             return None
 
+    def _missing_project_response(self) -> dict:
+        projects = self.config.projects
+        return {"status": "needs_input", "data": None, "missingInputs": [MissingInput(
+            field="projectId", reason="select_project" if projects else "project_not_configured",
+            choices=[{"id": key, "name": item.name} for key, item in projects.items()],
+        ).model_dump()]}
+
     async def test_plan(self, inputs: TestPlanInput, *, record=True) -> dict:
         project_id, project = self._project(inputs)
         if project is None:
-            projects = self.config.projects
-            return {"status": "needs_input", "data": None, "missingInputs": [MissingInput(
-                field="projectId", reason="select_project" if projects else "project_not_configured",
-                choices=[{"id": key, "name": project.name} for key, project in projects.items()],
-            ).model_dump()]}
+            return self._missing_project_response()
         async with self.scan_slot:
             result = await run_worker(self.config, [sys.executable, "-m", "kakudo.mcp.worker"], {
                 "input": inputs.model_dump(), "project": {
@@ -266,16 +277,7 @@ class Calculations:
         if inputs.synthetic is None:
             project_id, project = self._project_by_id(inputs.projectId)
             if project is None:
-                projects = self.config.projects
-                return {
-                    "status": "needs_input",
-                    "data": None,
-                    "missingInputs": [MissingInput(
-                        field="projectId",
-                        reason="select_project" if projects else "project_not_configured",
-                        choices=[{"id": key, "name": item.name} for key, item in projects.items()],
-                    ).model_dump()],
-                }
+                return self._missing_project_response()
             async with self.scan_slot:
                 scanned = await run_worker(
                     self.config,
@@ -320,7 +322,22 @@ def error_result(code: str) -> types.CallToolResult:
     return types.CallToolResult(isError=True, content=[types.TextContent(type="text", text=code)])
 
 
-def bounded_result(output: dict, *, case_tool: bool, case_result=CaseResult) -> types.CallToolResult:
+def is_structured_error_tool(name: str, case_service: object | None) -> bool:
+    return name not in LEGACY_PLAIN_ERROR_TOOLS and case_service is None
+
+
+def structured_error(code: str, message: str | None = None, fields: list[dict] | None = None) -> types.CallToolResult:
+    payload = {"reason": code, "message": message or code, "fields": fields if fields is not None else []}
+    return error_result(encode(payload).decode())
+
+
+def bounded_result(
+    output: dict,
+    *,
+    case_tool: bool,
+    case_result=CaseResult,
+    structured_errors: bool = False,
+) -> types.CallToolResult:
     def response(data: dict) -> types.CallToolResult:
         return types.CallToolResult(structuredContent=data, content=[types.TextContent(type="text", text=encode(data).decode())])
 
@@ -335,6 +352,8 @@ def bounded_result(output: dict, *, case_tool: bool, case_result=CaseResult) -> 
         result = response(case_result(status="partial", data={**receipt, "reason": "result_too_large"}).model_dump(mode="json"))
         if len(result.model_dump_json(exclude_none=True).encode()) <= RESULT_LIMIT:
             return result
+    if structured_errors:
+        return structured_error("result_too_large")
     return error_result("result_too_large")
 
 
@@ -373,13 +392,18 @@ SCHEMA_TARGETS = {
 }
 
 
-def describe_schema(inputs: DescribeSchemaInput) -> dict:
-    description, model, envelope = SCHEMA_TARGETS[inputs.target]
+def _schema_for_model(model, envelope) -> dict:
     schema = model.model_json_schema()
     if envelope is not None:
         identity = envelope.model_fields.keys() - {"changes_json"}
         schema["properties"] = {key: value for key, value in schema["properties"].items() if key not in identity}
         schema.pop("required", None)
+    return schema
+
+
+def describe_schema(inputs: DescribeSchemaInput) -> dict:
+    description, model, envelope = SCHEMA_TARGETS[inputs.target]
+    schema = _schema_for_model(model, envelope)
     defs = schema.get("$defs", {})
     available = sorted(defs)
     if inputs.definition is None:
@@ -464,10 +488,7 @@ def create_server(config: HostConfiguration, *, clock=None) -> Server:
         if base is None:
             raise ValueError("unknown resource")
         envelope = update_schemas[base][2]
-        schema = update_types[envelope].model_json_schema()
-        identity = envelope.model_fields.keys() - {"changes_json"}
-        schema["properties"] = {key: value for key, value in schema["properties"].items() if key not in identity}
-        schema.pop("required", None)
+        schema = _schema_for_model(update_types[envelope], envelope)
         if address != base:
             definition = address.removeprefix(base + "/")
             if definition == "fields":
@@ -492,6 +513,7 @@ def create_server(config: HostConfiguration, *, clock=None) -> Server:
             return error_result("invalid_input")
         input_type, output_type, _ = entry
         case_service = cases.get(name)
+        use_structured = is_structured_error_tool(name, case_service)
         try:
             encoded = encode(arguments)
             limit = (
@@ -500,6 +522,8 @@ def create_server(config: HostConfiguration, *, clock=None) -> Server:
                 else INPUT_LIMIT
             )
             if len(encoded) > limit:
+                if use_structured:
+                    return structured_error("invalid_input", f"input exceeds limit ({limit} bytes)")
                 return error_result("invalid_input")
             inputs = input_type.model_validate_json(encoded) if case_service else input_type.model_validate(arguments)
             if input_type in update_types:
@@ -507,13 +531,13 @@ def create_server(config: HostConfiguration, *, clock=None) -> Server:
         except ValidationError as error:
             if case_service:
                 return invalid_case_input(error)
-            if name in LEGACY_PLAIN_ERROR_TOOLS:
+            if not use_structured:
                 return error_result("invalid_input")
             return structured_validation_error(error)
         except ValueError as error:
-            if name in LEGACY_PLAIN_ERROR_TOOLS or case_service:
+            if not use_structured:
                 return error_result("invalid_input")
-            return error_result(encode({"reason": "invalid_input", "message": str(error) or "invalid_input", "fields": []}).decode())
+            return structured_error("invalid_input", str(error) or "invalid_input")
         try:
             if case_service:
                 output = (await case_service.call(name, inputs)).model_dump(mode="json")
@@ -576,11 +600,16 @@ def create_server(config: HostConfiguration, *, clock=None) -> Server:
                     status=raw["status"], data=raw["data"], assumptions=raw.get("assumptions", []),
                     missingInputs=raw.get("missingInputs", []), provenance=provenance,
                 ).model_dump(mode="json")
-            return bounded_result(output, case_tool=issubclass(output_type, CaseResult), case_result=output_type)
+            return bounded_result(
+                output,
+                case_tool=issubclass(output_type, CaseResult),
+                case_result=output_type,
+                structured_errors=use_structured,
+            )
         except ToolFailure as error:
-            return structured_failure_result(error, plain=name in LEGACY_PLAIN_ERROR_TOOLS or bool(case_service))
+            return structured_failure_result(error, plain=not use_structured)
         except (KeyError, OSError, sqlite3.Error, TypeError, ValueError):
-            return error_result("execution_failed")
+            return structured_error("execution_failed") if use_structured else error_result("execution_failed")
 
     return server
 

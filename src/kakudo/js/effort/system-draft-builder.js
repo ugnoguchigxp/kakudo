@@ -288,6 +288,36 @@
       });
     }
 
+    // Detect cyclic dependencies among work items (3-color DFS)
+    const color = new Array(workList.length).fill(0); // 0=unvisited, 1=visiting, 2=done
+    const stack = [];
+    const visitWork = idx => {
+      color[idx] = 1;
+      stack.push(idx + 1);
+      for (const dep of (workList[idx].dependsOn ?? [])) {
+        const nextIdx = dep - 1;
+        if (color[nextIdx] === 1) {
+          const cycleStart = stack.indexOf(dep);
+          const cycle = [...stack.slice(cycleStart), dep].join(" -> ");
+          fail(
+            `work の dependsOn に循環依存があります（${cycle}）。`,
+            "draft.work",
+            "cyclic_dependency",
+            {
+              actual: cycle,
+              hint: "循環を構成するいずれかの dependsOn を削除してください。",
+            },
+          );
+        }
+        if (color[nextIdx] === 0) visitWork(nextIdx);
+      }
+      stack.pop();
+      color[idx] = 2;
+    };
+    for (let i = 0; i < workList.length; i++) {
+      if (color[i] === 0) visitWork(i);
+    }
+
     const testList = Array.isArray(draft.tests) ? draft.tests : [];
     for (let i = 0; i < testList.length; i++) {
       const row = testList[i];
@@ -297,12 +327,27 @@
       const env = ensureEnvironment(envLabel);
       const basis = row.basis || row.method || "暫定の仮定";
       const reqIds = resolveReqNumbers(row.requirementNumbers, `draft.tests.${i}.requirementNumbers`);
-      const mandatory = (row.mandatory ?? []).map((m, j) => ({
-        label: m.label,
-        expected: m.expected,
-        requirements: resolveReqNumbers(m.requirementNumbers, `draft.tests.${i}.mandatory.${j}.requirementNumbers`, reqIds),
-        assignment: {},
-      }));
+      const seenMandatory = new Set();
+      const mandatory = (row.mandatory ?? []).map((m, j) => {
+        if (seenMandatory.has(m.label)) {
+          fail(
+            `tests[${i}].mandatory のラベル「${m.label}」が重複しています。`,
+            `draft.tests.${i}.mandatory.${j}.label`,
+            "duplicate_mandatory",
+            {
+              actual: m.label,
+              hint: "同じ試験群内の mandatory[].label は一意にしてください。",
+            },
+          );
+        }
+        seenMandatory.add(m.label);
+        return {
+          label: m.label,
+          expected: m.expected,
+          requirements: resolveReqNumbers(m.requirementNumbers, `draft.tests.${i}.mandatory.${j}.requirementNumbers`, reqIds),
+          assignment: {},
+        };
+      });
       const casesRange = { ...row.cases };
       if (casesRange.low < mandatory.length && casesRange.low >= 0 && casesRange.low <= casesRange.base && casesRange.base <= casesRange.high) {
         const adjusted = {
@@ -580,6 +625,7 @@
         timezone: "Asia/Tokyo",
         ...(draft.deadline ? { deadline: draft.deadline } : {}),
         ...(draft.budget != null ? { budget: draft.budget } : {}),
+        ...(draft.cap != null ? { cap: draft.cap } : {}),
         holidays: draft.holidays ?? [],
         seed: draft.seed ?? 2026,
         trials: draft.trials ?? 400,

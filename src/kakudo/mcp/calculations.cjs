@@ -282,11 +282,15 @@ function fermi(root, input) {
   }
 
   const assumedItems = plan.methods.flatMap(m => m.assumptions.filter(a => a.kind === "assumed"));
-  const status = assumedItems.length ? "conditional" : "complete";
+  const rangedItems = plan.methods.flatMap(m => m.assumptions.filter(a => a.low < a.high));
+  const status = assumedItems.length || rangedItems.length ? "conditional" : "complete";
   const assumptions = [
     `三角分布モンテカルロ（試行数 ${evaluated.simulation.count}、シード ${evaluated.simulation.seed}）を使用。`,
     ...(assumedItems.length
       ? [`仮定（assumed）を含む項目: ${assumedItems.map(a => a.label).join("、")}`]
+      : []),
+    ...(rangedItems.length && !assumedItems.length
+      ? [`レンジ指定（low < high）を含む項目: ${rangedItems.map(a => a.label).join("、")}`]
       : []),
   ];
 
@@ -426,17 +430,21 @@ function information_value(root, input) {
 }
 
 function findMinWorkers(slo, arrivalRps, serviceMs, targetMs, latencyModel) {
-  if (!latencyModel && targetMs < -Math.log(0.05) * serviceMs) {
+  const unloadedP95Ms = latencyModel ? serviceMs * latencyModel.unloadedP95 : -Math.log(0.05) * serviceMs;
+  if (targetMs < unloadedP95Ms) {
     return null;
   }
   const passes = workers => {
     const res = slo.evaluateSlo({ arrivalRps, workers, serviceMs, targetMs, latencyModel });
     return res.status === "within";
   };
-  if (!passes(slo.MAX_WORKERS)) {
+  if (arrivalRps === 0) {
+    return passes(1) ? 1 : null;
+  }
+  let low = Math.max(1, Math.floor(arrivalRps * serviceMs / 1000) + 1);
+  if (low > slo.MAX_WORKERS || !passes(slo.MAX_WORKERS)) {
     return null;
   }
-  let low = 1;
   let high = slo.MAX_WORKERS;
   while (low < high) {
     const mid = (low + high) >>> 1;
@@ -477,29 +485,58 @@ function slo_scenarios(root, input) {
   try {
     if (input.workloadProfile) {
       const profile = input.workloadProfile;
+      const arrivalMode = input.arrivalMode ?? "measured";
       const parsed = slo.readProfile(profile);
       const review = slo.reviewProfile(profile, parsed);
       const base = input.baseline;
-      const evaluated = slo.evaluateProfile(profile, {
-        arrivalMode: input.arrivalMode ?? "measured",
-        arrivalRps: base.arrivalRps ?? undefined,
-        workers: base.workers,
-        serviceMs: base.serviceMs ?? undefined,
-        targetMs: base.targetMs,
-      });
-      const baselineMetrics = evaluated.result
-        ? projectSloMetrics(slo, evaluated.result, findMin)
-        : null;
+      const baseArrival = base.arrivalRps ?? parsed.peakRps;
+      const baseService = base.serviceMs ?? parsed.service?.base ?? null;
+      const pending = [...review.pending];
+      const conditions = [...review.conditions];
+      let baselineResult = null;
+      let baselineMetrics = null;
+      let resolvedArrivalMode = null;
+
+      if (baseArrival == null || baseService == null) {
+        if (baseArrival == null) pending.push("想定ピーク負荷が未確認です。");
+        if (baseService == null) pending.push("平均処理時間が未確認です。");
+      } else {
+        const evaluated = slo.evaluateParsedProfile(
+          parsed,
+          { arrivalRps: baseArrival, workers: base.workers, serviceMs: baseService, targetMs: base.targetMs },
+          { arrivalMode, review },
+        );
+        baselineResult = evaluated.result;
+        resolvedArrivalMode = evaluated.arrivalMode;
+        pending.splice(0, pending.length, ...evaluated.pending);
+        conditions.splice(0, conditions.length, ...evaluated.conditions);
+        baselineMetrics = baselineResult ? projectSloMetrics(slo, baselineResult, findMin) : null;
+      }
+
       const scenarioResults = [];
-      for (const sc of scenarios) {
-        const scEval = slo.evaluateProfile(profile, {
-          arrivalMode: input.arrivalMode ?? "measured",
-          arrivalRps: sc.arrivalRps ?? base.arrivalRps ?? undefined,
-          workers: sc.workers ?? base.workers,
-          serviceMs: sc.serviceMs ?? base.serviceMs ?? undefined,
-          targetMs: sc.targetMs ?? base.targetMs,
-        });
-        if (!scEval.result) continue;
+      for (let i = 0; i < scenarios.length; i++) {
+        const sc = scenarios[i];
+        const scArrival = sc.arrivalRps ?? baseArrival;
+        const scService = sc.serviceMs ?? baseService;
+        if (scArrival == null || scService == null) {
+          const missingField = scArrival == null ? "arrivalRps" : "serviceMs";
+          const message = `シナリオ「${sc.id}」の評価に ${missingField} が必要です（Workload Profile にも未設定）。`;
+          return {
+            error: "invalid_input",
+            message,
+            fields: [{ path: `scenarios.${i}.${missingField}`, code: "missing_required", message }],
+          };
+        }
+        const scEval = slo.evaluateParsedProfile(
+          parsed,
+          {
+            arrivalRps: scArrival,
+            workers: sc.workers ?? base.workers,
+            serviceMs: scService,
+            targetMs: sc.targetMs ?? base.targetMs,
+          },
+          { arrivalMode, review },
+        );
         const metrics = projectSloMetrics(slo, scEval.result, findMin);
         scenarioResults.push({
           id: sc.id,
@@ -512,12 +549,10 @@ function slo_scenarios(root, input) {
         });
       }
       const rangeInput = base.serviceMsRange ?? parsed.service;
-      const serviceRange = evaluated.result && rangeInput
-        ? slo.evaluateServiceRange(rangeInput, evaluated.result)
+      const serviceRange = baselineResult && rangeInput
+        ? slo.evaluateServiceRange(rangeInput, baselineResult)
             .map(({ id, result }) => ({ id, metrics: projectSloMetrics(slo, result, false) }))
         : [];
-      const pending = evaluated.pending ?? review.pending ?? [];
-      const conditions = evaluated.conditions ?? review.conditions ?? [];
       return {
         status: pending.length > 0 ? "partial" : "conditional",
         data: {
@@ -528,7 +563,7 @@ function slo_scenarios(root, input) {
           profileReview: {
             pending,
             conditions,
-            arrivalMode: evaluated.arrivalMode ?? null,
+            arrivalMode: resolvedArrivalMode,
           },
         },
         assumptions: conditions.length ? conditions : ["Workload Profile の設定・計測条件に基づいて評価。"],
@@ -547,10 +582,10 @@ function slo_scenarios(root, input) {
     const baselineMetrics = baseRaw ? projectSloMetrics(slo, baseRaw, findMin) : null;
     const scenarioResults = scenarios.map(sc => {
       const params = {
-        arrivalRps: sc.arrivalRps ?? base.arrivalRps,
-        workers: sc.workers ?? base.workers,
-        serviceMs: sc.serviceMs ?? base.serviceMs,
-        targetMs: sc.targetMs ?? base.targetMs,
+        arrivalRps: sc.arrivalRps ?? base?.arrivalRps,
+        workers: sc.workers ?? base?.workers,
+        serviceMs: sc.serviceMs ?? base?.serviceMs,
+        targetMs: sc.targetMs ?? base?.targetMs,
       };
       const metrics = projectSloMetrics(slo, slo.evaluateSlo(params), findMin);
       return {

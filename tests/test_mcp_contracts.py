@@ -586,3 +586,156 @@ def test_describe_schema_matches_resources_and_errors(tmp_path, monkeypatch):
             assert bad_def["fields"][0]["path"] == "definition"
 
     asyncio.run(exercise())
+
+
+def test_review_regressions_status_limits_empirical_and_draft_checks(tmp_path, monkeypatch):
+    config = configuration(tmp_path, monkeypatch)
+    minimal = FROZEN["systemDraft"]["minimal"]
+
+    async def exercise():
+        async with create_connected_server_and_client_session(mcp_server.create_server(config)) as client:
+            # 1. Fermi status: all-given fixed -> complete; all-given ranged -> conditional
+            base_fermi = {
+                "scope": "売上",
+                "unit": "円/月",
+                "methods": [{
+                    "name": "確定",
+                    "assumptions": [
+                        {"id": "a", "label": "件数", "unit": "件/月", "low": 100, "base": 100, "high": 100, "kind": "given", "note": "確定"},
+                        {"id": "b", "label": "単価", "unit": "円/件", "low": 500, "base": 500, "high": 500, "kind": "given", "note": "確定"},
+                    ],
+                    "steps": [{"id": "s", "label": "売上", "unit": "円/月", "op": "multiply", "inputs": ["a", "b"]}],
+                }],
+            }
+            fixed_res = call_ok(await client.call_tool(FERMI, base_fermi))
+            assert fixed_res["status"] == "complete"
+            ranged_fermi = {
+                **base_fermi,
+                "methods": [{
+                    **base_fermi["methods"][0],
+                    "assumptions": [
+                        {"id": "a", "label": "件数", "unit": "件/月", "low": 80, "base": 100, "high": 120, "kind": "given", "note": "実績レンジ"},
+                        base_fermi["methods"][0]["assumptions"][1],
+                    ],
+                }],
+            }
+            ranged_res = call_ok(await client.call_tool(FERMI, ranged_fermi))
+            assert ranged_res["status"] == "conditional"
+
+            # 2. SLO analytical without baseline + empirical workloadProfile multi-scenario
+            no_base = call_ok(await client.call_tool(SLO_SCENARIOS, {
+                "scenarios": [
+                    {"id": "s1", "label": "軽負荷", "arrivalRps": 0, "workers": 1, "serviceMs": 40, "targetMs": 300},
+                    {"id": "s2", "label": "過負荷", "arrivalRps": 1000, "workers": 2, "serviceMs": 1000, "targetMs": 300},
+                ],
+            }))
+            assert no_base["data"]["baseline"] is None
+            assert no_base["data"]["scenarios"][0]["metrics"]["minWorkersForSlo"] == 1
+            assert no_base["data"]["scenarios"][1]["metrics"]["minWorkersForSlo"] is None
+
+            empirical_profile = {
+                "schema_version": "kakudo.workload-profile.v1",
+                "name": "emp-api",
+                "peakRps": 20,
+                "elapsedSecondsPerRequest": {"low": 0.02, "base": 0.04, "high": 0.08},
+                "simulation": {
+                    "seed": 42,
+                    "api_mix": [{"id": "p1:1", "label": "GET /x", "share": 1}],
+                    "api_latency": [{
+                        "route": "p1:1",
+                        "distributions": [{"input_items": None, "bins": [{"ms": 20, "count": 50}, {"ms": 60, "count": 50}]}],
+                    }],
+                },
+            }
+            emp_res = call_ok(await client.call_tool(SLO_SCENARIOS, {
+                "workloadProfile": empirical_profile,
+                "baseline": {"workers": 2, "targetMs": 300},
+                "scenarios": [
+                    {"id": "w3", "label": "3台", "workers": 3},
+                    {"id": "w4", "label": "4台", "workers": 4},
+                ],
+            }))
+            assert emp_res["data"]["mode"] == "workload_profile"
+            assert emp_res["data"]["baseline"]["minWorkersForSlo"] is not None
+            assert len(emp_res["data"]["scenarios"]) == 2
+
+            # Missing peakRps/serviceMs in profile keeps baseline=None and rejects incomplete scenario cleanly
+            incomplete_profile = {"schema_version": "kakudo.workload-profile.v1", "name": "empty"}
+            inc_res = call_ok(await client.call_tool(SLO_SCENARIOS, {
+                "workloadProfile": incomplete_profile,
+                "baseline": {"workers": 2, "targetMs": 300},
+            }))
+            assert inc_res["status"] == "partial" and inc_res["data"]["baseline"] is None
+            inc_sc_err = call_err_json(await client.call_tool(SLO_SCENARIOS, {
+                "workloadProfile": incomplete_profile,
+                "baseline": {"workers": 2, "targetMs": 300},
+                "scenarios": [{"id": "s1", "label": "不足", "workers": 3}],
+            }))
+            assert inc_sc_err["fields"][0]["code"] == "missing_required"
+
+            # 3. Draft checks: cyclic dependency, duplicate mandatory, invalid asOf, cap field
+            cyclic = {
+                "schemaVersion": 2,
+                "draft": {
+                    **minimal["draft"],
+                    "work": [
+                        {**minimal["draft"]["work"][0], "label": "A", "dependsOn": [2]},
+                        {**minimal["draft"]["work"][0], "label": "B", "dependsOn": [1]},
+                    ],
+                },
+            }
+            cyc_err = call_err_json(await client.call_tool(SYSTEM_EFFORT, cyclic))
+            assert cyc_err["fields"][0]["code"] == "cyclic_dependency"
+
+            dup_mand = {
+                "schemaVersion": 2,
+                "draft": {
+                    **minimal["draft"],
+                    "tests": [{
+                        "label": "試験",
+                        "method": "照合",
+                        "cases": {"low": 2, "base": 2, "high": 2},
+                        "preparationHours": {"low": 1, "base": 1, "high": 1},
+                        "executionHoursPerCase": {"low": 0.5, "base": 0.5, "high": 0.5},
+                        "mandatory": [
+                            {"label": "同じラベル", "expected": "OK"},
+                            {"label": "同じラベル", "expected": "OK"},
+                        ],
+                    }],
+                },
+            }
+            dup_err = call_err_json(await client.call_tool(SYSTEM_EFFORT, dup_mand))
+            assert dup_err["fields"][0]["code"] == "duplicate_mandatory"
+
+            bad_as_of = {
+                "schemaVersion": 2,
+                "draft": {**minimal["draft"], "asOf": "2026-12-21T00:00:00+09:00"},
+            }
+            asof_err = call_err_json(await client.call_tool(SYSTEM_EFFORT, bad_as_of))
+            assert asof_err["fields"][0]["path"] == "draft.asOf"
+
+            with_cap = {
+                "schemaVersion": 2,
+                "draft": {**minimal["draft"], "cap": 100000},
+            }
+            cap_res = call_ok(await client.call_tool(SYSTEM_EFFORT, with_cap))
+            assert "提示価格未設定" in cap_res["data"]["reasons"]
+
+            # 4. Structured input size limit & result_too_large on new tools (v1 stays plain)
+            oversized_in = {**base_fermi, "scope": "x" * 70000}
+            in_err = call_err_json(await client.call_tool(FERMI, oversized_in))
+            assert "exceeds limit" in in_err["message"]
+
+            plain_in_err = await client.call_tool(SLO, {"arrivalRps": 1, "workers": 1, "serviceMs": 1, "targetMs": 1, "pad": "x" * 70000})
+            assert plain_in_err.isError and plain_in_err.content[0].text == "invalid_input"
+
+            monkeypatch.setattr(mcp_server, "RESULT_LIMIT", 50)
+            out_err = await client.call_tool(FERMI, base_fermi)
+            assert out_err.isError
+            parsed_out_err = json.loads(out_err.content[0].text)
+            assert parsed_out_err["reason"] == "result_too_large"
+
+            plain_out_err = await client.call_tool(SLO, V1_FIXTURE["slo"]["input"])
+            assert plain_out_err.isError and plain_out_err.content[0].text == "result_too_large"
+
+    asyncio.run(exercise())
