@@ -69,7 +69,14 @@ def load_config(path: Path) -> HostConfiguration:
         raise ValueError("configuration too large")
     config = Configuration.model_validate_json(raw)
     checkout = absolute(config.kakudoRoot).resolve(strict=True)
-    for module in ("src/kakudo/js/performance/slo.js", "src/kakudo/js/effort/legacy-input.js"):
+    for module in (
+        "src/kakudo/js/performance/slo.js",
+        "src/kakudo/js/effort/legacy-input.js",
+        "src/kakudo/js/effort/system-draft-builder.js",
+        "src/kakudo/js/estimation/fermi.js",
+        "src/kakudo/js/information-value/plan.js",
+        "src/kakudo/js/workload/simulation.js",
+    ):
         if not (checkout / module).is_file():
             raise ValueError("Kakudo source checkout required")
     node = absolute(config.nodePath)

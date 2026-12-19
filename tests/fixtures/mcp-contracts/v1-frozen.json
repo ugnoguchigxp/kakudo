@@ -1,0 +1,251 @@
+{
+  "frozenV1Tools": {
+    "kakudo_test_plan": {
+      "schemaVersion": "kakudo.mcp.test-plan.v1",
+      "readOnlyHint": false,
+      "plainErrorText": true,
+      "requiredDataKeys": ["projectId", "projectName", "plan", "plannedTime"]
+    },
+    "kakudo_estimate_effort": {
+      "schemaVersion": "kakudo.mcp.effort-estimate.v1",
+      "readOnlyHint": true,
+      "plainErrorText": true,
+      "requiredDataKeys": ["wbs", "acceptedPersonDays", "completionCalendarDays", "acceptanceRate"]
+    },
+    "kakudo_evaluate_slo": {
+      "schemaVersion": "kakudo.mcp.slo-evaluate.v1",
+      "readOnlyHint": true,
+      "plainErrorText": true,
+      "requiredDataKeys": ["p95Ms", "sloLimitRps", "serviceLimitMs", "status"]
+    }
+  },
+  "fermi": {
+    "validSingle": {
+      "scope": "月間API売上",
+      "unit": "円/月",
+      "methods": [
+        {
+          "name": "ボトムアップ",
+          "description": "ユーザー数×単価",
+          "assumptions": [
+            {
+              "id": "users",
+              "label": "有料ユーザー数",
+              "unit": "人",
+              "low": 800,
+              "base": 1000,
+              "high": 1500,
+              "kind": "assumed",
+              "note": "想定"
+            },
+            {
+              "id": "arpu",
+              "label": "月額単価",
+              "unit": "円/(人*月)",
+              "low": 900,
+              "base": 1000,
+              "high": 1200,
+              "kind": "given",
+              "note": "料金表"
+            }
+          ],
+          "steps": [
+            {
+              "id": "revenue",
+              "label": "月間売上",
+              "unit": "円/月",
+              "op": "multiply",
+              "inputs": ["users", "arpu"]
+            }
+          ]
+        }
+      ],
+      "scenarios": [
+        {
+          "id": "high_users",
+          "label": "成長ケース",
+          "methodIndex": 0,
+          "overrides": {
+            "users": { "low": 1500, "base": 2000, "high": 2500 }
+          }
+        }
+      ]
+    },
+    "invalidUnit": {
+      "scope": "月間API売上",
+      "unit": "円/年",
+      "methods": [
+        {
+          "name": "単位不一致",
+          "assumptions": [
+            {
+              "id": "users",
+              "label": "有料ユーザー数",
+              "unit": "人",
+              "low": 800,
+              "base": 1000,
+              "high": 1500
+            },
+            {
+              "id": "arpu",
+              "label": "月額単価",
+              "unit": "円/(人*月)",
+              "low": 900,
+              "base": 1000,
+              "high": 1200
+            }
+          ],
+          "steps": [
+            {
+              "id": "revenue",
+              "label": "月間売上",
+              "unit": "円/年",
+              "op": "multiply",
+              "inputs": ["users", "arpu"]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "informationValue": {
+    "valid": {
+      "title": "認証基盤の方式選定",
+      "unit": "万円",
+      "priorBasis": "過去案件の見積比率",
+      "deadlineDays": 10,
+      "budget": 50,
+      "actions": [
+        { "id": "build", "label": "内製" },
+        { "id": "buy", "label": "SaaS導入" }
+      ],
+      "states": [
+        { "id": "simple", "label": "要件が単純", "probability": 0.6, "costs": [100, 180] },
+        { "id": "complex", "label": "要件が複雑", "probability": 0.4, "costs": [300, 180] }
+      ],
+      "studies": [
+        {
+          "id": "poc",
+          "title": "簡易PoC",
+          "cost": 15,
+          "waitCost": 0,
+          "days": 5,
+          "basis": "類似検証の感度",
+          "outcomes": [
+            { "id": "ok", "label": "単純寄り" },
+            { "id": "hard", "label": "複雑寄り" }
+          ],
+          "likelihoods": [
+            [0.85, 0.15],
+            [0.2, 0.8]
+          ]
+        },
+        {
+          "id": "slow_audit",
+          "title": "詳細監査",
+          "cost": 10,
+          "waitCost": 0,
+          "days": 20,
+          "basis": "期限超過の検証",
+          "outcomes": [
+            { "id": "ok", "label": "単純寄り" },
+            { "id": "hard", "label": "複雑寄り" }
+          ],
+          "likelihoods": [
+            [0.95, 0.05],
+            [0.05, 0.95]
+          ]
+        }
+      ]
+    }
+  },
+  "systemDraft": {
+    "minimal": {
+      "schemaVersion": 2,
+      "draft": {
+        "title": "在庫CSV出力",
+        "scope": "在庫一覧をCSV出力する",
+        "startDate": "2026-12-21",
+        "requirements": [
+          { "label": "CSV出力", "acceptance": "在庫一覧とCSV明細が一致する" }
+        ],
+        "work": [
+          {
+            "stage": "build",
+            "label": "CSV出力の実装",
+            "count": { "low": 1, "base": 1, "high": 1 },
+            "hoursPerItem": { "low": 4, "base": 6, "high": 10 },
+            "inputTokensPerItem": 10000,
+            "outputTokensPerItem": 2500,
+            "basis": "1機能の実装"
+          }
+        ]
+      }
+    }
+  },
+  "phase2": {
+    "constraintConflict": {
+      "problem": {
+        "version": 1,
+        "title": "予算制約テスト",
+        "cost_unit": "円",
+        "variables": [
+          { "id": "budget", "label": "開発予算", "unit": "円", "min": 0, "max": 500000 }
+        ],
+        "requirements": [
+          {
+            "id": "R01",
+            "statement": "予算上限10万円（緩和可）",
+            "class": "relaxable",
+            "bound": { "variable": "budget", "operator": "<=", "value": 100000 },
+            "relax": { "limit": 200000, "fixed_cost": 0, "cost_per_unit": 1 }
+          },
+          {
+            "id": "R02",
+            "statement": "最低必要額15万円（固定）",
+            "class": "hard",
+            "bound": { "variable": "budget", "operator": ">=", "value": 150000 }
+          }
+        ]
+      }
+    },
+    "sloScenarios": {
+      "baseline": {
+        "arrivalRps": 30,
+        "workers": 2,
+        "serviceMs": 40,
+        "targetMs": 300,
+        "serviceMsRange": { "low": 30, "base": 40, "high": 60 }
+      },
+      "scenarios": [
+        { "id": "w3", "label": "3ワーカー", "workers": 3 },
+        { "id": "w4", "label": "4ワーカー", "workers": 4 },
+        { "id": "unattainable", "label": "目標過厳", "targetMs": 100 }
+      ]
+    },
+    "workloadSynthetic": {
+      "synthetic": {
+        "name": "order-api",
+        "deploymentService": "api-server",
+        "operations": [
+          {
+            "name": "create_order",
+            "trigger": "http",
+            "weight": 1,
+            "calibration": {
+              "cpu_ms": { "low": 5, "base": 10, "high": 20 },
+              "wait_ms": { "low": 10, "base": 30, "high": 60 }
+            }
+          }
+        ]
+      },
+      "preset": "standard",
+      "limits": {
+        "daily_users": { "low": 500, "base": 1000, "high": 2000 }
+      },
+      "trials": 400,
+      "seed": 42,
+      "includeProfile": true
+    }
+  }
+}

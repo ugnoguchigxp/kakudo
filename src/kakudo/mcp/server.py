@@ -30,14 +30,20 @@ from kakudo.test_optimization.project import planning_basis
 
 from .config import HostConfiguration, RegisteredProject, load_config
 from .contracts import (
-    EFFORT, SLO, TEST_PLAN, EffortInput, EffortResult, MissingInput, SloInput, SloResult,
-    SYSTEM_EFFORT, SystemEffortInput, SystemEffortResult, TestPlanInput, TestPlanResult, ToolFailure,
+    CONSTRAINT_CHECK, DESCRIBE_SCHEMA, EFFORT, FERMI, INFORMATION_VALUE, SLO, SLO_SCENARIOS,
+    SYSTEM_EFFORT, TEST_PLAN, WORKLOAD,
+    ConstraintCheckInput, ConstraintCheckResult, DescribeSchemaInput, DescribeSchemaResult,
+    EffortInput, EffortResult, FermiInput, FermiResult, InformationValueInput, InformationValueResult,
+    MissingInput, SloInput, SloResult, SloScenariosInput, SloScenariosResult,
+    SystemEffortInput, SystemEffortResult, SystemEstimateDraft, TestPlanInput, TestPlanResult,
+    ToolFailure, WorkloadEstimateInput, WorkloadEstimateResult,
 )
 from .problem_tools import PROBLEM_ANNOTATIONS, PROBLEM_TOOLS, PROBLEM_UPDATE_SCHEMA_URI
 from .poc_tools import POC_ANNOTATIONS, POC_TOOLS
 from .rfp_tools import RFP_ANNOTATIONS, RFP_TOOLS, UPDATE_SCHEMA_URI, engine_revision
 
 INPUT_LIMIT = 64 * 1024
+SLO_PROFILE_INPUT_LIMIT = 2 * 1024 * 1024
 SYSTEM_INPUT_LIMIT = 8 * 1024 * 1024
 RESULT_LIMIT = 8 * 1024 * 1024
 KAKUDO_VERSION = version("kakudo")
@@ -49,16 +55,40 @@ TOOLS = {
     EFFORT: (EffortInput, EffortResult,
              "Estimate person-days and calendar days for a feature with explicit scope and assumptions."),
     SYSTEM_EFFORT: (SystemEffortInput, SystemEffortResult,
-                    "Calculate a v2 development cost in JPY, person-hours and calendar days from a bundle or snapshot."),
+                    "Calculate a v2 development cost in JPY, person-hours and calendar days from a typed draft, bundle, or snapshot."),
     SLO: (SloInput, SloResult,
           "Evaluate p95 response time and load capacity from peak RPS, workers, and mean service time."),
+    FERMI: (FermiInput, FermiResult,
+            "Run a unit-checked Fermi estimation with triangular Monte Carlo (P10/P50/P90), sensitivity analysis, "
+            "optional 2-method cross-check, and scenario overrides."),
+    INFORMATION_VALUE: (InformationValueInput, InformationValueResult,
+                        "Evaluate EVPI, study EVSI/net benefit, and the optimal sequential investigation policy "
+                        "under optional deadline and budget constraints."),
+    CONSTRAINT_CHECK: (ConstraintCheckInput, ConstraintCheckResult,
+                       "Verify whether integer constraints are jointly satisfiable with CP-SAT and Z3, "
+                       "find minimal conflicts, and compute cheapest repairs and single-change alternatives."),
+    SLO_SCENARIOS: (SloScenariosInput, SloScenariosResult,
+                    "Compare multiple SLO scenarios against a baseline, solve for minimum workers needed, "
+                    "evaluate service-time sensitivity, or assess a kakudo.workload-profile.v1 JSON."),
+    WORKLOAD: (WorkloadEstimateInput, WorkloadEstimateResult,
+               "Estimate peak RPS, CPU, memory, DB QPS, storage and network demand from a registered project scan "
+               "or synthetic operation specs, optionally returning a kakudo.workload-profile.v1 payload."),
+    DESCRIBE_SCHEMA: (DescribeSchemaInput, DescribeSchemaResult,
+                      "Return JSON Schema definitions for complex tool inputs and update patches without requiring MCP Resources."),
 }
+LEGACY_PLAIN_ERROR_TOOLS = frozenset({TEST_PLAN, EFFORT, SLO})
 # The test plan is saved to the local project records; the calculations touch nothing.
 ANNOTATIONS = {
     TEST_PLAN: types.ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False),
     EFFORT: types.ToolAnnotations(readOnlyHint=True, openWorldHint=False),
     SYSTEM_EFFORT: types.ToolAnnotations(readOnlyHint=True, openWorldHint=False),
     SLO: types.ToolAnnotations(readOnlyHint=True, openWorldHint=False),
+    FERMI: types.ToolAnnotations(readOnlyHint=True, openWorldHint=False),
+    INFORMATION_VALUE: types.ToolAnnotations(readOnlyHint=True, openWorldHint=False),
+    CONSTRAINT_CHECK: types.ToolAnnotations(readOnlyHint=True, openWorldHint=False),
+    SLO_SCENARIOS: types.ToolAnnotations(readOnlyHint=True, openWorldHint=False),
+    WORKLOAD: types.ToolAnnotations(readOnlyHint=True, openWorldHint=False),
+    DESCRIBE_SCHEMA: types.ToolAnnotations(readOnlyHint=True, idempotentHint=True, openWorldHint=False),
 }
 
 
@@ -106,7 +136,15 @@ async def run_worker(config: HostConfiguration, command: list[str], request: dic
         if not isinstance(result, dict):
             raise ToolFailure("execution_failed")
         if "error" in result:
-            raise ToolFailure("invalid_input" if result["error"] == "invalid_input" else "execution_failed")
+            code = "invalid_input" if result["error"] == "invalid_input" else "execution_failed"
+            detail = None
+            if "message" in result or "fields" in result:
+                detail = {
+                    "reason": code,
+                    "message": result.get("message") or code,
+                    "fields": result.get("fields") if isinstance(result.get("fields"), list) else [],
+                }
+            raise ToolFailure(code, detail)
         return result
     finally:
         if not completed:
@@ -139,12 +177,15 @@ class Calculations:
         self.scan_slot = asyncio.Semaphore(1)
         self.instant_slots = asyncio.Semaphore(2)
 
-    def _project(self, inputs: TestPlanInput):
+    def _project_by_id(self, requested_id: str | None):
         projects = self.config.projects
-        project_id = inputs.projectId
+        project_id = requested_id
         if project_id is None and len(projects) == 1:
             project_id = next(iter(projects))
         return project_id, projects.get(project_id) if project_id is not None else None
+
+    def _project(self, inputs: TestPlanInput):
+        return self._project_by_id(inputs.projectId)
 
     def test_plan_basis(self, inputs: TestPlanInput) -> dict | None:
         project_id, project = self._project(inputs)
@@ -176,7 +217,11 @@ class Calculations:
             result["data"]["artifactId"] = await asyncio.to_thread(record_test_plan, project, result["data"]["plan"])
         return result
 
-    async def compute(self, operation: str, inputs: EffortInput | SystemEffortInput | SloInput) -> dict:
+    async def compute(
+        self,
+        operation: str,
+        inputs: EffortInput | SystemEffortInput | SloInput | SloScenariosInput | FermiInput | InformationValueInput,
+    ) -> dict:
         if isinstance(inputs, EffortInput):
             missing = []
             for index, item in enumerate(inputs.items):
@@ -188,11 +233,87 @@ class Calculations:
                 missing.append(MissingInput(field="dependencyDetail", reason="dependency_detail"))
             if missing:
                 return {"status": "needs_input", "data": None, "missingInputs": [item.model_dump() for item in missing]}
+        limit = (
+            SYSTEM_INPUT_LIMIT if operation == "system"
+            else SLO_PROFILE_INPUT_LIMIT if operation == "slo_scenarios"
+            else INPUT_LIMIT
+        )
         async with self.instant_slots:
             result = await run_worker(self.config, [str(self.config.node), str(NODE_WORKER), operation,
                                                    str(self.config.checkout)], inputs.model_dump(), 10,
-                                      input_limit=SYSTEM_INPUT_LIMIT if operation == "system" else INPUT_LIMIT)
+                                      input_limit=limit)
         return {"status": "conditional", **result}
+
+    async def check_constraints(self, inputs: ConstraintCheckInput) -> dict:
+        async with self.instant_slots:
+            return await run_worker(
+                self.config,
+                [sys.executable, "-m", "kakudo.mcp.worker"],
+                {
+                    "operation": "constraint_check",
+                    "problem": inputs.problem.model_dump(mode="json", by_alias=True),
+                    "timeLimitMs": inputs.timeLimitMs,
+                    "maxConflicts": inputs.maxConflicts,
+                    "alternatives": inputs.alternatives,
+                    "hardOverrides": inputs.hardOverrides,
+                },
+                min(inputs.timeLimitMs / 1000 + 5, 35),
+                input_limit=SLO_PROFILE_INPUT_LIMIT,
+            )
+
+    async def estimate_workload(self, inputs: WorkloadEstimateInput) -> dict:
+        scan = None
+        if inputs.synthetic is None:
+            project_id, project = self._project_by_id(inputs.projectId)
+            if project is None:
+                projects = self.config.projects
+                return {
+                    "status": "needs_input",
+                    "data": None,
+                    "missingInputs": [MissingInput(
+                        field="projectId",
+                        reason="select_project" if projects else "project_not_configured",
+                        choices=[{"id": key, "name": item.name} for key, item in projects.items()],
+                    ).model_dump()],
+                }
+            async with self.scan_slot:
+                scanned = await run_worker(
+                    self.config,
+                    [sys.executable, "-m", "kakudo.mcp.worker"],
+                    {
+                        "operation": "workload_scan",
+                        "project": {
+                            "id": project_id,
+                            "name": project.name,
+                            "root": str(project.root),
+                            "identity": project.identity,
+                        },
+                        "source": inputs.source,
+                        "extraSources": inputs.extraSources,
+                        "scanSeconds": inputs.scanSeconds,
+                    },
+                    min(inputs.scanSeconds + 12, 132),
+                )
+            scan = scanned["scan"]
+        payload = {
+            "scan": scan,
+            "synthetic": inputs.synthetic.model_dump(mode="json") if inputs.synthetic is not None else None,
+            "preset": inputs.preset,
+            "limits": {key: val.model_dump(mode="json") for key, val in inputs.limits.items()},
+            "database": inputs.database.model_dump(mode="json") if inputs.database is not None else None,
+            "trials": inputs.trials,
+            "seed": inputs.seed,
+            "referenceItems": inputs.referenceItems,
+            "includeProfile": inputs.includeProfile,
+        }
+        async with self.instant_slots:
+            return await run_worker(
+                self.config,
+                [str(self.config.node), str(NODE_WORKER), "workload", str(self.config.checkout)],
+                payload,
+                15,
+                input_limit=RESULT_LIMIT,
+            )
 
 
 def error_result(code: str) -> types.CallToolResult:
@@ -223,6 +344,77 @@ def invalid_case_input(error: ValidationError) -> types.CallToolResult:
               for issue in issues[:12]]
     payload = {"reason": "invalid_input", "fields": fields}
     return error_result(encode(payload).decode())
+
+
+def structured_validation_error(error: ValidationError) -> types.CallToolResult:
+    issues = error.errors(include_url=False, include_context=False, include_input=False)
+    fields = [{"path": ".".join(map(str, issue["loc"])), "type": issue["type"], "message": issue["msg"]}
+              for issue in issues[:12]]
+    message = fields[0]["message"] if fields else "invalid_input"
+    payload = {"reason": "invalid_input", "message": message, "fields": fields}
+    return error_result(encode(payload).decode())
+
+
+def structured_failure_result(error: ToolFailure, *, plain: bool) -> types.CallToolResult:
+    if plain or error.detail is None:
+        return error_result(error.code)
+    return error_result(encode(error.detail).decode())
+
+
+SCHEMA_TARGETS = {
+    "rfp_update": ("Typed fields inside kakudo_rfp_update.changes_json.", UpdateCase, UpdateEnvelope),
+    "problem_update": ("Typed fields inside kakudo_problem_update.changes_json.", UpdateProblem, UpdateProblemEnvelope),
+    "system_v2_draft": ("Typed draft input schema for kakudo_estimate_system_v2.draft.", SystemEstimateDraft, None),
+    "constraint_check": ("Input schema for kakudo_check_constraints.", ConstraintCheckInput, None),
+    "fermi": ("Input schema for kakudo_fermi_estimate.", FermiInput, None),
+    "information_value": ("Input schema for kakudo_evaluate_information_value.", InformationValueInput, None),
+    "slo_scenarios": ("Input schema for kakudo_evaluate_slo_scenarios.", SloScenariosInput, None),
+    "workload": ("Input schema for kakudo_estimate_workload.", WorkloadEstimateInput, None),
+}
+
+
+def describe_schema(inputs: DescribeSchemaInput) -> dict:
+    description, model, envelope = SCHEMA_TARGETS[inputs.target]
+    schema = model.model_json_schema()
+    if envelope is not None:
+        identity = envelope.model_fields.keys() - {"changes_json"}
+        schema["properties"] = {key: value for key, value in schema["properties"].items() if key not in identity}
+        schema.pop("required", None)
+    defs = schema.get("$defs", {})
+    available = sorted(defs)
+    if inputs.definition is None:
+        selected = {
+            "properties": schema.get("properties", {}),
+            "required": schema.get("required", []),
+        }
+    elif inputs.definition in ("*", "full"):
+        selected = schema
+    elif inputs.definition in defs:
+        selected = defs[inputs.definition]
+    else:
+        message = f"定義「{inputs.definition}」は {inputs.target} スキーマにありません。"
+        raise ToolFailure("invalid_input", {
+            "reason": "invalid_input",
+            "message": message,
+            "fields": [{
+                "path": "definition",
+                "code": "unknown_definition",
+                "message": message,
+                "expected": ", ".join(available) if available else "full",
+                "actual": inputs.definition,
+            }],
+        })
+    return {
+        "status": "complete",
+        "data": {
+            "target": inputs.target,
+            "definition": inputs.definition,
+            "description": description,
+            "availableDefinitions": available,
+            "jsonSchema": selected,
+        },
+        "assumptions": [],
+    }
 
 
 def case_update(envelope, model):
@@ -302,28 +494,78 @@ def create_server(config: HostConfiguration, *, clock=None) -> Server:
         case_service = cases.get(name)
         try:
             encoded = encode(arguments)
-            limit = SYSTEM_INPUT_LIMIT if name == SYSTEM_EFFORT else INPUT_LIMIT
+            limit = (
+                SYSTEM_INPUT_LIMIT if name == SYSTEM_EFFORT
+                else SLO_PROFILE_INPUT_LIMIT if name == SLO_SCENARIOS
+                else INPUT_LIMIT
+            )
             if len(encoded) > limit:
                 return error_result("invalid_input")
             inputs = input_type.model_validate_json(encoded) if case_service else input_type.model_validate(arguments)
             if input_type in update_types:
                 inputs = case_update(inputs, update_types[input_type])
         except ValidationError as error:
-            return invalid_case_input(error) if case_service else error_result("invalid_input")
-        except ValueError:
-            return error_result("invalid_input")
+            if case_service:
+                return invalid_case_input(error)
+            if name in LEGACY_PLAIN_ERROR_TOOLS:
+                return error_result("invalid_input")
+            return structured_validation_error(error)
+        except ValueError as error:
+            if name in LEGACY_PLAIN_ERROR_TOOLS or case_service:
+                return error_result("invalid_input")
+            return error_result(encode({"reason": "invalid_input", "message": str(error) or "invalid_input", "fields": []}).decode())
         try:
             if case_service:
                 output = (await case_service.call(name, inputs)).model_dump(mode="json")
             else:
                 if isinstance(inputs, TestPlanInput):
                     raw = await calculations.test_plan(inputs)
+                elif isinstance(inputs, ConstraintCheckInput):
+                    raw = await calculations.check_constraints(inputs)
+                elif isinstance(inputs, WorkloadEstimateInput):
+                    raw = await calculations.estimate_workload(inputs)
+                elif isinstance(inputs, DescribeSchemaInput):
+                    raw = describe_schema(inputs)
                 else:
-                    operation = {EFFORT: "effort", SYSTEM_EFFORT: "system", SLO: "slo"}[name]
+                    operation = {
+                        EFFORT: "effort",
+                        SYSTEM_EFFORT: "system",
+                        SLO: "slo",
+                        SLO_SCENARIOS: "slo_scenarios",
+                        FERMI: "fermi",
+                        INFORMATION_VALUE: "information_value",
+                    }[name]
                     raw = await calculations.compute(operation, inputs)
                 provenance = {"kakudoVersion": KAKUDO_VERSION, "inputs": inputs.model_dump(mode="json")}
                 if isinstance(inputs, SystemEffortInput):
-                    provenance["inputs"] = {"schemaVersion": 2, "detailRef": raw["data"]["detailRef"]}
+                    mode = "draft" if inputs.draft is not None else ("bundle" if inputs.bundle is not None else "snapshot")
+                    provenance["inputs"] = {"schemaVersion": 2, "mode": mode, "detailRef": raw["data"]["detailRef"]}
+                elif isinstance(inputs, FermiInput):
+                    provenance["engine"] = "fermi.v1"
+                elif isinstance(inputs, InformationValueInput):
+                    provenance["engine"] = "information-value.v1"
+                elif isinstance(inputs, ConstraintCheckInput):
+                    provenance["engine"] = "constraint-repair.v1"
+                    provenance["inputs"] = {
+                        "timeLimitMs": inputs.timeLimitMs,
+                        "maxConflicts": inputs.maxConflicts,
+                        "alternatives": inputs.alternatives,
+                        "hardOverrides": inputs.hardOverrides,
+                    }
+                elif isinstance(inputs, SloScenariosInput):
+                    provenance["engine"] = "slo.v2"
+                    if inputs.workloadProfile is not None:
+                        provenance["inputs"] = {
+                            **{k: v for k, v in provenance["inputs"].items() if k != "workloadProfile"},
+                            "workloadProfile": {
+                                "schema_version": inputs.workloadProfile.get("schema_version"),
+                                "name": inputs.workloadProfile.get("name"),
+                            },
+                        }
+                elif isinstance(inputs, WorkloadEstimateInput):
+                    provenance["engine"] = "workload.v1"
+                elif isinstance(inputs, DescribeSchemaInput):
+                    provenance["engine"] = "schema-registry.v1"
                 for key in ("observedAt", "seed", "trials"):
                     if key in raw:
                         provenance[key] = raw[key]
@@ -336,7 +578,7 @@ def create_server(config: HostConfiguration, *, clock=None) -> Server:
                 ).model_dump(mode="json")
             return bounded_result(output, case_tool=issubclass(output_type, CaseResult), case_result=output_type)
         except ToolFailure as error:
-            return error_result(str(error))
+            return structured_failure_result(error, plain=name in LEGACY_PLAIN_ERROR_TOOLS or bool(case_service))
         except (KeyError, OSError, sqlite3.Error, TypeError, ValueError):
             return error_result("execution_failed")
 

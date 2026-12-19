@@ -7,10 +7,13 @@ from datetime import datetime, timezone
 from pathlib import Path
 from time import monotonic
 
+from kakudo.constraint_repair import diagnose
+from kakudo.constraint_repair.models import ConstraintProblem
 from kakudo.project_files import ScanDeadline, inspect_root
 from kakudo.test_optimization.git_snapshot import Git, InvalidBaseline
 from kakudo.test_optimization.planning import plan_project
 from kakudo.test_optimization.project import planning_basis
+from kakudo.workload.scan import inspect_project, scan_project
 
 
 def calculate(request: dict) -> dict:
@@ -71,15 +74,103 @@ def calculate(request: dict) -> dict:
     }
 
 
+def run_constraint_check(request: dict) -> dict:
+    try:
+        problem = ConstraintProblem.model_validate(request["problem"])
+        report = diagnose(
+            problem,
+            time_limit_ms=request["timeLimitMs"],
+            max_conflicts=request["maxConflicts"],
+            alternatives=request["alternatives"],
+            hard=tuple(request.get("hardOverrides", ())),
+        )
+    except ValueError as error:
+        return {"error": "invalid_input", "message": str(error), "fields": []}
+
+    stopped = report["limits"].get("stopped")
+    unconfirmed = [item.id for item in problem.requirements if item.classification == "unconfirmed"]
+    if report["status"] == "unknown" or stopped is not None:
+        status = "partial"
+    elif report["confirmations"] or unconfirmed:
+        status = "conditional"
+    else:
+        status = "complete"
+
+    assumptions = ["CP-SAT と Z3 の二重検証で整合性・最小矛盾集合・修復案を確認。"]
+    if unconfirmed:
+        assumptions.append(f"未確認の制約を含む: {', '.join(unconfirmed)}")
+    if stopped is not None:
+        assumptions.append(f"探索制限により停止: {stopped}")
+
+    return {
+        "status": status,
+        "data": {
+            "title": report["title"],
+            "costUnit": report["cost_unit"],
+            "hardOverrides": report["hard_overrides"],
+            "diagnosisStatus": report["status"],
+            "proof": report["proof"],
+            "conflictsComplete": report["conflicts_complete"],
+            "conflicts": report["conflicts"],
+            "repair": report["repair"],
+            "alternatives": report["alternatives"],
+            "singleChanges": report["single_changes"],
+            "confirmations": report["confirmations"],
+            "requirements": report["requirements"],
+            "limits": report["limits"],
+        },
+        "assumptions": assumptions,
+    }
+
+
+def run_workload_scan(request: dict) -> dict:
+    project = request["project"]
+    inspected = inspect_root(project["root"])
+    if inspected["identity"] != project["identity"] or inspected["path"] != project["root"]:
+        return {"error": "execution_failed", "message": "project identity mismatch", "fields": []}
+    project_info = inspect_project(inspected["path"])
+    available = project_info["sources"]
+    source = request.get("source") or project_info["default_source"]
+    extra_sources = list(request.get("extraSources") or ())
+    for field_path, candidate in [("source", source), *((f"extraSources.{i}", s) for i, s in enumerate(extra_sources))]:
+        if candidate not in available:
+            message = f"ソースディレクトリ「{candidate}」がプロジェクト内に見つかりません。"
+            return {
+                "error": "invalid_input",
+                "message": message,
+                "fields": [{
+                    "path": field_path,
+                    "code": "invalid_source",
+                    "message": message,
+                    "expected": ", ".join(available),
+                    "actual": candidate,
+                }],
+            }
+    scan_result = scan_project(
+        project_info,
+        source,
+        extra_sources=tuple(extra_sources),
+        max_seconds=request.get("scanSeconds", 60),
+    )
+    return {"scan": scan_result, "availableSources": available}
+
+
 def main():
     try:
-        result = calculate(json.load(sys.stdin))
+        request = json.load(sys.stdin)
+        operation = request.get("operation", "test_plan")
+        if operation == "constraint_check":
+            result = run_constraint_check(request)
+        elif operation == "workload_scan":
+            result = run_workload_scan(request)
+        else:
+            result = calculate(request)
     except InvalidBaseline:
         result = {"status": "needs_input", "data": None, "missingInputs": [
             {"field": "baseline", "reason": "baseline_unresolved", "choices": []},
         ]}
-    except ValueError:
-        result = {"error": "invalid_input"}
+    except ValueError as error:
+        result = {"error": "invalid_input", "message": str(error), "fields": []}
     except (OSError, RuntimeError, ScanDeadline):
         result = {"error": "execution_failed"}
     json.dump(result, sys.stdout, ensure_ascii=False, allow_nan=False, separators=(",", ":"))
