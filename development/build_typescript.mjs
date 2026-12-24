@@ -13,7 +13,7 @@ import { readFile, writeFile } from "node:fs/promises";
 import { dirname, join, relative, resolve, sep } from "node:path";
 
 const BUN_VERSION = "1.5.0";
-const DOMAINS = ["warehouse"];
+const DOMAINS = ["visibility", "warehouse"];
 
 const root = resolve(import.meta.dirname, "..");
 const tsRoot = join(root, "src/kakudo/ts");

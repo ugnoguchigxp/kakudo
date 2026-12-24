@@ -1383,6 +1383,50 @@ async function checkScenario(page, id) {
     await page.getByRole("alert").filter({ hasText: "必須列" }).waitFor();
     await fileInput.setInputFiles(join(root, "factory-staffing", "sample-staffing-history.csv"));
     await page.locator("#status-banner").filter({ hasText: "sample-staffing-history.csv（540行）" }).waitFor();
+  } else if (id === "forklift-visibility") {
+    const state = page.locator("#person-state");
+    const points = page.locator("#person-points li");
+    const plan = page.getByRole("application", { name: /上から見た平面図/ });
+    assert.equal(await state.innerText(), "見えない");
+    assert.deepEqual(await points.allTextContents(), ["床：見えない", "900 mm：見えない", "1,500 mm：見えない"]);
+
+    // 交差通路に近づくと見え始め、近すぎると足元が積荷に隠れる。
+    const road = page.locator("#distance");
+    const moveTo = value => road.evaluate((input, next) => { input.value = next; input.dispatchEvent(new Event("input", { bubbles: true })); }, value);
+    await moveTo("9.5");
+    assert.equal(await state.innerText(), "見える");
+    await moveTo("13");
+    assert.equal(await state.innerText(), "一部だけ見える");
+    assert.match((await points.allTextContents()).join(), /床：見えない.*1,500 mm：見える/);
+
+    await moveTo("7.5");
+    const place = () => page.evaluate(() => ForkliftVisibilityView.state().person);
+    const before = await place();
+    await plan.press("ArrowRight");
+    await plan.press("ArrowUp");
+    const after = await place();
+    assert.ok(Math.abs(after.z - before.z - .25) < 1e-9 && Math.abs(after.x - before.x - .25) < 1e-9);
+    await page.getByRole("button", { name: "下へ", exact: true }).press("Enter");
+    assert.ok(Math.abs((await place()).x - before.x) < 1e-9);
+
+    await page.locator("#rack-loads").selectOption("low");
+    assert.notEqual(await state.innerText(), "見えない");
+    await page.locator("#rack-loads").selectOption("high");
+    await page.locator("#aisle-width").fill("3");
+    assert.match(await page.locator("#aisle-result").innerText(), /3\.265 m.*この通路では積み付けできません/);
+    await page.locator("#aisle-width").fill("3.5");
+    assert.match(await page.locator("#aisle-result").innerText(), /今の通路では積み付けできます/);
+    await page.getByRole("checkbox", { name: "積荷をのせる" }).uncheck();
+    assert.equal(await page.locator("#load-height").isDisabled(), true);
+
+    await page.getByRole("button", { name: "再生", exact: true }).press("Enter");
+    await page.waitForFunction(() => ForkliftVisibilityView.state().distance > 8);
+    await page.getByRole("button", { name: "一時停止", exact: true }).press("Enter");
+    await moveTo("29.4");
+    await page.getByRole("button", { name: "再生", exact: true }).press("Enter");
+    await page.getByRole("button", { name: "最初から再生", exact: true }).waitFor();
+    assert.doesNotMatch(await page.locator("body").innerText(), /安全|危険/);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, id);
   }
 }
 
@@ -3244,6 +3288,75 @@ test("倉庫の地図は2Dと3Dで同じ時刻に同じ場所を描く", {
   assert.match(await plain.locator("#view-note").innerText(), /WebGL 2を使えない/);
   assert.equal(await plain.locator("#floor").isVisible(), true);
   assert.equal(await plain.locator("#floor-3d canvas").count(), 0);
+});
+
+test("運転席の死角は床の色と歩行者の判定が一致する", {
+  skip: !requestedDemos.includes("forklift-visibility"), timeout: 60_000,
+}, async t => {
+  const browser = await chromium.launch({ executablePath: process.env.KAKUDO_CHROMIUM_PATH });
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 1440, height: 950 } });
+  page.setDefaultTimeout(8000);
+  await page.goto(pathToFileURL(join(root, "forklift-visibility/index.html")).href);
+
+  // 歩行者を動かしながら、画面に描いた床の色を読み戻して判定と比べる。
+  const compare = target => target.evaluate(() => {
+    const { cellCenter, snapToCell, FLOOR } = Kakudo.visibility.sight;
+    const { FLOOR_COLORS } = ForkliftFloorMap;
+    const view = ForkliftVisibilityView;
+    const hex = color => color && "#" + color.map(value => value.toString(16).padStart(2, "0")).join("");
+    const { site } = view.state();
+    const result = { compared: 0, plan: 0, scene: 0, mirrored: 0, states: new Set() };
+    document.querySelector('#view-picker [data-view="top"]').click();
+    for (const [height, button] of Array.from(document.getElementById("height-picker").children).entries()) {
+      button.click();
+      const { floor, distance } = view.state();
+      const { columns, rows, cells } = floor;
+      for (let index = 5; index < cells.length; index += 811) {
+        const place = snapToCell(site, cellCenter(site, index % columns, Math.floor(index / columns)));
+        if (!place) continue;
+        // 車の絵が重なる升は、床の色を読めない。
+        const { x, z } = Kakudo.visibility.site.roadPose(site, distance);
+        if (Math.hypot(place.x - x, place.z - z) < 2.5) continue;
+        view.placePerson(place);
+        const { seen } = view.state();
+        const expected = FLOOR_COLORS[seen.visible[height] ? FLOOR.visible : FLOOR.hidden];
+        result.compared += 1;
+        result.states.add(seen.state);
+        result.plan += Number(hex(view.plan.colorAt(place)) === expected);
+        if (view.scene) result.scene += Number(hex(view.scene.colorAt(place)) === expected);
+      }
+      // 左右や前後を取り違えると必ず食い違う、対称でない配置であること。
+      for (let index = 0; index < cells.length; index += 1) {
+        const column = index % columns;
+        const row = Math.floor(index / columns);
+        result.mirrored += Number(cells[index] !== cells[row * columns + columns - 1 - column]);
+        result.mirrored += Number(cells[index] !== cells[(rows - 1 - row) * columns + column]);
+      }
+    }
+    return { ...result, states: Array.from(result.states).sort(), has3d: !!view.scene };
+  });
+  const colors = await compare(page.locator("body"));
+  assert.ok(colors.compared >= 25 && colors.mirrored > 1000, JSON.stringify(colors));
+  assert.equal(colors.plan, colors.compared, JSON.stringify(colors));
+  if (colors.has3d) assert.equal(colors.scene, colors.compared, JSON.stringify(colors));
+  if (colors.has3d) {
+    await page.getByRole("button", { name: "運転席", exact: true }).click();
+    assert.equal(await page.locator("#driver-note").isVisible(), true);
+    await page.locator("#scene canvas").evaluate(canvas => canvas.getContext("webgl2").getExtension("WEBGL_lose_context").loseContext());
+    await page.locator("#scene-missing").waitFor();
+    assert.equal(await page.locator("#driver-note").isVisible(), false);
+  }
+  console.log("死角の3D: " + (colors.has3d ? "確認済み" : "未確認（このChromiumではWebGL 2を使えません）"));
+
+  const plain = await openWithoutWebgl(browser, "forklift-visibility", { width: 390, height: 850 });
+  assert.match(await plain.getByRole("status").filter({ hasText: "WebGL 2" }).innerText(), /平面図と判定は使えます/);
+  assert.equal(await plain.locator("#scene canvas").count(), 0);
+  assert.equal(await plain.locator("#driver-note").isVisible(), false);
+  const plan = await compare(plain.locator("body"));
+  assert.equal(plan.has3d, false);
+  assert.equal(plan.plan, plan.compared, JSON.stringify(plan));
+  assert.equal(await plain.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
 });
 
 test("Chromiumでデモの閲覧・キーボード操作・復旧を検証", { timeout: 240_000 }, async t => {

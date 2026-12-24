@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="フォークリフトの運転席から、棚や積荷に隠れて見えない場所を、仮定した寸法で計算します。">
+  <title>フォークリフトの運転席の死角 | Kakudo</title>
+  <link rel="stylesheet" href="../shared/demo-layout.css">
+  <link rel="stylesheet" href="../shared/demo-components.css">
+  <link rel="stylesheet" href="styles.css">
+  <script defer src="../shared/demo-navigation.js"></script>
+  <script defer src="../shared/calculation-help.js"></script>
+  <script defer src="../shared/dom.js"></script>
+  <script defer src="../shared/chart.js"></script>
+  <script defer src="../../src/kakudo/js/visibility/geometry.js"></script>
+  <script defer src="../../src/kakudo/js/visibility/vehicle.js"></script>
+  <script defer src="../../src/kakudo/js/visibility/site.js"></script>
+  <script defer src="../../src/kakudo/js/visibility/sight.js"></script>
+  <script defer src="../container-shipping/three-bundle.js"></script>
+  <script defer src="floor-map.js"></script>
+  <script defer src="forklift-scene.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <header class="demo-header">
+    <div class="demo-shell demo-header-inner">
+      <span class="demo-brand">Kakudo</span>
+      <calculation-help>
+        <template>
+          <p id="help-summary">運転者の目を左右に並んだ5点とみなし、調べる点まで直線を引きます。5本すべてが棚の荷や車の部品に遮られた点を、死角とします。</p>
+          <div class="method-grid">
+            <section class="method">
+              <h3>遮る物</h3>
+              <p>棚の荷と梁、マストとヘッドガードの柱、車体、積荷を直方体で表します。面や辺に触れるだけの線は遮られません。棚の柱は計算に入れていません。</p>
+            </section>
+            <section class="method">
+              <h3>床の色</h3>
+              <p>床を0.25 mの升に分け、升の中心の、床・900 mm・1,500 mmのうち選んだ高さを調べます。</p>
+            </section>
+            <section class="method">
+              <h3>歩行者の判定</h3>
+              <p>同じ計算で3つの高さを調べます。3点とも死角なら「見えない」、一部が死角なら「一部だけ見える」です。</p>
+            </section>
+            <section class="method">
+              <h3>考え方の出典</h3>
+              <p>運転者の頭の位置に置いたランプの光が届くかで視界を測る方法を、計算で行う<a href="https://tsapps.nist.gov/publication/get_pdf.cfm?pub_id=912877">NISTの論文</a>を参考にしました。</p>
+            </section>
+          </div>
+          <p class="scope"><a href="README.md">寸法の出典と検証結果</a></p>
+        </template>
+      </calculation-help>
+      <details class="demo-nav" data-demo="forklift-visibility">
+        <summary>デモ一覧</summary>
+        <nav aria-label="デモ一覧"><p>デモ一覧を読み込めない場合は、ファイル一式を確認して開き直してください。</p></nav>
+      </details>
+    </div>
+  </header>
+
+  <main class="demo-shell visibility">
+    <div class="page-heading">
+      <h1>フォークリフトの運転席の死角</h1>
+      <p>棚の間を走るフォークリフトの運転席から、歩行者がどこで見えなくなるかを調べます。</p>
+      <p class="limits">示すのは、仮定した寸法と配置で見えない場所だけです。実機と現場での確認は、別に必要です。</p>
+    </div>
+    <noscript><p>この試作を使うには、ブラウザでJavaScriptを有効にしてください。</p></noscript>
+
+    <div class="workspace">
+      <section class="panel scene-panel" aria-labelledby="scene-title">
+        <div class="panel-heading">
+          <h2 id="scene-title">見え方</h2>
+          <div id="view-controls" class="view-controls">
+            <div id="view-picker" class="segments" role="group" aria-label="見る場所">
+              <button type="button" data-view="driver" aria-pressed="true">運転席</button>
+              <button type="button" data-view="top" aria-pressed="false">上から</button>
+              <button type="button" data-view="chase" aria-pressed="false">追いかける</button>
+            </div>
+            <button type="button" id="face-person" class="demo-button">歩行者の方を見る</button>
+          </div>
+        </div>
+        <div id="scene" class="scene"></div>
+        <p id="scene-missing" class="scene-missing" role="status" hidden>このブラウザーではWebGL 2を使えないため、立体図を出せません。平面図と判定は使えます。</p>
+        <p id="driver-note" class="note">この絵は5点のうち中央の目から描いています。判定は5点で、頭の向きを問わずに行うので、絵に出ていなくても「見える」ことがあります。ドラッグすると向きを変えられます。</p>
+        <div class="playback">
+          <button type="button" id="play" class="demo-button play">再生</button>
+          <div class="time-control">
+            <div><label for="distance">道の上の位置</label><output id="distance-value" for="distance"></output></div>
+            <input id="distance" type="range" min="0" max="30" step="any" value="7.5">
+          </div>
+        </div>
+      </section>
+
+      <section class="panel plan-panel" aria-labelledby="plan-title">
+        <h2 id="plan-title">歩行者と死角</h2>
+        <div class="result" role="status">
+          <p>運転席から歩行者は <strong id="person-state" data-state="visible"></strong></p>
+          <ul id="person-points" aria-label="高さごとの判定"><li></li><li></li><li></li></ul>
+        </div>
+        <canvas id="plan" class="plan" tabindex="0" role="application" aria-label="上から見た平面図。方向キーで歩行者を0.25 mずつ動かします。床を押すと、その場所へ移します。"></canvas>
+        <ul class="floor-key" aria-label="床の色">
+          <li><i class="key-visible" aria-hidden="true"></i>見える</li>
+          <li><i class="key-hidden" aria-hidden="true"></i>死角</li>
+          <li><i class="key-rack" aria-hidden="true"></i>棚</li>
+        </ul>
+        <div class="plan-controls">
+          <div id="height-picker" class="segments" role="group" aria-label="床の色で調べる高さ">
+            <button type="button" aria-pressed="true">床</button>
+            <button type="button" aria-pressed="false">900 mm</button>
+            <button type="button" aria-pressed="false">1,500 mm</button>
+          </div>
+          <div id="person-moves" class="person-moves" role="group" aria-label="歩行者を動かす">
+            <button type="button" data-key="ArrowLeft" aria-label="左へ">←</button>
+            <button type="button" data-key="ArrowUp" aria-label="上へ">↑</button>
+            <button type="button" data-key="ArrowDown" aria-label="下へ">↓</button>
+            <button type="button" data-key="ArrowRight" aria-label="右へ">→</button>
+          </div>
+        </div>
+        <p id="hidden-share" class="note"></p>
+      </section>
+    </div>
+
+    <form id="settings" class="panel settings" aria-labelledby="settings-title">
+      <h2 id="settings-title">条件</h2>
+      <div class="field">
+        <label for="rack-loads">棚の荷の高さ</label>
+        <select id="rack-loads">
+          <option value="high">高い（1.70 m、上の段まで0.20 m）</option>
+          <option value="low">低い（1.35 m、上の段まで0.55 m）</option>
+          <option value="none">荷なし</option>
+        </select>
+      </div>
+      <div class="field">
+        <div><label for="aisle-width">通路の幅</label><output id="aisle-width-value" for="aisle-width"></output></div>
+        <input id="aisle-width" type="range" min="2.5" max="6" step="0.05" value="3.5">
+      </div>
+      <div class="field">
+        <div><label for="load-height">積荷の高さ</label><output id="load-height-value" for="load-height"></output></div>
+        <input id="load-height" type="range" min="0.15" max="2" step="0.05" value="1.1">
+        <label class="check"><input id="has-load" type="checkbox" checked>積荷をのせる</label>
+      </div>
+      <div class="field">
+        <div><label for="seat-height">座席の高さ</label><output id="seat-height-value" for="seat-height"></output></div>
+        <input id="seat-height" type="range" min="0.8" max="1.1" step="0.01" value="0.95">
+        <span id="eye-height" class="hint"></span>
+      </div>
+      <div class="field">
+        <div><label for="eye-spacing">目5点の間隔</label><output id="eye-spacing-value" for="eye-spacing"></output></div>
+        <input id="eye-spacing" type="range" min="0.05" max="0.2" step="0.01" value="0.1">
+        <span class="hint">頭を左右に動かす幅</span>
+      </div>
+      <p id="aisle-result" class="aisle-result" role="status"></p>
+    </form>
+
+    <details class="panel assumptions">
+      <summary>寸法の出典と仮定</summary>
+      <ul>
+        <li>車の外形、最小旋回半径、マストとヘッドガードの高さ、フォークの大きさは、<a href="https://www.toyota-lf.com/pdf/02007001.pdf">トヨタ 8FBE15 のカタログ</a>の値です。形と色は実物と違います。</li>
+        <li>座席の基準点から目までの0.6875 mは、NISTの論文にある視界試験のランプの高さです。</li>
+        <li>座席の高さ、目の前後の位置と間隔、マストとヘッドガードの柱の太さと位置、車体の形、棚と荷の寸法は仮定です。</li>
+        <li>フォークは走行中の高さ0.15 mで固定し、マストは傾けません。棚の柱、照明、ミラー、頭の向きは計算に入れていません。</li>
+        <li>再生の速さは1.5 m/sです。再生中の判定は、1秒に最大5回計算し直します。</li>
+      </ul>
+    </details>
+  </main>
+</body>
+</html>

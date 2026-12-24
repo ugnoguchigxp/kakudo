@@ -167,7 +167,10 @@
   ];
   if (typeof module === "object" && module.exports) {
     const demos = demoGroups.flatMap((group) => group.demos);
-    const unlistedDemos = [{ id: "transaction-reconciliation", documents: ["README.md"] }];
+    const unlistedDemos = [
+      { id: "forklift-visibility", documents: ["README.md"] },
+      { id: "transaction-reconciliation", documents: ["README.md"] },
+    ];
     module.exports = { demoGroups, demos, allDemos: [...demos, ...unlistedDemos] };
     return;
   }

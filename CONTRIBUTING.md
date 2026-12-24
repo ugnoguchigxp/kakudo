@@ -20,13 +20,14 @@ node --test examples/*/*.test.cjs
 npm test --prefix tests/browser
 ```
 
-`src/kakudo/ts/warehouse/` の TypeScript を変えた場合は、[Bun](https://bun.sh/) 1.5.0 で次を実行します。1行目が `src/kakudo/js/warehouse/` の JavaScript を作り直します。JavaScript は手で直さず、TypeScript と同じコミットに入れます。
+`src/kakudo/ts/` の `warehouse/`（倉庫）と `visibility/`（運転席の死角）の TypeScript を変えた場合は、[Bun](https://bun.sh/) 1.5.0 で次を実行します。1行目が `src/kakudo/js/` の同じ名前のフォルダーの JavaScript を作り直します。JavaScript は手で直さず、TypeScript と同じコミットに入れます。
 
 ```sh
 bun development/build_typescript.mjs
+bun check -p src/kakudo/ts/visibility
 bun check -p src/kakudo/ts/warehouse
-bun lint src/kakudo/ts/warehouse development/build_typescript.mjs
-bun fmt src/kakudo/ts/warehouse development/build_typescript.mjs
+bun lint src/kakudo/ts/visibility src/kakudo/ts/warehouse development/build_typescript.mjs
+bun fmt src/kakudo/ts/visibility src/kakudo/ts/warehouse development/build_typescript.mjs
 node examples/warehouse-picking/results-baseline.cjs --check
 ```
 

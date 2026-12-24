@@ -36,9 +36,10 @@ jobs:
           bun-version: "1.5.0"
       - name: Type-check, lint and format the TypeScript sources (settings in bunfig.toml)
         run: |
+          bun check -p src/kakudo/ts/visibility
           bun check -p src/kakudo/ts/warehouse
-          bun lint src/kakudo/ts/warehouse development/build_typescript.mjs
-          bun fmt --check src/kakudo/ts/warehouse development/build_typescript.mjs
+          bun lint src/kakudo/ts/visibility src/kakudo/ts/warehouse development/build_typescript.mjs
+          bun fmt --check src/kakudo/ts/visibility src/kakudo/ts/warehouse development/build_typescript.mjs
       - name: Verify that the committed JavaScript matches the TypeScript sources
         run: bun development/build_typescript.mjs --check
 
