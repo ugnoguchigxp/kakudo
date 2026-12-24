@@ -3084,6 +3084,168 @@ test("問い合わせ分類はRuriが未準備でも最初の50件を処理で�
   await page.getByText("16 / 50件が正解", { exact: true }).waitFor();
 });
 
+// WebGL 2 を使えないブラウザーと同じ状態のページを開く。
+async function openWithoutWebgl(browser, id, viewport) {
+  const page = await browser.newPage({ viewport });
+  page.setDefaultTimeout(8000);
+  await page.addInitScript(() => {
+    const getContext = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (type, ...rest) {
+      return type === "webgl2" ? null : getContext.call(this, type, ...rest);
+    };
+  });
+  await page.goto(pathToFileURL(join(root, id, "index.html")).href);
+  return page;
+}
+
+test("倉庫の地図は2Dと3Dで同じ時刻に同じ場所を描く", {
+  skip: !requestedDemos.includes("warehouse-picking"), timeout: 60_000,
+}, async t => {
+  const browser = await chromium.launch({ executablePath: process.env.KAKUDO_CHROMIUM_PATH });
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 1440, height: 950 } });
+  page.setDefaultTimeout(8000);
+  const pageErrors = [];
+  page.on("pageerror", error => pageErrors.push(error.message));
+  await page.goto(pathToFileURL(join(root, "warehouse-picking/index.html")).href);
+  await page.locator("#robots").fill("12");
+  await page.getByRole("button", { name: "再計算", exact: true }).click();
+  await page.getByRole("button", { name: "補充先も選ぶ", exact: true }).click();
+
+  const show2d = page.getByRole("button", { name: "2D", exact: true });
+  const show3d = page.getByRole("button", { name: "3D", exact: true });
+  const read = () => page.evaluate(() => ({ drawn: WarehousePickingView.positions(), scene: WarehousePickingView.scene() }));
+  const seek = time => page.evaluate(value => WarehousePickingView.seek(value), time);
+  const assertDrawn = ({ drawn, scene }, label) => {
+    for (const kind of ["robots", "shelves"]) {
+      assert.equal(Object.keys(drawn[kind]).length, scene[kind].length, label);
+      for (const { id, x, z } of scene[kind]) {
+        assert.ok(Math.hypot(drawn[kind][id].x - x, drawn[kind][id].z - z) < 1e-6, label + " " + id);
+      }
+    }
+  };
+
+  // 455秒は、通路待ちと作業台の待ちが重なる時刻。
+  const times = [0, 455, 1234.5, 3600];
+  const flat = [];
+  for (const time of times) {
+    await seek(time);
+    flat.push(await read());
+    assertDrawn(flat.at(-1), "2D " + time);
+  }
+  const crowded = await page.evaluate(() => {
+    const { engine, replay } = Kakudo.warehouse;
+    const scenario = WarehousePickingScenario.createScenario("standard", { robotCount: 12 });
+    const prepared = replay.prepareReplay(scenario, engine.simulate(scenario, "adaptive"));
+    // 列へ入る途中の車は並んだ車の上を通ることがあるので、3秒前から全員が止まっている列を選ぶ。
+    let most = { count: 0 };
+    for (let time = 3; time <= prepared.horizon; time += 1) {
+      const before = new Map(replay.sceneAt(prepared, time - 3).robots.map(robot => [robot.id, robot]));
+      const { robots } = replay.sceneAt(prepared, time);
+      for (const { node } of Object.values(prepared.stations)) {
+        const lined = robots.filter(robot => (robot.state === "queue" || robot.state === "work") && robot.node === node);
+        if (lined.some(({ id, x, z }) => before.get(id).x !== x || before.get(id).z !== z)) continue;
+        const count = lined.filter(({ state }) => state === "queue").length;
+        if (count > most.count) most = { count, time, node };
+      }
+    }
+    return most;
+  });
+  assert.ok(crowded.count >= 2, JSON.stringify(crowded));
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 950 });
+    await page.waitForFunction(expected => document.getElementById("floor").clientWidth < expected, width);
+    // 作業台で2台以上が待つ場面で、実際に描いた記号の範囲を比べる。
+    await page.getByRole("button", { name: "締切・混雑で直送", exact: true }).click();
+    await seek(crowded.time);
+    const { drawn, scene } = await read();
+    const lined = scene.robots.filter(({ state, node }) => (state === "queue" || state === "work") && node === crowded.node);
+    assert.ok(lined.filter(({ state }) => state === "queue").length >= 2);
+    const symbols = lined.map(({ id, shelfId }) => drawn.marks.filter(mark => mark.id === id || mark.id === shelfId));
+    for (const [index, own] of symbols.entries()) {
+      assert.ok(own.length, lined[index].id + " を描く");
+      for (const other of symbols.slice(index + 1).flat()) {
+        for (const mark of own) {
+          const apart = Math.max(mark.left - other.right, other.left - mark.right, mark.top - other.bottom, other.top - mark.bottom);
+          assert.ok(apart > -.01, width + " px で " + mark.id + " と " + other.id + " が重なる");
+        }
+      }
+    }
+    assert.match(await page.locator("#waiting-list").innerText(), new RegExp(lined.map(({ id }) => "(?=.*" + id + ")").join("")));
+    await page.getByRole("button", { name: "補充先も選ぶ", exact: true }).click();
+    await seek(455);
+    assert.match(await page.locator("#waiting-list").innerText(), /通路待ち R\d\d/);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+  }
+  await page.setViewportSize({ width: 1440, height: 950 });
+
+  await seek(455);
+  await show3d.click();
+  const has3d = await show3d.getAttribute("aria-pressed") === "true";
+  if (!has3d) {
+    console.log("倉庫の3D: 未確認（このChromiumではWebGL 2を使えません）");
+    assert.match(await page.locator("#view-note").innerText(), /WebGL 2/);
+  } else {
+    // 直接、先へ進めてから戻る、手前から60倍で再生してから合わせる、の3通り。
+    const approaches = [
+      time => seek(time),
+      async time => { await seek(Math.min(3600, time + 300)); await seek(time); },
+      async time => {
+        await seek(Math.max(0, time - 60));
+        await page.locator("#speed").selectOption("60");
+        const start = Number(await page.locator("#replay-time").inputValue());
+        if (start < 3600) {
+          await page.locator("#play").click();
+          await page.waitForFunction(value => Number(document.getElementById("replay-time").value) > value, start);
+        }
+        await seek(time);
+      },
+    ];
+    for (const [index, time] of times.entries()) {
+      for (const approach of approaches) {
+        await approach(time);
+        const solid = await read();
+        assertDrawn(solid, "3D " + time);
+        assert.deepEqual(solid.scene, flat[index].scene);
+      }
+    }
+    for (const view of ["上から", "斜めから"]) {
+      const button = page.getByRole("button", { name: view, exact: true });
+      await button.click();
+      assert.equal(await button.getAttribute("aria-pressed"), "true");
+    }
+    // 捨てて作り直しても同じ場所に描く。
+    await seek(455);
+    for (let count = 0; count < 2; count += 1) {
+      await page.evaluate(() => WarehousePickingView.recreate3d());
+      assert.equal(await page.locator("#floor-3d canvas").count(), 1);
+      assertDrawn(await read(), "作り直し");
+    }
+    // 時刻と方式を保ったまま2Dへ戻る。
+    await show2d.click();
+    assert.equal(await page.locator("#clock").innerText(), "07:35");
+    assertDrawn(await read(), "2Dへ戻す");
+    await show3d.click();
+    await page.locator("#floor-3d canvas").evaluate(canvas => canvas.getContext("webgl2").getExtension("WEBGL_lose_context").loseContext());
+    await page.locator("#floor").waitFor({ state: "visible" });
+    assert.match(await page.locator("#view-note").innerText(), /WebGL 2/);
+    assertDrawn(await read(), "描画が止まった後");
+    console.log("倉庫の3D: 確認済み");
+  }
+
+  await page.locator("#scenario").selectOption("s07");
+  await page.getByRole("button", { name: "再計算", exact: true }).click();
+  assert.equal(await show3d.isDisabled(), true);
+  assert.match(await page.locator("#view-note").innerText(), /縮尺なしの図/);
+  assert.deepEqual(pageErrors, []);
+
+  const plain = await openWithoutWebgl(browser, "warehouse-picking", { width: 390, height: 850 });
+  await plain.getByRole("button", { name: "3D", exact: true }).click();
+  assert.match(await plain.locator("#view-note").innerText(), /WebGL 2を使えない/);
+  assert.equal(await plain.locator("#floor").isVisible(), true);
+  assert.equal(await plain.locator("#floor-3d canvas").count(), 0);
+});
+
 test("Chromiumでデモの閲覧・キーボード操作・復旧を検証", { timeout: 240_000 }, async t => {
   await mkdir(artifacts, { recursive: true });
   const browser = await chromium.launch({ executablePath: process.env.KAKUDO_CHROMIUM_PATH });

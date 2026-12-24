@@ -1,78 +1,57 @@
 (() => {
   "use strict";
   const { surface } = globalThis.KakudoChart;
+  const { LAYOUT } = globalThis.Kakudo.warehouse.replay;
+  // 行列と待機場所が端で切れないための余白（m）と、作業台の名前を出す下の帯（px）。
+  const MARGIN = { left: 5.2, right: 5.2, top: 4, bottom: 3.2 };
+  const STATION_BAND = 40;
+  const FONT = "system-ui, sans-serif";
+  const SMALLEST_TEXT = 7;
 
-  function createMap(canvas, selectShelf) {
+  // 2D の地図。場所はすべて場面（sceneAt）から受け取り、ここでは決めない。
+  function create(canvas, { onSelect }) {
     const hasContext = !!canvas.getContext("2d");
-    let graph = null;
-    let nodes = null;
-    let stations = null;
-    let replenishmentReadyAt = 0;
-    let homes = [];
+    const listeners = new AbortController();
+    let scenario = null;
+    let replay = null;
     let bounds = null;
     let hits = [];
     let viewport = null;
+    let drawn = null;
 
-    function setScenario(scenario) {
-      graph = scenario.graph;
-      nodes = new Map(graph.nodes.map(node => [node.id, node]));
-      stations = scenario.stations;
-      replenishmentReadyAt = scenario.replenishmentReadyAt;
-      homes = scenario.shelves.map(shelf => shelf.node);
-      const x = graph.nodes.map(node => node.x);
-      const y = graph.nodes.map(node => node.y);
-      bounds = { left: Math.min(...x), right: Math.max(...x), top: Math.min(...y), bottom: Math.max(...y) };
+    function load(nextScenario, nextReplay) {
+      scenario = nextScenario;
+      replay = nextReplay;
+      const places = Object.values(replay.places);
+      const xs = places.map(({ x }) => x);
+      const zs = places.map(({ z }) => z);
+      bounds = {
+        left: Math.min(...xs) - MARGIN.left, right: Math.max(...xs) + MARGIN.right,
+        top: Math.min(...zs) - MARGIN.top, bottom: Math.max(...zs) + MARGIN.bottom,
+      };
+      drawn = null;
     }
 
-    function alongEdge(fromId, toId, fraction) {
-      const from = nodes.get(fromId);
-      const to = nodes.get(toId);
-      return { x: from.x + fraction * (to.x - from.x), y: from.y + fraction * (to.y - from.y) };
-    }
-
-    function movingPoint(move, time) {
-      if (move.legs) {
-        const waiting = move.waits.find(wait => wait.start <= time && time < wait.end);
-        if (waiting) return { ...nodes.get(waiting.node), waitingNode: waiting.node };
-        const leg = move.legs.find(part => part.start <= time && time < part.end);
-        if (!leg) return nodes.get(move.to);
-        return alongEdge(leg.from, leg.to, (time - leg.start) / (leg.end - leg.start));
-      }
-      const current = (time - move.start) / (move.end - move.start) * move.distance;
-      const next = move.path.findIndex(point => point.offset > current);
-      if (next < 1) return nodes.get(move.to);
-      const before = move.path[next - 1];
-      const after = move.path[next];
-      return alongEdge(before.node, after.node, (current - before.offset) / (after.offset - before.offset));
-    }
-
-    function robotPosition(robot, trip, time) {
-      if (!trip) return nodes.get(robot.node);
-      const moving = trip.moves.find(move => move.start <= time && time < move.end);
-      if (moving) return movingPoint(moving, time);
-      const lastArrival = trip.moves.findLast(move => move.end <= time);
-      return nodes.get(lastArrival?.to ?? robot.node);
-    }
-
-    function draw(snapshot, trips, time, selectedShelf) {
-      if (!hasContext || !graph) return;
+    function draw({ scene, congested, snapshot, trips, time, selectedShelf }) {
+      if (!hasContext || !replay) return;
       viewport = surface(canvas);
       if (!viewport) return;
       const { width, height, ctx: context } = viewport;
-      const padX = Math.min(68, width * .14);
-      const padY = Math.min(49, height * .20);
-      const point = ({ x, y }) => ({
-        x: padX + (x - bounds.left) / Math.max(1, bounds.right - bounds.left) * (width - 2 * padX),
-        y: padY + (y - bounds.top) / Math.max(1, bounds.bottom - bounds.top) * (height - 2 * padY),
-      });
-      const at = id => point(nodes.get(id));
-      const tileWidth = Math.min(49, Math.max(26, width / 20));
-      const tileHeight = Math.min(26, Math.max(17, height / 14));
-      const font = "system-ui, sans-serif";
+      const scaleX = width / (bounds.right - bounds.left);
+      const scaleZ = (height - STATION_BAND) / (bounds.bottom - bounds.top);
+      const point = ({ x, z }) => ({ x: (x - bounds.left) * scaleX, y: (z - bounds.top) * scaleZ });
+      const at = node => point(replay.places[node]);
+
+      // 列に並ぶ記号は、となりの記号と重ならない大きさまで縮める。
+      const full = { width: Math.min(49, Math.max(26, width / 20)), height: Math.min(26, Math.max(17, height / 14)), robot: 12 };
+      const queueShare = Math.min(1, LAYOUT.queueColumn * scaleX / full.width, (LAYOUT.queuePitch * scaleZ - 1) / (full.height + full.robot));
+      const bayShare = Math.min(1, (LAYOUT.bays[1] - LAYOUT.bays[0]) * scaleZ / full.robot);
+      const sized = share => ({ width: full.width * share, height: full.height * share, robot: full.robot * share, share });
+      const sizes = { run: sized(1), parked: sized(1), "aisle-wait": sized(queueShare), queue: sized(queueShare), work: sized(queueShare) };
 
       function box(x, y, w, h, fill, stroke, line = 1) {
         context.beginPath();
-        context.roundRect(x - w / 2, y - h / 2, w, h, 4);
+        context.roundRect(x - w / 2, y - h / 2, w, h, Math.min(4, h / 4));
         context.fillStyle = fill;
         context.fill();
         context.strokeStyle = stroke;
@@ -81,134 +60,125 @@
       }
 
       function label(content, x, y, color, size, weight = 600) {
+        if (size < SMALLEST_TEXT) return;
         context.fillStyle = color;
-        context.font = weight + " " + size + "px " + font;
+        context.font = weight + " " + size + "px " + FONT;
         context.textAlign = "center";
         context.textBaseline = "middle";
         context.fillText(content, x, y);
+      }
+
+      function strokePath(points, color, line, dash = []) {
+        context.beginPath();
+        for (const [index, { x, y }] of points.entries()) {
+          if (index) context.lineTo(x, y);
+          else context.moveTo(x, y);
+        }
+        context.strokeStyle = color;
+        context.lineWidth = line;
+        context.setLineDash(dash);
+        context.stroke();
+        context.setLineDash([]);
       }
 
       context.fillStyle = "#142f33";
       context.fillRect(0, 0, width, height);
       context.lineCap = "round";
       context.lineJoin = "round";
-      context.beginPath();
-      for (const edge of graph.edges) {
-        const from = at(edge.from);
-        const to = at(edge.to);
-        context.moveTo(from.x, from.y);
-        context.lineTo(to.x, to.y);
-      }
-      context.lineWidth = Math.min(14, Math.max(7, width / 78));
-      context.strokeStyle = "#224247";
-      context.stroke();
-      context.lineWidth = 1;
-      context.strokeStyle = "#426266";
-      context.setLineDash([3, 7]);
-      context.stroke();
-      context.setLineDash([]);
+      const aisles = replay.aisles.map(({ from, to }) => [at(from), at(to)]);
+      for (const aisle of aisles) strokePath(aisle, "#224247", Math.min(14, Math.max(7, width / 78)));
+      for (const aisle of aisles) strokePath(aisle, "#426266", 1, [3, 7]);
 
       const selected = snapshot.shelves.find(shelf => shelf.id === selectedShelf);
-      const activeTrip = trips.get(selected?.tripId);
-      const selectedMove = activeTrip?.moves.find(move => move.loaded && time < move.end);
-      if (selectedMove) {
-        context.beginPath();
-        for (const [index, part] of selectedMove.path.entries()) {
-          const p = at(part.node);
-          if (index) context.lineTo(p.x, p.y);
-          else context.moveTo(p.x, p.y);
-        }
-        context.strokeStyle = "#77c4a1";
-        context.lineWidth = 2;
-        context.setLineDash([5, 5]);
-        context.stroke();
-        context.setLineDash([]);
+      const selectedMove = trips.get(selected?.tripId)?.moves.find(move => move.loaded && time < move.end);
+      if (selectedMove) strokePath(selectedMove.path.map(({ node }) => at(node)), "#77c4a1", 2, [5, 5]);
+
+      for (const [index, { home }] of replay.shelves.entries()) {
+        const place = point(home);
+        strokePath([at(scenario.shelves[index].node), place], "#2b4c50", 2);
+        box(place.x, place.y, full.width + 5, full.height + 5, "#1e393b", "#3e5d60");
       }
 
-      for (const home of homes) {
-        const { x, y } = at(home);
-        box(x, y, tileWidth + 5, tileHeight + 5, "#1e393b", "#3e5d60");
-      }
-
-      const stationsOnMap = {
-        pick: { ...at(stations.pick), title: "ピック台", background: "#204e46", accent: "#73e0bc", direction: 1 },
-        replenish: { ...at(stations.replenish), title: "補充台", background: "#5a412d", accent: "#ffcb89", direction: -1 },
+      const stationStyle = {
+        pick: { title: "ピック台", background: "#204e46", accent: "#73e0bc" },
+        replenish: { title: "補充台", background: "#5a412d", accent: "#ffcb89" },
       };
-      const occupied = { pick: [], replenish: [] };
-      for (const shelf of snapshot.shelves) {
-        if (shelf.station) occupied[shelf.station].push(shelf);
-      }
-      for (const [name, station] of Object.entries(stationsOnMap)) {
-        const waiting = occupied[name].filter(shelf => shelf.phase === "waiting").length;
-        const working = occupied[name].some(shelf => shelf.phase === "working");
-        const status = working ? "作業中" : name === "replenish" && time < replenishmentReadyAt ? "利用開始前" : "空き";
-        box(station.x, station.y, width < 460 ? 66 : 92, 25, station.background, station.accent);
-        label(station.title, station.x, station.y, station.accent, 11, 740);
-        label(status + (waiting ? " · 待ち" + waiting : ""), station.x, station.y + 22, "#cddfde", 9);
-      }
-
-      const bayCounts = new Map();
-      const parkedCounts = new Map();
-      const positions = new Map();
-      for (const robot of snapshot.robots) {
-        const location = robotPosition(robot, trips.get(robot.tripId), time);
-        const position = point(location);
-        if (location.waitingNode !== undefined) {
-          const slot = bayCounts.get(location.waitingNode) ?? 0;
-          bayCounts.set(location.waitingNode, slot + 1);
-          const atStation = location.waitingNode === stations.pick || location.waitingNode === stations.replenish;
-          const step = tileWidth + 6;
-          const direction = position.x < width / 2 ? 1 : -1;
-          const offset = atStation ? 0 : tileWidth / 2 + 8;
-          const columns = Math.max(1, Math.floor((width / 2 - offset) / step));
-          position.x += direction * (offset + (slot % columns) * step);
-          const rowOffset = (atStation ? 20 : 10) + Math.floor(slot / columns) * (tileHeight + 6);
-          position.y += (position.y < height / 2 ? 1 : -1) * (tileHeight + rowOffset);
-          position.waiting = true;
-        }
-        if (!robot.tripId) parkedCounts.set(robot.node, (parkedCounts.get(robot.node) ?? 0) + 1);
-        positions.set(robot.id, position);
-      }
-      const loaded = new Set(snapshot.shelves.filter(shelf => shelf.phase !== "stored").map(shelf => shelf.tripId));
-      for (const robot of snapshot.robots) {
-        if (loaded.has(robot.tripId)) continue;
-        const parked = !robot.tripId ? parkedCounts.get(robot.node) : 1;
-        if (!parked) continue;
-        if (!robot.tripId) parkedCounts.delete(robot.node);
-        const { x, y, waiting } = positions.get(robot.id);
-        box(x, y + tileHeight / 2 + 8, parked > 1 ? 29 : 23, 12, waiting ? "#f5dd84" : "#d7e8e7", "#adc9c6");
-        label(parked > 1 ? "R×" + parked : robot.id, x, y + tileHeight / 2 + 8, "#234448", 8, 760);
+      for (const [name, { title, background, accent }] of Object.entries(stationStyle)) {
+        const { work, node } = replay.stations[name];
+        const waiting = scene.robots.filter(robot => robot.state === "queue" && robot.node === node).length;
+        const working = scene.robots.some(robot => robot.state === "work" && robot.node === node);
+        const status = working ? "作業中" : name === "replenish" && time < scenario.replenishmentReadyAt ? "利用開始前" : "空き";
+        const boxWidth = width < 460 ? 76 : 96;
+        const x = Math.min(width - boxWidth / 2 - 2, Math.max(boxWidth / 2 + 2, point(work).x));
+        const y = height - 19;
+        box(x, y, boxWidth, 32, background, accent);
+        label(title, x, y - 7, accent, 11, 740);
+        label(status + (waiting ? " · 待ち" + waiting : ""), x, y + 8, "#cddfde", 9);
       }
 
+      drawn = { robots: {}, shelves: {}, marks: [], toMeters: ({ x, y }) => ({ x: x / scaleX + bounds.left, z: y / scaleZ + bounds.top }) };
       hits = [];
-      const visibleShelves = [...snapshot.shelves].sort((a, b) => Number(a.id === selectedShelf) - Number(b.id === selectedShelf));
-      for (const shelf of visibleShelves) {
-        const isSelected = shelf.id === selectedShelf;
-        const trip = trips.get(shelf.tripId);
-        let position = at(shelf.node);
-        if (shelf.phase === "moving" && trip) position = positions.get(trip.robotId);
-        if (shelf.station) {
-          const station = stationsOnMap[shelf.station];
-          const queue = occupied[shelf.station].filter(item => item.phase === "waiting");
-          const index = shelf.phase === "working" ? 0 : 1 + queue.indexOf(shelf);
-          const columns = Math.max(1, Math.floor(width * .40 / (tileWidth + 7)));
-          position = {
-            x: station.x + station.direction * (index % columns) * (tileWidth + 7),
-            y: station.y - tileHeight - 18 - Math.floor(index / columns) * (tileHeight + 5),
-          };
-        }
-        const { x, y, waiting } = position;
-        const color = waiting || (shelf.phase === "working" && shelf.station === "replenish")
-          ? "#755131" : trip ? "#286856" : "#335958";
-        if (shelf.phase !== "stored" && trip) {
-          const robotY = y + tileHeight / 2 + 7;
-          box(x, robotY, 23, 12, waiting ? "#f5dd84" : "#c6dfdd", "#adc9c6");
-          label(trip.robotId, x, robotY, "#234448", 8, 760);
-        }
-        box(x, y, tileWidth, tileHeight, color, isSelected ? "#d1f69f" : waiting ? "#f5dd84" : "#78a99c", isSelected ? 2 : 1);
-        label(shelf.id, x, y, isSelected ? "#f0ffd9" : "#eff9f4", width < 460 ? 9 : 11, 720);
-        hits.push({ x, y, podId: shelf.id, width: tileWidth + 8, height: tileHeight + 8 });
+      const shelfPlaces = new Map(scene.shelves.map(shelf => [shelf.id, shelf]));
+
+      function mark(id, x, y, markWidth, markHeight) {
+        drawn.marks.push({ id, left: x - markWidth / 2, right: x + markWidth / 2, top: y - markHeight / 2, bottom: y + markHeight / 2 });
       }
+
+      // 場所は計算どおりに記録し、記号だけを棚の下へずらすことがある。
+      function drawRobot(robot, x, y, size) {
+        drawn.robots[robot.id] = point(robot);
+        mark(robot.id, x, y, 23 * size.share, size.robot);
+        box(x, y, 23 * size.share, size.robot, congested.has(robot.id) ? "#f5dd84" : "#d7e8e7", "#adc9c6");
+        label(robot.id, x, y, "#234448", 8 * size.share, 760);
+      }
+
+      // 棚の下の車は、棚の記号のすぐ下に出す。1つの棚に出すのは1台だけで、残りの車はその場所に描く。
+      const robotUnder = new Map(scene.shelves.flatMap(({ id, robotId }) => robotId ? [[id, scene.robots.find(robot => robot.id === robotId)]] : []));
+      const underShelf = new Set(Array.from(robotUnder.values(), ({ id }) => id));
+      for (const shelf of scene.shelves) {
+        if (robotUnder.has(shelf.id)) continue;
+        const robot = scene.robots.find(({ id, x, z }) => !underShelf.has(id) && Math.hypot(shelf.x - x, shelf.z - z) < .6);
+        if (!robot) continue;
+        robotUnder.set(shelf.id, robot);
+        underShelf.add(robot.id);
+      }
+      // 混雑した車と選んだ棚は、ほかの記号に隠れないように後から描く。
+      const layers = [[], [], [], []];
+      for (const robot of scene.robots) {
+        if (underShelf.has(robot.id)) continue;
+        const { x, y } = point(robot);
+        const share = robot.state === "run" ? 1 : robot.state === "parked" || robot.state === "aisle-wait" ? bayShare : queueShare;
+        layers[congested.has(robot.id) ? 2 : 0].push(() => drawRobot(robot, x, y, sized(share)));
+      }
+      for (const shelf of snapshot.shelves) {
+        const layer = shelf.id === selectedShelf ? 3 : congested.has(shelfPlaces.get(shelf.id).robotId) ? 2 : 1;
+        layers[layer].push(() => drawShelf(shelf));
+      }
+      for (const drawSymbol of layers.flat()) drawSymbol();
+
+      function drawShelf(shelf) {
+        const place = shelfPlaces.get(shelf.id);
+        const robot = robotUnder.get(shelf.id);
+        const size = place.robotId ? sizes[robot.state] : full;
+        const { x, y } = point(place);
+        const isSelected = shelf.id === selectedShelf;
+        const waiting = congested.has(place.robotId);
+        const color = waiting || (shelf.phase === "working" && shelf.station === "replenish")
+          ? "#755131" : shelf.tripId ? "#286856" : "#335958";
+        if (robot) drawRobot(robot, x, y + size.height / 2 + size.robot / 2 + 1, place.robotId ? size : sizes.run);
+        box(x, y, size.width, size.height, color, isSelected ? "#d1f69f" : waiting ? "#f5dd84" : "#78a99c", isSelected ? 2 : 1);
+        label(shelf.id, x, y, isSelected ? "#f0ffd9" : "#eff9f4", (width < 460 ? 9 : 11) * (size.share ?? 1), 720);
+        drawn.shelves[shelf.id] = { x, y };
+        mark(shelf.id, x, y, size.width, size.height);
+        hits.push({ x, y, podId: shelf.id, width: size.width + 8, height: size.height + 8 });
+      }
+    }
+
+    // 画面に描いた点をメートルへ戻す。場面と同じかを確かめるために使う。marks は描いた記号の範囲（px）。
+    function positions() {
+      if (!drawn) return null;
+      const meters = group => Object.fromEntries(Object.entries(group).map(([id, place]) => [id, drawn.toMeters(place)]));
+      return { robots: meters(drawn.robots), shelves: meters(drawn.shelves), marks: drawn.marks };
     }
 
     function shelfAtPointer(event) {
@@ -222,14 +192,14 @@
 
     canvas.addEventListener("pointermove", event => {
       canvas.style.cursor = shelfAtPointer(event) ? "pointer" : "";
-    });
+    }, { signal: listeners.signal });
     canvas.addEventListener("click", event => {
       const hit = shelfAtPointer(event);
-      if (hit) selectShelf(hit.podId);
-    });
+      if (hit) onSelect(hit.podId);
+    }, { signal: listeners.signal });
 
-    return { setScenario, draw };
+    return { load, draw, positions, dispose: () => listeners.abort() };
   }
 
-  globalThis.WarehousePickingMap = { createMap };
+  globalThis.WarehousePickingMap = { create };
 })();

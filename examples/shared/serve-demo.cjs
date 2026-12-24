@@ -125,6 +125,7 @@ const sdkScripts = new Set([
   "vendor/js-yaml.js",
   "warehouse/engine.js",
   "warehouse/policies.js",
+  "warehouse/replay.js",
   "warehouse/scenario.js",
   "warehouse/traffic.js",
   "workload/arrival-intervals.js",

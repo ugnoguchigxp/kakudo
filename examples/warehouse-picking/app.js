@@ -5,7 +5,7 @@
   const { compareId } = globalThis.Kakudo.warehouse.scenario;
   const { POLICIES } = globalThis.Kakudo.warehouse.policies;
   const { simulate, snapshotAt } = globalThis.Kakudo.warehouse.engine;
-  const { createMap } = globalThis.WarehousePickingMap;
+  const { overlapSeconds, prepareReplay, sceneAt } = globalThis.Kakudo.warehouse.replay;
   const { byId: el, fieldNumber, numberFormat, showError: displayError } = globalThis.KakudoFormat;
   const { el: node, setOptions, createPlayback } = globalThis.KakudoDom;
   const { replaceRows } = globalThis.KakudoTable;
@@ -17,7 +17,7 @@
   const trafficInput = el("avoid-congestion");
   const shelfInput = el("shelf");
   const timeline = el("replay-time");
-  const floor = createMap(el("floor"), selectShelf);
+  const flat = globalThis.WarehousePickingMap.create(el("floor"), { onSelect: selectShelf });
   const playback = createPlayback({ animationFrame: true, onTick: tick });
   const digits = numberFormat();
   const percent = numberFormat({ style: "percent", maximumFractionDigits: 1 });
@@ -39,6 +39,10 @@
   let lastShelfHistory = null;
   let lastShelfEvent = null;
   let invalidInput = null;
+  let solid = null;
+  let show3d = false;
+  let solidFailed = false;
+  let overlapJob = null;
 
   function formattedClock(seconds) {
     const value = Math.floor(seconds);
@@ -257,7 +261,10 @@
     el("clock").dateTime = "PT" + Math.floor(time) + "S";
     el("playback-state").textContent = time >= result.horizon ? "試算終了" : playback.playing ? "再生中" : "一時停止";
     el("next-event").disabled = time >= result.horizon;
-    floor.draw(snapshot, result.byId, time, selectedShelf);
+    const scene = sceneAt(result.replay, time);
+    const congested = congestedRobots(scene);
+    (show3d ? solid : flat).draw({ scene, congested, snapshot, trips: result.byId, time, selectedShelf });
+    renderWaiting(result.replay, scene);
     if (lastSnapshot !== snapshot) {
       const { completedOrders, remainingOrders, unreplenishedUnits, aisleWaitingRobots } = snapshot.metrics;
       el("live-counts").textContent = "注文完了 " + completedOrders + "件 ／ 未完了 " + remainingOrders
@@ -274,6 +281,100 @@
     }
   }
 
+  // 目立たせる混雑。通路待ちの車と、2台以上が待つ作業台の列。
+  function congestedRobots({ robots }) {
+    return new Set(robots.filter(({ id, state, node }) => state === "aisle-wait"
+      || (state === "queue" && robots.some(other => other.id !== id && other.state === "queue" && other.node === node)))
+      .map(({ id }) => id));
+  }
+
+  function renderWaiting(replay, scene) {
+    const names = robots => robots.map(({ id, shelfId }) => id + (shelfId ? "（" + shelfId + "）" : "")).join("、");
+    const parts = Object.entries(stationNames).flatMap(([station, name]) => [["work", "で作業中"], ["queue", "待ち"]].map(([state, label]) => [
+      name + label, scene.robots.filter(robot => robot.state === state && robot.node === replay.stations[station].node),
+    ]));
+    parts.push(["通路待ち", scene.robots.filter(({ state }) => state === "aisle-wait")]);
+    const text = parts.filter(([, robots]) => robots.length).map(([name, robots]) => name + " " + names(robots)).join(" ／ ");
+    const list = el("waiting-list");
+    const content = text || "作業中と待ちの車はありません。";
+    if (list.textContent !== content) list.textContent = content;
+  }
+
+  // 3Dの部品は、初めて選んだときに作る。
+  function showView(next3d) {
+    const { replay } = currentResult();
+    if (next3d && replay.scale !== null && !solid && !solidFailed) {
+      const host = el("floor-3d");
+      host.hidden = false;
+      solid = globalThis.WarehousePickingScene.create(host, {
+        onSelect: selectShelf,
+        onLost() { solid = null; solidFailed = true; showView(false); render(); },
+      });
+      solidFailed = !solid;
+      solid?.load(applied.scenario, replay);
+    }
+    const available = replay.scale !== null && !solidFailed;
+    show3d = next3d && available;
+    el("floor").hidden = show3d;
+    el("floor-3d").hidden = !show3d;
+    el("camera-picker").hidden = !show3d;
+    el("show-3d").disabled = !available;
+    el("show-2d").setAttribute("aria-pressed", String(!show3d));
+    el("show-3d").setAttribute("aria-pressed", String(show3d));
+    el("view-note").textContent = replay.scale === null ? "この条件は縮尺なしの図です。区間ごとに縮尺が違うため、2Dだけで表示します。"
+      : solidFailed ? "このブラウザーではWebGL 2を使えないため、2Dで表示します。" : "";
+  }
+
+  function chooseCamera(view) {
+    solid?.setView(view);
+    for (const button of el("camera-picker").children) button.setAttribute("aria-pressed", String(button.dataset.view === view));
+  }
+
+  // 画面を止めないように、60秒分ずつ数える。
+  function countOverlap(result) {
+    clearTimeout(overlapJob);
+    const { replay } = result;
+    const note = el("overlap-note");
+    if (replay.scale === null) {
+      note.textContent = "この条件は縮尺なしの図なので、車どうしの重なりは数えていません。";
+      return;
+    }
+    function show() {
+      note.textContent = "それでも、車の中心どうしが1 m 未満に近づいて重なって見える時間が、この方式の全"
+        + duration(replay.horizon) + "のうち" + digits.format(result.overlap.whole) + "秒（1秒刻み）、"
+        + result.overlap.fine.toFixed(1) + "秒（0.1秒刻み）残ります。";
+    }
+    if (result.overlap) {
+      show();
+      return;
+    }
+    note.textContent = "車どうしが重なって見える時間を数えています。";
+    let start = 0;
+    let whole = 0;
+    let fine = 0;
+    function next() {
+      const end = Math.min(replay.horizon, start + 60);
+      whole += overlapSeconds(replay, 1, start, end);
+      fine += overlapSeconds(replay, 10, start, end);
+      start = end;
+      if (start < replay.horizon) overlapJob = setTimeout(next);
+      else {
+        result.overlap = { whole, fine };
+        show();
+      }
+    }
+    overlapJob = setTimeout(next);
+  }
+
+  // 方式か条件が変わったとき、両方の描画に同じ場所の計算を渡す。
+  function loadViews() {
+    const result = currentResult();
+    flat.load(applied.scenario, result.replay);
+    solid?.load(applied.scenario, result.replay);
+    showView(show3d);
+    countOverlap(result);
+  }
+
   function pause() {
     playback.pause();
     lastFrame = null;
@@ -284,7 +385,8 @@
     const horizon = currentResult().horizon;
     const elapsed = lastFrame === null ? 0 : Math.min(.25, (timestamp - lastFrame) / 1000);
     lastFrame = timestamp;
-    time = Math.min(horizon, time + elapsed * Math.max(3, horizon / 40));
+    const speed = Number(el("speed").value) || Math.max(3, horizon / 40);
+    time = Math.min(horizon, time + elapsed * speed);
     if (time >= horizon) pause();
     render();
   }
@@ -294,6 +396,7 @@
     pause();
     policyId = id;
     markPolicy();
+    loadViews();
     render();
   }
 
@@ -315,7 +418,7 @@
       const { eventTimes } = byShelf.get(event.podId);
       if (eventTimes.at(-1) !== event.time) eventTimes.push(event.time);
     }
-    return { ...result, byId, byShelf };
+    return { ...result, byId, byShelf, replay: prepareReplay(scenario, result), overlap: null };
   }
 
   function recalculate(event) {
@@ -342,7 +445,7 @@
     }
     applied = { scenario, results };
     time = 0;
-    floor.setScenario(scenario);
+    loadViews();
     if (!currentResult().byShelf.has(selectedShelf)) {
       selectedShelf = currentResult().trips[0]?.podId ?? scenario.shelves[0].id;
     }
@@ -376,6 +479,9 @@
     time = currentResult().snapshots.find(snapshot => snapshot.time > time)?.time ?? currentResult().horizon;
     render();
   });
+  el("show-2d").addEventListener("click", () => { showView(false); render(); });
+  el("show-3d").addEventListener("click", () => { showView(true); chooseCamera("diagonal"); render(); });
+  for (const button of el("camera-picker").children) button.addEventListener("click", () => chooseCamera(button.dataset.view));
   timeline.addEventListener("input", () => { pause(); time = timeline.valueAsNumber; render(); });
   el("play").addEventListener("click", () => {
     if (!applied) return;
@@ -390,4 +496,21 @@
 
   observeResize(render).observe(el("floor"));
   recalculate();
+
+  // 描いた場所を2Dと3Dで比べる試験のための入り口。
+  globalThis.WarehousePickingView = {
+    positions: () => (show3d ? solid : flat).positions(),
+    scene: () => sceneAt(currentResult().replay, time),
+    seek(next) {
+      pause();
+      time = next;
+      render();
+    },
+    recreate3d() {
+      solid?.dispose();
+      solid = null;
+      showView(true);
+      render();
+    },
+  };
 })();

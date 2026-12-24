@@ -159,6 +159,7 @@ import type { Scenario, SimulationResult, Trip } from "./kakudo-ts/warehouse/typ
 | 確率・統計、ユニーク件数 | `statistics/probability.js` の `randomGenerator`、`quantile` と `statistics/hyperloglog.js` の `HyperLogLog`。`addHash` には符号なし64ビットの `bigint` を渡す |
 | 品質分析・配分 | `quality/analysis.js` の `aggregate`・`compare`・`kitagawa`。`quality/planning.js` の `monthPlan`・`evaluate` は工場、製品、件数、能力を使用。`quality/optimizer.js` の `createOptimizer` は HiGHS の実行環境を受け取る |
 | 倉庫ピッキング | `warehouse/engine.js` の `simulate(scenario, policy)` と `snapshotAt`。地点・接続、棚、在庫、注文、搬送機、秒単位の作業条件を指定 |
+| 倉庫の再生 | `warehouse/replay.js` の `prepareReplay(scenario, result)` と `sceneAt(replay, time)`。`simulate` の結果と時刻から、搬送機と棚の場所（m）を返す |
 | フェルミ推定 | `estimation/fermi.js` の `compile`・`evaluate` で、単位を持つ入力と計算式を評価 |
 | 調査計画 | `information-value/plan.js` の `draftsFromComparison`、`analyze`、`recordObservation`、`measurementDraft`。費用単位を揃え、事前確率と調査候補を明示する |
 | 開発見積もり | `effort/system-estimate.js` の `estimate`、`updateAnswer`、`compareInvestment`。`previewUsage(bundle, answers)` で[用途別の呼び出し数・費用](../examples/effort-estimation/README.md#開発aiのトークンを比較する)を比較する。`effort/system-record.js` の `verify`、`rebase`、`summary` で保存版の照合・再分解・円と人時とAI使用量の要約を行う。[入出力例](../examples/effort-estimation/README.md#sdkmcprfp提案)。従来の人日モデルは `effort/legacy-input.js` で案件・人員・台帳を渡し、`effort/simulation.js` で計算 |

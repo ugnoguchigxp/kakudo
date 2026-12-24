@@ -20,7 +20,10 @@
   <script defer src="../../src/kakudo/js/warehouse/traffic.js"></script>
   <script defer src="../../src/kakudo/js/warehouse/policies.js"></script>
   <script defer src="../../src/kakudo/js/warehouse/engine.js"></script>
+  <script defer src="../../src/kakudo/js/warehouse/replay.js"></script>
+  <script defer src="../container-shipping/three-bundle.js"></script>
   <script defer src="warehouse-map.js"></script>
+  <script defer src="warehouse-scene.js"></script>
   <script defer src="app.js"></script>
 </head>
 <body>
@@ -110,12 +113,25 @@
           </div>
         </div>
         <div id="policy-picker" class="policy-picker" role="group" aria-label="表示する搬送方式"></div>
+        <div class="view-controls">
+          <div id="view-picker" class="segments" role="group" aria-label="地図の表示">
+            <button type="button" id="show-2d" aria-pressed="true">2D</button>
+            <button type="button" id="show-3d" aria-pressed="false" aria-describedby="view-note">3D</button>
+          </div>
+          <div id="camera-picker" class="segments" role="group" aria-label="3Dを見る向き" hidden>
+            <button type="button" data-view="diagonal">斜めから</button>
+            <button type="button" data-view="top">上から</button>
+          </div>
+          <p id="view-note" role="status"></p>
+        </div>
         <div class="map-frame">
           <canvas id="floor" role="img" aria-label="通路、棚、ロボット、ピック台、補充台の位置。棚一覧から作業履歴を確認できます。"></canvas>
+          <div id="floor-3d" class="floor-3d" hidden></div>
+          <p id="waiting-list" class="waiting-list"></p>
           <ul class="map-key" aria-label="マップの凡例">
             <li><i class="key-shelf" aria-hidden="true"></i>棚</li>
             <li><i class="key-robot" aria-hidden="true"></i>ロボット</li>
-            <li><i class="key-wait" aria-hidden="true"></i>通路待ち</li>
+            <li><i class="key-wait" aria-hidden="true"></i>通路待ち・2台以上の列</li>
             <li><i class="key-pick" aria-hidden="true"></i>ピック台</li>
             <li><i class="key-replenish" aria-hidden="true"></i>補充台</li>
           </ul>
@@ -124,12 +140,29 @@
           <div class="transport-controls">
             <button type="button" id="play" class="demo-button primary">再生</button>
             <button type="button" id="next-event" class="demo-button">次のイベント</button>
+            <label class="speed" for="speed">再生の速さ
+              <select id="speed">
+                <option value="standard">標準</option>
+                <option value="1">1倍</option>
+                <option value="10">10倍</option>
+                <option value="60">60倍</option>
+              </select>
+            </label>
           </div>
           <div class="time-control">
             <div><label for="replay-time">再生時刻</label><span id="duration"></span></div>
             <input id="replay-time" type="range" min="0" max="3600" step="1" value="0">
           </div>
         </div>
+        <details class="assumptions">
+          <summary>図の仮定</summary>
+          <ul>
+            <li>計算が決めるのは、通路のどの区間をいつ走るかと、いつ待つかまでです。止まる場所は、この図のために決めました。</li>
+            <li>棚の置き場は、通路の交差点から縦横3 mずつ離れた区画の中です。待つ車と駐車中の車は交差点の角、作業台の順番待ちは台の外側に3.2 m間隔で並べます。</li>
+            <li>脇へ寄る動きと戻る動きには2秒以上かけます。その間は計算上の点から離れて見えます。棚を持ち上げる時間は計算に含めていません。</li>
+            <li id="overlap-note"></li>
+          </ul>
+        </details>
       </section>
 
       <section class="shelf-panel panel" aria-labelledby="shelf-title">
