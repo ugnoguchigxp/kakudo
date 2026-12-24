@@ -17,6 +17,9 @@ examples/classroom-cooling/presets.js linguist-generated=true
 examples/classroom-cooling/fluid-presets.js linguist-generated=true
 examples/classroom-cooling/fluid-data-*.js linguist-generated=true -diff
 
+# Generated from src/kakudo/ts by development/build_typescript.mjs
+src/kakudo/js/warehouse/*.js linguist-generated=true
+
 # Third-party bundles (licenses are in the files and in README.md)
 examples/disaster-response/highs-runtime.js linguist-vendored=true -diff
 examples/container-shipping/three-bundle.js linguist-vendored=true -diff

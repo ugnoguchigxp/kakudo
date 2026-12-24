@@ -144,6 +144,14 @@ console.log(result.status, result.p95Ms) // within, 177.336...
 
 負荷プロファイルを使う場合は `evaluateProfile(profile, { workers, targetMs })` で、待ち行列モデルの結果と、計測範囲や欠測に基づく保留・条件付きを得られます。必要な負荷や処理時間がない場合、`status` は `pending`、`result` は `null` になります。
 
+倉庫（`warehouse/`）の JavaScript は、`kakudo/ts/warehouse/` の TypeScript から生成しています。呼び出し方はほかの分野と同じで、使うときに Bun やビルドは要りません。公開した関数は読み取り専用で、別の関数に差し替えられません。型は `types.ts` から読み込みます。
+
+```ts
+import type { Scenario, SimulationResult, Trip } from "./kakudo-ts/warehouse/types"
+```
+
+型は、条件 `Scenario`、結果 `SimulationResult`、便 `Trip`、移動 `Move`、通路の1区間 `Leg`、通路待ち `Wait`、作業台の訪問 `Visit`、記録時点の状態 `Snapshot` などを公開しています。計算を直すときの作り直し方は [CONTRIBUTING.md](../CONTRIBUTING.md) にあります。
+
 ブラウザーでは対応するファイルと依存先を通常の `script` で読み込みます。SLO の例では `statistics/probability.js`、`workload/evidence.js`、`workload/arrival-intervals.js`、`performance/empirical.js`、`performance/slo.js` の順です。読み込み後は `globalThis.Kakudo.performance.slo.evaluateSlo` を使います。
 
 | 機能 | `kakudo/js/` からのパスと主な入力 |

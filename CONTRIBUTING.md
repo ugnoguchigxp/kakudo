@@ -20,6 +20,23 @@ node --test examples/*/*.test.cjs
 npm test --prefix tests/browser
 ```
 
+`src/kakudo/ts/warehouse/` の TypeScript を変えた場合は、[Bun](https://bun.sh/) 1.5.0 で次を実行します。1行目が `src/kakudo/js/warehouse/` の JavaScript を作り直します。JavaScript は手で直さず、TypeScript と同じコミットに入れます。
+
+```sh
+bun development/build_typescript.mjs
+bun check -p src/kakudo/ts/warehouse
+bun lint src/kakudo/ts/warehouse development/build_typescript.mjs
+bun fmt src/kakudo/ts/warehouse development/build_typescript.mjs
+node examples/warehouse-picking/results-baseline.cjs --check
+```
+
+最後の行は、倉庫の計算結果が記録と同じことを確かめます。計算を意図して変えたときだけ、`--write` で記録を作り直します。
+
+- パスは省けません。省くと、Bun は既存のファイルまで整形と lint の対象にします。
+- Bun の版が違うと生成物が変わるため、生成は 1.5.0 以外では止まります。版を上げるときは、作り直しだけのコミットにします。
+- Bun が要るのは TypeScript を変える人だけです。デモと SDK は Node.js とブラウザーだけで動きます。
+- `src/kakudo/ts/workbook/` は利用者が `tsc` でビルドする別の仕組みなので、この手順の対象外です。
+
 ## デモのサーバー
 
 すべてのブラウザデモは 1 つのサーバー（`examples/fermi-estimation/serve.cjs`）で動きます。`kakudo dev` はこのファイルを起動します。置き場所がフェルミ推定のフォルダーなのは、AI の呼び出しに使う Codex SDK をこのフォルダーにインストールしているためです。
