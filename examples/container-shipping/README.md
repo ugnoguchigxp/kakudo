@@ -99,4 +99,4 @@ CTU Codeでは、貨物を密に積み、必要な隙間を適切な材料で埋
 node --test examples/container-shipping/*.test.cjs
 ```
 
-Three.jsは同梱の `three-bundle.js` を読み込みます。依存バージョンを更新するときは、デモのディレクトリで `npm ci` と `npm run build` を実行します。
+Three.jsは同梱の `three-bundle.js` を読み込みます。教室の冷房、倉庫ピッキング、フォークリフトの死角のデモも同じファイルを使うので、作り直したら4つとも表示を確かめます。依存バージョンを更新するときは、デモのディレクトリで `npm ci` と `npm run build` を実行します。
