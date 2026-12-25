@@ -52,6 +52,8 @@ dev = [
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# Some tests import the scripts in benchmarks/, which are not part of the installed package.
+pythonpath = ["."]
 
 [tool.ruff]
 target-version = "py311"
