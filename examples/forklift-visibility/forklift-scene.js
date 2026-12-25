@@ -3,9 +3,10 @@
   const { observeResize } = globalThis.KakudoChart;
   const { toWorld } = globalThis.Kakudo.visibility.geometry;
   const { CELL, floorGrid, snapToCell } = globalThis.Kakudo.visibility.sight;
-  const { ASSUMED, REAR_AXLE, STEER_WHEEL } = globalThis.Kakudo.visibility.vehicle;
+  const { REAR_AXLE, STEER_WHEEL, loadBoxes, vehicleParts } = globalThis.Kakudo.visibility.vehicle;
+  const modelParts = globalThis.ForkliftModelParts;
   const { STATES, paintFloor } = globalThis.ForkliftFloorMap;
-  // 実在の製品に似せないための色。
+  // モデルを読めないときに描く箱の、実在の製品に似せないための色。
   const COLORS = {
     ground: "#d5dcd9", goods: "#c3ccc8", beam: "#7f8f8a", body: "#2f8877", mast: "#33454b", forks: "#33454b", steer: "#1f2c30", load: "#c69d63", edge: "#5d6d68",
   };
@@ -58,6 +59,9 @@
     let vehicle = null;
     let person = null;
     let site = null;
+    let settings = null;
+    let models = null;
+    let instances = [];
     let view = "driver";
     let last = null;
     let press = null;
@@ -71,25 +75,31 @@
       return mesh;
     }
 
-    // 名前と原点は GLB のモデルと入れ替えるときの約束。原点は車体の中央の床、+zが正面。
-    function buildVehicle(parts) {
+    // 部品の名前と向きは GLB のモデルと同じ。原点は車体の中央の床、+zが正面。後輪だけは自分の軸で回す。
+    function buildBoxVehicle(parts) {
       const model = new THREE.Group();
-      const origins = { body: [0, 0, 0], mast: [0, 0, 0], forks: [0, ASSUMED.liftHeight, 0], load: [0, ASSUMED.liftHeight, 0], steer: [0, 0, REAR_AXLE] };
-      const groups = Object.fromEntries(Object.entries(origins).map(([name, origin]) => {
-        const group = new THREE.Group();
-        group.name = name;
-        group.position.set(...origin);
-        model.add(group);
-        return [name, group];
-      }));
-      for (const { name, box } of parts) addBox(groups[name], materials[name], box, origins[name]);
-      addBox(groups.steer, materials.steer, STEER_WHEEL, origins.steer);
-      return { model, groups };
+      for (const { name, box } of parts) addBox(model, materials[name], box).name = name;
+      const steer = new THREE.Group();
+      steer.name = "steer";
+      steer.position.z = REAR_AXLE;
+      addBox(steer, materials.steer, STEER_WHEEL, [0, 0, REAR_AXLE]);
+      model.add(steer);
+      return { model, steer };
     }
 
-    function load(nextSite, parts) {
+    function load(nextSite, vehicleSettings) {
       site = nextSite;
+      settings = vehicleSettings;
+      build();
+      last = null;
+      resetCamera();
+    }
+
+    // モデルを読めていればモデルを、まだなら計算の箱を置く。形と材質は使い回し、置き場所だけを作り直す。
+    function build() {
       world.remove(stage);
+      for (const mesh of instances) mesh.dispose();
+      instances = [];
       floor?.geometry.dispose();
       floor?.material.map.dispose();
       floor?.material.dispose();
@@ -110,30 +120,60 @@
       floor.rotation.x = -Math.PI / 2;
       floor.position.set((width - site.width) / 2, 0, (length - site.length) / 2);
       stage.add(floor);
+      // 棚の箱は、モデルを描くときも、床を押したときの当たり判定に使う。
+      const boxes = new THREE.Group();
+      boxes.visible = !models;
+      stage.add(boxes);
       solids = [];
-      for (const { loads, beams } of site.racks) {
-        for (const item of loads) {
-          const mesh = addBox(stage, materials.goods, item);
+      for (const { loads, beams, posts } of site.racks) {
+        for (const item of loads.flatMap(loadBoxes)) {
+          const mesh = addBox(boxes, materials.goods, item);
           const outline = new THREE.LineSegments(cubeEdges, edge);
           outline.scale.copy(mesh.scale);
           outline.position.copy(mesh.position);
-          stage.add(outline);
+          boxes.add(outline);
           solids.push(mesh);
         }
-        for (const item of beams) solids.push(addBox(stage, materials.beam, item));
+        for (const item of [...beams, ...posts]) solids.push(addBox(boxes, materials.beam, item));
       }
-      vehicle = buildVehicle(parts);
+      if (models) {
+        instances = modelParts.buildRacks(THREE, models, site.racks);
+        stage.add(...instances);
+      }
+      vehicle = models ? modelParts.buildForklift(models, settings) : buildBoxVehicle(vehicleParts(settings));
       person = new THREE.Group();
       person.name = "person";
       addBox(person, states.visible, { min: { x: -.2, y: 0, z: -.13 }, max: { x: .2, y: 1.38, z: .13 } });
       addBox(person, states.visible, { min: { x: -.11, y: 1.42, z: -.11 }, max: { x: .11, y: 1.66, z: .11 } });
       stage.add(vehicle.model, person);
+    }
+
+    // 読み終わるまでは箱で動かし、読めたら今の場面のまま差し替える。読めなければ箱のまま続ける。
+    async function loadModels() {
+      if (!modelParts || !globalThis.ForkliftModels) return;
+      let read;
+      try {
+        read = await modelParts.read(THREE, globalThis.ForkliftModels);
+      } catch (error) {
+        console.warn("3Dモデルを読めないため、箱で描きます。", error);
+        return;
+      }
+      if (!active) {
+        modelParts.dispose(read);
+        return;
+      }
+      models = read;
+      if (!site) return;
+      const shown = last;
+      build();
       last = null;
-      resetCamera();
+      if (shown) draw(shown);
     }
 
     function resetCamera() {
       controls.enabled = view === "top";
+      // 運転席ではすぐ前の部品まで描き、遠くから見るときは奥行きの精度を優先する。
+      camera.near = view === "top" ? 2 : .05;
       if (view !== "top" || !site) return;
       camera.fov = 12;
       const half = Math.tan(camera.fov * Math.PI / 360);
@@ -190,7 +230,7 @@
       const { pose, seen } = next;
       vehicle.model.position.set(pose.x, 0, pose.z);
       vehicle.model.rotation.y = pose.heading;
-      vehicle.groups.steer.rotation.y = pose.steer;
+      vehicle.steer.rotation.y = pose.steer;
       person.position.set(next.person.x, 0, next.person.z);
       for (const part of person.children) part.material = states[seen.state];
       if (floorChanged) {
@@ -242,6 +282,17 @@
       return inside ? Array.from(pixel.slice(0, 3)) : null;
     }
 
+    // 2点を結ぶ線を、今描いている棚か車が遮るか。絵と計算が合っているかを確かめるために使う。
+    function hides(from, to) {
+      world.updateMatrixWorld();
+      const start = new THREE.Vector3(from.x, from.y, from.z);
+      const direction = new THREE.Vector3(to.x, to.y, to.z).sub(start);
+      const sight = new THREE.Raycaster(start, direction.clone().normalize(), 0, direction.length() - 1e-6);
+      // 箱の輪郭線には、近くを通るだけで当たる幅が初めから付いている。
+      sight.params.Line.threshold = 0;
+      return sight.intersectObjects(stage.children.filter(child => child.visible && child !== floor && child !== person), true).length > 0;
+    }
+
     function dispose() {
       if (!active) return;
       active = false;
@@ -255,6 +306,8 @@
       floor?.material.map.dispose();
       floor?.material.dispose();
       for (const material of [...Object.values(materials), ...Object.values(states)]) material.dispose();
+      for (const mesh of instances) mesh.dispose();
+      if (models) modelParts.dispose(models);
       renderer.dispose();
       context.getExtension("WEBGL_lose_context")?.loseContext();
       canvas.remove();
@@ -293,8 +346,9 @@
       if (place) onPlace(place);
     }, { signal });
     resize();
+    void loadModels();
 
-    return { load, draw, setView, facePerson, colorAt, dispose };
+    return { load, draw, setView, facePerson, colorAt, hides, dispose, get drawsModels() { return !!models; } };
   }
 
   globalThis.ForkliftScene = { create };

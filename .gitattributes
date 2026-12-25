@@ -21,6 +21,9 @@ examples/classroom-cooling/fluid-data-*.js linguist-generated=true -diff
 src/kakudo/js/visibility/*.js linguist-generated=true
 src/kakudo/js/warehouse/*.js linguist-generated=true
 
+# Generated from GLB models by examples/forklift-visibility/build-models.cjs
+examples/forklift-visibility/*-model.js linguist-generated=true -diff
+
 # Third-party bundles (licenses are in the files and in README.md)
 examples/disaster-response/highs-runtime.js linguist-vendored=true -diff
 examples/container-shipping/three-bundle.js linguist-vendored=true -diff

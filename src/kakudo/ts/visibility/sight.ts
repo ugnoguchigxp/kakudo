@@ -1,7 +1,7 @@
 import { blocks, toLocal, toWorld } from "./geometry";
 import type { Box, Point3, Pose } from "./geometry";
 import type { Site } from "./site";
-import { eyePoints, vehicleParts } from "./vehicle";
+import { eyePoints, loadBoxes, vehicleParts } from "./vehicle";
 import type { VehicleSettings } from "./vehicle";
 
 /** Size of a floor cell in meters. */
@@ -29,29 +29,62 @@ export function createObserver(site: Site, pose: Pose, vehicle: VehicleSettings)
     pose,
     eyes: eyePoints(vehicle),
     parts: vehicleParts(vehicle).map((part) => part.box),
-    obstacles: site.racks.map(({ bounds, loads, beams }) => ({ bounds, boxes: [...loads, ...beams] })),
+    obstacles: site.racks.map(({ bounds, loads, beams, posts }) => ({
+      bounds,
+      boxes: [...loads.flatMap(loadBoxes), ...beams, ...posts],
+    })),
   };
 }
 
-function isHidden(observer: Observer, eye: Point3, worldEye: Point3, local: Point3, point: Point3): boolean {
-  return (
-    observer.parts.some((part) => blocks(part, eye, local)) ||
-    observer.obstacles.some(
-      ({ bounds, boxes }) => blocks(bounds, worldEye, point) && boxes.some((item) => blocks(item, worldEye, point)),
-    )
-  );
+interface Blocker {
+  readonly shape: Box;
+  /** Whether the box is on the vehicle's own axes. */
+  readonly onVehicle: boolean;
+}
+
+/** The first box that blocks the line from an eye to a point, given on both sets of axes. */
+function findBlocker(
+  { parts, obstacles }: Observer,
+  eye: Point3,
+  worldEye: Point3,
+  local: Point3,
+  point: Point3,
+): Blocker | null {
+  for (const shape of parts) if (blocks(shape, eye, local)) return { shape, onVehicle: true };
+  for (const { bounds, boxes } of obstacles) {
+    if (!blocks(bounds, worldEye, point)) continue;
+    for (const shape of boxes) if (blocks(shape, worldEye, point)) return { shape, onVehicle: false };
+  }
+  return null;
+}
+
+/**
+ * Answers whether each eye has a clear line to a point.
+ * Neighboring points are mostly hidden by the same box, so the last one found for an eye is tried first.
+ */
+function sightLines(observer: Observer): ((point: Point3) => boolean)[] {
+  const { pose, eyes } = observer;
+  return eyes.map((eye) => {
+    const worldEye = toWorld(pose, eye);
+    let last: Blocker | null = null;
+    return (point) => {
+      const local = toLocal(pose, point);
+      if (last && (last.onVehicle ? blocks(last.shape, eye, local) : blocks(last.shape, worldEye, point))) return false;
+      const found = findBlocker(observer, eye, worldEye, local, point);
+      if (found) last = found;
+      return !found;
+    };
+  });
 }
 
 /** How many of the eyes have a clear line to a point. */
 export function clearEyes(observer: Observer, point: Point3): number {
-  const local = toLocal(observer.pose, point);
-  return observer.eyes.filter((eye) => !isHidden(observer, eye, toWorld(observer.pose, eye), local, point)).length;
+  return sightLines(observer).filter((isClear) => isClear(point)).length;
 }
 
 /** A point is hidden only when none of the eyes can see it. */
 export function isVisible(observer: Observer, point: Point3): boolean {
-  const local = toLocal(observer.pose, point);
-  return observer.eyes.some((eye) => !isHidden(observer, eye, toWorld(observer.pose, eye), local, point));
+  return sightLines(observer).some((isClear) => isClear(point));
 }
 
 export interface FloorGrid {
@@ -102,6 +135,7 @@ export interface FloorView extends FloorGrid {
 export function floorView(site: Site, observer: Observer, height: number): FloorView {
   const { columns, rows } = floorGrid(site);
   const cells = new Uint8Array(columns * rows);
+  const lines = sightLines(observer);
   let open = 0;
   let hidden = 0;
   for (let row = 0; row < rows; row += 1) {
@@ -109,7 +143,8 @@ export function floorView(site: Site, observer: Observer, height: number): Floor
       const place = cellCenter(site, column, row);
       if (insideRack(site, place)) continue;
       open += 1;
-      const visible = isVisible(observer, { ...place, y: height });
+      const point = { ...place, y: height };
+      const visible = lines.some((isClear) => isClear(point));
       if (!visible) hidden += 1;
       cells[row * columns + column] = visible ? FLOOR.visible : FLOOR.hidden;
     }

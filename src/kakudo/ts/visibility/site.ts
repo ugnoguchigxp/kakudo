@@ -1,6 +1,7 @@
 import { box } from "./geometry";
 import type { Box, Pose } from "./geometry";
-import { CATALOG, FRONT_AXLE } from "./vehicle";
+import { CATALOG, FRONT_AXLE, palletLoad } from "./vehicle";
+import type { PalletLoad } from "./vehicle";
 
 /** How high the goods stand on each shelf level. The gap above decides whether one can see through a rack. */
 export type RackLoads = "high" | "low" | "none";
@@ -12,11 +13,15 @@ export interface SiteSettings {
 
 export const DEFAULT_SITE: SiteSettings = { aisleWidth: 3.5, rackLoads: "high" };
 
-/** Assumed sizes of a rack. Two racks stand in each row with the cross aisle between them. */
+/**
+ * Assumed sizes of a rack. Two racks stand in each row with the cross aisle between them.
+ * A post stands at each end of a bay, one at the front and one at the back, and neighboring bays share them.
+ */
 export const RACK = {
   rows: 4,
   depth: 1.1,
-  length: 8,
+  /** Six bays and one more post. */
+  length: 8.06,
   levels: 3,
   levelPitch: 1.9,
   bays: 6,
@@ -24,6 +29,9 @@ export const RACK = {
   loadWidth: 1.1,
   beamHeight: 0.12,
   beamDepth: 0.05,
+  postWidth: 0.08,
+  postDepth: 0.07,
+  postHeight: 4,
 } as const;
 
 const LOAD_HEIGHT: Readonly<Record<RackLoads, number>> = { high: 1.7, low: 1.35, none: 0 };
@@ -33,10 +41,11 @@ const CORNER_RADIUS = 1.5;
 const ROAD_MARGIN = 2.5;
 
 export interface Rack {
-  /** Outline of the whole rack, up to the top of its goods. */
+  /** Outline of the whole rack, up to the top of its goods or posts. */
   readonly bounds: Box;
-  readonly loads: readonly Box[];
+  readonly loads: readonly PalletLoad[];
   readonly beams: readonly Box[];
+  readonly posts: readonly Box[];
 }
 
 interface Straight {
@@ -77,15 +86,19 @@ export interface RoadPose extends Pose {
 
 function rack(x: number, z: number, rackLoads: RackLoads): Rack {
   const { depth, length, levels, levelPitch, bays, bayPitch, loadWidth, beamHeight, beamDepth } = RACK;
-  const loads: Box[] = [];
+  const { postWidth, postDepth, postHeight } = RACK;
+  // The goods stand in the middle of a bay, between the middles of its posts.
+  const firstLoad = (postWidth + bayPitch - loadWidth) / 2;
+  const loads: PalletLoad[] = [];
   const beams: Box[] = [];
+  const posts: Box[] = [];
   const height = LOAD_HEIGHT[rackLoads];
   for (let level = 0; level < levels; level += 1) {
     const base = level * levelPitch;
     if (height) {
       for (let bay = 0; bay < bays; bay += 1) {
-        const start = z + bay * bayPitch;
-        loads.push(box([x, x + depth], [base, base + height], [start, start + loadWidth]));
+        const start = z + firstLoad + bay * bayPitch;
+        loads.push(palletLoad([x, x + depth], base, height, [start, start + loadWidth]));
       }
     }
     if (level) {
@@ -94,8 +107,14 @@ function rack(x: number, z: number, rackLoads: RackLoads): Rack {
       }
     }
   }
-  const top = (levels - 1) * levelPitch + height;
-  return { bounds: box([x, x + depth], [0, top], [z, z + length]), loads, beams };
+  for (let post = 0; post <= bays; post += 1) {
+    const start = z + post * bayPitch;
+    for (const face of [x, x + depth - postDepth]) {
+      posts.push(box([face, face + postDepth], [0, postHeight], [start, start + postWidth]));
+    }
+  }
+  const top = Math.max(postHeight, (levels - 1) * levelPitch + height);
+  return { bounds: box([x, x + depth], [0, top], [z, z + length]), loads, beams, posts };
 }
 
 /** Four rows of racks, a cross aisle in the middle, and a road that turns left and then right through it. */

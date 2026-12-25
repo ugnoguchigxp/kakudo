@@ -17,6 +17,10 @@
   <script defer src="../../src/kakudo/js/visibility/site.js"></script>
   <script defer src="../../src/kakudo/js/visibility/sight.js"></script>
   <script defer src="../container-shipping/three-bundle.js"></script>
+  <script defer src="forklift-model.js"></script>
+  <script defer src="pallet-model.js"></script>
+  <script defer src="rack-model.js"></script>
+  <script defer src="model-parts.js"></script>
   <script defer src="floor-map.js"></script>
   <script defer src="forklift-scene.js"></script>
   <script defer src="app.js"></script>
@@ -31,7 +35,7 @@
           <div class="method-grid">
             <section class="method">
               <h3>遮る物</h3>
-              <p>棚の荷と梁、マストとヘッドガードの柱、車体、積荷を直方体で表します。面や辺に触れるだけの線は遮られません。棚の柱は計算に入れていません。</p>
+              <p>棚の荷・梁・柱、マストとヘッドガードの柱、車体、積荷を直方体で表します。面や辺に触れるだけの線は遮られません。立体図のモデルは、この直方体に合わせて置きます。</p>
             </section>
             <section class="method">
               <h3>床の色</h3>
@@ -144,7 +148,7 @@
       </div>
       <div class="field">
         <div><label for="eye-spacing">目5点の間隔</label><output id="eye-spacing-value" for="eye-spacing"></output></div>
-        <input id="eye-spacing" type="range" min="0.05" max="0.2" step="0.01" value="0.1">
+        <input id="eye-spacing" type="range" min="0.05" max="0.2" step="0.005" value="0.075">
         <span class="hint">頭を左右に動かす幅</span>
       </div>
       <p id="aisle-result" class="aisle-result" role="status"></p>
@@ -155,8 +159,10 @@
       <ul>
         <li>車の外形、最小旋回半径、マストとヘッドガードの高さ、フォークの大きさは、<a href="https://www.toyota-lf.com/pdf/02007001.pdf">トヨタ 8FBE15 のカタログ</a>の値です。形と色は実物と違います。</li>
         <li>座席の基準点から目までの0.6875 mは、NISTの論文にある視界試験のランプの高さです。</li>
-        <li>座席の高さ、目の前後の位置と間隔、マストとヘッドガードの柱の太さと位置、車体の形、棚と荷の寸法は仮定です。</li>
-        <li>フォークは走行中の高さ0.15 mで固定し、マストは傾けません。棚の柱、照明、ミラー、頭の向きは計算に入れていません。</li>
+        <li>目の間隔の初期値0.075 mは、<a href="https://cdn.standards.iteh.ai/samples/51092/bef932dd188e4da0bc94259dccc5581e/ISO-13564-1-2012.pdf">ISO 13564-1:2012の見本</a>にある、テストスクリーンを使う前進走行の試験で点ける2灯の間隔です。この試作はそれを隣どうしの間隔に使い、5点を全幅0.30 mに並べます。5点の並べ方はISOの方法ではありません。</li>
+        <li>座席の高さ、目の前後の位置、マストとヘッドガードの柱の太さと位置、車体の形、棚の柱の太さと高さ、棚と荷の寸法は仮定です。実機では測っていません。</li>
+        <li>パレットの底は床から0.15 mの高さで固定し、マストは傾けません。棚の斜めの筋かい、ハンドルやレバーなどの細部、照明、ミラー、頭の向きは計算に入れていません。筋かいと細部は立体図にだけ出るので、絵で隠れていても「見える」になることがあります。</li>
+        <li>座席の高さを変えると目の高さが変わります。立体図の座席は動きません。</li>
         <li>再生の速さは1.5 m/sです。再生中の判定は、1秒に最大5回計算し直します。</li>
       </ul>
     </details>

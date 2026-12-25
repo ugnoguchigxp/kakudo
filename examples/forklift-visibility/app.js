@@ -89,7 +89,7 @@
     el("load-height").disabled = loadHeight === null;
     for (const [id, text] of [
       ["aisle-width", aisleWidth.toFixed(2) + " m"], ["seat-height", vehicle.seatHeight.toFixed(2) + " m"],
-      ["eye-spacing", vehicle.eyeSpacing.toFixed(2) + " m"], ["load-height", loadHeight === null ? "なし" : loadHeight.toFixed(2) + " m"],
+      ["eye-spacing", vehicle.eyeSpacing.toFixed(3) + " m"], ["load-height", loadHeight === null ? "なし" : loadHeight.toFixed(2) + " m"],
     ]) el(id + "-value").textContent = text;
     setText("eye-height", "目の高さ " + eyePoints(vehicle)[2].y.toFixed(2) + " m");
     const required = requiredAisle();
@@ -99,7 +99,7 @@
     el("aisle-result").dataset.fits = String(fits);
     const parts = vehicleParts(vehicle);
     plan.load(site, parts);
-    solid?.load(site, parts);
+    solid?.load(site, vehicle);
     update();
   }
 
@@ -142,7 +142,7 @@
       onPlace: placePerson,
       onLost() { solid = null; showSceneState(); },
     });
-    solid?.load(site, vehicleParts(vehicle));
+    solid?.load(site, vehicle);
     chooseView(sceneView);
   }
 

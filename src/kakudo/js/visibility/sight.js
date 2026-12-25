@@ -67,19 +67,46 @@ function createObserver(site, pose, vehicle) {
     pose,
     eyes: import_vehicle.eyePoints(vehicle),
     parts: import_vehicle.vehicleParts(vehicle).map((part) => part.box),
-    obstacles: site.racks.map(({ bounds, loads, beams }) => ({ bounds, boxes: [...loads, ...beams] }))
+    obstacles: site.racks.map(({ bounds, loads, beams, posts }) => ({
+      bounds,
+      boxes: [...loads.flatMap(import_vehicle.loadBoxes), ...beams, ...posts]
+    }))
   };
 }
-function isHidden(observer, eye, worldEye, local, point) {
-  return observer.parts.some((part) => import_geometry.blocks(part, eye, local)) || observer.obstacles.some(({ bounds, boxes }) => import_geometry.blocks(bounds, worldEye, point) && boxes.some((item) => import_geometry.blocks(item, worldEye, point)));
+function findBlocker({ parts, obstacles }, eye, worldEye, local, point) {
+  for (const shape of parts)
+    if (import_geometry.blocks(shape, eye, local))
+      return { shape, onVehicle: true };
+  for (const { bounds, boxes } of obstacles) {
+    if (!import_geometry.blocks(bounds, worldEye, point))
+      continue;
+    for (const shape of boxes)
+      if (import_geometry.blocks(shape, worldEye, point))
+        return { shape, onVehicle: false };
+  }
+  return null;
+}
+function sightLines(observer) {
+  const { pose, eyes } = observer;
+  return eyes.map((eye) => {
+    const worldEye = import_geometry.toWorld(pose, eye);
+    let last = null;
+    return (point) => {
+      const local = import_geometry.toLocal(pose, point);
+      if (last && (last.onVehicle ? import_geometry.blocks(last.shape, eye, local) : import_geometry.blocks(last.shape, worldEye, point)))
+        return false;
+      const found = findBlocker(observer, eye, worldEye, local, point);
+      if (found)
+        last = found;
+      return !found;
+    };
+  });
 }
 function clearEyes(observer, point) {
-  const local = import_geometry.toLocal(observer.pose, point);
-  return observer.eyes.filter((eye) => !isHidden(observer, eye, import_geometry.toWorld(observer.pose, eye), local, point)).length;
+  return sightLines(observer).filter((isClear) => isClear(point)).length;
 }
 function isVisible(observer, point) {
-  const local = import_geometry.toLocal(observer.pose, point);
-  return observer.eyes.some((eye) => !isHidden(observer, eye, import_geometry.toWorld(observer.pose, eye), local, point));
+  return sightLines(observer).some((isClear) => isClear(point));
 }
 function floorGrid(site) {
   return { columns: Math.floor(site.width / CELL + 1e-9), rows: Math.floor(site.length / CELL + 1e-9) };
@@ -103,6 +130,7 @@ var FLOOR = { rack: 0, visible: 1, hidden: 2 };
 function floorView(site, observer, height) {
   const { columns, rows } = floorGrid(site);
   const cells = new Uint8Array(columns * rows);
+  const lines = sightLines(observer);
   let open = 0;
   let hidden = 0;
   for (let row = 0;row < rows; row += 1) {
@@ -111,7 +139,8 @@ function floorView(site, observer, height) {
       if (insideRack(site, place))
         continue;
       open += 1;
-      const visible = isVisible(observer, { ...place, y: height });
+      const point = { ...place, y: height };
+      const visible = lines.some((isClear) => isClear(point));
       if (!visible)
         hidden += 1;
       cells[row * columns + column] = visible ? FLOOR.visible : FLOOR.hidden;

@@ -57,29 +57,35 @@ var DEFAULT_SITE = { aisleWidth: 3.5, rackLoads: "high" };
 var RACK = {
   rows: 4,
   depth: 1.1,
-  length: 8,
+  length: 8.06,
   levels: 3,
   levelPitch: 1.9,
   bays: 6,
   bayPitch: 1.33,
   loadWidth: 1.1,
   beamHeight: 0.12,
-  beamDepth: 0.05
+  beamDepth: 0.05,
+  postWidth: 0.08,
+  postDepth: 0.07,
+  postHeight: 4
 };
 var LOAD_HEIGHT = { high: 1.7, low: 1.35, none: 0 };
 var CORNER_RADIUS = 1.5;
 var ROAD_MARGIN = 2.5;
 function rack(x, z, rackLoads) {
   const { depth, length, levels, levelPitch, bays, bayPitch, loadWidth, beamHeight, beamDepth } = RACK;
+  const { postWidth, postDepth, postHeight } = RACK;
+  const firstLoad = (postWidth + bayPitch - loadWidth) / 2;
   const loads = [];
   const beams = [];
+  const posts = [];
   const height = LOAD_HEIGHT[rackLoads];
   for (let level = 0;level < levels; level += 1) {
     const base = level * levelPitch;
     if (height) {
       for (let bay = 0;bay < bays; bay += 1) {
-        const start = z + bay * bayPitch;
-        loads.push(import_geometry.box([x, x + depth], [base, base + height], [start, start + loadWidth]));
+        const start = z + firstLoad + bay * bayPitch;
+        loads.push(import_vehicle.palletLoad([x, x + depth], base, height, [start, start + loadWidth]));
       }
     }
     if (level) {
@@ -88,8 +94,14 @@ function rack(x, z, rackLoads) {
       }
     }
   }
-  const top = (levels - 1) * levelPitch + height;
-  return { bounds: import_geometry.box([x, x + depth], [0, top], [z, z + length]), loads, beams };
+  for (let post = 0;post <= bays; post += 1) {
+    const start = z + post * bayPitch;
+    for (const face of [x, x + depth - postDepth]) {
+      posts.push(import_geometry.box([face, face + postDepth], [0, postHeight], [start, start + postWidth]));
+    }
+  }
+  const top = Math.max(postHeight, (levels - 1) * levelPitch + height);
+  return { bounds: import_geometry.box([x, x + depth], [0, top], [z, z + length]), loads, beams, posts };
 }
 function createSite({ aisleWidth, rackLoads }) {
   if (!Number.isFinite(aisleWidth) || aisleWidth < 2.5 || aisleWidth > 6) {

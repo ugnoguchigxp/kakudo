@@ -3306,6 +3306,7 @@ test("運転席の死角は床の色と歩行者の判定が一致する", {
     const view = ForkliftVisibilityView;
     const hex = color => color && "#" + color.map(value => value.toString(16).padStart(2, "0")).join("");
     const { site } = view.state();
+    const margin = 2 * site.length / document.getElementById("plan").clientWidth;
     const result = { compared: 0, plan: 0, scene: 0, mirrored: 0, states: new Set() };
     document.querySelector('#view-picker [data-view="top"]').click();
     for (const [height, button] of Array.from(document.getElementById("height-picker").children).entries()) {
@@ -3318,6 +3319,10 @@ test("運転席の死角は床の色と歩行者の判定が一致する", {
         // 車の絵が重なる升は、床の色を読めない。
         const { x, z } = Kakudo.visibility.site.roadPose(site, distance);
         if (Math.hypot(place.x - x, place.z - z) < 2.5) continue;
+        // 棚の枠線のすぐ隣の升には、線のにじみが重なる。
+        const nearRack = site.racks.some(({ bounds: { min, max } }) => place.x > min.x - margin && place.x < max.x + margin
+          && place.z > min.z - margin && place.z < max.z + margin);
+        if (nearRack) continue;
         view.placePerson(place);
         const { seen } = view.state();
         const expected = FLOOR_COLORS[seen.visible[height] ? FLOOR.visible : FLOOR.hidden];
@@ -3336,6 +3341,8 @@ test("運転席の死角は床の色と歩行者の判定が一致する", {
     }
     return { ...result, states: Array.from(result.states).sort(), has3d: !!view.scene };
   });
+  // 3Dの色は、モデルを置いた状態で読む。
+  if (await page.evaluate(() => !!ForkliftVisibilityView.scene)) await page.waitForFunction(() => ForkliftVisibilityView.scene.drawsModels);
   const colors = await compare(page.locator("body"));
   assert.ok(colors.compared >= 25 && colors.mirrored > 1000, JSON.stringify(colors));
   assert.equal(colors.plan, colors.compared, JSON.stringify(colors));
@@ -3357,6 +3364,120 @@ test("運転席の死角は床の色と歩行者の判定が一致する", {
   assert.equal(plan.has3d, false);
   assert.equal(plan.plan, plan.compared, JSON.stringify(plan));
   assert.equal(await plain.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+});
+
+test("運転席の死角は3Dモデルを読めなくても箱で動く", {
+  skip: !requestedDemos.includes("forklift-visibility"), timeout: 60_000,
+}, async t => {
+  const browser = await chromium.launch({ executablePath: process.env.KAKUDO_CHROMIUM_PATH });
+  t.after(() => browser.close());
+  const open = async prepare => {
+    const page = await browser.newPage({ viewport: { width: 1440, height: 950 } });
+    page.setDefaultTimeout(8000);
+    const seen = { errors: [], warnings: [], outside: [] };
+    page.on("pageerror", error => seen.errors.push(error.message));
+    page.on("console", message => { if (message.text().includes("3Dモデルを読めない")) seen.warnings.push(message.text()); });
+    page.on("request", request => { if (!/^(file|blob|data):/.test(request.url())) seen.outside.push(request.url()); });
+    await prepare?.(page);
+    await page.goto(pathToFileURL(join(root, "forklift-visibility/index.html")).href);
+    await page.locator("#person-state").filter({ hasText: "見えない" }).waitFor();
+    return { page, seen };
+  };
+  // 同じ条件の判定と床の色を、文字にして比べる。
+  const answers = page => page.evaluate(() => {
+    const { floor, seen } = ForkliftVisibilityView.state();
+    return seen.state + seen.visible.join() + Array.from(floor.cells).join("");
+  });
+
+  // 中央の目からの線を、描いた物が遮るかと、計算の箱が遮るかを比べる。
+  const compare = (page, rackLoads) => page.evaluate(async loads => {
+    const { cellCenter, createObserver, HEIGHTS, isVisible, snapToCell } = Kakudo.visibility.sight;
+    const { DEFAULT_VEHICLE } = Kakudo.visibility.vehicle;
+    const select = document.getElementById("rack-loads");
+    select.value = loads;
+    select.dispatchEvent(new Event("input", { bubbles: true }));
+    const { site, floor, distance } = ForkliftVisibilityView.state();
+    const pose = Kakudo.visibility.site.roadPose(site, distance);
+    const observer = createObserver(site, pose, DEFAULT_VEHICLE);
+    const middle = { ...observer, eyes: [observer.eyes[2]] };
+    const eye = Kakudo.visibility.geometry.toWorld(pose, observer.eyes[2]);
+    const result = { points: 0, hidden: 0, onlyDrawn: 0, onlyCalculated: 0 };
+    for (let index = 5; index < floor.cells.length; index += 61) {
+      const place = snapToCell(site, cellCenter(site, index % floor.columns, Math.floor(index / floor.columns)));
+      if (!place) continue;
+      for (const y of HEIGHTS) {
+        const point = { ...place, y };
+        const drawn = ForkliftVisibilityView.scene.hides(eye, point);
+        const hidden = !isVisible(middle, point);
+        result.points += 1;
+        result.hidden += Number(hidden);
+        result.onlyDrawn += Number(drawn && !hidden);
+        result.onlyCalculated += Number(!drawn && hidden);
+      }
+    }
+    select.value = "high";
+    select.dispatchEvent(new Event("input", { bubbles: true }));
+    return result;
+  }, rackLoads);
+  const agrees = async (page, limits) => {
+    for (const [rackLoads, limit] of Object.entries(limits)) {
+      const result = await compare(page, rackLoads);
+      const text = rackLoads + " " + JSON.stringify(result);
+      assert.ok(result.points > 300 && result.hidden > result.points * .2, text);
+      assert.ok(result.onlyDrawn + result.onlyCalculated <= result.points * limit, text);
+    }
+  };
+
+  const { page, seen } = await open();
+  if (!await page.evaluate(() => !!ForkliftVisibilityView.scene)) {
+    t.skip("このChromiumではWebGL 2を使えません");
+    return;
+  }
+  await page.waitForFunction(() => ForkliftVisibilityView.scene.drawsModels);
+  const expected = await answers(page);
+  // モデルには、計算に入れない筋かいなどの細部があり、「高い」で2.1%、「なし」で7.1%食い違う。
+  // 車の前後を逆にすると「高い」で7.6%、棚の向きを逆にすると「なし」で23.6%になる。
+  await agrees(page, { high: .04, none: .1 });
+
+  // 読んでいる間に閉じても、後から描こうとしない。
+  const closed = await page.evaluate(async () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    const scene = ForkliftScene.create(host, { onPlace() {}, onLost() {} });
+    scene.dispose();
+    await ForkliftModelParts.read(ShippingThree, ForkliftModels).then(ForkliftModelParts.dispose);
+    await new Promise(resolve => setTimeout(resolve, 200));
+    const result = { drawsModels: scene.drawsModels, left: host.childElementCount };
+    host.remove();
+    return result;
+  });
+  assert.deepEqual(closed, { drawsModels: false, left: 0 });
+  assert.deepEqual(seen, { errors: [], warnings: [], outside: [] });
+
+  const missing = await open(target => target.route("**/*-model.js", route => route.abort()));
+  // 読めても、置くための部品が無いモデル。
+  const renamed = await open(target => target.route("**/rack-model.js", async route => {
+    const source = await readFile(join(root, "forklift-visibility/rack-model.js"), "utf8");
+    const [, text] = source.match(/"base64":"([^"]+)"/);
+    const bytes = Buffer.from(Buffer.from(text, "base64").toString("latin1").replaceAll('"beam"', '"beem"'), "latin1");
+    await route.fulfill({ contentType: "text/javascript", body: source.replace(text, bytes.toString("base64")) });
+  }));
+  const broken = await open(target => target.addInitScript(() => {
+    const models = Object.freeze({ forklift: { base64: "AAAA" }, pallet: { base64: "AAAA" }, rack: { base64: "AAAA" } });
+    Object.defineProperty(globalThis, "ForkliftModels", { value: models });
+  }));
+  for (const { page: target, seen: found } of [missing, broken, renamed]) {
+    await target.waitForTimeout(300);
+    assert.equal(await target.evaluate(() => ForkliftVisibilityView.scene.drawsModels), false);
+    assert.equal(await answers(target), expected);
+    await agrees(target, { high: .005, none: .005 });
+    await target.locator("#rack-loads").selectOption("low");
+    assert.notEqual(await target.locator("#person-state").innerText(), "見えない");
+    assert.deepEqual(found.errors, []);
+  }
+  assert.equal(await missing.page.evaluate(() => typeof ForkliftModels), "undefined");
+  assert.equal(broken.seen.warnings.length, 1);
+  assert.equal(renamed.seen.warnings.length, 1);
 });
 
 test("Chromiumでデモの閲覧・キーボード操作・復旧を検証", { timeout: 240_000 }, async t => {

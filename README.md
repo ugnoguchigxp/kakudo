@@ -158,5 +158,6 @@ uv run --locked --extra prediction --extra mcp dev
 Kakudo のコードと文書は MIT ライセンスで配布します。検証用のサンプル仕様 8 件とその正解データも同じライセンスです。 [MIT ライセンス](LICENSE) · [データのチェックサム](benchmarks/synthetic/SHA256SUMS)
 
 - Three.js、HiGHS、js-yaml は MIT ライセンスです。著作権表示とライセンスの本文は、それぞれの同梱ファイルにあります。 [Three.js](examples/container-shipping/three-bundle.js) · [HiGHS](examples/disaster-response/highs-runtime.js) · [js-yaml](src/kakudo/js/vendor/js-yaml.js)
+- フォークリフト、棚、パレットの3Dモデルは MIT ライセンスです。著作権表示とライセンスの本文は、同梱ファイルの先頭にあります。 [フォークリフト](examples/forklift-visibility/forklift-model.js) · [棚](examples/forklift-visibility/rack-model.js) · [パレット](examples/forklift-visibility/pallet-model.js)
 - Natural Earth の地図データはパブリックドメインです。 [Natural Earth の利用条件](https://www.naturalearthdata.com/about/terms-of-use/)
 - 工場間輸送デモの道路データは © OpenStreetMap contributors のデータをもとにしており、ODbL 1.0 で配布します。 [同梱の道路データ](examples/manufacturing-logistics-optimization/nationwide-roads.js) · [OpenStreetMap の著作権とライセンス](https://www.openstreetmap.org/copyright) · [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/)

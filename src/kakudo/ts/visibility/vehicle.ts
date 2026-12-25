@@ -25,12 +25,23 @@ export const ASSUMED = {
   seatToEye: 0.6875,
   eyeBehindCenter: 0.3,
   seatHeight: 0.95,
-  eyeSpacing: 0.1,
+  /** The two lamps of the forward test with a screen are this far apart (ISO 13564-1:2012, 6.3.2 b). Used here between neighbors. */
+  eyeSpacing: 0.075,
+  /** From the floor to the underside of the pallet. */
   liftHeight: 0.15,
   loadHeight: 1.1,
   pallet: 1.1,
+  palletHeight: 0.144,
+  /** How much smaller the goods are than the pallet, on each of the four sides. */
+  goodsInset: 0.025,
   clearance: 0.2,
 } as const;
+
+/**
+ * How far the forks are raised from their lowest position to carry a pallet at `liftHeight`.
+ * They enter the pallet 0.1 m above its underside, and their tops lie at 0.035 m when lowered.
+ */
+export const FORK_RAISE: number = ASSUMED.liftHeight + 0.1 - CATALOG.forkThickness;
 
 export const FRONT_AXLE = CATALOG.bodyLength / 2 - CATALOG.frontOverhang;
 export const REAR_AXLE = FRONT_AXLE - CATALOG.wheelbase;
@@ -75,41 +86,94 @@ const mirrored = (low: number, high: number, y: readonly [number, number], z: re
   box([-high, -low], y, z),
 ];
 
-/** Boxes that can hide something from the driver, in the vehicle's own axes. The gaps between posts stay open. */
-export function vehicleParts({ loadHeight }: Pick<VehicleSettings, "loadHeight">): VehiclePart[] {
+/** A pair of leaning posts as a stack of boxes. The ranges of z at the bottom and the top describe the lean. */
+function leaning(
+  x: readonly [number, number],
+  y: readonly [number, number],
+  bottom: readonly [number, number],
+  top: readonly [number, number],
+  steps: number,
+): Box[] {
+  const height = (y[1] - y[0]) / steps;
+  return Array.from({ length: steps }, (_, step) => {
+    const share = (step + 0.5) / steps;
+    const at = (low: number, high: number) => low + (high - low) * share;
+    const base = y[0] + step * height;
+    return mirrored(x[0], x[1], [base, base + height], [at(bottom[0], top[0]), at(bottom[1], top[1])]);
+  }).flat();
+}
+
+export interface PalletLoad {
+  readonly pallet: Box;
+  /** null when the height leaves no room above the pallet. */
+  readonly goods: Box | null;
+}
+
+/** The taller goods come first, since they hide more. */
+export function loadBoxes({ pallet, goods }: PalletLoad): Box[] {
+  return goods ? [goods, pallet] : [pallet];
+}
+
+/** A pallet and the goods on it. `x` and `z` are the outline of the pallet, `height` includes the pallet. */
+export function palletLoad(
+  x: readonly [number, number],
+  base: number,
+  height: number,
+  z: readonly [number, number],
+): PalletLoad {
+  const { palletHeight, goodsInset } = ASSUMED;
+  const pallet = box(x, [base, base + Math.min(height, palletHeight)], z);
+  if (height <= palletHeight) return { pallet, goods: null };
+  const inside = ([low, high]: readonly [number, number]): readonly [number, number] => [
+    low + goodsInset,
+    high - goodsInset,
+  ];
+  return { pallet, goods: box(inside(x), [base + palletHeight, base + height], inside(z)) };
+}
+
+/** What stands on the forks, in the vehicle's own axes. null without a load. */
+export function carriedLoad({ loadHeight }: Pick<VehicleSettings, "loadHeight">): PalletLoad | null {
+  if (loadHeight === null) return null;
+  const front = CATALOG.bodyLength / 2;
+  const side = ASSUMED.pallet / 2;
+  return palletLoad([-side, side], ASSUMED.liftHeight, positive(loadHeight, "積荷の高さ"), [
+    front,
+    front + ASSUMED.pallet,
+  ]);
+}
+
+/**
+ * Boxes that can hide something from the driver, in the vehicle's own axes. The gaps between posts stay open.
+ * Posts, mast and forks follow the 3D model that the demo draws, so that the picture and the answers agree.
+ */
+export function vehicleParts(settings: Pick<VehicleSettings, "loadHeight">): VehiclePart[] {
+  const load = carriedLoad(settings);
   const half = CATALOG.width / 2;
   const [back, front] = [-CATALOG.bodyLength / 2, CATALOG.bodyLength / 2];
   const { mastHeight, guardHeight, forkLength, forkWidth, forkThickness } = CATALOG;
-  const lift = ASSUMED.liftHeight;
+  const raise = FORK_RAISE;
   const roof = guardHeight - 0.05;
   const parts: Record<Exclude<PartName, "steer">, Box[]> = {
     body: [
       box([-half, half], [0.08, 0.6], [back, 0.72]),
-      box([-half, half], [0.6, 1], [back, -0.5]),
+      box([-half, half], [0.6, 0.91], [back, -0.5]),
       box([-0.4, 0.4], [0.6, 0.85], [-0.5, -0.05]),
       box([-0.4, 0.4], [0.6, 1], [0.45, 0.65]),
-      ...mirrored(0.45, 0.5, [0.6, roof], [0.55, 0.6]),
-      ...mirrored(0.45, 0.5, [1, roof], [-0.85, -0.8]),
-      box([-0.5, 0.5], [roof, guardHeight], [-0.85, 0.6]),
+      ...leaning([0.393, 0.455], [0.78, roof], [0.576, 0.643], [0.366, 0.435], 4),
+      ...leaning([0.393, 0.455], [0.92, roof], [-0.64, -0.571], [-0.577, -0.508], 2),
+      box([-0.5, 0.5], [roof, guardHeight], [-0.62, 0.47]),
     ],
     mast: [
-      ...mirrored(0.26, 0.34, [0.05, mastHeight], [0.75, 0.9]),
-      box([-0.34, 0.34], [mastHeight - 0.08, mastHeight], [0.75, 0.9]),
+      ...mirrored(0.168, 0.352, [0.08, mastHeight], [0.71, 0.85]),
+      box([-0.352, 0.352], [1.87, 1.96], [0.694, 0.774]),
     ],
     forks: [
-      box([-0.45, 0.45], [lift, lift + 0.4], [0.9, front]),
-      ...mirrored(0.2, 0.2 + forkWidth, [lift - forkThickness, lift], [front, front + forkLength]),
+      ...mirrored(0.404, 0.436, [raise + 0.18, raise + 0.92], [0.86, 0.893]),
+      box([-0.436, 0.436], [raise + 0.89, raise + 0.92], [0.86, 0.893]),
+      box([-0.436, 0.436], [raise + 0.18, raise + 0.45], [0.86, front]),
+      ...mirrored(0.19, 0.19 + forkWidth, [raise, raise + forkThickness], [front, front + forkLength]),
     ],
-    load:
-      loadHeight === null
-        ? []
-        : [
-            box(
-              [-ASSUMED.pallet / 2, ASSUMED.pallet / 2],
-              [lift, lift + positive(loadHeight, "積荷の高さ")],
-              [front, front + ASSUMED.pallet],
-            ),
-          ],
+    load: load ? loadBoxes(load) : [],
   };
   const named = (name: Exclude<PartName, "steer">) => parts[name].map((shape) => ({ name, box: shape }));
   return [...named("body"), ...named("mast"), ...named("forks"), ...named("load")];

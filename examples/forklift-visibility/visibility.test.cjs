@@ -2,8 +2,12 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const { createHash } = require("node:crypto");
+const { readFileSync } = require("node:fs");
+const { join } = require("node:path");
+const { runInNewContext } = require("node:vm");
 const { blocks, box, toLocal, toWorld } = require("../../src/kakudo/js/visibility/geometry.js");
-const { ASSUMED, CATALOG, DEFAULT_VEHICLE, eyePoints, requiredAisle, vehicleParts } = require("../../src/kakudo/js/visibility/vehicle.js");
+const { ASSUMED, CATALOG, DEFAULT_VEHICLE, eyePoints, loadBoxes, requiredAisle, vehicleParts } = require("../../src/kakudo/js/visibility/vehicle.js");
 const { DEFAULT_SITE, createSite, roadPose } = require("../../src/kakudo/js/visibility/site.js");
 const {
   CELL, FLOOR, HEIGHTS, cellCenter, clearEyes, createObserver, floorView, isVisible, personView, snapToCell,
@@ -18,6 +22,7 @@ const view = ({ parts = [], racks = [], pose = ahead, from = eyes }) => ({ pose,
 const load = box([-1, 1], [0, 1.2], [3, 4]);
 const post = box([-.04, .04], [0, 2], [.8, .96]);
 const carried = box([-.55, .55], [.15, 1.25], [.94, 2.04]);
+const rackPost = box([-.04, .04], [0, 4], [5, 5.07]);
 
 const cases = [
   { name: "1 遮る物がない床", observer: view({}), at: point(0, 0, 8), clear: 5 },
@@ -47,6 +52,9 @@ const cases = [
     name: "11 2段の荷のすき間1.57〜1.70", at: point(0, 1.5, 8), clear: 0,
     observer: view({ racks: [box([-1, 1], [0, 1.57], [3, 4]), box([-1, 1], [1.7, 2.8], [3, 4])] }),
   },
+  // いちばん外の目からの線は、柱の奥の面で左右0.2×(1−5.07/z)を通る。これが柱の端0.04になるz=6.3375が境目。
+  { name: "12 棚の柱のすぐ後ろ", observer: view({ racks: [rackPost] }), at: point(0, 0, 6.3), clear: 0 },
+  { name: "12 棚の柱から離れた床", observer: view({ racks: [rackPost] }), at: point(0, 0, 6.4), clear: 2 },
 ];
 
 for (const { name, observer, at, clear } of cases) {
@@ -157,25 +165,122 @@ test("升への変換は中心を返し、床の外と棚の下はnullになる"
   assert.equal(snapToCell(site, { x: (min.x + max.x) / 2, z: (min.z + max.z) / 2 }), null);
 });
 
-test("棚の荷が高いと奥の人が隠れ、低いとすき間から一部が見える", () => {
-  const share = rackLoads => {
+test("棚の荷が高いと奥の人が隠れ、低いとほとんどの場所で一部が見えるが、柱の陰は残る", () => {
+  const share = (rackLoads, withPosts = true) => {
     const site = createSite({ aisleWidth: 3.5, rackLoads });
-    const observer = createObserver(site, roadPose(site, 0), DEFAULT_VEHICLE);
+    const observer = createObserver(site, roadPose(site, 7.5), DEFAULT_VEHICLE);
+    const posts = new Set(site.racks.flatMap(rack => rack.posts));
+    const obstacles = observer.obstacles.map(({ bounds, boxes }) => ({ bounds, boxes: boxes.filter(item => !posts.has(item)) }));
+    const seen = withPosts ? observer : { ...observer, obstacles };
+    const { columns, rows } = floorView(site, observer, 0);
     let hidden = 0;
     let open = 0;
-    for (let row = 0; row < 104; row += 4) {
-      for (let column = 0; column < 87; column += 3) {
-        const place = snapToCell(site, cellCenter(site, column, row));
-        if (!place) continue;
-        open += 1;
-        hidden += Number(personView(observer, place).state === "hidden");
-      }
+    for (let index = 0; index < columns * rows; index += 7) {
+      const place = snapToCell(site, cellCenter(site, index % columns, Math.floor(index / columns)));
+      if (!place) continue;
+      open += 1;
+      hidden += Number(personView(seen, place).state === "hidden");
     }
     return hidden / open;
   };
-  assert.ok(share("high") > .4);
-  assert.equal(share("low"), 0);
-  assert.equal(share("none"), 0);
+  assert.ok(share("high") > .6);
+  for (const rackLoads of ["low", "none"]) {
+    // 柱を外すとほぼ0になるので、残る陰は柱が重なってできたもの。
+    assert.ok(share(rackLoads, false) < .005, rackLoads);
+    const withPosts = share(rackLoads);
+    assert.ok(withPosts > .05 && withPosts < .2, rackLoads + " " + withPosts);
+  }
+});
+
+test("棚は柱、荷、梁が外形に収まり、荷は柱の間に立つ", () => {
+  for (const rackLoads of ["high", "low", "none"]) {
+    const { racks } = createSite({ aisleWidth: 3.5, rackLoads });
+    for (const { bounds, loads, beams, posts } of racks) {
+      assert.ok(Math.abs(bounds.max.z - bounds.min.z - 8.06) < 1e-9);
+      assert.equal(posts.length, 14);
+      // 外形で先に外すので、はみ出した物は遮らないことになってしまう。
+      for (const { min, max } of [...loads.flatMap(loadBoxes), ...beams, ...posts]) {
+        for (const axis of ["x", "y", "z"]) assert.ok(min[axis] >= bounds.min[axis] - 1e-9 && max[axis] <= bounds.max[axis] + 1e-9, rackLoads);
+      }
+      for (const { pallet: load } of loads) {
+        const apart = posts.every(post => load.min.z >= post.max.z || load.max.z <= post.min.z);
+        assert.ok(apart, rackLoads);
+        const middle = (load.min.z + load.max.z) / 2 - bounds.min.z;
+        const bay = Math.round((middle - .705) / 1.33);
+        assert.ok(Math.abs(middle - .705 - 1.33 * bay) < 1e-9);
+      }
+    }
+  }
+});
+
+test("車の箱は、モデルを測って決めた寸法のまま変わっていない", () => {
+  // 名前、左右、高さ、前後。左右に2つある物は、左（+x）だけを書く。前の柱は後ろへ、後ろの柱は前へ傾く。
+  const pairs = [
+    ["body", .393, .455, .78, 1.0675, .54975, .617],
+    ["body", .393, .455, 1.0675, 1.355, .49725, .565],
+    ["body", .393, .455, 1.355, 1.6425, .44475, .513],
+    ["body", .393, .455, 1.6425, 1.93, .39225, .461],
+    ["body", .393, .455, .92, 1.425, -.62425, -.55525],
+    ["body", .393, .455, 1.425, 1.93, -.59275, -.52375],
+    ["mast", .168, .352, .08, 1.97, .71, .85],
+    ["forks", .404, .436, .395, 1.135, .86, .893],
+    ["forks", .19, .29, .215, .25, .9375, 1.8575],
+  ];
+  const single = [
+    ["body", -.5375, .5375, .08, .6, -.9375, .72],
+    ["body", -.5375, .5375, .6, .91, -.9375, -.5],
+    ["body", -.4, .4, .6, .85, -.5, -.05],
+    ["body", -.4, .4, .6, 1, .45, .65],
+    ["body", -.5, .5, 1.93, 1.98, -.62, .47],
+    ["mast", -.352, .352, 1.87, 1.96, .694, .774],
+    ["forks", -.436, .436, 1.105, 1.135, .86, .893],
+    ["forks", -.436, .436, .395, .665, .86, .9375],
+  ];
+  const text = ([name, ...values]) => name + " " + values.map(value => value.toFixed(5)).join(" ");
+  const expected = [...single, ...pairs, ...pairs.map(([name, low, high, ...rest]) => [name, -high, -low, ...rest])];
+  const actual = vehicleParts({ loadHeight: null }).map(({ name, box: { min, max } }) => [name, min.x, max.x, min.y, max.y, min.z, max.z]);
+  assert.deepEqual(actual.map(text).sort(), expected.map(text).sort());
+});
+
+test("積荷はパレットと荷に分かれ、フォークはパレットの穴の高さに入る", () => {
+  const boxes = (name, loadHeight) => vehicleParts({ loadHeight }).filter(part => part.name === name).map(part => part.box);
+  const [goods, pallet] = boxes("load", 1.1);
+  const close = (actual, expected) => assert.ok(Math.abs(actual - expected) < 1e-9, actual + " / " + expected);
+  close(pallet.min.y, .15);
+  close(pallet.max.y, .294);
+  close(goods.min.y, pallet.max.y);
+  close(goods.max.y, 1.25);
+  close(goods.max.x, .525);
+  close(goods.min.z, pallet.min.z + .025);
+  const tines = boxes("forks", 1.1).filter(({ max }) => max.z > 1);
+  assert.equal(tines.length, 2);
+  for (const { min, max } of tines) {
+    close(min.y, .215);
+    assert.ok(min.y > pallet.min.y && max.y < pallet.max.y);
+  }
+  // パレットより低い荷は、裏返った箱を作らずにパレットだけにする。
+  assert.equal(boxes("load", .1).length, 1);
+  close(boxes("load", .1)[0].max.y, .25);
+});
+
+test("埋め込んだ3Dモデルは、記録したSHA-256のGLBと一致する", () => {
+  const expected = {
+    forklift: "82dcd6361f18b0512c9a02efa15f4e3b5f233aa2e71d4d4081e77fd1fdfd5a64",
+    pallet: "1ea190d5eb0413d77c982a91accb2a0fae5642713eac6aa61d922eb0fa396c2c",
+    rack: "0dadd0e87ba81e749433595d3ff53bfd1fe15907762aea5bb65465a34dfc77cf",
+  };
+  for (const [name, sha256] of Object.entries(expected)) {
+    const source = readFileSync(join(__dirname, name + "-model.js"), "utf8");
+    const context = {};
+    runInNewContext(source, context);
+    const model = context.ForkliftModels[name];
+    const bytes = Buffer.from(model.base64, "base64");
+    assert.equal(bytes.toString("latin1", 0, 4), "glTF");
+    assert.equal(createHash("sha256").update(bytes).digest("hex"), sha256);
+    assert.equal(model.sha256, sha256);
+    const header = source.slice(0, source.indexOf("*/"));
+    for (const text of [sha256, model.commit, "MIT License", "Copyright (c) 2026"]) assert.ok(header.includes(text), name + " " + text);
+  }
 });
 
 test("使えない値は理由を付けて断る", () => {
