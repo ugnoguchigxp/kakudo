@@ -35,6 +35,7 @@ const { gridFile } = require("../tabular-prediction/grid-files.cjs");
 const { createReconciliationRoutes, prefix: RECONCILIATION_PREFIX } = require("../transaction-reconciliation/routes.cjs");
 const { createInquiryClassificationRoutes, prefix: INQUIRY_CLASSIFICATION_PREFIX } = require("../inquiry-classification/routes.cjs");
 const { createLogisticsRoute, path: LOGISTICS_PATH } = require("../manufacturing-logistics-optimization/routes.cjs");
+const { createImageDiffRoutes, prefix: IMAGE_DIFF_PREFIX } = require("../image-diff/routes.cjs");
 const { createProjectRoutes } = require("../shared/project-routes.cjs");
 const { createProjectValueRoutes, prefix: PROJECT_VALUE_PREFIX } = require("../project-value/routes.cjs");
 const { projectValueFile } = require("../project-value/static.cjs");
@@ -139,6 +140,7 @@ function createApp({
   const handleWorkload = createWorkloadRoutes({ origin, readJson, run, resolveProject, ...workload });
   const handleTestOptimization = createTestOptimizationRoutes({ origin, readJson, resolveProject, ...testOptimization });
   const handleWorkflowPeriodicity = createWorkflowPeriodicityRoute({ origin, readJson });
+  const handleImageDiff = createImageDiffRoutes({ origin, readJson });
   const handleTabularPrediction = createTabularPredictionRoutes({ origin, readJson, dataDir: projects?.dataDir });
   const handleTabuLens = createTabuLensRoutes({ origin, readBytes, dataDir: projects?.dataDir });
   const handleReconciliation = createReconciliationRoutes({ origin, readJson });
@@ -160,6 +162,7 @@ function createApp({
       if (url.pathname.startsWith("/api/workload/")) return await handleWorkload(request, url.pathname);
       if (url.pathname.startsWith("/api/test-optimization/")) return await handleTestOptimization(request, url.pathname);
       if (url.pathname === WORKFLOW_PERIODICITY_PATH) return await handleWorkflowPeriodicity(request);
+      if (url.pathname.startsWith(IMAGE_DIFF_PREFIX)) return await handleImageDiff(request, url.pathname);
       if (url.pathname.startsWith(TABULAR_PREDICTION_PREFIX)) return await handleTabularPrediction(request, url.pathname);
       if (url.pathname.startsWith(TABULENS_PREFIX)) return await handleTabuLens(request, url);
       if (url.pathname.startsWith(RECONCILIATION_PREFIX)) return await handleReconciliation(request, url.pathname);

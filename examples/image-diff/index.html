@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>画像の差分検出 | Kakudo</title>
+  <meta name="description" content="縮尺・回転・トリミングが違う2枚の画像を自動で重ね、変わった箇所を色付きで示します。">
+  <link rel="stylesheet" href="../shared/demo-layout.css">
+  <link rel="stylesheet" href="../shared/demo-components.css">
+  <link rel="stylesheet" href="styles.css">
+  <script defer src="../shared/demo-navigation.js"></script>
+  <script defer src="../shared/calculation-help.js"></script>
+  <script defer src="../shared/api.js"></script>
+  <script defer src="../shared/dom.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body data-demo="image-diff">
+  <header class="demo-header">
+    <div class="demo-shell demo-header-inner">
+      <span class="demo-brand">Kakudo</span>
+      <calculation-help>
+        <template>
+          <p id="help-summary">2枚の画像を同じ大きさ・向きに重ねてから、色の差が大きい場所を探します。</p>
+          <div class="method-grid">
+            <section class="method">
+              <h3>位置合わせ</h3>
+              <p>画像の特徴点（SIFT）を対応づけ、外れた対応をRANSACで除いて、縮尺・回転・移動を求めます。トリミングは縮尺と移動として扱います。特徴点が少ない画像は、周波数領域の位相相関（フーリエ・メリン変換）で推定し、必要なときだけECCでさらに細かく合わせます。</p>
+            </section>
+            <section class="method">
+              <h3>差分の判定</h3>
+              <p>Aの明るさと色をBに合わせ、ぼかしたうえでLab色空間の色差ΔEを測ります。数ピクセルのずれは許容し、細い線状の残りと小さな領域は除きます。感度はΔEのしきい値です。</p>
+            </section>
+          </div>
+          <p class="scope"><a href="README.md">使い方とサンプル</a></p>
+        </template>
+      </calculation-help>
+      <details class="demo-nav" data-demo="image-diff">
+        <summary>デモ一覧</summary>
+        <nav aria-label="デモ一覧"><p>デモ一覧の読み込みに失敗しました。</p></nav>
+      </details>
+    </div>
+  </header>
+
+  <main class="demo-shell image-diff">
+    <div class="demo-intro">
+      <h1 class="demo-title">画像の差分検出</h1>
+      <p class="demo-description">縮尺・回転・トリミングが違う2枚の画像を自動で重ね、色や形が変わった箇所を色付きで示します。写真の補正チェック、図面の変更箇所、間違い探しに使えます。このパソコン上のローカルアプリで処理するため、画像は外部へ送信しません。</p>
+    </div>
+
+    <section class="panel" aria-labelledby="input-heading">
+      <div class="section-heading">
+        <h2 id="input-heading">比べる画像</h2>
+        <p class="demo-note muted">PNG・JPEG・WebP。長辺2400pxまでに縮小して比べます。</p>
+      </div>
+      <div class="drops">
+        <label class="drop" id="drop-a" for="file-a" data-side="a">
+          <span class="drop-thumb" aria-hidden="true"><img id="thumb-a" alt="" hidden></span>
+          <span><strong>変更前 A</strong><small id="meta-a">画像を選ぶか、ここにドロップ</small></span>
+          <input id="file-a" class="visually-hidden" type="file" accept="image/*">
+        </label>
+        <label class="drop" id="drop-b" for="file-b" data-side="b">
+          <span class="drop-thumb" aria-hidden="true"><img id="thumb-b" alt="" hidden></span>
+          <span><strong>変更後 B（基準）</strong><small id="meta-b">画像を選ぶか、ここにドロップ</small></span>
+          <input id="file-b" class="visually-hidden" type="file" accept="image/*">
+        </label>
+      </div>
+      <div class="control-bar">
+        <div class="control-group">
+          <label for="usecase">用途</label>
+          <select id="usecase">
+            <option value="retouch">写真の補正チェック</option>
+            <option value="drawing">図面の変更箇所</option>
+            <option value="spot">間違い探し</option>
+          </select>
+        </div>
+        <div class="control-group">
+          <label for="model">位置合わせ</label>
+          <select id="model">
+            <option value="similarity">自動（縮尺・回転・移動）</option>
+            <option value="homography">自動（斜めから撮影）</option>
+            <option value="none">なし（同じ構図）</option>
+          </select>
+        </div>
+        <div class="sample-group">
+          <span class="muted">サンプル</span>
+          <button type="button" class="demo-button" data-sample="retouch">写真の補正</button>
+          <button type="button" class="demo-button" data-sample="drawing">図面</button>
+          <button type="button" class="demo-button" data-sample="spot">間違い探し</button>
+        </div>
+      </div>
+      <p id="status" class="demo-note muted" role="status" aria-live="polite">AとBを選ぶか、サンプルを開いてください。</p>
+      <p id="error" class="error" role="alert" hidden></p>
+    </section>
+
+    <div id="results" class="result-stack" hidden>
+      <dl class="kakudo-kpi-strip" aria-label="位置合わせの結果">
+        <div><dt>位置合わせ</dt><dd id="kpi-method">—</dd></div>
+        <div><dt>縮尺</dt><dd id="kpi-scale">—</dd></div>
+        <div><dt>回転</dt><dd id="kpi-rotation">—</dd></div>
+        <div><dt>見つかったちがい</dt><dd id="kpi-count">—</dd></div>
+      </dl>
+      <p id="warning" class="warning" role="note" hidden>位置合わせの確からしさが低いです。「位置合わせ」を変えるか、構図が近い画像を選んでください。</p>
+
+      <section class="panel" aria-labelledby="view-heading">
+        <div class="section-heading">
+          <h2 id="view-heading">重ねて確かめる</h2>
+          <div class="button-row">
+            <button type="button" class="demo-button" id="save-png">画像を保存</button>
+            <button type="button" class="demo-button" id="save-json">結果をJSONで保存</button>
+          </div>
+        </div>
+        <div class="viewer">
+          <div class="stage-wrap">
+            <div class="modes" role="radiogroup" aria-label="表示">
+              <label><input type="radio" name="mode" value="overlay" checked><span>重ね合わせ</span></label>
+              <label><input type="radio" name="mode" value="swipe"><span>スワイプ</span></label>
+              <label><input type="radio" name="mode" value="diff"><span>差分のみ</span></label>
+              <label><input type="radio" name="mode" value="blink"><span>点滅</span></label>
+              <label><input type="radio" name="mode" value="a"><span>Aだけ</span></label>
+              <label><input type="radio" name="mode" value="b"><span>Bだけ</span></label>
+            </div>
+            <div class="stage"><canvas id="canvas" role="img" aria-label="位置合わせした2枚の画像と差分"></canvas></div>
+            <label class="swipe-row" id="swipe-row" hidden>
+              <span class="label-row"><span>スワイプ位置</span><output id="o-swipe">50%</output></span>
+              <input id="swipe" type="range" min="0" max="100" value="50">
+            </label>
+          </div>
+          <form class="tuning" id="tuning-form" aria-label="表示と検出の調整">
+            <label><span class="label-row"><span>Aの透明度</span><output id="o-opacity">50%</output></span><input id="opacity" type="range" min="0" max="100" value="50"></label>
+            <label><span class="label-row"><span>ハイライトの濃さ</span><output id="o-alpha">60%</output></span><input id="alpha" type="range" min="10" max="100" value="60"></label>
+            <label><span class="label-row"><span>感度（高いほど小さな差も拾う）</span><output id="o-thresh"></output></span><input id="sensitivity" type="range" min="4" max="50" value="42"></label>
+            <label><span class="label-row"><span>見つける最小の大きさ</span><output id="o-area"></output></span><input id="area" type="range" min="1" max="400" value="60"></label>
+            <label><span class="label-row"><span>位置ずれの許容</span><output id="o-tol"></output></span><input id="tol" type="range" min="0" max="5" value="2"></label>
+            <fieldset class="colors">
+              <legend>差分の色</legend>
+              <label class="swatch-red"><input type="radio" name="color" value="#e02020" checked><span>赤</span></label>
+              <label class="swatch-pink"><input type="radio" name="color" value="#e0209a"><span>桃</span></label>
+              <label class="swatch-yellow"><input type="radio" name="color" value="#f2c200"><span>黄</span></label>
+              <label class="swatch-blue"><input type="radio" name="color" value="#00a8d6"><span>青</span></label>
+              <label class="swatch-green"><input type="radio" name="color" value="#10b060"><span>緑</span></label>
+              <label class="custom">自由<input id="color-custom" type="color" value="#e02020"></label>
+            </fieldset>
+            <div class="check-row">
+              <label class="check"><input id="outline" type="checkbox" checked> 輪郭線</label>
+              <label class="check"><input id="badges" type="checkbox" checked> 番号</label>
+            </div>
+          </form>
+        </div>
+      </section>
+
+      <section class="panel" aria-labelledby="list-heading">
+        <div class="section-heading"><h2 id="list-heading">見つかったちがい</h2></div>
+        <ol id="diff-list" class="diff-list"></ol>
+        <p id="diff-empty" class="muted" hidden>ちがいは見つかりませんでした。感度を上げると、小さな差も拾います。</p>
+      </section>
+    </div>
+  </main>
+</body>
+</html>

@@ -148,6 +148,7 @@ const policies = {
   "test-optimization": csp + "; form-action 'none'",
   "project-value": csp + "; form-action 'none'",
   "workflow-periodicity": csp + "; form-action 'none'",
+  "image-diff": csp + "; form-action 'none'; img-src 'self' data:",
   "tabular-prediction": csp + "; form-action 'none'",
   "transaction-reconciliation": csp + "; form-action 'none'",
   "inquiry-classification": csp + "; form-action 'none'",

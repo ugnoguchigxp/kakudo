@@ -78,6 +78,10 @@
           description: "不良率の変化を、製品ごとの品質の変化と、作る製品の割合の変化に分けて読み解きます。",
         },
         {
+          id: "image-diff", label: "画像の差分検出", hint: "ローカルアプリが必要", documents: ["README.md"],
+          description: "縮尺・回転・トリミングが違う2枚の画像を自動で重ね、色や形が変わった箇所を色付きで示します。",
+        },
+        {
           id: "tolerance-analysis", label: "公差解析と選択組立", documents: ["ledger.yaml"],
           description: "許す寸法の差と部品の組み合わせ方を変え、完成品の合格率と製造原価を比べます。",
         },

@@ -63,12 +63,12 @@ The report also names the estimate that decides the ranking: if importing the or
 
 ### Demos
 
-32 browser demos, grouped by the kind of decision. The full list (in Japanese) is in [docs/demos.md](docs/demos.md).
+33 browser demos, grouped by the kind of decision. The full list (in Japanese) is in [docs/demos.md](docs/demos.md).
 
 | Group | Demos | Decisions |
 | --- | ---: | --- |
 | Software development | 11 | Estimates, design, testing and operations |
-| Manufacturing and logistics | 11 | Production, quality, inventory, transport and staffing plans |
+| Manufacturing and logistics | 12 | Production, quality, inventory, transport and staffing plans |
 | Community | 5 | Waste collection, cooling, search and rescue, emergency care, crowd flow |
 | Data analysis and estimation methods | 5 | Table models, text classification, Fermi estimates and other techniques on their own |
 
